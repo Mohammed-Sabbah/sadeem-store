@@ -484,14 +484,14 @@ async function resolveTaskLocations(legs, session) {
 
     const hubs = hubRegionIds.length
         ? await Hub.find({
-            regionId: { $in: hubRegionIds },
+            "address.region": { $in: hubRegionIds },
             isActive: true,
         })
-            .select("_id regionId address")
+            .select("_id address")
             .session(session)
             .lean()
         : [];
-    const hubsByRegion = new Map(hubs.map((hub) => [hub.regionId, hub]));
+    const hubsByRegion = new Map(hubs.map((hub) => [hub.address?.region, hub]));
 
     for (const regionId of hubRegionIds) {
         const hub = hubsByRegion.get(regionId);

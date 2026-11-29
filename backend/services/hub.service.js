@@ -5,7 +5,6 @@ const error = require('../utils/error');
 async function createHub(data) {
     try {
         const hubData = {
-            regionId: data.regionId,
             name: data.name,
             address: data.address,
         };
@@ -25,7 +24,7 @@ async function getHubs(filters = {}) {
     const query = {};
 
     if (typeof filters.regionId === 'string' && filters.regionId.trim()) {
-        query.regionId = filters.regionId.trim();
+        query['address.region'] = filters.regionId.trim();
     }
 
     if (filters.isActive !== undefined) {

@@ -23,6 +23,4 @@ const hubSchema = new mongoose.Schema(
     }
 );
 
-hubSchema.index({ regionId: 1 }, { unique: true });
-
 module.exports = mongoose.model('Hub', hubSchema);

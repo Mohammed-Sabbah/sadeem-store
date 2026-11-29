@@ -2,65 +2,83 @@ import React from 'react';
 import Link from 'next/link';
 
 export function Footer() {
+  const arrowIcon = (
+    <svg
+      className="w-4 h-4 text-brand-muted shrink-0 min-[801px]:hidden"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m14 6-6 6 6 6" />
+    </svg>
+  );
+
   return (
-    <footer className="w-full bg-brand-surface border-t border-brand-border pt-12 pb-8 mt-14 text-right">
-      <div className="max-w-[1240px] mx-auto px-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
-        {/* Col 1: Brand Wordmark & Vision */}
-        <div className="flex flex-col items-start">
-          <Link href="/" className="inline-flex items-center gap-1.5 mb-3 no-underline" aria-label="سَدِيم">
-            <span className="font-almarai font-extrabold text-2xl tracking-tight text-brand-dark">سَدِيم</span>
-            <span className="w-2 h-2 rotate-45 bg-brand-primary inline-block rounded-[1px] shadow-[0_0_8px_rgba(184,98,27,0.5)]"></span>
+    <footer
+      id="home-footer"
+      className="w-full bg-white border-t border-brand-border pt-5 pb-24 min-[801px]:py-6 mt-10 text-right"
+    >
+      <div className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 flex flex-col min-[801px]:flex-row min-[801px]:items-end justify-between gap-4 min-[801px]:gap-6">
+        <nav
+          id="footer-service"
+          aria-labelledby="footer-help-heading"
+          className="flex flex-col min-[801px]:flex-row min-[801px]:flex-wrap gap-0 min-[801px]:gap-x-7 min-[801px]:gap-y-1 scroll-mt-24"
+        >
+          <h2
+            id="footer-help-heading"
+            className="w-full font-almarai text-sm font-bold text-brand-dark mb-2 m-0"
+          >
+            المساعدة والمعلومات
+          </h2>
+
+          <Link
+            href="/policy"
+            className="flex items-center justify-between min-[801px]:justify-start gap-4 min-h-[48px] min-[801px]:min-h-[44px] text-sm min-[801px]:text-[13px] text-brand-dark min-[801px]:text-brand-muted hover:text-brand-primary-hover min-[801px]:hover:underline underline-offset-4 no-underline transition-colors"
+          >
+            <span>سياسة المعاينة والاستلام</span>
+            {arrowIcon}
           </Link>
-          <p className="text-xs sm:text-sm text-brand-muted leading-relaxed max-w-xs m-0">
-            سوق محلي موثوق يجمع بين ثقة التجارة المحلية وهدوء التجربة الرقمية الراقية، مع ضمان حق المعاينة الكامل عند الاستلام.
-          </p>
-        </div>
 
-        {/* Col 2: Customer Service */}
-        <div className="flex flex-col">
-          <h4 className="text-sm font-extrabold text-brand-dark mb-3.5 tracking-tight">خدمات الزبائن</h4>
-          <ul className="space-y-2.5 text-xs sm:text-sm text-brand-muted p-0 m-0 list-none">
-            <li><Link href="/policy" className="hover:text-brand-primary transition-colors block no-underline">سياسة المعاينة والاستلام</Link></li>
-            <li><Link href="/returns" className="hover:text-brand-primary transition-colors block no-underline">شروط الاستبدال خلال 7 أيام</Link></li>
-            <li><Link href="/tracking" className="hover:text-brand-primary transition-colors block no-underline">تتبع الشحنة الموحدة</Link></li>
-            <li><Link href="/payment-methods" className="hover:text-brand-primary transition-colors block no-underline">طرق الدفع (كاش و Jawwal Pay)</Link></li>
-          </ul>
-        </div>
+          <Link
+            href="/returns"
+            className="flex items-center justify-between min-[801px]:justify-start gap-4 min-h-[48px] min-[801px]:min-h-[44px] text-sm min-[801px]:text-[13px] text-brand-dark min-[801px]:text-brand-muted hover:text-brand-primary-hover min-[801px]:hover:underline underline-offset-4 no-underline border-t border-brand-border min-[801px]:border-t-0 transition-colors"
+          >
+            <span>شروط الاستبدال خلال 7 أيام</span>
+            {arrowIcon}
+          </Link>
 
-        {/* Col 3: Merchants & Partners */}
-        <div className="flex flex-col">
-          <h4 className="text-sm font-extrabold text-brand-dark mb-3.5 tracking-tight">التجار والشركاء</h4>
-          <ul className="space-y-2.5 text-xs sm:text-sm text-brand-muted p-0 m-0 list-none">
-            <li><Link href="/merchant/join" className="hover:text-brand-primary transition-colors block no-underline">انضم كتاجر في سَدِيم</Link></li>
-            <li><Link href="/quality" className="hover:text-brand-primary transition-colors block no-underline">شروط التوثيق وفحص الجودة</Link></li>
-            <li><Link href="/merchant/portal" className="hover:text-brand-primary transition-colors block no-underline">بوابة إدارة المخزون</Link></li>
-            <li><Link href="/logistics" className="hover:text-brand-primary transition-colors block no-underline">حلول التوصيل المجمّع</Link></li>
-          </ul>
-        </div>
+          <Link
+            href="/tracking"
+            className="flex items-center justify-between min-[801px]:justify-start gap-4 min-h-[48px] min-[801px]:min-h-[44px] text-sm min-[801px]:text-[13px] text-brand-dark min-[801px]:text-brand-muted hover:text-brand-primary-hover min-[801px]:hover:underline underline-offset-4 no-underline border-t border-brand-border min-[801px]:border-t-0 transition-colors"
+          >
+            <span>تتبع الشحنة الموحدة</span>
+            {arrowIcon}
+          </Link>
 
-        {/* Col 4: WhatsApp Support */}
-        <div className="flex flex-col items-start">
-          <h4 className="text-sm font-extrabold text-brand-dark mb-3.5 tracking-tight">الدعم المباشر</h4>
-          <p className="text-xs sm:text-sm text-brand-muted mb-3 leading-relaxed">
-            فريق خدمة سَدِيم متاح يومياً لمتابعة طلباتك عبر تطبيق الواتساب المباشر:
-          </p>
           <a
             href="https://wa.me/972590000000"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-dark hover:bg-brand-primary text-white text-xs font-bold transition-colors shadow-sm no-underline"
+            className="flex items-center justify-between min-[801px]:justify-start gap-4 min-h-[48px] min-[801px]:min-h-[44px] text-sm min-[801px]:text-[13px] text-brand-dark min-[801px]:text-brand-muted hover:text-brand-primary-hover min-[801px]:hover:underline underline-offset-4 no-underline border-t border-brand-border min-[801px]:border-t-0 transition-colors"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-            </svg>
-            <span>محادثة الدعم عبر واتساب</span>
+            <span>تواصل معنا (واتساب)</span>
+            {arrowIcon}
           </a>
-        </div>
-      </div>
+        </nav>
 
-      <div className="max-w-[1240px] mx-auto px-4 pt-5 border-t border-brand-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-brand-subtle text-center sm:text-right">
-        <span>جميع الحقوق محفوظة © سَدِيم (Sadeem) — 2026</span>
-        <span>سوق محلي موثوق يجمع بين الفخامة الكونية والهدوء الرقمي</span>
+        <div className="shrink-0 border-t border-brand-border pt-3 mt-1 min-[801px]:border-t-0 min-[801px]:border-s min-[801px]:border-brand-border min-[801px]:ps-6 min-[801px]:pt-0 min-[801px]:mt-0 flex items-center justify-between min-[801px]:flex-col min-[801px]:items-end gap-2">
+          <Link
+            href="/merchant/join"
+            className="inline-flex items-center min-h-[44px] text-xs font-bold text-brand-muted hover:text-brand-primary-hover underline underline-offset-4 transition-colors"
+          >
+            انضم كتاجر في سَدِيم
+          </Link>
+          <span className="text-[11px] text-brand-subtle">سَدِيم © 2026</span>
+        </div>
       </div>
     </footer>
   );

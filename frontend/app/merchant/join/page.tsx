@@ -48,7 +48,7 @@ export default function MerchantJoinPage() {
           <span className="text-xs font-bold text-brand-primary tracking-wide block mb-1">
             شراكة المتاجر والحرفيين
           </span>
-          <h1 className="text-xl sm:text-2xl font-black text-brand-dark tracking-tight m-0">
+          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark tracking-tight m-0">
             انضمام متجر جديد إلى سَدِيم
           </h1>
         </div>
@@ -150,7 +150,7 @@ export default function MerchantJoinPage() {
         {/* ===================================================================
             COLUMN 2: ULTRA-CLEAN REGISTRATION FORM (Apple Quiet Luxury Architecture)
             =================================================================== */}
-        <div className="lg:col-span-7 bg-white border border-brand-border/80 rounded-[14px] p-6 sm:p-8 shadow-[0_2px_16px_rgba(28,25,23,0.03)]">
+        <div className="lg:col-span-7 bg-white border border-brand-border/80 rounded-[14px] p-6 sm:p-8 shadow-[0_2px_16px_rgba(23,23,42,0.04)]">
           {submitted ? (
             <div className="text-center py-10 px-4">
               <div className="w-14 h-14 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] flex items-center justify-center mx-auto mb-4 text-brand-trust">

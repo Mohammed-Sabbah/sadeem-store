@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useId } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { cn } from '@/lib/utils';
 import { IconCheck, IconX, IconShieldCheck } from '@/components/ui/icons';
 
@@ -35,7 +35,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (item: Omit<ToastItem, 'id'>) => {
       const id = Math.random().toString(36).substring(2, 9);
       const newToast: ToastItem = { ...item, id };
-      setToasts((prev) => [...prev.slice(-2), newToast]); // keep max 3 visible toasts
+      setToasts((prev) => [...prev.slice(-2), newToast]);
 
       setTimeout(() => {
         removeToast(id);
@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ toast: addToast, success, trust, error }}>
       {children}
 
-      {/* Floating Stacked Toasts Container (Sonner-style) */}
+      {/* Floating Stacked Toasts Container */}
       <div
         aria-live="polite"
         className="fixed bottom-20 md:bottom-6 start-1/2 -translate-x-1/2 md:start-6 md:translate-x-0 z-50 flex flex-col gap-2 pointer-events-none w-[92vw] max-w-md font-almarai"
@@ -78,19 +78,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             className={cn(
-              'pointer-events-auto flex items-center justify-between gap-3 p-3.5 rounded-[12px] bg-white/95 backdrop-blur-md border shadow-xl transition-all duration-300 animate-in fade-in slide-in-from-bottom-2',
-              t.variant === 'trust'
-                ? 'border-brand-trust/30 text-brand-dark'
+              'pointer-events-auto flex items-center justify-between gap-3 p-3.5 rounded-[10px] border shadow-lg transition-all duration-300',
+              t.variant === 'trust' || t.variant === 'success'
+                ? 'border-[var(--sd-trust-border)] bg-[var(--sd-trust-soft)] text-brand-trust'
                 : t.variant === 'error'
-                ? 'border-red-200 text-red-900'
-                : 'border-brand-border/80 text-brand-dark'
+                ? 'border-brand-rose-border bg-brand-rose-soft text-brand-rose'
+                : 'border-brand-border bg-white text-brand-dark'
             )}
           >
             <div className="flex items-center gap-3 flex-1 min-w-0">
               <div
                 className={cn(
                   'w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white',
-                  t.variant === 'trust' ? 'bg-brand-trust' : t.variant === 'error' ? 'bg-red-600' : 'bg-brand-primary'
+                  t.variant === 'trust' || t.variant === 'success'
+                    ? 'bg-brand-trust'
+                    : t.variant === 'error'
+                    ? 'bg-brand-rose'
+                    : 'bg-brand-primary'
                 )}
               >
                 {t.variant === 'trust' ? (
@@ -104,7 +108,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-extrabold truncate">{t.title}</p>
-                {t.description && <p className="text-[11px] text-brand-muted truncate mt-0.5">{t.description}</p>}
+                {t.description && <p className="text-[11px] opacity-85 truncate mt-0.5">{t.description}</p>}
               </div>
             </div>
 
@@ -115,7 +119,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   t.action?.onClick();
                   removeToast(t.id);
                 }}
-                className="shrink-0 text-xs font-extrabold text-brand-primary hover:text-brand-primary-hover px-2.5 py-1 rounded-[6px] hover:bg-brand-primary-soft transition-colors cursor-pointer"
+                className="shrink-0 text-xs font-extrabold text-brand-primary-hover px-2.5 py-1 rounded-[6px] bg-white border border-brand-border hover:bg-brand-primary-soft transition-colors cursor-pointer"
               >
                 {t.action.label}
               </button>
@@ -124,7 +128,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => removeToast(t.id)}
-              className="text-stone-400 hover:text-stone-700 p-1 rounded-full transition-colors cursor-pointer"
+              className="opacity-70 hover:opacity-100 p-1 rounded-full transition-opacity cursor-pointer"
               aria-label="إغلاق التنبيه"
             >
               <IconX size={14} />

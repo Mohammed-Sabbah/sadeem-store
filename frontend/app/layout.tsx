@@ -10,12 +10,11 @@ import { AppShell } from '@/components/layout/AppShell';
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  themeColor: '#B8621B',
+  themeColor: '#7253E8',
 };
 
 export const metadata: Metadata = {
-  title: 'سَديم | سوق محلي موثوق — النسخة v7 (Nebula Red · Mobile-First)',
+  title: 'سَدِيم | سوق محلي موثوق',
   description: 'سوق محلي موثوق متعدد التجار في قطاع غزة مع طرد موحد بتوصيل 8 شيكل وحق المعاينة قبل الدفع.',
 };
 
@@ -26,14 +25,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
       <body suppressHydrationWarning>
         <QueryProvider>
           <AuthProvider>

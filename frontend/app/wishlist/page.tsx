@@ -44,7 +44,7 @@ export default function WishlistPage() {
         <div className="flex items-center justify-between pb-3.5 border-b border-brand-border gap-3">
           <div className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight m-0">قائمة المفضلة</h1>
+              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark tracking-tight m-0">قائمة المفضلة</h1>
               <span className="inline-flex items-center justify-center text-[11px] sm:text-xs font-black px-2.5 py-0.5 rounded-full bg-brand-surface border border-brand-border text-brand-primary whitespace-nowrap flex-shrink-0">
                 {items.length} {items.length === 1 ? 'مقتنى' : 'مقتنيات'}
               </span>

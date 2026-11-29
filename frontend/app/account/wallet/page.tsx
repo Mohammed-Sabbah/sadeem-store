@@ -254,7 +254,7 @@ export default function CustomerWalletPage() {
           <span className="text-[11px] font-bold text-brand-primary block">
             حسابي
           </span>
-          <h1 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight m-0">
+          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark tracking-tight m-0">
             محفظة سَدِيم الرقمية
           </h1>
         </div>
@@ -273,21 +273,21 @@ export default function CustomerWalletPage() {
         {/* RIGHT HUB: Hero Balance (5 cols) */}
         <div className="lg:col-span-5 space-y-5">
           {/* 1. Cosmic Luxury Balance Hero Card */}
-          <div className="bg-gradient-to-br from-[#1C1917] via-[#241F1B] to-[#2B231D] text-white rounded-[14px] p-5 sm:p-7 shadow-xl space-y-5 relative overflow-hidden border border-white/10">
+          <div className="bg-brand-primary-soft text-brand-dark rounded-[14px] p-5 sm:p-6 space-y-4 relative overflow-hidden border border-brand-primary-border">
             {/* Subtle Ambient Cosmic Glow */}
             <div className="absolute top-0 right-0 w-48 h-48 bg-brand-primary/20 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16" />
             <div className="absolute bottom-0 left-0 w-36 h-36 bg-brand-trust/20 rounded-full blur-2xl pointer-events-none -ml-12 -mb-12" />
 
             <div className="flex items-center justify-between relative z-10 flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-[8px] bg-white/10 border border-white/10 flex items-center justify-center text-sm shadow-xs text-brand-gold">
+                <span className="w-8 h-8 rounded-[8px] bg-white border border-brand-border flex items-center justify-center text-sm shadow-xs text-brand-primary-hover">
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
                     <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
                     <path d="M18 12a2 2 0 0 0 0 4h4v-4z" />
                   </svg>
                 </span>
-                <span className="text-xs font-bold text-white/90">
+                <span className="text-xs font-bold text-brand-muted">
                   رصيد المحفظة
                 </span>
               </div>
@@ -303,25 +303,25 @@ export default function CustomerWalletPage() {
             {/* Live Grand Total Balance */}
             <div className="relative z-10 space-y-2">
               <div className="flex items-baseline gap-2">
-                <span className="text-4xl sm:text-5xl font-black tracking-tight font-mono text-white">
+                <span className="text-4xl sm:text-5xl font-black tracking-tight tabular-nums text-brand-dark">
                   {isLoadingWallet ? '...' : totalBalance.toFixed(2)}
                 </span>
-                <span className="text-lg font-bold text-brand-gold">₪ شيكل</span>
+                <span className="text-lg font-bold text-brand-primary-hover">₪ شيكل</span>
               </div>
 
               {/* Balance Breakdown Disambiguation Pills */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-white/80">
-                <span className="inline-flex items-center gap-1.5 bg-white/10 px-2.5 py-1 rounded-[6px] border border-white/10">
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-brand-muted">
+                <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-[8px] border border-brand-border text-brand-muted">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
                   <span>قابل للسحب:</span>
-                  <strong className="text-white font-mono">{withdrawableBalance.toFixed(2)} ₪</strong>
+                  <strong className="text-brand-dark tabular-nums">{withdrawableBalance.toFixed(2)} ₪</strong>
                 </span>
 
                 {storeCreditBalance > 0 && (
-                  <span className="inline-flex items-center gap-1.5 bg-white/10 px-2.5 py-1 rounded-[6px] border border-white/10">
+                  <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-[8px] border border-brand-border text-brand-muted">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
                     <span>رصيد المشتريات:</span>
-                    <strong className="text-brand-gold font-mono">{storeCreditBalance.toFixed(2)} ₪</strong>
+                    <strong className="text-brand-primary-hover font-mono">{storeCreditBalance.toFixed(2)} ₪</strong>
                   </span>
                 )}
               </div>
@@ -341,7 +341,7 @@ export default function CustomerWalletPage() {
               <button
                 type="button"
                 onClick={() => setActiveForm('withdraw')}
-                className="h-11 sm:h-12 px-6 rounded-[8px] bg-white/10 hover:bg-white/20 text-white border border-white/15 font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
+                className="h-11 sm:h-12 px-6 rounded-[8px] bg-white hover:bg-brand-bg text-brand-dark border border-brand-border font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
               >
                 <span>سحب كاش</span>
               </button>

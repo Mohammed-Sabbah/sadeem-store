@@ -366,7 +366,7 @@ export default function OrdersPage() {
         {/* Page Header */}
         <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-brand-border/60 pb-5">
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-brand-dark tracking-tight m-0">
+            <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark tracking-tight m-0">
               طلباتي وشحناتي الموحدة
             </h1>
             <p className="text-xs sm:text-sm text-brand-muted mt-1 m-0">
@@ -606,7 +606,7 @@ export default function OrdersPage() {
                         <button
                           type="button"
                           onClick={() => setConfirmCancelGroupId(parcel.orderGroupId)}
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold transition-all cursor-pointer active:scale-95"
+                          className="px-3 py-1.5 rounded-lg border border-brand-rose-border text-brand-rose hover:bg-brand-rose-soft text-xs font-bold transition-all cursor-pointer active:scale-95"
                         >
                           إلغاء الطلب الموحد
                         </button>
@@ -628,7 +628,7 @@ export default function OrdersPage() {
                       <button
                         type="button"
                         onClick={() => openDrawerForParcel(parcel)}
-                        className="px-4 py-1.5 rounded-lg bg-brand-dark hover:bg-black text-white text-xs font-bold transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                        className="px-4 py-1.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
                       >
                         <span>تفاصيل الفاتورة</span>
                         <span>←</span>

@@ -7,13 +7,13 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 export function Badge({ className, variant = 'neutral', size = 'md', children, ...props }: BadgeProps) {
-  const baseStyles = 'inline-flex items-center gap-1.5 font-bold tracking-tight rounded-full transition-colors';
+  const baseStyles = 'inline-flex items-center gap-1.5 font-bold tracking-tight rounded-[6px] transition-colors';
 
   const variants = {
-    discount: 'bg-brand-primary-soft text-brand-primary border border-brand-primary/20',
-    trust: 'bg-brand-trust-soft text-brand-trust border border-brand-trust/30',
-    neutral: 'bg-brand-surface text-brand-muted border border-brand-border',
-    glow: 'bg-[#F7F1E6] text-[#B08D57] border border-[#B08D57]/30',
+    discount: 'bg-brand-rose-soft text-brand-rose border border-brand-rose-border',
+    trust: 'bg-brand-trust-soft text-brand-trust border border-[#BDE5D1]',
+    neutral: 'bg-brand-bg text-brand-muted border border-brand-border',
+    glow: 'bg-brand-primary-soft text-brand-primary-hover border border-brand-primary-border',
     outline: 'bg-transparent text-brand-dark border border-brand-border',
   };
 

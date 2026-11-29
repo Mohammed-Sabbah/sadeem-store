@@ -5,63 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
+import { cartOptions } from '@/features/cart/cart.types';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { HybridAddressPicker, type AddressFormData } from '@/features/checkout/components/HybridAddressPicker';
 import { orderService } from '@/features/orders/services/order.service';
 import { walletService } from '@/features/wallet/services/wallet.service';
-import { getGoogleMapsUrl, calculateHaversineDistance, GAZA_REGIONS_CLIENT } from '@/shared/lib/geolocation';
-
-interface Governorate {
-  id: string;
-  name: string;
-  active: boolean;
-  badge: string;
-  cities: string[];
-}
-
-const PALESTINE_GAZA_GOVERNORATES: Governorate[] = [
-  {
-    id: 'central',
-    name: 'المحافظة الوسطى',
-    active: true,
-    badge: 'طرد موحد · تغطية فورية',
-    cities: [
-      'دير البلح',
-      'مخيم النصيرات',
-      'الزوايدة',
-      'مخيم البريج',
-      'مخيم المغازي',
-    ],
-  },
-  {
-    id: 'khanyounis',
-    name: 'محافظة خان يونس',
-    active: true,
-    badge: 'تغطية متوفرة',
-    cities: ['مدينة خان يونس والبلد', 'مخيم خان يونس والأمل', 'القرارة', 'بني سهيلا والشرقية', 'المواصي - خان يونس'],
-  },
-  {
-    id: 'gaza_city',
-    name: 'محافظة غزة',
-    active: true,
-    badge: 'تغطية متوفرة',
-    cities: ['الرمال وتل الهوا', 'الشجاعية والدرج والتفاح', 'الزيتون والصبرة', 'الشيخ رضوان والنصر'],
-  },
-  {
-    id: 'north',
-    name: 'محافظة شمال غزة',
-    active: true,
-    badge: 'تغطية متوفرة',
-    cities: ['جباليا ومخيمها', 'بيت لاهيا', 'بيت حانون'],
-  },
-  {
-    id: 'rafah',
-    name: 'محافظة رفح',
-    active: true,
-    badge: 'تغطية متوفرة',
-    cities: ['مدينة رفح والبلد', 'تل السلطان والمخيم', 'الشابورة والبرازيل', 'المواصي - رفح'],
-  },
-];
+import { getGoogleMapsUrl } from '@/shared/lib/geolocation';
 
 interface SavedAddress {
   id: string;
@@ -77,8 +26,6 @@ interface SavedAddress {
   isDefault?: boolean;
 }
 
-const INITIAL_SAVED_ADDRESSES: SavedAddress[] = [];
-
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, subtotal, deliveryFee, revision, canCheckout, error: cartError, refreshCart } = useCart();
@@ -91,48 +38,38 @@ export default function CheckoutPage() {
     }
   }, [isLoading, isAuthenticated, router]);
 
-  // Saved Addresses State
-  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(INITIAL_SAVED_ADDRESSES);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>('');
-
-  // Adaptive Address Drawer / Modal State
   const [addressDrawerOpen, setAddressDrawerOpen] = useState<boolean>(false);
   const [drawerMode, setDrawerMode] = useState<'list' | 'add'>('list');
-
-  // Form State for Adding New Address (3-Tier Hierarchy)
-  const [newRecipientName, setNewRecipientName] = useState<string>(user?.name || '');
-  const [newPhone, setNewPhone] = useState<string>(user?.phone || '');
-  const [selectedGovId, setSelectedGovId] = useState<string>('central');
-  const [selectedCity, setSelectedCity] = useState<string>(user?.city || 'دير البلح');
-  const [newAddressDetails, setNewAddressDetails] = useState<string>('');
-  const [newTag, setNewTag] = useState<string>('المنزل');
-  // Form State for Adding New Address with Hybrid GPS Picker
   const [pickerData, setPickerData] = useState<AddressFormData | null>(null);
+  const [addressFormError, setAddressFormError] = useState<string | null>(null);
 
-  // Payment & Bill States - PREPAID ONLY (No COD)
   const [paymentMethod, setPaymentMethod] = useState<'jawwal' | 'wallet'>('wallet');
   const [orderError, setOrderError] = useState<string | null>(null);
   const [billSheetOpen, setBillSheetOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState(user?.walletBalance ?? 0);
-  const [jawwalPhone, setJawwalPhone] = useState(user?.phone || '0599123456');
 
   // Fetch live wallet balance on mount
   useEffect(() => {
-    walletService.getWallet().then((res) => {
-      if (res.success && res.data) {
-        const spendable = (res.data.withdrawableBalance || 0) + (res.data.storeCreditBalance || 0) || res.data.balance || 0;
-        setWalletBalance(spendable);
-      }
-    }).catch(() => {});
+    walletService
+      .getWallet()
+      .then((res) => {
+        if (res.success && res.data) {
+          const spendable =
+            (res.data.withdrawableBalance || 0) + (res.data.storeCreditBalance || 0) ||
+            res.data.balance ||
+            0;
+          setWalletBalance(spendable);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Sync authenticated user data
   useEffect(() => {
     if (user) {
       if (user.walletBalance !== undefined) setWalletBalance(user.walletBalance);
-      if (user.phone) {
-        setJawwalPhone(user.phone);
-      }
       if (user.addresses && user.addresses.length > 0) {
         const mapped: SavedAddress[] = user.addresses.map((a, idx) => ({
           id: a._id || `user-addr-${idx}`,
@@ -143,13 +80,12 @@ export default function CheckoutPage() {
           governorateName: a.governorate || 'المحافظة الوسطى',
           city: a.city || 'دير البلح',
           details: a.detailedAddress,
-          coordinates: (a as any).coordinates,
+          coordinates: (a as { coordinates?: { lat: number; lng: number } }).coordinates,
           isDefault: a.isDefault,
         }));
         setSavedAddresses(mapped);
         const def = mapped.find((m) => m.isDefault);
-        if (def) setSelectedAddressId(def.id);
-        else setSelectedAddressId(mapped[0].id);
+        setSelectedAddressId(def ? def.id : mapped[0].id);
       } else if (user.address) {
         const userAddr: SavedAddress = {
           id: 'user-addr-profile',
@@ -171,31 +107,19 @@ export default function CheckoutPage() {
     }
   }, [user]);
 
-  // 3-second undo countdown toast state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [countdown, setCountdown] = useState<number>(3);
   const [timerId, setTimerId] = useState<NodeJS.Timeout | null>(null);
 
-  // Active address & dynamic distance delivery fee
-  const activeSelectedAddress = savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0];
+  const activeSelectedAddress =
+    savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0] || null;
 
-  // Central hub coordinates (Deir al-Balah hub: 31.418, 34.351)
-  const HUB_CENTER = { lat: 31.418, lng: 34.351 };
-  const targetCoord = activeSelectedAddress?.coordinates || HUB_CENTER;
-  const distanceKm = calculateHaversineDistance(
-    HUB_CENTER.lat,
-    HUB_CENTER.lng,
-    targetCoord.lat,
-    targetCoord.lng
-  );
-
-  // Dynamic fee: 2 ₪ per km, min 7 ₪, max 80 ₪ (matches delivery.config.js)
   const dynamicDeliveryFee = deliveryFee;
-
   const baseTotal = subtotal + dynamicDeliveryFee;
   const gatewayFee = paymentMethod === 'jawwal' ? Math.round(baseTotal * 0.03) : 0;
   const grandTotal = baseTotal + gatewayFee;
   const isWalletSufficient = walletBalance >= grandTotal;
+  const shortfallAmount = Math.max(0, grandTotal - walletBalance);
 
   useEffect(() => {
     return () => {
@@ -205,8 +129,14 @@ export default function CheckoutPage() {
 
   const handleSaveNewAddress = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!pickerData || !pickerData.recipientName.trim() || !pickerData.phone.trim() || !pickerData.detailedAddress.trim()) {
-      alert('يرجى ملء جميع الحقول الإلزامية للعنوان (الاسم، الهاتف، والعنوان بالتفصيل)');
+    setAddressFormError(null);
+    if (
+      !pickerData ||
+      !pickerData.recipientName.trim() ||
+      !pickerData.phone.trim() ||
+      !pickerData.detailedAddress.trim()
+    ) {
+      setAddressFormError('يرجى ملء جميع الحقول الإلزامية للعنوان (الاسم، الهاتف، والعنوان بالتفصيل)');
       return;
     }
 
@@ -238,7 +168,6 @@ export default function CheckoutPage() {
       return;
     }
 
-    // 1. Validate delivery address
     const addressParts = [
       activeSelectedAddress.governorateName,
       activeSelectedAddress.city,
@@ -249,7 +178,6 @@ export default function CheckoutPage() {
       fullAddress = `${fullAddress} - المحافظة الوسطى، قطاع غزة`;
     }
 
-    // 2. Validate phone
     const phone = (activeSelectedAddress.phone || user?.phone || '').trim();
     if (!/^\+?[0-9\s()-]{8,20}$/.test(phone)) {
       setOrderError('يرجى التأكد من كتابة رقم هاتف صحيح للتوصيل (8 أرقام على الأقل)');
@@ -257,7 +185,6 @@ export default function CheckoutPage() {
       return;
     }
 
-    // 3. Validate and sanitize items (Ticket 06)
     if (!items || items.length === 0) {
       setOrderError('سلة الشراء فارغة. يرجى إضافة منتجات للمتابعة.');
       setIsSubmitting(false);
@@ -268,12 +195,16 @@ export default function CheckoutPage() {
     for (const it of items) {
       const vId = it.selectedVariantId || it.product.variantId;
       if (!vId) {
-        setOrderError(`الصنف "${it.product.title}" يفتقر لتحديد المتغير (المقاس/اللون). يرجى حذفه وإعادة اختياره من المتجر.`);
+        setOrderError(
+          `الصنف "${it.product.title}" يفتقر لتحديد المتغير (المقاس/اللون). يرجى حذفه وإعادة اختياره من المتجر.`
+        );
         setIsSubmitting(false);
         return;
       }
       if (!/^[0-9a-fA-F]{24}$/.test(vId)) {
-        setOrderError(`الصنف "${it.product.title}" يحتوي على معرف غير صالح. يرجى حذفه وإعادة اختياره.`);
+        setOrderError(
+          `الصنف "${it.product.title}" يحتوي على معرف غير صالح. يرجى حذفه وإعادة اختياره.`
+        );
         setIsSubmitting(false);
         return;
       }
@@ -285,7 +216,6 @@ export default function CheckoutPage() {
       quantity,
     }));
 
-    // 4. Send real API call to backend
     const res = await orderService.placeOrder({
       ownerId: user.id,
       cartRevision: revision,
@@ -303,31 +233,41 @@ export default function CheckoutPage() {
       return;
     }
 
-    // 5. Extract real order IDs from response
     const createdGroup = res.data.order.createdOrderGroup;
     const createdOrders = res.data.order.createdOrders;
-    const realOrderId = createdGroup?._id || createdOrders?.[0]?.orderGroupId || createdOrders?.[0]?._id;
+    const realOrderId =
+      createdGroup?._id || createdOrders?.[0]?.orderGroupId || createdOrders?.[0]?._id;
 
-    // 6. Refresh live wallet balance
     try {
       const wRes = await walletService.getWallet();
       if (wRes.success && wRes.data) {
-        const spendable = (wRes.data.withdrawableBalance || 0) + (wRes.data.storeCreditBalance || 0) || wRes.data.balance || 0;
+        const spendable =
+          (wRes.data.withdrawableBalance || 0) + (wRes.data.storeCreditBalance || 0) ||
+          wRes.data.balance ||
+          0;
         setWalletBalance(spendable);
         if (user) {
           updateUser({ walletBalance: spendable });
         }
       }
-    } catch {}
+    } catch {
+      // ignore wallet refresh failure
+    }
 
-    // 7. Clear cart and route to order success
     await refreshCart();
     router.push(`/order-success?orderId=${realOrderId}`);
   };
 
   const handleStartOrder = () => {
     setOrderError(null);
-    if (!canCheckout) { setOrderError('راجع السلة قبل تأكيد الطلب'); return; }
+    if (!activeSelectedAddress) {
+      setOrderError('يرجى إضافة عنوان التوصيل أولاً');
+      return;
+    }
+    if (!canCheckout) {
+      setOrderError('راجع السلة قبل تأكيد الطلب');
+      return;
+    }
     setIsSubmitting(true);
     setCountdown(3);
 
@@ -356,399 +296,380 @@ export default function CheckoutPage() {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <main className="max-w-[1240px] mx-auto px-4 py-24 text-center font-almarai">
+      <main className="max-w-[1180px] mx-auto px-4 py-24 text-center font-almarai">
         <div className="w-10 h-10 rounded-full border-2 border-brand-primary border-t-transparent animate-spin mx-auto mb-4" />
-        <p className="text-xs sm:text-sm text-brand-muted">جاري التحقق من الحساب ونقلك لمتابعة إتمام الطلب...</p>
+        <p className="text-xs sm:text-sm text-brand-muted">
+          جارٍ التحقق من الحساب ونقلك لمتابعة إتمام الطلب...
+        </p>
       </main>
     );
   }
 
-  return (
-    <main className="max-w-[1240px] mx-auto px-4 py-4 sm:py-6 pb-28 text-right font-almarai">
-      {/* 1. COMPACT PAGE HEADER STRIP */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-brand-border">
-        <div>
-          <h1 className="text-lg sm:text-xl font-extrabold text-brand-dark m-0">تأكيد الطلب والسداد</h1>
-          <p className="text-xs text-brand-muted m-0 mt-0.5">طرد سَدِيم الموحد للمحافظة الوسطى · توصيل 10 ₪ فقط</p>
-        </div>
+  const totalPieces = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  return (
+    <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right font-almarai w-full">
+      {/* Page Heading */}
+      <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 mb-5">
+        <div>
+          <h1 className="font-alexandria text-[22px] min-[801px]:text-[26px] font-bold leading-[1.4] text-brand-dark m-0">
+            إتمام الطلب
+          </h1>
+          <p className="text-xs sm:text-sm text-brand-muted m-0 mt-0.5">
+            طرد سَدِيم الموحد · توصيل {dynamicDeliveryFee} ₪ ومعاينة عند الاستلام
+          </p>
+        </div>
         <Link
           href="/cart"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-surface border border-brand-border text-xs font-bold text-brand-dark hover:text-brand-primary hover:border-brand-primary transition-colors no-underline"
+          className="inline-flex items-center gap-1.5 min-h-[44px] text-xs sm:text-sm font-bold text-brand-primary-hover hover:underline underline-offset-4 no-underline"
         >
-          <span>←</span>
-          <span>العودة للسلة</span>
+          <span>تعديل السلة</span>
+          <span aria-hidden="true">←</span>
         </Link>
       </div>
 
-      {/* 2. COMPACT THREE-STEP STEPPER */}
-      <nav className="flex items-center justify-center gap-2 sm:gap-3 mb-4 select-none text-xs font-bold" aria-label="مراحل إتمام الطلب">
-        <Link href="/cart" className="inline-flex items-center gap-1.5 text-brand-trust no-underline">
-          <span className="w-5 h-5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust flex items-center justify-center text-[10px]">
-            ✓
-          </span>
-          <span>السلة</span>
-        </Link>
-
-        <div className="w-6 sm:w-8 h-[1px] bg-brand-border"></div>
-
-        <div className="inline-flex items-center gap-1.5 text-brand-primary font-extrabold">
-          <span className="w-5 h-5 rounded-full bg-brand-primary text-white flex items-center justify-center text-[10px]">
-            2
-          </span>
-          <span>الشحن والسداد</span>
-        </div>
-
-        <div className="w-6 sm:w-8 h-[1px] bg-brand-border"></div>
-
-        <div className="inline-flex items-center gap-1.5 text-brand-muted">
-          <span className="w-5 h-5 rounded-full bg-brand-surface border border-brand-border text-brand-muted flex items-center justify-center text-[10px]">
-            3
-          </span>
-          <span>التتبع</span>
-        </div>
-      </nav>
-
-      {/* 3. SERENE UNIFIED PARCEL TRUST BANNER */}
-      <div className="p-3 sm:px-4 rounded-xl bg-white border border-brand-border-subtle flex items-center gap-2.5 mb-5 shadow-xs" aria-label="ميثاق طرد سَدِيم الموحد">
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust/20 text-xs font-bold whitespace-nowrap flex-shrink-0">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          </svg>
-          <span>طرد موحد 10 ₪</span>
-        </span>
-        <span className="text-xs text-brand-muted font-medium leading-relaxed">
-          تُجمع طلبياتك من كافة متاجر الوسطى في شحنة واحدة مع حق المعاينة عند الباب قبل الدفع.
-        </span>
-      </div>
-
-      {/* 4. TWO-COLUMN RESPONSIVE LAYOUT */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* RIGHT COLUMN: MAIN FORM FLOW (8 cols) */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-5">
-          {/* CARD 1: DELIVERY DESTINATION & ADDRESS SELECTION */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-brand-border shadow-xs flex flex-col gap-3.5">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border">
-              <h2 className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-brand-dark m-0">
-                <span className="w-5 h-5 rounded-full bg-brand-primary text-white text-xs font-bold flex items-center justify-center">1</span>
-                <span>وجهة التوصيل والمستلم</span>
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerMode('add');
-                  setAddressDrawerOpen(true);
-                }}
-                className="text-xs font-extrabold text-brand-primary hover:text-brand-primary-hover flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0"
+      {/* Main Checkout Grid (CHECKOUT-DEMO-03) */}
+      <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18rem,36%,25rem)] items-start gap-4 min-[801px]:gap-6">
+        {/* Start Column: Address + Product Review */}
+        <div className="space-y-4 min-w-0">
+          {/* 1. Delivery Address Section */}
+          <section
+            aria-labelledby="checkout-address-title"
+            className="p-4 sm:p-5 rounded-[14px] border border-brand-border bg-white"
+          >
+            <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+              <h2
+                id="checkout-address-title"
+                className="m-0 text-base font-extrabold text-brand-dark"
               >
-                <span>＋ عنوان جديد</span>
-              </button>
+                عنوان التوصيل
+              </h2>
+              <div className="flex items-center gap-3">
+                {savedAddresses.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerMode('list');
+                      setAddressDrawerOpen(true);
+                    }}
+                    className="min-h-[44px] px-1 border-0 bg-transparent text-xs sm:text-sm font-bold text-brand-primary-hover hover:underline cursor-pointer"
+                  >
+                    تغيير
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerMode('add');
+                    setAddressDrawerOpen(true);
+                  }}
+                  className={`min-h-[44px] border-0 text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                    !activeSelectedAddress
+                      ? 'px-3.5 rounded-[8px] bg-brand-primary-soft text-brand-primary-hover hover:bg-[#E5DDFF]'
+                      : 'px-1 bg-transparent text-brand-primary-hover hover:underline'
+                  }`}
+                >
+                  إضافة عنوان
+                </button>
+              </div>
             </div>
 
-            {/* Active Selected Address Summary Box */}
-            <div
-              className="p-3.5 rounded-xl bg-brand-surface border border-brand-border hover:border-brand-primary/40 cursor-pointer transition-colors shadow-xs flex flex-col gap-2"
-              onClick={() => {
-                setDrawerMode('list');
-                setAddressDrawerOpen(true);
-              }}
-              title="انقر لتغيير العنوان أو إضافة عنوان جديد"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-md bg-white border border-brand-border text-[11px] font-extrabold text-brand-dark">
+            {activeSelectedAddress ? (
+              <div className="p-3.5 rounded-[10px] border border-brand-border bg-brand-bg space-y-1.5">
+                <div className="flex items-center flex-wrap gap-2">
+                  <strong className="text-sm font-extrabold text-brand-dark">
+                    {activeSelectedAddress.city}
+                  </strong>
+                  <span className="px-2 py-0.5 rounded-[6px] bg-white border border-brand-border text-[11px] font-bold text-brand-primary-hover">
                     {activeSelectedAddress.tag}
                   </span>
-                  <span className="text-[11px] text-brand-trust font-bold flex items-center gap-1">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                    <span>معتمد للتوصيل الموحد</span>
+                </div>
+                <p className="m-0 text-xs sm:text-sm text-brand-muted leading-relaxed">
+                  {activeSelectedAddress.governorateName} — {activeSelectedAddress.details}
+                </p>
+                <div className="flex items-center justify-between flex-wrap gap-2 pt-1 text-xs text-brand-muted">
+                  <span>
+                    المستلم: <strong className="text-brand-dark">{activeSelectedAddress.recipientName}</strong> · رقم التوصيل{' '}
+                    <bdi dir="ltr" className="font-bold text-brand-dark">
+                      {activeSelectedAddress.phone}
+                    </bdi>
                   </span>
-                </div>
-
-                <span className="text-xs font-bold text-brand-primary">
-                  تغيير ‹
-                </span>
-              </div>
-
-              <div className="text-xs sm:text-sm font-extrabold text-brand-dark">
-                {activeSelectedAddress.recipientName} · <span dir="ltr">{activeSelectedAddress.phone}</span>
-              </div>
-
-              <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-brand-muted leading-relaxed">
-                <span>
-                  {activeSelectedAddress.governorateName} · {activeSelectedAddress.city} — {activeSelectedAddress.details}
-                </span>
-                {activeSelectedAddress.coordinates && (
-                  <a
-                    href={getGoogleMapsUrl(activeSelectedAddress.coordinates.lat, activeSelectedAddress.coordinates.lng)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-brand-primary hover:underline bg-brand-surface px-2 py-0.5 rounded border border-brand-border"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <span>📍</span>
-                    <span>الموقع على خرائط جوجل</span>
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* CARD 2: PAYMENT METHODS */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-brand-border shadow-xs flex flex-col gap-3.5">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border">
-              <h2 className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-brand-dark m-0">
-                <span className="w-5 h-5 rounded-full bg-brand-primary text-white text-xs font-bold flex items-center justify-center">2</span>
-                <span>طريقة السداد المعتمدة (دفع مسبق)</span>
-              </h2>
-              <span className="text-xs font-bold text-brand-muted">
-                {paymentMethod === 'jawwal' && 'جوال باي'}
-                {paymentMethod === 'wallet' && 'محفظة سَدِيم'}
-              </span>
-            </div>
-
-            {/* Payment Options Grid (Prepaid Only) */}
-            <div className="space-y-2.5">
-              {/* Option 1: Jawwal Pay */}
-              <div
-                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
-                  paymentMethod === 'jawwal'
-                    ? 'bg-brand-primary-soft/40 border-brand-primary shadow-xs'
-                    : 'bg-white border-brand-border hover:border-brand-primary/30'
-                }`}
-                /* Jawwal Pay disabled pending backend implementation */
-              >
-                <div className={`w-4 h-4 rounded-full border flex items-center justify-center mt-0.5 flex-shrink-0 ${
-                  paymentMethod === 'jawwal' ? 'border-brand-primary bg-brand-primary' : 'border-brand-border bg-white'
-                }`}>
-                  {paymentMethod === 'jawwal' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm font-extrabold text-brand-dark">جوال باي (Jawwal Pay)</span>
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">قريباً · قيد الربط الفني</span>
-                  </div>
-                  <div className="text-[11px] text-brand-muted mt-0.5 leading-relaxed">
-                    سداد مسبق فوري وآمن عبر تطبيق جوال باي بهاتفك (+3% رسوم بوابة)
-                  </div>
-                </div>
-              </div>
-
-              {/* Option 2: Wallet */}
-              <div
-                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
-                  paymentMethod === 'wallet'
-                    ? 'bg-brand-primary-soft/40 border-brand-primary shadow-xs'
-                    : 'bg-white border-brand-border hover:border-brand-primary/30'
-                }`}
-                onClick={() => setPaymentMethod('wallet')}
-              >
-                <div className={`w-4 h-4 rounded-full border flex items-center justify-center mt-0.5 flex-shrink-0 ${
-                  paymentMethod === 'wallet' ? 'border-brand-primary bg-brand-primary' : 'border-brand-border bg-white'
-                }`}>
-                  {paymentMethod === 'wallet' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm font-extrabold text-brand-dark">محفظة سَدِيم الرقمية</span>
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-brand-primary-soft text-brand-primary border border-brand-primary/20">رصيدك: {walletBalance} ₪</span>
-                  </div>
-                  <div className="text-[11px] text-brand-muted mt-0.5 leading-relaxed">
-                    سداد مسبق بنقرة واحدة بدون أي عمولات إضافية
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Sub-Panel 2: Wallet */}
-            {paymentMethod === 'wallet' && (
-              <div className="p-4 rounded-xl bg-brand-surface border border-brand-border flex flex-col gap-2.5">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="text-brand-muted">رصيد محفظتك المتاح:</span>
-                  <span className="text-brand-trust">0% رسوم بوابة</span>
-                </div>
-
-                <div className="text-2xl font-black text-brand-primary">
-                  {walletBalance} <span className="text-sm font-bold">₪</span>
-                </div>
-
-                <div className="text-xs leading-relaxed">
-                  {isWalletSufficient ? (
-                    <span className="text-brand-trust font-semibold flex items-center gap-1">
-                      <span>✓ رصيدك يغطي كامل الفاتورة ({grandTotal} ₪) ويُخصم فوراً عند تأكيد الطلب.</span>
-                    </span>
-                  ) : (
-                    <span className="text-brand-primary font-semibold">
-                      رصيدك الحالي ({walletBalance} ₪) يغطي جزءاً من الطلب. يُرجى شحن المحفظة أو الدفع كاش عند الاستلام.
-                    </span>
+                  {activeSelectedAddress.coordinates && (
+                    <a
+                      href={getGoogleMapsUrl(
+                        activeSelectedAddress.coordinates.lat,
+                        activeSelectedAddress.coordinates.lng
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-bold text-brand-primary-hover hover:underline"
+                    >
+                      عرض على الخريطة
+                    </a>
                   )}
                 </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-brand-border-subtle flex-wrap gap-2">
-                  <span className="text-[11px] text-brand-subtle">لإيداع رصيد فعلي في محفظتك:</span>
-                  <Link href="/account" className="text-xs font-bold text-brand-primary hover:underline">
-                    شحن الرصيد عبر لوحة الحساب ←
-                  </Link>
-                </div>
               </div>
+            ) : (
+              <p className="m-0 text-xs sm:text-sm text-brand-muted">
+                أضف عنوان التوصيل لتتمكن من تأكيد الطلب والدفع.
+              </p>
             )}
+          </section>
 
-            {/* Sub-Panel 3: Jawwal Pay */}
-            {paymentMethod === 'jawwal' && (
-              <div className="p-4 rounded-xl bg-brand-surface border border-brand-border flex flex-col gap-2.5">
-                <div className="text-xs sm:text-sm font-bold text-brand-dark">السداد عبر محفظة جوال باي (Jawwal Pay)</div>
-                <div className="text-xs text-brand-muted leading-relaxed">
-                  سيتم إرسال طلب سداد فوري إلى حسابك في جوال باي لتأكيد الدفع عبر تطبيق الهاتف.
-                </div>
+          {/* 2. Product Review (Collapsible on mobile, open by default on desktop) */}
+          <details
+            open
+            className="p-4 sm:p-5 rounded-[14px] border border-brand-border bg-white group"
+          >
+            <summary className="list-none cursor-pointer flex items-center justify-between gap-2 text-base font-extrabold text-brand-dark min-h-[36px]">
+              <span>
+                مراجعة المنتجات{' '}
+                <span className="text-xs font-bold text-brand-muted">({totalPieces} قطعة)</span>
+              </span>
+              <svg
+                className="w-4 h-4 text-brand-muted transition-transform group-open:rotate-180"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
 
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-bold text-brand-dark">رقم محفظة جوال باي:</label>
-                  <input
-                    type="tel"
-                    dir="ltr"
-                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary text-right"
-                    value={jawwalPhone}
-                    onChange={(e) => setJawwalPhone(e.target.value)}
-                    placeholder="059xxxxxxx"
-                  />
-                </div>
-
-                <div className="text-[11px] text-brand-primary font-bold">
-                  +3% رسوم بوابة الدفع الإلكتروني ({gatewayFee} ₪)
-                </div>
-              </div>
-            )}
-          </div>
+            <ul className="m-0 mt-3 pt-3 border-t border-brand-border p-0 list-none divide-y divide-brand-border">
+              {items.map((item, idx) => {
+                const options = cartOptions(item);
+                return (
+                  <li
+                    key={`${item.product.id}-${item.selectedVariantId || ''}-${item.selectedSize || ''}-${item.selectedColor || ''}-${idx}`}
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3"
+                  >
+                    <div className="w-12 h-12 rounded-[8px] border border-brand-border bg-brand-bg shrink-0 overflow-hidden">
+                      <img
+                        src={(item.product.image && item.product.image.trim()) || '/placeholder_product.svg'}
+                        alt={item.product.title}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-brand-dark truncate">
+                        {item.product.title}
+                      </div>
+                      <div className="text-[11px] text-brand-muted flex flex-wrap gap-x-2">
+                        {options.length > 0 && (
+                          <span>{options.map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>
+                        )}
+                        <span>الكمية: <bdi>{item.quantity}</bdi></span>
+                      </div>
+                    </div>
+                    <strong className="text-xs sm:text-sm font-extrabold text-brand-dark whitespace-nowrap tabular-nums">
+                      <bdi>{(item.product.price * item.quantity).toLocaleString('en-US')} ₪</bdi>
+                    </strong>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
         </div>
 
-        {/* LEFT COLUMN: STICKY ORDER MINI-SUMMARY (4 cols) */}
-        <aside className="lg:col-span-5 xl:col-span-4 sticky top-20" aria-label="ملخص الفاتورة">
-          <div className="p-5 rounded-2xl bg-white border border-brand-border shadow-xs flex flex-col gap-4">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border">
-              <h2 className="text-base font-extrabold text-brand-dark m-0">ملخص الحساب والفاتورة</h2>
-              <span className="text-xs font-bold text-brand-muted">
-                {items.length} {items.length === 1 ? 'منتج' : 'منتجات'}
-              </span>
+        {/* End Column: Order Summary & Payment */}
+        <aside
+          aria-label="ملخص الطلب والدفع"
+          className="p-4 sm:p-6 rounded-[14px] border border-brand-border bg-white space-y-4 min-[801px]:sticky min-[801px]:top-24"
+        >
+          <h2 className="m-0 text-base sm:text-lg font-extrabold text-brand-dark">
+            ملخص الطلب
+          </h2>
+
+          <dl className="m-0 grid gap-2.5 text-xs sm:text-sm">
+            <div className="flex items-baseline justify-between">
+              <dt className="text-brand-muted">مجموع المنتجات</dt>
+              <dd className="m-0 font-bold text-brand-dark tabular-nums">
+                <bdi>{subtotal.toLocaleString('en-US')} ₪</bdi>
+              </dd>
             </div>
 
-            {/* Mini Items List */}
-            <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-              {items.map((item, idx) => (
-                <div key={`${item.product.id}-${item.selectedVariantId || ''}-${item.selectedSize || ''}-${item.selectedColor || ''}-${idx}`} className="flex items-center gap-3 p-2 rounded-lg bg-brand-surface border border-brand-border-subtle">
-                  <div className="w-10 h-10 rounded-md bg-white border border-brand-border/60 p-0.5 flex-shrink-0 flex items-center justify-center overflow-hidden">
-                    <img
-                      src={(item.product.image && item.product.image.trim()) || '/placeholder_product.svg'}
-                      alt={item.product.title}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold text-brand-dark truncate" title={item.product.title}>
-                      {item.product.title}
-                    </div>
-                    <div className="text-[10px] text-brand-muted">
-                      {item.product.vendor?.name || 'متجر معتمد'} · الكمية: {item.quantity}
-                    </div>
-                  </div>
-                  <div className="text-xs font-extrabold text-brand-dark whitespace-nowrap">
-                    {item.product.price * item.quantity} ₪
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-baseline justify-between">
+              <dt className="text-brand-muted">التوصيل الموحد للوسطى</dt>
+              <dd className="m-0 font-bold text-brand-dark tabular-nums">
+                <bdi>{dynamicDeliveryFee.toLocaleString('en-US')} ₪</bdi>
+              </dd>
             </div>
 
-            {/* Financial Cost Stack */}
-            <div className="space-y-2 text-xs sm:text-sm pt-2 border-t border-brand-border">
-              <div className="flex items-center justify-between">
-                <span className="text-brand-muted">مجموع المنتجات:</span>
-                <span className="font-bold text-brand-dark">{subtotal} ₪</span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-brand-muted">أجر طرد سَدِيم الموحد:</span>
-                <span className="font-bold text-brand-dark">{dynamicDeliveryFee} ₪</span>
-              </div>
-
-              {gatewayFee > 0 && (
-                <div className="flex items-center justify-between text-brand-primary">
-                  <span>رسوم بوابة جوال باي (3%):</span>
-                  <span className="font-extrabold">+{gatewayFee} ₪</span>
-                </div>
-              )}
-
-              <div className="border-t border-brand-border pt-2 flex items-baseline justify-between">
-                <div>
-                  <span className="text-sm font-extrabold text-brand-dark block">المبلغ المطلوب سداده:</span>
-                  <span className="text-[10px] text-brand-muted">شامل التوصيل للمحافظة الوسطى</span>
-                </div>
-                <div className="text-2xl font-black text-brand-primary">
-                  {grandTotal} <span className="text-sm font-bold">₪</span>
-                </div>
-              </div>
-            </div>
-
-            {orderError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center justify-between">
-                <span>⚠️ {orderError}</span>
-                <button type="button" onClick={() => setOrderError(null)} className="text-red-500 hover:text-red-800 text-sm">✕</button>
+            {gatewayFee > 0 && (
+              <div className="flex items-baseline justify-between text-brand-primary-hover">
+                <dt>رسوم بوابة الدفع (3%)</dt>
+                <dd className="m-0 font-bold tabular-nums">
+                  <bdi>+{gatewayFee} ₪</bdi>
+                </dd>
               </div>
             )}
-            {/* Desktop Action Button */}
-            <div className="hidden lg:block pt-1">
-              <button
-                type="button"
-                className="w-full py-3 px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-sm sm:text-base font-extrabold shadow-md hover:shadow-lg transition-all active:scale-98 flex items-center justify-between cursor-pointer border-0 disabled:opacity-50"
-                onClick={handleStartOrder}
-                disabled={!canCheckout || isSubmitting || (paymentMethod === 'wallet' && !isWalletSufficient)}
+
+            <div className="flex items-baseline justify-between pt-2.5 border-t border-brand-border font-extrabold">
+              <dt className="text-brand-dark text-sm sm:text-base">الإجمالي المستحق</dt>
+              <dd className="m-0 text-xl sm:text-[22px] font-extrabold text-brand-dark tabular-nums">
+                <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+              </dd>
+            </div>
+          </dl>
+
+          {/* Payment Options (PAY-01) */}
+          <section aria-labelledby="checkout-payment-title" className="pt-3 border-t border-brand-border space-y-2.5">
+            <h2 id="checkout-payment-title" className="m-0 text-sm sm:text-base font-extrabold text-brand-dark">
+              طريقة الدفع
+            </h2>
+
+            <div className="grid gap-2">
+              {/* Sadeem Wallet */}
+              <label
+                className={`flex items-center gap-3 min-h-[60px] px-3 py-2.5 rounded-[9px] border cursor-pointer transition-colors ${
+                  paymentMethod === 'wallet'
+                    ? 'border-brand-primary bg-brand-primary-soft'
+                    : 'border-brand-border bg-white hover:border-brand-primary/40'
+                }`}
               >
-                <span>تأكيد وحجز الطلب الآن</span>
-                <span>←</span>
-              </button>
+                <input
+                  type="radio"
+                  name="payment"
+                  value="wallet"
+                  checked={paymentMethod === 'wallet'}
+                  onChange={() => setPaymentMethod('wallet')}
+                  className="w-4 h-4 accent-brand-primary-hover shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <strong className="block text-xs sm:text-sm font-extrabold text-brand-dark">
+                    محفظة سَدِيم
+                  </strong>
+                  <small className="block text-xs text-brand-muted">
+                    الرصيد المتاح <bdi className="font-bold text-brand-dark">{walletBalance.toLocaleString('en-US')} ₪</bdi>
+                  </small>
+                </div>
+                <span className="w-[40px] h-[40px] rounded-[8px] bg-white border border-brand-border grid place-items-center text-brand-primary-hover shrink-0">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="6" width="18" height="15" rx="2" />
+                    <path d="M3 8V5a2 2 0 0 1 2-2h13v3" />
+                    <path d="M21 11h-5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h5M18 14h.01" />
+                  </svg>
+                </span>
+              </label>
+
+              {/* Jawwal Pay (Disabled pending backend gateway integration) */}
+              <div
+                aria-disabled="true"
+                className="flex items-center gap-3 min-h-[60px] px-3 py-2.5 rounded-[9px] border border-brand-border bg-brand-bg opacity-75"
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  value="jawwal"
+                  disabled
+                  checked={paymentMethod === 'jawwal'}
+                  className="w-4 h-4 shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <strong className="text-xs sm:text-sm font-extrabold text-brand-dark">
+                      جوال باي
+                    </strong>
+                    <span className="px-2 py-0.5 rounded-[6px] bg-white border border-brand-border text-[10px] font-bold text-brand-muted">
+                      قريباً
+                    </span>
+                  </div>
+                  <small className="block text-xs text-brand-muted">الدفع عبر البوابة</small>
+                </div>
+                <img
+                  src="/icons/payment/jawwal-pay.png"
+                  alt=""
+                  width={40}
+                  height={40}
+                  className="w-[40px] h-[40px] rounded-[8px] bg-white p-1 object-contain border border-brand-border shrink-0"
+                />
+              </div>
             </div>
 
-            {/* Trust Assurance */}
-            <div className="pt-3 border-t border-brand-border-subtle space-y-1.5 text-[11px] text-brand-muted font-medium">
-              <div className="flex items-center gap-1.5">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-brand-trust">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-                <span>حق المعاينة والتجربة عند الباب مكفول قبل السداد</span>
+            {/* Wallet Shortfall Helper (CHECKOUT-DEMO-03) */}
+            {paymentMethod === 'wallet' && !isWalletSufficient && (
+              <div className="p-3 rounded-[9px] bg-brand-bg border border-brand-border space-y-1.5 text-xs">
+                <p className="m-0 text-brand-rose font-bold">
+                  رصيد محفظة سَدِيم أقل من الإجمالي بـ <bdi>{shortfallAmount.toLocaleString('en-US')} ₪</bdi>.
+                </p>
+                <Link
+                  href="/account/wallet"
+                  className="inline-flex items-center min-h-[36px] font-bold text-brand-primary-hover hover:underline"
+                >
+                  شحن المحفظة ←
+                </Link>
               </div>
-              <div className="flex items-center gap-1.5">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-brand-trust">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-                <span>طرد موحد لكافة المتاجر بمندوب واحد (10 ₪)</span>
-              </div>
+            )}
+          </section>
+
+          {orderError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[9px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs font-bold flex items-center justify-between gap-2"
+            >
+              <span>{orderError}</span>
+              <button
+                type="button"
+                onClick={() => setOrderError(null)}
+                aria-label="إغلاق التنبيه"
+                className="bg-transparent border-0 text-brand-rose cursor-pointer text-sm"
+              >
+                ✕
+              </button>
             </div>
-          </div>
+          )}
+
+          {cartError && (
+            <p role="alert" className="m-0 text-xs font-bold text-brand-rose text-center">
+              {cartError}
+            </p>
+          )}
+
+          {/* Desktop Primary Confirm Button */}
+          <button
+            type="button"
+            onClick={handleStartOrder}
+            disabled={
+              !activeSelectedAddress ||
+              !canCheckout ||
+              isSubmitting ||
+              (paymentMethod === 'wallet' && !isWalletSufficient)
+            }
+            className="hidden min-[801px]:flex w-full min-h-[48px] px-4 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold items-center justify-center gap-2 border-0 cursor-pointer transition-colors"
+          >
+            <span>تأكيد الدفع من محفظة سَدِيم ({grandTotal.toLocaleString('en-US')} ₪)</span>
+          </button>
+
+          <p className="m-0 text-[11px] text-brand-muted leading-relaxed">
+            حق المعاينة والفحص عند الباب مكفول قبل إتمام الاستلام.
+          </p>
         </aside>
       </div>
 
-      {cartError && <p role="alert" className="text-center text-red-600">{cartError}</p>}
       {/* 3-SECOND UNDO COUNTDOWN TOAST */}
       {isSubmitting && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white px-5 py-3 rounded-full text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-4 animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div
+          role="status"
+          className="fixed bottom-20 min-[801px]:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white px-5 py-3 rounded-full text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-4"
+        >
           <div>
             <div className="font-extrabold">
               {countdown > 0
-                ? `جاري تثبيت وحجز طلبك... (${countdown})`
-                : 'جاري سداد الفاتورة واعتماد الشحنة بالسيرفر...'}
+                ? `جارٍ تثبيت طلبك... (${countdown})`
+                : 'جارٍ سداد الفاتورة واعتماد الشحنة...'}
             </div>
-            <div className="text-[11px] text-brand-bg opacity-85">
-              {countdown > 0
-                ? 'لديك 3 ثوانٍ للتراجع إن ضغطت بالخطأ'
-                : 'يرجى الانتظار لحظات لتأكيد العملية بنجاح'}
+            <div className="text-[11px] text-white/80">
+              {countdown > 0 ? 'لديك 3 ثوانٍ للتراجع إن ضغطت بالخطأ' : 'يرجى الانتظار لحظات'}
             </div>
           </div>
           {countdown > 0 ? (
             <button
               type="button"
-              className="px-3 py-1 rounded-full bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover transition-colors cursor-pointer border-0"
               onClick={handleCancelUndo}
+              className="min-h-[36px] px-3 py-1 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer border-0"
             >
               تراجع ✕
             </button>
@@ -758,95 +679,105 @@ export default function CheckoutPage() {
         </div>
       )}
 
-      {/* MOBILE STICKY FLOATING ACTION BAR */}
-      <aside className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-brand-border px-4 py-2.5 shadow-lg flex items-center justify-between" aria-label="شريط تأكيد الطلب للجوال">
-        <div className="cursor-pointer" onClick={() => setBillSheetOpen(true)}>
-          <span className="text-[10px] text-brand-muted block">المطلوب سداده:</span>
-          <div className="text-base font-black text-brand-primary flex items-center gap-1">
-            <span>{grandTotal} ₪</span>
-            <span className="text-[10px] font-bold text-brand-muted bg-brand-surface px-1.5 py-0.5 rounded border border-brand-border">الفاتورة ▴</span>
-          </div>
-        </div>
+      {/* MOBILE STICKY ACTION BAR */}
+      <aside
+        aria-label="شريط تأكيد الطلب للجوال"
+        className="min-[801px]:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-brand-border px-4 py-2.5 shadow-[0_-4px_16px_rgba(23,23,42,0.08)] flex items-center justify-between gap-3"
+      >
+        <button
+          type="button"
+          onClick={() => setBillSheetOpen(true)}
+          className="bg-transparent border-0 p-0 text-right cursor-pointer"
+        >
+          <span className="text-[10px] text-brand-muted block">الإجمالي المستحق</span>
+          <span className="text-base font-extrabold text-brand-dark inline-flex items-center gap-1 tabular-nums">
+            <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+            <span className="text-[10px] font-bold text-brand-primary-hover bg-brand-primary-soft px-1.5 py-0.5 rounded">
+              التفاصيل ▴
+            </span>
+          </span>
+        </button>
 
         <button
           type="button"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-95 border-0 cursor-pointer disabled:opacity-50"
           onClick={handleStartOrder}
-          disabled={!canCheckout || isSubmitting || (paymentMethod === 'wallet' && !isWalletSufficient)}
+          disabled={
+            !activeSelectedAddress ||
+            !canCheckout ||
+            isSubmitting ||
+            (paymentMethod === 'wallet' && !isWalletSufficient)
+          }
+          className="min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold border-0 cursor-pointer transition-colors"
         >
-          <span>تأكيد وحجز الطلب</span>
-          <span>←</span>
+          تأكيد الطلب
         </button>
       </aside>
 
-      {/* ADAPTIVE ADDRESS MANAGEMENT (DRAWER ON MOBILE, MODAL ON DESKTOP) */}
+      {/* ADAPTIVE ADDRESS MANAGEMENT */}
       <BottomSheet
         isOpen={addressDrawerOpen}
         onClose={() => setAddressDrawerOpen(false)}
-        title={drawerMode === 'add' ? 'إضافة عنوان توصيل جديد' : 'عناوين التوصيل بالمحافظة الوسطى'}
+        title={drawerMode === 'add' ? 'إضافة عنوان توصيل جديد' : 'عناوين التوصيل'}
       >
         {drawerMode === 'list' ? (
-          /* VIEW 1: SAVED ADDRESSES LIST */
           <div className="flex flex-col gap-3.5 text-right font-almarai">
             <p className="m-0 text-xs text-brand-muted leading-relaxed">
-              اختر عنوان التوصيل المعتمد لطلبك الحالي في المحافظة الوسطى:
+              اختر عنوان التوصيل المعتمد لطلبك الحالي:
             </p>
 
             <div className="space-y-2.5">
               {savedAddresses.map((addr) => {
                 const isSelected = selectedAddressId === addr.id;
                 return (
-                  <div
+                  <button
                     key={addr.id}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col gap-1.5 ${
-                      isSelected
-                        ? 'bg-brand-primary-soft/40 border-brand-primary shadow-xs'
-                        : 'bg-white border-brand-border hover:border-brand-primary/30'
-                    }`}
+                    type="button"
                     onClick={() => {
                       setSelectedAddressId(addr.id);
                       setAddressDrawerOpen(false);
                     }}
+                    className={`w-full text-right p-3 rounded-[10px] border transition-colors cursor-pointer flex flex-col gap-1 ${
+                      isSelected
+                        ? 'bg-brand-primary-soft border-brand-primary'
+                        : 'bg-white border-brand-border hover:border-brand-primary/40'
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between w-full">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-brand-border text-[11px] font-extrabold text-brand-dark">
+                        <span className="px-2 py-0.5 rounded-[6px] bg-white border border-brand-border text-[11px] font-bold text-brand-dark">
                           {addr.tag}
                         </span>
                         {addr.isDefault && (
-                          <span className="text-[10px] text-brand-muted">(الافتراضي)</span>
+                          <span className="text-[11px] text-brand-primary-hover font-bold">
+                            الافتراضي
+                          </span>
                         )}
                       </div>
-
-                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                        isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white'
-                      }`}>
-                        {isSelected && <span className="text-[10px] font-bold">✓</span>}
-                      </div>
+                      {isSelected && (
+                        <span className="text-xs font-extrabold text-brand-primary-hover">✓</span>
+                      )}
                     </div>
 
                     <div className="text-xs font-extrabold text-brand-dark">
-                      {addr.recipientName} · <span dir="ltr">{addr.phone}</span>
+                      {addr.recipientName} · <bdi dir="ltr">{addr.phone}</bdi>
                     </div>
-
-                    <div className="text-[11px] text-brand-muted leading-relaxed">
+                    <div className="text-[11px] text-brand-muted">
                       {addr.governorateName} · {addr.city} — {addr.details}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
 
             <button
               type="button"
-              className="w-full py-2.5 px-4 rounded-lg bg-brand-surface border border-brand-border hover:border-brand-primary text-brand-dark text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               onClick={() => setDrawerMode('add')}
+              className="w-full min-h-[44px] px-4 rounded-[8px] bg-brand-bg border border-brand-border hover:border-brand-primary text-brand-dark text-xs font-bold cursor-pointer transition-colors"
             >
-              <span>＋ إضافة عنوان توصيل جديد</span>
+              ＋ إضافة عنوان جديد
             </button>
           </div>
         ) : (
-          /* VIEW 2: HYBRID GPS & DROPDOWN ADDRESS PICKER */
           <form onSubmit={handleSaveNewAddress} className="flex flex-col gap-4 text-right font-almarai">
             <HybridAddressPicker
               initialData={{
@@ -858,56 +789,60 @@ export default function CheckoutPage() {
               onAddressChange={(data) => setPickerData(data)}
             />
 
+            {addressFormError && (
+              <p role="alert" className="m-0 text-xs font-bold text-brand-rose">
+                {addressFormError}
+              </p>
+            )}
+
             <div className="flex gap-2 pt-2 border-t border-brand-border">
               <button
                 type="submit"
-                className="flex-1 py-2.5 rounded-lg bg-brand-primary text-white text-xs sm:text-sm font-extrabold hover:bg-brand-primary-hover transition-colors cursor-pointer border-0 shadow-sm"
+                className="flex-1 min-h-[44px] rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs sm:text-sm font-bold cursor-pointer border-0"
               >
-                حفظ واعتماد هذا العنوان
+                استخدم هذا العنوان
               </button>
-
-              <button
-                type="button"
-                onClick={() => setDrawerMode('list')}
-                className="px-4 py-2.5 rounded-lg bg-brand-surface border border-brand-border text-brand-muted text-xs font-bold hover:text-brand-dark transition-colors cursor-pointer"
-              >
-                العودة
-              </button>
+              {savedAddresses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('list')}
+                  className="min-h-[44px] px-4 rounded-[8px] bg-white border border-brand-border text-brand-muted text-xs font-bold hover:text-brand-dark cursor-pointer"
+                >
+                  رجوع
+                </button>
+              )}
             </div>
           </form>
         )}
       </BottomSheet>
 
-      {/* ADAPTIVE BILL SHEET (MOBILE DRAWER) */}
+      {/* MOBILE BILL SHEET */}
       <BottomSheet
         isOpen={billSheetOpen}
         onClose={() => setBillSheetOpen(false)}
-        title="تفاصيل الحساب والفاتورة"
+        title="ملخص الفاتورة"
       >
         <div className="flex flex-col gap-3 text-right font-almarai text-xs sm:text-sm">
           <div className="flex justify-between text-brand-dark">
-            <span>مجموع المنتجات ({items.length}):</span>
-            <span className="font-bold">{subtotal} ₪</span>
+            <span>مجموع المنتجات ({totalPieces}):</span>
+            <strong className="tabular-nums"><bdi>{subtotal.toLocaleString('en-US')} ₪</bdi></strong>
           </div>
           <div className="flex justify-between text-brand-dark">
-            <span>أجر طرد سَدِيم الموحد:</span>
-            <span className="font-bold">{dynamicDeliveryFee} ₪</span>
+            <span>التوصيل الموحد للوسطى:</span>
+            <strong className="tabular-nums"><bdi>{dynamicDeliveryFee.toLocaleString('en-US')} ₪</bdi></strong>
           </div>
           {gatewayFee > 0 && (
-            <div className="flex justify-between text-brand-primary font-bold">
-              <span>رسوم بوابة جوال باي (3%):</span>
-              <span>+{gatewayFee} ₪</span>
+            <div className="flex justify-between text-brand-primary-hover font-bold">
+              <span>رسوم البوابة (3%):</span>
+              <span className="tabular-nums"><bdi>+{gatewayFee} ₪</bdi></span>
             </div>
           )}
 
-          <div className="border-t border-brand-border pt-2 flex justify-between items-center">
-            <div>
-              <div className="text-sm font-extrabold text-brand-dark">الإجمالي المستحق:</div>
-              <div className="text-[10px] text-brand-muted">شامل التوصيل الموحد والمعاينة</div>
-            </div>
-            <div className="text-xl font-black text-brand-primary">
-              {grandTotal} <span className="text-xs font-bold">₪</span>
-            </div>
+          <div className="border-t border-brand-border pt-2.5 flex justify-between items-center">
+            <span className="text-sm font-extrabold text-brand-dark">الإجمالي المستحق</span>
+            <strong className="text-xl font-extrabold text-brand-dark tabular-nums">
+              <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+            </strong>
           </div>
 
           <button
@@ -916,11 +851,15 @@ export default function CheckoutPage() {
               setBillSheetOpen(false);
               handleStartOrder();
             }}
-            disabled={!canCheckout || isSubmitting || (paymentMethod === 'wallet' && !isWalletSufficient)}
-            className="w-full py-3 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs sm:text-sm font-extrabold transition-all active:scale-98 flex items-center justify-center gap-2 mt-2 cursor-pointer border-0 disabled:opacity-50 shadow-sm"
+            disabled={
+              !activeSelectedAddress ||
+              !canCheckout ||
+              isSubmitting ||
+              (paymentMethod === 'wallet' && !isWalletSufficient)
+            }
+            className="w-full min-h-[48px] rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-50 text-white text-sm font-bold border-0 cursor-pointer mt-1"
           >
-            <span>تأكيد وحجز الطلب الآن</span>
-            <span>←</span>
+            تأكيد وحجز الطلب الآن
           </button>
         </div>
       </BottomSheet>

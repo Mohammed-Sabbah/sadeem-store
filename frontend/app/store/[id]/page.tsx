@@ -137,7 +137,7 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
         {/* 2. CANONICAL STORE HERO CARD */}
         <section className="bg-brand-surface border border-brand-border rounded-2xl overflow-hidden shadow-xs mb-5" aria-label={`بيانات متجر ${currentStore.name}`}>
           {/* Invariant Media Cover Stage */}
-          <div className="relative w-full h-44 sm:h-56 md:h-64 overflow-hidden bg-stone-900">
+          <div className="relative w-full aspect-video max-h-[280px] overflow-hidden bg-brand-primary-soft">
             <img
               src={currentStore.image || '/canaan_store_fashion_cover.jpg'}
               alt={currentStore.name}
@@ -199,7 +199,7 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
 
             {/* Store Information Block */}
             <div className="mb-5">
-              <h1 className="text-xl md:text-2xl font-extrabold text-brand-dark flex flex-wrap items-center gap-2.5 mb-1.5">
+              <h1 className="font-alexandria text-xl md:text-2xl font-bold text-brand-dark flex flex-wrap items-center gap-2.5 mb-1.5">
                 <span>{currentStore.name}</span>
                 {currentStore.verified && (
                   <span className="inline-flex items-center gap-1 bg-[var(--brand-trust-soft)] text-brand-trust text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[var(--brand-trust-border)]">
@@ -228,7 +228,7 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 border-t border-brand-border/60">
               {/* Metric 1: Rating */}
               <div className="p-3 rounded-xl bg-brand-card flex items-center gap-3 border border-brand-border/40">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--brand-glow,#B08D57)]/15 text-[var(--brand-glow,#B08D57)]">
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-brand-primary-soft text-brand-primary-hover">
                   <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                   </svg>

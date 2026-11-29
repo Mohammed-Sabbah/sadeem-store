@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { Footer } from '@/components/layout/Footer';
-import { PaletteSwitcher } from '@/components/layout/PaletteSwitcher';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -15,10 +14,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isAdminPortal = pathname?.startsWith('/admin');
   const isTransactional = pathname === '/checkout' || pathname === '/order-success' || pathname === '/tracking';
 
-  // Strictly isolate merchant portal from customer storefront chrome (while keeping palette switcher available)
+  // Isolate merchant/admin/auth portals from customer storefront chrome
   const showBottomNav = !isTransactional && !isAuthPage && !isMerchantPortal && !isAdminPortal;
   const showHeaderFooter = !isAuthPage && !isMerchantPortal && !isAdminPortal;
-  const showPaletteSwitcher = !isTransactional && !isAuthPage && !isAdminPortal;
 
   return (
     <div
@@ -27,22 +25,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         showBottomNav ? 'pb-16 md:pb-0' : ''
       }`}
     >
-      {/* Universal Sadeem consumer header (hidden on auth & merchant portal) */}
+      {/* Skip to content link for keyboard accessibility */}
+      {showHeaderFooter && (
+        <a
+          href="#main-content"
+          className="fixed top-2 start-4 z-50 px-3 py-2 rounded-lg bg-white text-brand-primary-hover text-xs font-bold shadow-md -translate-y-24 focus:translate-y-0 transition-transform"
+        >
+          انتقل إلى المحتوى
+        </a>
+      )}
+
+      {/* Universal Sadeem consumer header */}
       {showHeaderFooter && <Header />}
 
       {/* Main page content */}
-      <div className="flex-1 w-full flex flex-col">
+      <div id="main-content" className="flex-1 w-full flex flex-col">
         {children}
       </div>
 
-      {/* Sadeem consumer footer (hidden on auth & merchant portal) */}
+      {/* Sadeem consumer footer */}
       {showHeaderFooter && <Footer />}
 
-      {/* 5-tab PWA bottom navigation on mobile (hidden on auth, checkout & merchant portal) */}
+      {/* Mobile bottom navigation (4 tabs per ADR-0017) */}
       {showBottomNav && <BottomNav />}
-
-      {/* Candidate Palette Switcher (hidden on checkout & merchant portal) */}
-      {showPaletteSwitcher && <PaletteSwitcher />}
     </div>
   );
 }

@@ -363,7 +363,7 @@ export default function AccountPage() {
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                       <span className="text-[11px] sm:text-xs text-brand-muted font-bold">مرحباً بك،</span>
-                      <h1 className="text-sm sm:text-lg font-black text-brand-dark m-0 truncate">
+                      <h1 className="font-alexandria text-base sm:text-xl font-bold text-brand-dark m-0 truncate">
                         {user.name}
                       </h1>
                       <span className="inline-flex items-center gap-1 text-[10px] font-black text-brand-trust bg-[var(--brand-trust-soft)] px-2 py-0.5 rounded-full border border-[var(--brand-trust-border)]">
@@ -887,7 +887,7 @@ export default function AccountPage() {
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(true)}
-                className="w-full sm:w-auto min-w-[280px] py-3 px-6 rounded-[12px] bg-white hover:bg-red-50 border border-stone-200 hover:border-red-200 text-stone-600 hover:text-red-700 text-xs font-bold transition-all shadow-2xs active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto min-w-[280px] py-3 px-6 rounded-[12px] bg-white hover:bg-brand-rose-soft border border-brand-border hover:border-brand-rose-border text-brand-rose text-xs font-bold transition-all shadow-2xs active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <svg className="w-4 h-4 text-stone-400 group-hover:text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

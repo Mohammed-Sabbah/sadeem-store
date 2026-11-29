@@ -3,61 +3,49 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCart } from '@/context/CartContext';
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { totalItems } = useCart();
 
   const navItems = [
     {
       href: '/',
       label: 'الرئيسية',
+      isActive: pathname === '/',
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-          <polyline points="9 22 9 12 15 12 15 22"></polyline>
-        </svg>
-      ),
-    },
-    {
-      href: '/explore',
-      label: 'استكشف',
-      icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+        <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" />
         </svg>
       ),
     },
     {
       href: '/wishlist',
       label: 'المفضلة',
+      isActive: pathname === '/wishlist',
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+        <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
         </svg>
       ),
     },
     {
-      href: '/cart',
-      label: 'السلة',
-      badge: totalItems > 0 ? totalItems : null,
+      href: '/orders',
+      label: 'طلباتي',
+      isActive: pathname === '/orders',
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <path d="M16 10a4 4 0 0 1-8 0"></path>
+        <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3ZM9 8h6M9 12h6" />
         </svg>
       ),
     },
     {
       href: '/account',
       label: 'حسابي',
+      isActive: pathname?.startsWith('/account'),
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-          <circle cx="12" cy="7" r="4"></circle>
+        <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="7" r="3.5" />
+          <path d="M5 21v-1a7 7 0 0 1 14 0v1" />
         </svg>
       ),
     },
@@ -65,36 +53,31 @@ export function BottomNav() {
 
   return (
     <nav
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-brand-border shadow-[0_-2px_12px_rgba(0,0,0,0.06)]"
-      aria-label="شريط التنقل السفلي"
+      className="min-[801px]:hidden fixed bottom-0 inset-x-0 z-50 bg-white border-t border-brand-border px-1 pt-1 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(23,23,42,0.04)]"
+      aria-label="تنقل الجوال"
     >
-      <div className="max-w-md mx-auto grid grid-cols-5 h-16 px-1">
-        {navItems.map((item) => {
-          const isActive = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center py-1 transition-colors select-none ${
-                isActive
-                  ? 'text-brand-primary font-bold'
-                  : 'text-brand-muted hover:text-brand-primary'
+      <div className="max-w-md mx-auto grid grid-cols-4">
+        {navItems.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={item.isActive ? 'page' : undefined}
+            className={`flex flex-col items-center justify-center min-w-0 min-h-[52px] gap-0.5 py-0.5 text-[11px] whitespace-nowrap transition-colors no-underline select-none ${
+              item.isActive
+                ? 'text-brand-primary-hover font-extrabold'
+                : 'text-brand-muted hover:text-brand-primary-hover font-medium'
+            }`}
+          >
+            <span
+              className={`inline-flex items-center justify-center px-2.5 py-1 rounded-[10px] transition-colors ${
+                item.isActive ? 'bg-brand-primary-soft' : ''
               }`}
             >
-              <div className="relative inline-flex items-center justify-center">
-                {item.icon}
-                {item.badge && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-brand-primary text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm ring-2 ring-white">
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-              <span className={`text-[11px] mt-1 tracking-tight leading-none ${isActive ? 'font-extrabold' : 'font-medium'}`}>
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
+              {item.icon}
+            </span>
+            <span className="leading-tight">{item.label}</span>
+          </Link>
+        ))}
       </div>
     </nav>
   );

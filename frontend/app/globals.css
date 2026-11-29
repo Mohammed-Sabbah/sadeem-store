@@ -1,5 +1,45 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Almarai';
+  src: url('/fonts/Almarai-Light.ttf') format('truetype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Almarai';
+  src: url('/fonts/Almarai-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Almarai';
+  src: url('/fonts/Almarai-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Almarai';
+  src: url('/fonts/Almarai-ExtraBold.ttf') format('truetype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Alexandria';
+  src: url('/fonts/Alexandria-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --color-brand-primary: var(--brand-primary);
   --color-brand-primary-hover: var(--brand-primary-hover);
@@ -8,6 +48,10 @@
 
   --color-brand-trust: var(--brand-trust);
   --color-brand-trust-soft: var(--brand-trust-soft);
+
+  --color-brand-rose: var(--brand-rose);
+  --color-brand-rose-soft: var(--brand-rose-soft);
+  --color-brand-rose-border: var(--brand-rose-border);
 
   --color-brand-dark: var(--brand-dark);
   --color-brand-muted: var(--brand-muted);
@@ -23,7 +67,7 @@
   --color-brand-glow: var(--brand-glow);
 
   --font-almarai: 'Almarai', sans-serif;
-  --font-alexandria: 'Alexandria', sans-serif;
+  --font-alexandria: 'Alexandria', 'Almarai', sans-serif;
 }
 
 @keyframes slideInFromRight {
@@ -39,7 +83,7 @@
   animation: slideInFromRight 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Mobile-Native Platform Layer (Apple & Emil Kowalski Baseline) */
+/* Mobile-Native Platform Layer */
 html {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -51,12 +95,29 @@ button, a, [role="button"], input[type="button"], input[type="submit"] {
   -webkit-user-select: none;
 }
 
+/* Accessible focus ring matching DES-04 */
+:is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Hide scrollbars cleanly when required */
-.no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
-

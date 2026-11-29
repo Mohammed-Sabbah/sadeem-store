@@ -12,17 +12,28 @@ const {
     PAYMENT_METHODS_VALUES,
     PAYMENT_METHODS,
     ORDER_STATUS,
-    PAYMENT_STATUS
+    PAYMENT_STATUS,
+    DELIVERY_MODE,
+    DELIVERY_LEG_STATUS,
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
 const { escapeRegex } = require("../utils")
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
-const { consumeCart, assertOwner } = require('./cart.service');
 const { calculateDeliveryFee } = require("./delivery.service");
-const { assertStoresHaveActiveRegions } = require("./region.service");
+const {
+    assertRegionsAreActive,
+    assertStoresHaveActiveRegions,
+} = require("./region.service");
 const { roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
+const { buildDeliveryPlans } = require("../utils/deliveryPlan");
+const {
+    cancelTasksForOrders,
+    refreshWaitAllForOrderGroup,
+    assertDriverCanCancelUnavailableItem,
+    markDriverTaskOrderCancelled,
+} = require("./deliveryTask.service");
 const {
     createStoreEarning,
     updatePendingStoreEarning,
@@ -156,6 +167,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
             subtotal: order.subtotal,
             deliveryPhone,
             deliveryAddress,
+            deliveryPlan: order.deliveryPlan,
         }], { session });
 
         createdOrders.push(createdOrder);
@@ -177,6 +189,7 @@ const calculateTotalOrdersAmount = (storeOrders, deliveryFee) => {
 }
 
 const calculateOrderTotals = async ({ items, deliveryAddress, session }) => {
+    await assertRegionsAreActive([deliveryAddress?.region], session);
     const { orderItems } = await validateOrderItems(items, session);
     const storeOrders = await divideByStore(orderItems, session);
     const deliveryFee = await calculateDeliveryFee(storeOrders, deliveryAddress);
@@ -198,7 +211,7 @@ const calculateOrderSubtotal = (order) => order.items
     .filter(item => item.status === STATUS.ACTIVE)
     .reduce((sum, item) => sum + item.subtotal, 0)
 
-const cancelItem = (order, variantId) => {
+const cancelItem = (order, variantId, { cancellationReason, cancelledBy } = {}) => {
     const orderItem = order.items.find(
         item => item.variantId.toString() === variantId &&
             item.status === STATUS.ACTIVE
@@ -208,7 +221,13 @@ const cancelItem = (order, variantId) => {
 
     order.items = order.items.map(item =>
         item.variantId.toString() === variantId
-            ? { ...item.toObject(), status: STATUS.IN_ACTIVE }
+            ? {
+                ...item.toObject(),
+                status: STATUS.IN_ACTIVE,
+                cancellationReason: cancellationReason || item.cancellationReason,
+                cancelledAt: new Date(),
+                cancelledBy: cancelledBy || item.cancelledBy,
+            }
             : item
     );
     return orderItem
@@ -512,16 +531,18 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     return order;
 };
 
-const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod }) => {
-    // assertOwner(userId, ownerId);
+const createOrder = async ({ userId, items, deliveryAddress, deliveryPhone, paymentMethod }) => {
     const session = await mongoose.startSession()
     try {
         let createdOrderGroup;
         let createdOrders;
         await session.withTransaction(async () => {
-            // await consumeCart(userId, items, cartRevision, session);
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
+            const plannedStoreOrders = buildDeliveryPlans(
+                storeOrders,
+                deliveryAddress.region
+            );
 
             // create the order group
             const [orderGroup] = await OrderGroup.create(
@@ -542,7 +563,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
 
             // create the store orders
             const subOrders = await createStoresOrders({
-                orders: storeOrders,
+                orders: plannedStoreOrders,
                 userId,
                 orderGroupId: orderGroup._id,
                 deliveryAddress,
@@ -569,32 +590,93 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
     }
 }
 
-const cancelOrderItem = async ({ orderId, storeId, variantId }) => {
+const cancelOrderItem = async ({
+    orderId,
+    storeId,
+    variantId,
+    driverTaskId,
+    driver,
+    cancellationReason,
+}) => {
     const session = await mongoose.startSession()
     try {
         let updatedOrder;
         await session.withTransaction(async () => {
             // Find Order
-            const order = await Order.findOne(
-                {
-                    _id: orderId,
-                    storeId,
-                    status: ORDER_STATUS.PENDING
-                }).session(session)
+            const orderFilter = {
+                _id: orderId,
+                status: ORDER_STATUS.PENDING,
+            };
+            if (!driverTaskId) orderFilter.storeId = storeId;
+            const order = await Order.findOne(orderFilter).session(session)
             if (!order) throw error("Order Not Found")
 
+            if (driverTaskId) {
+                if (!cancellationReason?.trim()) {
+                    throw error("A cancellation reason is required", 400);
+                }
+                await assertDriverCanCancelUnavailableItem({
+                    taskId: driverTaskId,
+                    orderId: order._id,
+                    actor: driver,
+                    session,
+                });
+            }
+
             // cancel item
-            const orderItem = cancelItem(order, variantId)
+            const orderItem = cancelItem(order, variantId, {
+                cancellationReason,
+                cancelledBy: driverTaskId ? driver?._id : undefined,
+            })
+
+            const allItemsCancelled = order.items.every(
+                item => item.status === STATUS.IN_ACTIVE
+            );
+            if (
+                order.deliveryPlan?.legs?.some(
+                    (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
+                )
+            ) {
+                throw error(
+                    "Order items cannot be cancelled after delivery work has completed",
+                    409
+                )
+            }
+
+            const releasedLegs = driverTaskId
+                ? []
+                : await cancelTasksForOrders({
+                    orderIds: [order._id],
+                    cancelledOrderIds: allItemsCancelled ? [order._id] : [],
+                    orderGroupId: order.orderGroupId,
+                    cancelRelatedTasks: allItemsCancelled,
+                    session,
+                })
+            for (const releasedLeg of releasedLegs) {
+                if (releasedLeg.orderId.toString() !== order._id.toString()) continue;
+                const leg = order.deliveryPlan?.legs?.find(
+                    ({ _id }) => _id.toString() === releasedLeg.legId.toString()
+                );
+                if (leg) leg.status = releasedLeg.status;
+            }
 
             // update the item stock
             await increaseVariantsStock([orderItem], session)
 
             // check if all items are cancelled, then cancel the order
-            const allItemsCancelled = order.items.every(item => item.status === STATUS.IN_ACTIVE);
             if (allItemsCancelled) {
                 order.status = ORDER_STATUS.CANCELLED
-                order.cancelledBy = storeId
+                order.paymentStatus = PAYMENT_STATUS.REFUNDED
+                order.cancelledBy = driverTaskId
+                    ? driver._id.toString()
+                    : storeId
                 order.cancelledAt = new Date()
+                order.cancellationReason = cancellationReason || "All Order items were cancelled"
+                for (const leg of order.deliveryPlan?.legs || []) {
+                    if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
+                        leg.status = DELIVERY_LEG_STATUS.CANCELLED
+                    }
+                }
             }
 
             // calculate the new subtotal and amount and refund the user
@@ -604,6 +686,26 @@ const cancelOrderItem = async ({ orderId, storeId, variantId }) => {
 
             // save the order
             await order.save({ session })
+
+            if (driverTaskId && allItemsCancelled) {
+                await markDriverTaskOrderCancelled({
+                    taskId: driverTaskId,
+                    orderId: order._id,
+                    actor: driver,
+                    session,
+                });
+            }
+
+            if (
+                allItemsCancelled &&
+                order.deliveryPlan?.mode === DELIVERY_MODE.MIXED_EXTERNAL
+            ) {
+                await refreshWaitAllForOrderGroup({
+                    orderGroupId: order.orderGroupId,
+                    destinationRegionId: order.deliveryPlan.destinationRegionId,
+                    session,
+                })
+            }
 
             // find order group
             const orderGroup = await OrderGroup.findOne({
@@ -627,6 +729,8 @@ const cancelOrderItem = async ({ orderId, storeId, variantId }) => {
 
             if (allOrdersCancelled) {
                 orderGroup.status = ORDER_STATUS.CANCELLED;
+                orderGroup.paymentStatus = PAYMENT_STATUS.REFUNDED;
+                orderGroup.cancelledAt = new Date();
             }
 
             // calculate the new deliveryfee
@@ -657,7 +761,6 @@ const cancelOrderItem = async ({ orderId, storeId, variantId }) => {
                     orderGroupId: orderGroup._id,
                     userId: orderGroup.userId,
                     amount: refundAmount,
-                    paymentMethod: orderGroup.paymentMethod
                 }, session);
             }
             updatedOrder = orderGroup
@@ -668,8 +771,7 @@ const cancelOrderItem = async ({ orderId, storeId, variantId }) => {
     }
 }
 
-const cancelOrder = async ({ user, orderGroupId, orderId, store = null }) => {
-    const targetGroupId = orderGroupId || orderId;
+const cancelOrder = async ({ user, orderGroupId }) => {
     const session = await mongoose.startSession()
     try {
         let cancelledOrder;
@@ -687,18 +789,57 @@ const cancelOrder = async ({ user, orderGroupId, orderId, store = null }) => {
                     throw error("Invalid User Role", 400)
             }
 
-            // Update Order
             const orderFilters = {
-                _id: targetGroupId,
+                _id: orderGroupId,
                 status: ORDER_STATUS.PENDING,
                 ...(userId ? { userId } : {}),
             }
+            const existingOrderGroup = await OrderGroup.findOne(orderFilters).session(session)
+            const subOrders = existingOrderGroup
+                ? await Order.find({ orderGroupId: existingOrderGroup._id }).session(session)
+                : null
+            const orderGroupIdForCancellation = existingOrderGroup?._id
+
+            if (!existingOrderGroup || !subOrders) {
+                throw error("Order Not Found")
+            }
+
+            const hasCompletedDeliveryLeg = subOrders.some((order) =>
+                order.deliveryPlan?.legs?.some(
+                    (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
+                )
+            )
+            if (hasCompletedDeliveryLeg) {
+                throw error(
+                    "OrderGroup cannot be cancelled after a delivery leg has been completed",
+                    409
+                )
+            }
+
+            await cancelTasksForOrders({
+                orderIds: subOrders.map(({ _id }) => _id),
+                cancelledOrderIds: subOrders.map(({ _id }) => _id),
+                orderGroupId: existingOrderGroup._id,
+                cancellationReason: "OrderGroup cancelled",
+                session,
+            })
+
+            const cancelledAt = new Date();
             const orderGroup = await OrderGroup.findOneAndUpdate(
-                orderFilters,
-                { status: ORDER_STATUS.CANCELLED, paymentStatus: PAYMENT_STATUS.REFUNDED },
+                {
+                    ...orderFilters,
+                    _id: orderGroupIdForCancellation,
+                },
+                {
+                    $set: {
+                        status: ORDER_STATUS.CANCELLED,
+                        paymentStatus: PAYMENT_STATUS.REFUNDED,
+                        cancelledAt,
+                        cancellationReason: "OrderGroup cancelled",
+                    },
+                },
                 { session, new: true }
             )
-
             if (!orderGroup)
                 throw error("Order Not Found")
 
@@ -706,22 +847,29 @@ const cancelOrder = async ({ user, orderGroupId, orderId, store = null }) => {
             await refundOrder({ orderGroupId: orderGroup._id, userId: orderGroup.userId }, session)
 
             // update variants stock
-            const subOrders = await Order.find({ orderGroupId: orderGroup._id }).session(session)
             const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)
             await increaseVariantsStock(allItems, session)
 
             // cancel orders 
-            subOrders.map(order => order.status = ORDER_STATUS.CANCELLED)
             for (const order of subOrders) {
+                order.status = ORDER_STATUS.CANCELLED
+                order.paymentStatus = PAYMENT_STATUS.REFUNDED
+                order.cancelledAt = cancelledAt
+                order.cancellationReason = "OrderGroup cancelled"
+                for (const leg of order.deliveryPlan?.legs || []) {
+                    if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
+                        leg.status = DELIVERY_LEG_STATUS.CANCELLED
+                    }
+                }
                 await cancelPendingStoreEarning({ order, session });
+                await order.save({ session })
             }
-            await Promise.all(subOrders.map(order => order.save({ session })))
 
             cancelledOrder = orderGroup
         })
         return cancelledOrder;
     } finally {
-        session.endSession()
+        await session.endSession()
     }
 }
 

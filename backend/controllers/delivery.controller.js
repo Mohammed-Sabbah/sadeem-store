@@ -1,132 +1,115 @@
-const deliveryService = require("../services/delivery.service")
-const { success } = require("../utils/responses")
+const deliveryTaskService = require("../services/deliveryTask.service");
+const deliveryService = require("../services/delivery.service");
+const orderService = require("../services/order.service");
+const { success } = require("../utils/responses");
 
 const getDeliveryTasks = async (req, res, next) => {
     try {
-        const deliveryTasks = await deliveryService.getDeliveryTasks(req.user)
-        return success(res, 200, { deliveryTasks })
+        const result = await deliveryTaskService.getDeliveryTasks({
+            actor: req.user,
+            filters: req.query,
+        });
+        return success(res, 200, {
+            deliveryTasks: result.tasks,
+            pagination: result.pagination,
+        });
     } catch (err) {
-        next(err)
+        return next(err);
     }
-}
+};
 
 const getDeliveryTask = async (req, res, next) => {
     try {
-        const deliveryTask = await deliveryService.getDeliveryTask({
-            deliveryTaskId: req.params.id,
-            actor: req.user
-        })
-        return success(res, 200, { deliveryTask })
+        const deliveryTask = await deliveryTaskService.getDeliveryTask({
+            taskId: req.params.id,
+            actor: req.user,
+        });
+        return success(res, 200, { deliveryTask });
     } catch (err) {
-        next(err)
+        return next(err);
     }
-}
+};
 
-const cancelDeliveryTask = async (req, res, next) => {
+const createDeliveryTask = async (req, res, next) => {
     try {
-        const deliveryTask = await deliveryService.cancelDeliveryTask(req.params.id)
-        return success(res, 200, { deliveryTask })
-    } catch (err) {
-        next(err)
-    }
-}
-
-const createCollectingDeliveryTask = async (req, res, next) => {
-    try {
-        const deliveryTask = await deliveryService.createCollectingDelivery({
+        const deliveryTask = await deliveryTaskService.createDeliveryTask({
             orderIds: req.body.orderIds,
             driverId: req.body.driverId,
-            amount: req.body.amount,
-            deliveryLocation: req.body.deliveryLocation,
-            adminId: req.user._id
+            authenticatedUser: req.user,
         });
-
         return success(res, 201, { deliveryTask });
     } catch (err) {
-        next(err);
+        return next(err);
     }
 };
 
-const createFinalDeliveryTask = async (req, res, next) => {
+const completeDeliveryTask = async (req, res, next) => {
     try {
-        const deliveryTask = await deliveryService.createFinalDelivery({
-            orderGroupId: req.body.orderGroupId,
-            driverId: req.body.driverId,
-            amount: req.body.amount,
-            pickupLocation: req.body.pickupLocation,
-            adminId: req.user._id
+        const deliveryTask = await deliveryTaskService.completeDeliveryTask({
+            taskId: req.params.id,
+            items: req.body.items,
+            actor: req.user,
         });
-
-        return success(res, 201, { deliveryTask });
+        return success(res, 200, { deliveryTask });
     } catch (err) {
-        next(err);
+        return next(err);
     }
 };
 
-const completeCollectingDeliveryTask = async (req, res, next) => {
+const cancelUnavailableOrderItem = async (req, res, next) => {
     try {
-        const deliveryTask = await deliveryService.completeCollectingDelivery({
-            driverId: req.user._id,
-            deliveryTaskId: req.params.id
-        })
-        return success(res, 200, { deliveryTask })
+        const result = await orderService.cancelOrderItem({
+            orderId: req.params.orderId,
+            variantId: req.params.variantId,
+            driverTaskId: req.params.id,
+            driver: req.user,
+            cancellationReason: req.body.cancellationReason,
+        });
+        return success(res, 200, result);
     } catch (err) {
-        next(err)
+        return next(err);
     }
-}
-
-const completeFinalDeliveryTask = async (req, res, next) => {
-    try {
-        const deliveryTask = await deliveryService.completeFinalDelivery({
-            driverId: req.user._id,
-            deliveryTaskId: req.params.id
-        })
-        return success(res, 200, { deliveryTask })
-    } catch (err) {
-        next(err)
-    }
-}
+};
 
 const createDriverPayout = async (req, res, next) => {
     try {
         const transaction = await deliveryService.createDeliveryDriverPayout({
             driverId: req.params.id,
             amount: req.body.amount,
-            adminId: req.user._id
-        })
-        return success(res, 200, { transaction })
+            adminId: req.user._id,
+            idempotencyKey: req.get("Idempotency-Key"),
+        });
+        return success(res, 200, { transaction });
     } catch (err) {
-        next(err)
+        return next(err);
     }
-}
+};
 
 const getMyBalance = async (req, res, next) => {
     try {
-        const balance = await deliveryService.getDriverBalance(req.user._id)
-        return success(res, 200, { balance })
+        const balance = await deliveryService.getDriverBalance(req.user._id);
+        return success(res, 200, { balance });
     } catch (err) {
-        next(err)
+        return next(err);
     }
-}
+};
 
 const getDriverBalance = async (req, res, next) => {
     try {
-        const balance = await deliveryService.getDriverBalance(req.params.id)
-        return success(res, 200, { balance })
+        const balance = await deliveryService.getDriverBalance(req.params.id);
+        return success(res, 200, { balance });
     } catch (err) {
-        next(err)
+        return next(err);
     }
-}
+};
 
 module.exports = {
     getDeliveryTasks,
     getDeliveryTask,
-    cancelDeliveryTask,
-    createCollectingDeliveryTask,
-    createFinalDeliveryTask,
-    completeCollectingDeliveryTask,
-    completeFinalDeliveryTask,
+    createDeliveryTask,
+    completeDeliveryTask,
+    cancelUnavailableOrderItem,
     createDriverPayout,
     getMyBalance,
-    getDriverBalance
-}
+    getDriverBalance,
+};

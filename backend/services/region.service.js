@@ -18,29 +18,37 @@ async function ensureRegionsSeeded() {
     )));
 }
 
-async function assertStoresHaveActiveRegions(stores, session) {
-    const regionIds = stores.map((store) => store.address?.region);
+async function assertRegionsAreActive(regionIds, session, subject = 'addresses') {
     if (regionIds.some((id) => typeof id !== 'string' || !id.trim())) {
-        throw error('One or more stores do not have a valid region');
+        throw error(`One or more ${subject} do not have a valid region`);
     }
 
     await ensureRegionsSeeded();
 
-    const activeRegions = await Region.find({
+    let query = Region.find({
         id: { $in: [...new Set(regionIds)] },
         isActive: true,
     })
-        .select('id')
-        .session(session)
-        .lean();
+        .select('id');
+    if (session) query = query.session(session);
+    const activeRegions = await query.lean();
     const activeRegionIds = new Set(activeRegions.map((region) => region.id));
 
     if (regionIds.some((id) => !activeRegionIds.has(id))) {
-        throw error('One or more stores belong to an invalid or inactive region');
+        throw error(`One or more ${subject} belong to an invalid or inactive region`);
     }
+}
+
+async function assertStoresHaveActiveRegions(stores, session) {
+    return assertRegionsAreActive(
+        stores.map((store) => store.address?.region),
+        session,
+        'stores'
+    );
 }
 
 module.exports = {
     ensureRegionsSeeded,
+    assertRegionsAreActive,
     assertStoresHaveActiveRegions,
 };

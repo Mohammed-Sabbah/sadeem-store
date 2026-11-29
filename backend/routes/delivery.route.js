@@ -1,54 +1,78 @@
-const router = require("express").Router()
-const { ROLE } = require("../constants/enums")
+const router = require("express").Router();
+const { ROLE } = require("../constants/enums");
+const { authenticate, authorize } = require("../middleware/auth");
 const {
-    createCollectingDeliveryTask,
-    createFinalDeliveryTask,
-    completeCollectingDeliveryTask,
-    completeFinalDeliveryTask,
     getDeliveryTasks,
     getDeliveryTask,
-    cancelDeliveryTask,
+    createDeliveryTask,
+    completeDeliveryTask,
+    cancelUnavailableOrderItem,
     createDriverPayout,
     getMyBalance,
     getDriverBalance,
-
-} = require("../controllers/delivery.controller")
-
-const { authenticate, authorize } = require("../middleware/auth")
+} = require("../controllers/delivery.controller");
 const {
     validateDeliveryTaskId,
-    validateCreateCollectingDeliveryTask,
-    validateCreateFinalDeliveryTask,
+    validateCreateDeliveryTask,
+    validateCompleteDeliveryTask,
+    validateCancelUnavailableOrderItem,
+    validateListDeliveryTasks,
     validateDriverId,
-    validateCreateDriverPayout
-} = require("../schemas/deliverySchema")
+    validateCreateDriverPayout,
+} = require("../schemas/deliverySchema");
+const { validateIdempotencyKey } = require("../schemas/transactionSchema");
 
-router.use(authenticate)
+router.use(authenticate);
 
-// Driver Routes
-router.patch("/collecting/:id/complete",
+router.get(
+    "/my-balance",
+    authorize(ROLE.DRIVER),
+    getMyBalance
+);
+router.get(
+    "/",
+    authorize(ROLE.ADMIN, ROLE.DRIVER),
+    validateListDeliveryTasks,
+    getDeliveryTasks
+);
+router.get(
+    "/:id",
+    authorize(ROLE.ADMIN, ROLE.DRIVER),
+    validateDeliveryTaskId,
+    getDeliveryTask
+);
+
+router.post(
+    "/",
+    authorize(ROLE.ADMIN),
+    validateCreateDeliveryTask,
+    createDeliveryTask
+);
+router.patch(
+    "/:id/complete",
     authorize(ROLE.DRIVER),
     validateDeliveryTaskId,
-    completeCollectingDeliveryTask
-)
-router.patch("/final/:id/complete",
+    validateCompleteDeliveryTask,
+    completeDeliveryTask
+);
+router.patch(
+    "/:id/orders/:orderId/items/:variantId/cancel-unavailable",
     authorize(ROLE.DRIVER),
-    validateDeliveryTaskId,
-    completeFinalDeliveryTask
-)
-router.get("/my-balance", authorize(ROLE.DRIVER), getMyBalance)
+    validateCancelUnavailableOrderItem,
+    cancelUnavailableOrderItem
+);
+router.post(
+    "/driver/:id/payouts",
+    authorize(ROLE.ADMIN),
+    validateIdempotencyKey,
+    validateCreateDriverPayout,
+    createDriverPayout
+);
+router.get(
+    "/driver/:id/balance",
+    authorize(ROLE.ADMIN),
+    validateDriverId,
+    getDriverBalance
+);
 
-// Delivery task reads
-router.get("/", authorize(ROLE.ADMIN, ROLE.DRIVER), getDeliveryTasks)
-router.get("/:id", authorize(ROLE.ADMIN, ROLE.DRIVER), validateDeliveryTaskId, getDeliveryTask)
-
-// Admin Routes
-router.use(authorize(ROLE.ADMIN))
-
-router.patch("/:id/cancel", validateDeliveryTaskId, cancelDeliveryTask)
-router.post("/collecting", validateCreateCollectingDeliveryTask, createCollectingDeliveryTask)
-router.post("/final", validateCreateFinalDeliveryTask, createFinalDeliveryTask)
-router.post("/driver/:id/payouts", validateCreateDriverPayout, createDriverPayout)
-router.get("/driver/:id/balance", validateDriverId, getDriverBalance)
-
-module.exports = router
+module.exports = router;

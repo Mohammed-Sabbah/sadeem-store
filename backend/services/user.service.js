@@ -143,7 +143,7 @@ exports.changeUserStatus = async (userId, status) => {
 }
 
 exports.changeDriverStatus = async (driverId, status) => {
-    if (await hasActiveTask(driverId))
+    if (await hasActiveTask({ driverId }))
         throw error("Cant change status of this driver because he has an active task")
 
     await changeStatus(driverId, ROLE.DRIVER, status)

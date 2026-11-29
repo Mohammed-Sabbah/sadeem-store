@@ -1,5 +1,6 @@
 const Region = require('../models/Region');
 const { GAZA_REGIONS } = require('../constants/gaza-regions');
+const { ROLE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { ensureRegionsSeeded } = require('../services/region.service');
 
@@ -42,15 +43,8 @@ async function getRegionsResponse(filter) {
 
 async function getAllRegions(req, res, next) {
     try {
-        return success(res, 200, await getRegionsResponse({ isActive: true }));
-    } catch (err) {
-        return next(err);
-    }
-}
-
-async function getAllRegionsForAdmin(req, res, next) {
-    try {
-        return success(res, 200, await getRegionsResponse({}));
+        const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
+        return success(res, 200, await getRegionsResponse(filter));
     } catch (err) {
         return next(err);
     }
@@ -59,22 +53,8 @@ async function getAllRegionsForAdmin(req, res, next) {
 async function getRegionById(req, res, next) {
     try {
         await ensureRegionsSeeded();
-        const region = await Region.findOne({ id: req.params.id, isActive: true }).lean();
-
-        if (!region) return error(res, 404, 'Region not found');
-
-        return success(res, 200, {
-            region: getRegionResponse(region),
-        });
-    } catch (err) {
-        return next(err);
-    }
-}
-
-async function getRegionByIdForAdmin(req, res, next) {
-    try {
-        await ensureRegionsSeeded();
-        const region = await Region.findOne({ id: req.params.id }).lean();
+        const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
+        const region = await Region.findOne({ id: req.params.id, ...filter }).lean();
 
         if (!region) return error(res, 404, 'Region not found');
 
@@ -197,9 +177,7 @@ async function updateCityCenter(req, res, next) {
 module.exports = {
     ensureRegionsSeeded,
     getAllRegions,
-    getAllRegionsForAdmin,
     getRegionById,
-    getRegionByIdForAdmin,
     createRegion,
     addCity,
     updateRegionStatus,

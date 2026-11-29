@@ -5,9 +5,89 @@ const {
     ORDER_STATUS,
     ORDER_STATUS_VALUES,
     PAYMENT_STATUS_VALUES,
-    PAYMENT_STATUS
+    PAYMENT_STATUS,
+    DELIVERY_MODE,
+    DELIVERY_LEG_TYPE,
+    DELIVERY_LEG_STATUS,
+    DELIVERY_LOCATION_KIND
 } = require("../constants/enums")
 const { addressSchema } = require("./address")
+
+const deliveryLocationSchema = new mongoose.Schema(
+    {
+        kind: {
+            type: String,
+            enum: Object.values(DELIVERY_LOCATION_KIND),
+            required: true,
+        },
+        regionId: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        storeId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Store",
+            default: null,
+        },
+    },
+    { _id: false }
+)
+
+const deliveryLegSchema = new mongoose.Schema({
+    sequence: {
+        type: Number,
+        required: true,
+        min: 1,
+        validate: Number.isInteger,
+    },
+    type: {
+        type: String,
+        enum: Object.values(DELIVERY_LEG_TYPE),
+        required: true,
+    },
+    origin: {
+        type: deliveryLocationSchema,
+        required: true,
+    },
+    destination: {
+        type: deliveryLocationSchema,
+        required: true,
+    },
+    status: {
+        type: String,
+        enum: Object.values(DELIVERY_LEG_STATUS),
+        required: true,
+    },
+})
+
+const deliveryPlanSchema = new mongoose.Schema(
+    {
+        mode: {
+            type: String,
+            enum: Object.values(DELIVERY_MODE),
+            required: true,
+        },
+        destinationRegionId: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        routeRegionIds: {
+            type: [{
+                type: String,
+                required: true,
+                trim: true,
+            }],
+            required: true,
+        },
+        legs: {
+            type: [deliveryLegSchema],
+            required: true,
+        },
+    },
+    { _id: false }
+)
 
 const orderItemSchema = new mongoose.Schema(
     {
@@ -101,11 +181,9 @@ const orderSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
-    driverAssignmentId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "DriverAssignment",
-        default: null,
-        index: true,
+    deliveryPlan: {
+        type: deliveryPlanSchema,
+        default: undefined,
     },
     subtotal: {
         type: Number,

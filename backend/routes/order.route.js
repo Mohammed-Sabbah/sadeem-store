@@ -21,6 +21,7 @@ router.use(authenticate)
 // Schema
 const {
     validateOrderId,
+    validateOrderGroupId,
     validateListOrders,
     validateCreateOrder,
     validateCalculateOrderTotal,
@@ -51,14 +52,14 @@ router.get("/:id", authorize(...allowAll), validateOrderId, getOrderById)
 router.post("/", authorize(ROLE.USER), validateCreateOrder, placeOrder)
 
 // Cancel Order
-router.patch("/:id/cancel",
+router.patch("/:orderGroupId/cancel",
     authorize(ROLE.ADMIN, ROLE.USER),
-    validateOrderId,
+    validateOrderGroupId,
     cancelOrder
 )
 
 // cancel order item
-router.patch("/:orderId/items/:itemId/cancel",
+router.patch("/:orderId/items/:variantId/cancel",
     authorize(ROLE.SELLER),
     validateCancelOrderItemStatus,
     cancelOrderItem

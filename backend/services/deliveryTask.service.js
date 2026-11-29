@@ -1,0 +1,1741 @@
+const mongoose = require("mongoose");
+const DeliveryTask = require("../models/delivery.model");
+const Hub = require("../models/Hub.model");
+const Order = require("../models/order.model");
+const OrderGroup = require("../models/OrderGroup.model");
+const Store = require("../models/Store");
+const User = require("../models/User");
+const Transaction = require("../models/Transaction.model");
+const { GAZA_REGIONS } = require("../constants/gaza-regions");
+const { getRegionRoute } = require("../constants/delivery-route");
+const { DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE } = require("../constants/delivery-earnings");
+const { roundMoney } = require("../utils/wallet");
+const { createTransaction } = require("./transaction.service");
+const { completeStoreEarnings } = require("./storeBalance.service");
+const {
+    DELIVERY_LEG_STATUS,
+    DELIVERY_LEG_TYPE,
+    DELIVERY_LOCATION_KIND,
+    DELIVERY_MODE,
+    DELIVERY_TASK_ITEM_OUTCOME,
+    DELIVERY_TASK_STATUS,
+    ORDER_STATUS,
+    ROLE,
+    STATUS,
+    TRANSACTION_TYPE,
+    TRANSACTION_STATUS,
+} = require("../constants/enums");
+const error = require("../utils/error");
+
+const REGION_IDS = new Set(GAZA_REGIONS.map(({ id }) => id));
+const LEG_TYPES = new Set(Object.values(DELIVERY_LEG_TYPE));
+const LOCATION_KINDS = new Set(Object.values(DELIVERY_LOCATION_KIND));
+
+function copyAddressSnapshot(address) {
+    if (!address || typeof address !== "object") {
+        throw error("A task location has no valid address", 409);
+    }
+
+    return {
+        region: address.region,
+        city: address.city,
+        detailedAddress: address.detailedAddress,
+        coordinates: address.coordinates
+            ? {
+                lat: address.coordinates.lat,
+                lng: address.coordinates.lng,
+            }
+            : undefined,
+        isDefault: address.isDefault,
+    };
+}
+
+function copyCustomerAddress(order, regionId) {
+    const address = order.deliveryAddress;
+    const region = GAZA_REGIONS.find(({ id }) => id === regionId);
+    const validCity = region?.cities.some(({ id }) => id === address?.city);
+
+    if (
+        !address ||
+        address.region !== regionId ||
+        !validCity ||
+        typeof address.detailedAddress !== "string" ||
+        !address.detailedAddress.trim()
+    ) {
+        throw error("Order contains an invalid customer delivery address", 409);
+    }
+
+    return copyAddressSnapshot(address);
+}
+
+function createTaskLocation(location, order) {
+    if (
+        !location ||
+        typeof location !== "object" ||
+        !LOCATION_KINDS.has(location.kind) ||
+        typeof location.regionId !== "string" ||
+        !REGION_IDS.has(location.regionId)
+    ) {
+        throw error("Order delivery plan contains an invalid location", 409);
+    }
+
+    const taskLocation = {
+        kind: location.kind,
+        regionId: location.regionId,
+        storeId: null,
+        hubId: null,
+    };
+
+    if (location.kind === DELIVERY_LOCATION_KIND.STORE) {
+        if (
+            !location.storeId ||
+            !mongoose.Types.ObjectId.isValid(location.storeId) ||
+            location.storeId.toString() !== order.storeId.toString()
+        ) {
+            throw error("Order delivery plan contains an invalid Store location", 409);
+        }
+        taskLocation.storeId = location.storeId;
+    } else if (location.storeId) {
+        throw error("Order delivery plan contains an invalid location reference", 409);
+    }
+
+    if (location.kind === DELIVERY_LOCATION_KIND.CUSTOMER) {
+        taskLocation.address = copyCustomerAddress(order, location.regionId);
+    }
+
+    return taskLocation;
+}
+
+function validateLegTypeAndLocations(type, origin, destination, routeRegionIds) {
+    if (!LEG_TYPES.has(type)) {
+        throw error("Order delivery plan contains an invalid leg type", 409);
+    }
+
+    switch (type) {
+        case DELIVERY_LEG_TYPE.LOCAL_DELIVERY:
+            if (
+                origin.kind !== DELIVERY_LOCATION_KIND.STORE ||
+                destination.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
+                origin.regionId !== destination.regionId
+            ) {
+                throw error("Order delivery plan contains an invalid local delivery leg", 409);
+            }
+            break;
+        case DELIVERY_LEG_TYPE.COLLECTING:
+            if (
+                origin.kind !== DELIVERY_LOCATION_KIND.STORE ||
+                destination.kind !== DELIVERY_LOCATION_KIND.HUB ||
+                origin.regionId !== destination.regionId
+            ) {
+                throw error("Order delivery plan contains an invalid collection leg", 409);
+            }
+            break;
+        case DELIVERY_LEG_TYPE.HUB_TRANSFER:
+            {
+                const originIndex = routeRegionIds.indexOf(origin.regionId);
+                if (
+                    origin.kind !== DELIVERY_LOCATION_KIND.HUB ||
+                    destination.kind !== DELIVERY_LOCATION_KIND.HUB ||
+                    originIndex < 0 ||
+                    routeRegionIds[originIndex + 1] !== destination.regionId
+                ) {
+                    throw error("Order delivery plan contains an invalid Hub transfer leg", 409);
+                }
+            }
+            break;
+        case DELIVERY_LEG_TYPE.FINAL_DELIVERY:
+            if (
+                origin.kind !== DELIVERY_LOCATION_KIND.HUB ||
+                destination.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
+                origin.regionId !== destination.regionId
+            ) {
+                throw error("Order delivery plan contains an invalid final delivery leg", 409);
+            }
+            break;
+        default:
+            throw error("Order delivery plan contains an unsupported leg type", 409);
+    }
+}
+
+function assertOrderDeliveryPlan(order) {
+    const plan = order.deliveryPlan;
+    const legs = plan?.legs;
+    const routeRegionIds = plan?.routeRegionIds;
+    if (
+        !plan ||
+        !Object.values(DELIVERY_MODE).includes(plan.mode) ||
+        !REGION_IDS.has(plan.destinationRegionId) ||
+        !Array.isArray(routeRegionIds) ||
+        routeRegionIds.length === 0 ||
+        routeRegionIds.some((regionId) => !REGION_IDS.has(regionId)) ||
+        new Set(routeRegionIds).size !== routeRegionIds.length ||
+        routeRegionIds[routeRegionIds.length - 1] !== plan.destinationRegionId ||
+        !Array.isArray(legs) ||
+        legs.length === 0 ||
+        legs.some((leg, index) =>
+            !leg ||
+            !Number.isInteger(leg.sequence) ||
+            leg.sequence !== index + 1 ||
+            !Object.values(DELIVERY_LEG_STATUS).includes(leg.status)
+        )
+    ) {
+        throw error("Order delivery plan snapshot is invalid", 409);
+    }
+
+    const originRegionId = legs[0].origin?.regionId;
+    if (!REGION_IDS.has(originRegionId)) {
+        throw error("Order delivery plan route snapshot is invalid", 409);
+    }
+    const expectedRouteRegionIds = getRegionRoute(
+        originRegionId,
+        plan.destinationRegionId
+    );
+    if (
+        expectedRouteRegionIds.length !== routeRegionIds.length ||
+        expectedRouteRegionIds.some(
+            (regionId, index) => regionId !== routeRegionIds[index]
+        )
+    ) {
+        throw error("Order delivery plan route snapshot is invalid", 409);
+    }
+
+    if (plan.mode === DELIVERY_MODE.LOCAL_ONLY) {
+        const [leg] = legs;
+        if (
+            legs.length !== 1 ||
+            routeRegionIds.length !== 1 ||
+            !order.storeId ||
+            leg.type !== DELIVERY_LEG_TYPE.LOCAL_DELIVERY ||
+            leg.origin?.kind !== DELIVERY_LOCATION_KIND.STORE ||
+            leg.origin.storeId?.toString() !== order.storeId.toString() ||
+            leg.origin.regionId !== routeRegionIds[0] ||
+            leg.destination?.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
+            leg.destination.regionId !== plan.destinationRegionId
+        ) {
+            throw error("Local Order delivery plan snapshot is invalid", 409);
+        }
+        validateLegTypeAndLocations(
+            leg.type,
+            leg.origin,
+            leg.destination,
+            routeRegionIds
+        );
+        return;
+    }
+
+    if (
+        legs.length !== routeRegionIds.length + 1 ||
+        !order.storeId ||
+        legs[0].type !== DELIVERY_LEG_TYPE.COLLECTING ||
+        legs[0].origin?.kind !== DELIVERY_LOCATION_KIND.STORE ||
+        legs[0].origin.storeId?.toString() !== order.storeId.toString() ||
+        legs[0].origin.regionId !== routeRegionIds[0]
+    ) {
+        throw error("Mixed Order delivery plan snapshot is invalid", 409);
+    }
+
+    for (let index = 0; index < routeRegionIds.length - 1; index += 1) {
+        const transferLeg = legs[index + 1];
+        if (
+            transferLeg.type !== DELIVERY_LEG_TYPE.HUB_TRANSFER ||
+            transferLeg.origin?.regionId !== routeRegionIds[index] ||
+            transferLeg.destination?.regionId !== routeRegionIds[index + 1]
+        ) {
+            throw error("Mixed Order delivery plan route snapshot is invalid", 409);
+        }
+        validateLegTypeAndLocations(
+            transferLeg.type,
+            transferLeg.origin,
+            transferLeg.destination,
+            routeRegionIds
+        );
+    }
+
+    const finalLeg = legs[legs.length - 1];
+    if (
+        finalLeg.type !== DELIVERY_LEG_TYPE.FINAL_DELIVERY ||
+        finalLeg.origin?.kind !== DELIVERY_LOCATION_KIND.HUB ||
+        finalLeg.origin.regionId !== plan.destinationRegionId ||
+        finalLeg.destination?.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
+        finalLeg.destination.regionId !== plan.destinationRegionId
+    ) {
+        throw error("Mixed Order final delivery leg snapshot is invalid", 409);
+    }
+    validateLegTypeAndLocations(
+        legs[0].type,
+        legs[0].origin,
+        legs[0].destination,
+        routeRegionIds
+    );
+    validateLegTypeAndLocations(
+        finalLeg.type,
+        finalLeg.origin,
+        finalLeg.destination,
+        routeRegionIds
+    );
+
+    for (let index = 1; index < legs.length; index += 1) {
+        if (
+            legs[index - 1].destination?.kind !== legs[index].origin?.kind ||
+            legs[index - 1].destination?.regionId !== legs[index].origin?.regionId
+        ) {
+            throw error("Order delivery plan leg sequence is discontinuous", 409);
+        }
+    }
+}
+
+function assertLegPrerequisites(order, leg) {
+    const legs = order.deliveryPlan?.legs || [];
+    if (
+        !Number.isInteger(leg.sequence) ||
+        leg.sequence < 1 ||
+        legs.some((candidate) =>
+            candidate.sequence < leg.sequence &&
+            candidate.status !== DELIVERY_LEG_STATUS.COMPLETED
+        )
+    ) {
+        throw error("Order delivery leg prerequisites are not complete", 409);
+    }
+
+    if (leg.sequence > 1) {
+        const previousLeg = legs.find(
+            ({ sequence }) => sequence === leg.sequence - 1
+        );
+        if (
+            !previousLeg ||
+            previousLeg.status !== DELIVERY_LEG_STATUS.COMPLETED ||
+            !locationIdentityMatches(previousLeg.destination, leg.origin)
+        ) {
+            throw error("Order delivery leg is not ready after its prerequisite", 409);
+        }
+    }
+}
+
+function locationKey(location) {
+    const address = location.address;
+    return JSON.stringify({
+        kind: location.kind,
+        regionId: location.regionId,
+        storeId: location.storeId ? location.storeId.toString() : null,
+        hubId: location.hubId ? location.hubId.toString() : null,
+        address: address
+            ? {
+                region: address.region,
+                city: address.city,
+                detailedAddress: address.detailedAddress,
+                lat: address.coordinates?.lat ?? null,
+                lng: address.coordinates?.lng ?? null,
+            }
+            : null,
+    });
+}
+
+function assertCompatibleLegs(legs) {
+    const first = legs[0];
+    const originKey = locationKey(first.origin);
+    const destinationKey = locationKey(first.destination);
+
+    if (legs.some((leg) =>
+        leg.type !== first.type ||
+        locationKey(leg.origin) !== originKey ||
+        locationKey(leg.destination) !== destinationKey
+    )) {
+        throw error(
+            "All task legs must have the same type, origin, and destination",
+            409
+        );
+    }
+}
+
+function getFinalDeliveryLeg(order) {
+    return order.deliveryPlan?.legs?.find(
+        ({ type }) => type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+    );
+}
+
+function hasReachedDestinationHub(order, destinationRegionId) {
+    const plan = order.deliveryPlan;
+    const finalLeg = getFinalDeliveryLeg(order);
+
+    if (order.status === ORDER_STATUS.CANCELLED) return false;
+    assertOrderDeliveryPlan(order);
+    if (
+        plan.mode !== DELIVERY_MODE.MIXED_EXTERNAL ||
+        plan.destinationRegionId !== destinationRegionId ||
+        !finalLeg ||
+        finalLeg.origin?.kind !== DELIVERY_LOCATION_KIND.HUB ||
+        finalLeg.origin.regionId !== destinationRegionId
+    ) {
+        return false;
+    }
+
+    const precedingLegs = plan.legs.filter(
+        ({ sequence }) => sequence < finalLeg.sequence
+    );
+    const lastHubLeg = precedingLegs.reduce(
+        (last, leg) => !last || leg.sequence > last.sequence ? leg : last,
+        null
+    );
+
+    return Boolean(
+        lastHubLeg &&
+        lastHubLeg.sequence + 1 === finalLeg.sequence &&
+        lastHubLeg.destination?.kind === DELIVERY_LOCATION_KIND.HUB &&
+        lastHubLeg.destination.regionId === destinationRegionId &&
+        precedingLegs.every(({ status }) => status === DELIVERY_LEG_STATUS.COMPLETED)
+    );
+}
+
+async function isWaitAllSatisfied(orderGroupId, destinationRegionId, session) {
+    const orders = await Order.find({ orderGroupId })
+        .select("_id storeId status deliveryPlan")
+        .session(session)
+        .lean();
+    const requiredOrders = orders.filter(
+        ({ status }) => status !== ORDER_STATUS.CANCELLED
+    );
+
+    return requiredOrders.length > 0 &&
+        requiredOrders.every((order) =>
+            hasReachedDestinationHub(order, destinationRegionId)
+        );
+}
+
+async function releaseReadyFinalLegs(orderGroupId, destinationRegionId, session) {
+    const groupUpdate = await OrderGroup.updateOne(
+        {
+            _id: orderGroupId,
+            status: { $ne: ORDER_STATUS.CANCELLED },
+        },
+        { $currentDate: { updatedAt: true } },
+        { session, timestamps: false }
+    );
+    if (groupUpdate.matchedCount !== 1) {
+        throw error("OrderGroup is not available for delivery progression", 409);
+    }
+
+    if (!await isWaitAllSatisfied(orderGroupId, destinationRegionId, session)) {
+        return false;
+    }
+
+    const orders = await Order.find({
+        orderGroupId,
+        status: { $ne: ORDER_STATUS.CANCELLED },
+        "deliveryPlan.mode": DELIVERY_MODE.MIXED_EXTERNAL,
+        "deliveryPlan.destinationRegionId": destinationRegionId,
+    })
+        .select("_id deliveryPlan.legs")
+        .session(session)
+        .lean();
+
+    for (const order of orders) {
+        const finalLeg = getFinalDeliveryLeg(order);
+        if (!finalLeg || finalLeg.status !== DELIVERY_LEG_STATUS.PENDING) continue;
+
+        const result = await Order.updateOne(
+            {
+                _id: order._id,
+                status: { $ne: ORDER_STATUS.CANCELLED },
+                "deliveryPlan.legs": {
+                    $elemMatch: {
+                        _id: finalLeg._id,
+                        status: DELIVERY_LEG_STATUS.PENDING,
+                    },
+                },
+            },
+            {
+                $set: {
+                    "deliveryPlan.legs.$.status": DELIVERY_LEG_STATUS.READY,
+                },
+            },
+            { session, runValidators: true }
+        );
+        if (result.matchedCount !== 1) {
+            throw error("Final delivery leg changed during WAIT_ALL release", 409);
+        }
+    }
+
+    return true;
+}
+
+async function refreshWaitAllForOrderGroup({
+    orderGroupId,
+    destinationRegionId,
+    session,
+}) {
+    return releaseReadyFinalLegs(orderGroupId, destinationRegionId, session);
+}
+
+async function resolveTaskLocations(legs, session) {
+    const hubRegionIds = [...new Set(
+        legs.flatMap(({ origin, destination }) =>
+            [origin, destination]
+                .filter(({ kind }) => kind === DELIVERY_LOCATION_KIND.HUB)
+                .map(({ regionId }) => regionId)
+        )
+    )];
+    const storeIds = [...new Set(
+        legs.flatMap(({ origin, destination }) =>
+            [origin, destination]
+                .filter(({ kind }) => kind === DELIVERY_LOCATION_KIND.STORE)
+                .map(({ storeId }) => storeId.toString())
+        )
+    )];
+
+    const hubs = hubRegionIds.length
+        ? await Hub.find({
+            regionId: { $in: hubRegionIds },
+            isActive: true,
+        })
+            .select("_id regionId address")
+            .session(session)
+            .lean()
+        : [];
+    const hubsByRegion = new Map(hubs.map((hub) => [hub.regionId, hub]));
+
+    for (const regionId of hubRegionIds) {
+        const hub = hubsByRegion.get(regionId);
+        if (!hub) {
+            throw error(`An active Hub is required for region "${regionId}"`, 409);
+        }
+        if (hub.address?.region !== regionId) {
+            throw error(`Hub address does not match region "${regionId}"`, 409);
+        }
+    }
+
+    const stores = storeIds.length
+        ? await Store.find({ _id: { $in: storeIds } })
+            .select("_id address")
+            .session(session)
+            .lean()
+        : [];
+    const storesById = new Map(
+        stores.map((store) => [store._id.toString(), store])
+    );
+
+    for (const leg of legs) {
+        for (const location of [leg.origin, leg.destination]) {
+            if (location.kind === DELIVERY_LOCATION_KIND.HUB) {
+                const hub = hubsByRegion.get(location.regionId);
+                location.hubId = hub._id;
+                location.address = copyAddressSnapshot(hub.address);
+            } else if (location.kind === DELIVERY_LOCATION_KIND.STORE) {
+                const store = storesById.get(location.storeId.toString());
+                if (!store) {
+                    throw error("A required Store location was not found", 409);
+                }
+                if (store.address?.region !== location.regionId) {
+                    throw error("Store address does not match the delivery leg region", 409);
+                }
+                location.address = copyAddressSnapshot(store.address);
+            }
+        }
+    }
+}
+
+async function startOrderLegs(items, session) {
+    for (const { orderId, legId } of items) {
+        await transitionOrderLeg({
+            orderId,
+            legId,
+            expectedStatus: DELIVERY_LEG_STATUS.READY,
+            nextStatus: DELIVERY_LEG_STATUS.IN_PROGRESS,
+            session,
+        });
+    }
+}
+
+async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
+    requireAdmin(authenticatedUser);
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+        throw error("At least one Order ID is required", 400);
+    }
+    if (orderIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+        throw error("Every Order ID must be a valid Mongo ID", 400);
+    }
+    const normalizedOrderIds = orderIds.map((id) => id.toString().toLowerCase());
+    if (new Set(normalizedOrderIds).size !== normalizedOrderIds.length) {
+        throw error("Duplicate Order IDs are not allowed", 400);
+    }
+    if (!mongoose.Types.ObjectId.isValid(driverId)) {
+        throw error("A valid Driver ID is required", 400);
+    }
+
+    const session = await mongoose.startSession();
+    try {
+        let createdTask;
+        await session.withTransaction(async () => {
+            await assertEligibleDriver(driverId, session);
+            const orders = await Order.find({ _id: { $in: normalizedOrderIds } })
+                .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+                .session(session)
+                .lean();
+            const ordersById = new Map(
+                orders.map((order) => [order._id.toString(), order])
+            );
+            if (ordersById.size !== normalizedOrderIds.length) {
+                throw error("One or more Orders were not found", 404);
+            }
+
+            const taskLegs = normalizedOrderIds.map((orderId) => {
+                const order = ordersById.get(orderId);
+                if (order.status !== ORDER_STATUS.PENDING) {
+                    throw error("Order is not eligible for delivery task creation", 409);
+                }
+                assertOrderDeliveryPlan(order);
+                const readyLegs = order.deliveryPlan.legs
+                    .filter(({ status }) => status === DELIVERY_LEG_STATUS.READY)
+                    .sort((a, b) => a.sequence - b.sequence);
+                if (readyLegs.length === 0) {
+                    throw error("Order has no READY delivery stage", 409);
+                }
+                if (readyLegs.length > 1) {
+                    throw error("Order has multiple READY delivery stages", 409);
+                }
+
+                const leg = readyLegs[0];
+                assertLegPrerequisites(order, leg);
+                const origin = createTaskLocation(leg.origin, order);
+                const destination = createTaskLocation(leg.destination, order);
+                validateLegTypeAndLocations(
+                    leg.type,
+                    origin,
+                    destination,
+                    order.deliveryPlan.routeRegionIds
+                );
+                return {
+                    orderId: order._id,
+                    legId: leg._id,
+                    order,
+                    type: leg.type,
+                    origin,
+                    destination,
+                    orderGroupId: order.orderGroupId,
+                    deliveryMode: order.deliveryPlan.mode,
+                };
+            });
+
+            assertCompatibleLegs(taskLegs);
+            const finalGroups = new Map();
+            for (const leg of taskLegs) {
+                if (
+                    leg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY &&
+                    leg.deliveryMode === DELIVERY_MODE.MIXED_EXTERNAL
+                ) {
+                    finalGroups.set(
+                        leg.orderGroupId.toString(),
+                        leg.destination.regionId
+                    );
+                }
+            }
+            for (const [orderGroupId, destinationRegionId] of finalGroups) {
+                if (!await isWaitAllSatisfied(orderGroupId, destinationRegionId, session)) {
+                    throw error("An OrderGroup has not met the WAIT_ALL arrival condition", 409);
+                }
+            }
+
+            await resolveTaskLocations(taskLegs, session);
+            const earningAllocations = await calculateTaskDriverEarnings({
+                successfulItems: taskLegs.map(({ orderId, legId, order }) => ({
+                    orderId,
+                    legId,
+                    order,
+                })),
+                session,
+            });
+            for (const leg of taskLegs) {
+                leg.driverEarning = earningAllocations.get(
+                    allocationKey(leg.orderId, leg.legId)
+                ) || 0;
+            }
+
+            await startOrderLegs(taskLegs, session);
+            const now = new Date();
+            const [task] = await DeliveryTask.create(
+                [{
+                    type: taskLegs[0].type,
+                    origin: taskLegs[0].origin,
+                    destination: taskLegs[0].destination,
+                    items: taskLegs.map((leg) => ({
+                        orderId: leg.orderId,
+                        legId: leg.legId,
+                        driverEarning: leg.driverEarning,
+                    })),
+                    driverEarning: roundMoney(
+                        taskLegs.reduce((sum, leg) => sum + leg.driverEarning, 0)
+                    ),
+                    status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                    driverId,
+                    assignedAt: now,
+                    startedAt: now,
+                    createdBy: authenticatedUser._id,
+                }],
+                { session }
+            );
+            createdTask = task;
+        });
+        return createdTask;
+    } finally {
+        await session.endSession();
+    }
+}
+
+function requireAuthenticatedUser(user) {
+    if (!user?._id || !user?.role) {
+        throw error("Authentication required", 401);
+    }
+}
+
+function requireAdmin(user) {
+    requireAuthenticatedUser(user);
+    if (user.role !== ROLE.ADMIN) throw error("Forbidden", 403);
+}
+
+function requireDriver(user) {
+    requireAuthenticatedUser(user);
+    if (user.role !== ROLE.DRIVER) throw error("Forbidden", 403);
+}
+
+function assertTaskActor(task, actor) {
+    requireDriver(actor);
+    console.log(task.driverId.toString(), actor._id.toString())
+    if (
+        task.driverId &&
+        task.driverId.toString() === actor._id.toString()
+    ) {
+        return;
+    }
+    throw error("Forbidden", 403);
+}
+
+async function assertDriverCanCancelUnavailableItem({
+    taskId,
+    orderId,
+    actor,
+    session,
+}) {
+    requireDriver(actor);
+    const task = await findTaskOrThrow(taskId, session);
+    assertTaskActor(task, actor);
+    if (
+        task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS ||
+        task.type !== DELIVERY_LEG_TYPE.COLLECTING
+    ) {
+        throw error("Unavailable items can only be cancelled during an active collecting task", 409);
+    }
+
+    const taskItem = task.items.find(
+        (item) => item.orderId.toString() === orderId.toString()
+    );
+    if (!taskItem || taskItem.outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
+        throw error("Order is not pending in this delivery task", 409);
+    }
+    const order = await Order.findById(orderId)
+        .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+        .session(session)
+        .lean();
+    if (!order || order.status !== ORDER_STATUS.PENDING) {
+        throw error("Order is not eligible for an unavailable-item cancellation", 409);
+    }
+    const leg = order.deliveryPlan?.legs?.find(
+        (candidate) => candidate._id?.toString() === taskItem.legId.toString()
+    );
+    if (!leg || leg.status !== DELIVERY_LEG_STATUS.IN_PROGRESS) {
+        throw error("Order collecting leg is not in progress", 409);
+    }
+    assertLegMatchesTask(leg, order, task);
+    return { task, taskItem };
+}
+
+async function markDriverTaskOrderCancelled({
+    taskId,
+    orderId,
+    actor,
+    session,
+}) {
+    requireDriver(actor);
+    const task = await findTaskOrThrow(taskId, session);
+    assertTaskActor(task, actor);
+    if (
+        task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS ||
+        task.type !== DELIVERY_LEG_TYPE.COLLECTING
+    ) {
+        throw error("Order cancellation is not valid for this delivery task", 409);
+    }
+    const taskItem = task.items.find(
+        (item) => item.orderId.toString() === orderId.toString()
+    );
+    if (!taskItem || taskItem.outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
+        throw error("Order is not pending in this delivery task", 409);
+    }
+    const result = await DeliveryTask.updateOne(
+        {
+            _id: task._id,
+            status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+            driverId: actor._id,
+            items: {
+                $elemMatch: {
+                    orderId: taskItem.orderId,
+                    legId: taskItem.legId,
+                    outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                },
+            },
+        },
+        {
+            $set: {
+                "items.$.outcome": DELIVERY_TASK_ITEM_OUTCOME.CANCELLED,
+            },
+        },
+        { session, runValidators: true }
+    );
+    if (result.matchedCount !== 1) {
+        throw error("Order task outcome changed before cancellation", 409);
+    }
+
+    const updatedTask = await findTaskOrThrow(task._id, session);
+    if (updatedTask.items.every(
+        ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
+    )) {
+        const completed = await DeliveryTask.updateOne(
+            {
+                _id: task._id,
+                status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                items: {
+                    $not: {
+                        $elemMatch: {
+                            outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                        },
+                    },
+                },
+            },
+            {
+                $set: {
+                    status: DELIVERY_TASK_STATUS.COMPLETED,
+                    completedAt: new Date(),
+                },
+            },
+            { session, runValidators: true }
+        );
+        if (completed.matchedCount !== 1) {
+            throw error("Task could not be completed after all Orders were processed", 409);
+        }
+    }
+}
+
+async function assertEligibleDriver(driverId, session = null) {
+    let query = User.findOne({
+        _id: driverId,
+        role: ROLE.DRIVER,
+        status: STATUS.ACTIVE,
+        isDeleted: { $ne: true },
+    }).select("_id");
+
+    if (session) query = query.session(session);
+    const driver = await query.lean();
+    if (!driver) throw error("Active driver not found", 404);
+}
+
+async function findTaskOrThrow(taskId, session = null) {
+    let query = DeliveryTask.findById(taskId);
+    if (session) query = query.session(session);
+    const task = await query;
+    if (!task) throw error("Delivery task not found", 404);
+    if (!Array.isArray(task.items) || task.items.length === 0) {
+        throw error("Legacy delivery task is incompatible with the current task module", 409);
+    }
+    return task;
+}
+
+function taskItems(task) {
+    return task.items.map((item) => ({
+        orderId: item.orderId,
+        legId: item.legId,
+        outcome: item.outcome,
+        driverEarning: item.driverEarning,
+    }));
+}
+
+function paginationValues(page, limit) {
+    const pageNumber = Number(page || 1);
+    const pageSize = Number(limit || 20);
+    return {
+        page: pageNumber,
+        limit: pageSize,
+        skip: (pageNumber - 1) * pageSize,
+    };
+}
+
+async function getDeliveryTasks({ actor, filters = {} }) {
+    requireAuthenticatedUser(actor);
+    const { page, limit, skip } = paginationValues(filters.page, filters.limit);
+    const query = {};
+
+    if (actor.role === ROLE.ADMIN) {
+        if (filters.driverId) query.driverId = filters.driverId;
+    } else if (actor.role === ROLE.DRIVER) {
+        query.driverId = actor._id;
+    } else {
+        throw error("Forbidden", 403);
+    }
+
+    query["items.0"] = { $exists: true };
+    if (filters.status) query.status = filters.status;
+    if (filters.type) query.type = filters.type;
+
+    const [tasks, total] = await Promise.all([
+        DeliveryTask.find(query)
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean(),
+        DeliveryTask.countDocuments(query),
+    ]);
+
+    return {
+        tasks,
+        pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+            hasNextPage: skip + limit < total,
+            hasPreviousPage: page > 1,
+        },
+    };
+}
+
+async function getDeliveryTask({ taskId, actor }) {
+    requireAuthenticatedUser(actor);
+    if (![ROLE.ADMIN, ROLE.DRIVER].includes(actor.role)) {
+        throw error("Forbidden", 403);
+    }
+
+    const task = await findTaskOrThrow(taskId);
+    if (actor.role === ROLE.ADMIN) return task;
+
+    requireDriver(actor);
+    const isAssignedDriver = task.driverId?.toString() === actor._id.toString();
+    if (!isAssignedDriver) throw error("Forbidden", 403);
+    return task;
+}
+
+async function transitionOrderLeg({
+    orderId,
+    legId,
+    expectedStatus,
+    nextStatus,
+    session,
+}) {
+    const filter = {
+        _id: orderId,
+        status: { $ne: ORDER_STATUS.CANCELLED },
+        "deliveryPlan.legs": {
+            $elemMatch: { _id: legId, status: expectedStatus },
+        },
+    };
+
+    const result = await Order.updateOne(
+        filter,
+        { $set: { "deliveryPlan.legs.$.status": nextStatus } },
+        { session, runValidators: true }
+    );
+    if (result.matchedCount !== 1) {
+        throw error("Order delivery leg is no longer in the expected state", 409);
+    }
+}
+
+function locationIdentityMatches(planLocation, taskLocation) {
+    return Boolean(
+        planLocation &&
+        taskLocation &&
+        planLocation.kind === taskLocation.kind &&
+        planLocation.regionId === taskLocation.regionId &&
+        (planLocation.storeId?.toString() || null) ===
+        (taskLocation.storeId?.toString() || null)
+    );
+}
+
+function addressIdentity(address) {
+    return JSON.stringify({
+        region: address?.region,
+        city: address?.city,
+        detailedAddress: address?.detailedAddress,
+        lat: address?.coordinates?.lat ?? null,
+        lng: address?.coordinates?.lng ?? null,
+    });
+}
+
+function assertLegMatchesTask(leg, order, task) {
+    assertOrderDeliveryPlan(order);
+    if (
+        leg.type !== task.type ||
+        !locationIdentityMatches(leg.origin, task.origin) ||
+        !locationIdentityMatches(leg.destination, task.destination)
+    ) {
+        throw error("Order delivery leg does not match the task route", 409);
+    }
+
+    validateLegTypeAndLocations(
+        leg.type,
+        task.origin,
+        task.destination,
+        order.deliveryPlan.routeRegionIds
+    );
+    for (const taskLocation of [task.origin, task.destination]) {
+        if (taskLocation.kind === DELIVERY_LOCATION_KIND.HUB) {
+            if (
+                !taskLocation.hubId ||
+                !mongoose.Types.ObjectId.isValid(taskLocation.hubId) ||
+                taskLocation.address?.region !== taskLocation.regionId
+            ) {
+                throw error("Task Hub location snapshot is invalid", 409);
+            }
+        } else if (taskLocation.kind === DELIVERY_LOCATION_KIND.STORE) {
+            if (
+                !taskLocation.address ||
+                taskLocation.address.region !== taskLocation.regionId
+            ) {
+                throw error("Task Store location snapshot is invalid", 409);
+            }
+        } else if (
+            addressIdentity(taskLocation.address) !==
+            addressIdentity(copyCustomerAddress(order, taskLocation.regionId))
+        ) {
+            throw error("Task customer address does not match the Order", 409);
+        }
+    }
+}
+
+async function markNextLegReady(order, completedLeg, session) {
+    const nextLeg = order.deliveryPlan.legs.find(
+        ({ sequence }) => sequence === completedLeg.sequence + 1
+    );
+    if (!nextLeg) {
+        if (
+            ![
+                DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+            ].includes(completedLeg.type)
+        ) {
+            throw error("Order delivery plan is missing a required next leg", 409);
+        }
+        return null;
+    }
+
+    if (
+        nextLeg.status !== DELIVERY_LEG_STATUS.PENDING ||
+        !locationIdentityMatches(completedLeg.destination, nextLeg.origin)
+    ) {
+        throw error("The next delivery leg is not in a valid prerequisite state", 409);
+    }
+
+    if (
+        nextLeg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY &&
+        order.deliveryPlan.mode === DELIVERY_MODE.MIXED_EXTERNAL
+    ) {
+        return {
+            orderGroupId: order.orderGroupId.toString(),
+            destinationRegionId: order.deliveryPlan.destinationRegionId,
+        };
+    }
+
+    await transitionOrderLeg({
+        orderId: order._id,
+        legId: nextLeg._id,
+        expectedStatus: DELIVERY_LEG_STATUS.PENDING,
+        nextStatus: DELIVERY_LEG_STATUS.READY,
+        session,
+    });
+    return null;
+}
+
+async function markOrderDeliveredIfComplete(orderId, session) {
+    const order = await Order.findById(orderId)
+        .select("_id status deliveryPlan.legs")
+        .session(session)
+        .lean();
+    if (
+        !order ||
+        order.status !== ORDER_STATUS.PENDING ||
+        !order.deliveryPlan?.legs?.length ||
+        !order.deliveryPlan.legs.every(
+            ({ status }) => status === DELIVERY_LEG_STATUS.COMPLETED
+        )
+    ) {
+        return false;
+    }
+
+    const result = await Order.updateOne(
+        { _id: order._id, status: ORDER_STATUS.PENDING },
+        {
+            $set: {
+                status: ORDER_STATUS.DELIVERED,
+                deliveredAt: new Date(),
+            },
+        },
+        { session }
+    );
+    return result.matchedCount === 1;
+}
+
+async function markOrderGroupDeliveredIfComplete(orderGroupId, session) {
+    const orderGroup = await OrderGroup.findById(orderGroupId)
+        .select("_id status")
+        .session(session)
+        .lean();
+    if (!orderGroup) throw error("OrderGroup was not found", 404);
+    if (orderGroup.status !== ORDER_STATUS.PENDING) return;
+
+    const groupLock = await OrderGroup.updateOne(
+        {
+            _id: orderGroupId,
+            status: ORDER_STATUS.PENDING,
+        },
+        { $currentDate: { updatedAt: true } },
+        { session, timestamps: false }
+    );
+    if (groupLock.matchedCount !== 1) return;
+
+    const undeliveredOrder = await Order.exists({
+        orderGroupId,
+        status: {
+            $nin: [ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED],
+        },
+    }).session(session);
+    if (undeliveredOrder) return;
+
+    const deliveredOrders = await Order.find({
+        orderGroupId,
+        status: ORDER_STATUS.DELIVERED,
+    })
+        .select("_id storeId")
+        .session(session)
+        .lean();
+    if (deliveredOrders.length === 0) return;
+
+    const groupUpdate = await OrderGroup.updateOne(
+        {
+            _id: orderGroupId,
+            status: ORDER_STATUS.PENDING,
+        },
+        { $set: { status: ORDER_STATUS.DELIVERED } },
+        { session, runValidators: true }
+    );
+    if (groupUpdate.matchedCount !== 1) {
+        throw error("OrderGroup changed before delivery completion", 409);
+    }
+
+    await completeStoreEarnings({ orders: deliveredOrders, session });
+}
+
+function moneyToCents(amount) {
+    return Math.round(roundMoney(amount) * 100);
+}
+
+function centsToMoney(cents) {
+    return roundMoney(cents / 100);
+}
+
+function divideCentsEvenly(totalCents, itemCount) {
+    if (itemCount <= 0 || totalCents < 0) return [];
+
+    const base = Math.floor(totalCents / itemCount);
+    const remainder = totalCents % itemCount;
+    return Array.from({ length: itemCount }, (_, index) =>
+        base + (index === itemCount - 1 ? remainder : 0)
+    );
+}
+
+function divideCentsByWeights(totalCents, weights) {
+    if (weights.length === 0 || totalCents < 0) return [];
+
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    if (totalWeight <= 0) return weights.map(() => 0);
+
+    const allocations = weights.map((weight, index) => {
+        if (index === weights.length - 1) return 0;
+        return Math.floor(totalCents * weight / totalWeight);
+    });
+
+    const allocatedBeforeLast = allocations
+        .slice(0, -1)
+        .reduce((sum, amount) => sum + amount, 0);
+    allocations[allocations.length - 1] =
+        totalCents - allocatedBeforeLast;
+    return allocations;
+}
+
+function allocationKey(orderId, legId) {
+    return `${orderId.toString()}:${legId.toString()}`;
+}
+
+function normalizeGovernorateId(governorateId) {
+    return typeof governorateId === "string"
+        ? governorateId.trim()
+        : String(governorateId || "").trim();
+}
+
+function sortGovernorateIds(governorateIds) {
+    return [...governorateIds].sort((a, b) => {
+        const aIndex = GAZA_REGIONS.findIndex(({ id }) => id === a);
+        const bIndex = GAZA_REGIONS.findIndex(({ id }) => id === b);
+        if (aIndex !== bIndex) {
+            if (aIndex < 0) return bIndex < 0 ? a.localeCompare(b) : 1;
+            if (bIndex < 0) return -1;
+            return aIndex - bIndex;
+        }
+        return a.localeCompare(b);
+    });
+}
+
+async function calculateTaskDriverEarnings({
+    successfulItems,
+    session,
+}) {
+    if (successfulItems.length === 0) return new Map();
+
+    const groupIds = [...new Set(
+        successfulItems.map(({ order }) => order.orderGroupId.toString())
+    )];
+    const [groups, groupOrders] = await Promise.all([
+        OrderGroup.find({ _id: { $in: groupIds } })
+            .select("_id deliveryFee")
+            .session(session)
+            .lean(),
+        Order.find({ orderGroupId: { $in: groupIds } })
+            .select("_id orderGroupId status deliveryPlan")
+            .session(session)
+            .lean(),
+    ]);
+
+    const groupsById = new Map(
+        groups.map((group) => [group._id.toString(), group])
+    );
+    const ordersByGroup = new Map();
+    for (const order of groupOrders) {
+        const groupId = order.orderGroupId.toString();
+        if (!ordersByGroup.has(groupId)) ordersByGroup.set(groupId, []);
+        ordersByGroup.get(groupId).push(order);
+    }
+
+    const allocationByLeg = new Map();
+    for (const groupId of groupIds) {
+        const group = groupsById.get(groupId);
+        if (!group) throw error("OrderGroup was not found", 404);
+
+        const deliveryFeeCents = moneyToCents(group.deliveryFee);
+        const driverPoolCents = Math.round(deliveryFeeCents * 70 / 100);
+        const relevantOrders = (ordersByGroup.get(groupId) || [])
+            .filter((order) => order.status !== ORDER_STATUS.CANCELLED);
+        const mixedOrders = relevantOrders.filter(
+            (order) => order.deliveryPlan?.mode === DELIVERY_MODE.MIXED_EXTERNAL
+        );
+        const localOrders = relevantOrders.filter(
+            (order) => order.deliveryPlan?.mode === DELIVERY_MODE.LOCAL_ONLY
+        );
+
+        if (localOrders.length > 0 && mixedOrders.length > 0) {
+            throw error(
+                "An OrderGroup cannot mix LOCAL_ONLY and MIXED_EXTERNAL orders",
+                409
+            );
+        }
+
+        if (localOrders.length > 0) {
+            const sortedLocalOrders = [...localOrders].sort((a, b) =>
+                a._id.toString().localeCompare(b._id.toString())
+            );
+            const localOrderPools = divideCentsEvenly(
+                driverPoolCents,
+                sortedLocalOrders.length
+            );
+            sortedLocalOrders.forEach((order, orderIndex) => {
+                const localLeg = order.deliveryPlan?.legs?.find(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
+                );
+                if (localLeg) {
+                    allocationByLeg.set(
+                        allocationKey(order._id, localLeg._id),
+                        localOrderPools[orderIndex]
+                    );
+                }
+            });
+        } else if (mixedOrders.length > 0) {
+            const stagePercentages =
+                DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE[DELIVERY_MODE.MIXED_EXTERNAL];
+            const stageAllocations = divideCentsByWeights(
+                driverPoolCents,
+                [
+                    stagePercentages[DELIVERY_LEG_TYPE.COLLECTING],
+                    stagePercentages[DELIVERY_LEG_TYPE.HUB_TRANSFER],
+                    stagePercentages[DELIVERY_LEG_TYPE.FINAL_DELIVERY],
+                ]
+            );
+            const stagePools = {
+                [DELIVERY_LEG_TYPE.COLLECTING]: stageAllocations[0],
+                [DELIVERY_LEG_TYPE.HUB_TRANSFER]: stageAllocations[1],
+                [DELIVERY_LEG_TYPE.FINAL_DELIVERY]: stageAllocations[2],
+            };
+
+            const collectionOrders = mixedOrders.filter((order) =>
+                order.deliveryPlan.legs.some(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.COLLECTING
+                )
+            );
+            const collectionPool = collectionOrders.length > 0
+                ? stagePools[DELIVERY_LEG_TYPE.COLLECTING]
+                : 0;
+            const collectionByGovernorate = new Map();
+            for (const order of collectionOrders) {
+                const collectingLeg = order.deliveryPlan.legs.find(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.COLLECTING
+                );
+                const governorateId = normalizeGovernorateId(
+                    collectingLeg?.origin?.regionId
+                );
+                if (!governorateId) continue;
+                if (!collectionByGovernorate.has(governorateId)) {
+                    collectionByGovernorate.set(governorateId, []);
+                }
+                collectionByGovernorate.get(governorateId).push(order);
+            }
+            const governorateIds = sortGovernorateIds(
+                [...collectionByGovernorate.keys()]
+            );
+            const governorateWeights = governorateIds.map((governorateId) =>
+                collectionByGovernorate.get(governorateId).length
+            );
+            const governoratePools = divideCentsByWeights(
+                collectionPool,
+                governorateWeights
+            );
+            governorateIds.forEach((governorateId, governorateIndex) => {
+                const orders = collectionByGovernorate.get(governorateId)
+                    .sort((a, b) => a._id.toString().localeCompare(b._id.toString()));
+                const orderPools = divideCentsEvenly(
+                    governoratePools[governorateIndex],
+                    orders.length
+                );
+                orders.forEach((order, orderIndex) => {
+                    const collectingLeg = order.deliveryPlan.legs.find(
+                        (leg) => leg.type === DELIVERY_LEG_TYPE.COLLECTING
+                    );
+                    allocationByLeg.set(
+                        allocationKey(order._id, collectingLeg._id),
+                        orderPools[orderIndex]
+                    );
+                });
+            });
+
+            const transferOrders = mixedOrders.filter((order) =>
+                order.deliveryPlan.legs.some(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.HUB_TRANSFER
+                )
+            ).sort((a, b) => a._id.toString().localeCompare(b._id.toString()));
+            const transferPool = transferOrders.length > 0
+                ? stagePools[DELIVERY_LEG_TYPE.HUB_TRANSFER]
+                : 0;
+            const transferOrderPools = divideCentsEvenly(
+                transferPool,
+                transferOrders.length
+            );
+            transferOrders.forEach((order, orderIndex) => {
+                const transferLegs = order.deliveryPlan.legs
+                    .filter((leg) => leg.type === DELIVERY_LEG_TYPE.HUB_TRANSFER)
+                    .sort((a, b) => a.sequence - b.sequence);
+                const legPools = divideCentsEvenly(
+                    transferOrderPools[orderIndex],
+                    transferLegs.length
+                );
+                transferLegs.forEach((leg, legIndex) => {
+                    allocationByLeg.set(
+                        allocationKey(order._id, leg._id),
+                        legPools[legIndex]
+                    );
+                });
+            });
+
+            const finalOrders = mixedOrders.filter((order) =>
+                order.deliveryPlan.legs.some(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+                )
+            ).sort((a, b) => a._id.toString().localeCompare(b._id.toString()));
+            const finalPool = finalOrders.length > 0
+                ? stagePools[DELIVERY_LEG_TYPE.FINAL_DELIVERY]
+                : 0;
+            const finalOrderPools = divideCentsEvenly(
+                finalPool,
+                finalOrders.length
+            );
+            finalOrders.forEach((order, orderIndex) => {
+                const finalLeg = order.deliveryPlan.legs.find(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+                );
+                allocationByLeg.set(
+                    allocationKey(order._id, finalLeg._id),
+                    finalOrderPools[orderIndex]
+                );
+            });
+        }
+    }
+
+    const allocations = new Map();
+    for (const item of successfulItems) {
+        const key = allocationKey(item.orderId, item.legId);
+        allocations.set(
+            key,
+            centsToMoney(allocationByLeg.get(key) || 0)
+        );
+    }
+
+    return allocations;
+}
+
+async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
+    requireDriver(actor);
+
+    const session = await mongoose.startSession();
+    try {
+        let completedTask;
+        await session.withTransaction(async () => {
+            const task = await findTaskOrThrow(taskId, session);
+            assertTaskActor(task, actor);
+            if (
+                task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS ||
+                !task.driverId ||
+                !task.assignedAt ||
+                !task.startedAt ||
+                !Number.isFinite(task.driverEarning) ||
+                task.driverEarning < 0 ||
+                task.items.some((item) =>
+                    !Number.isFinite(item.driverEarning) || item.driverEarning < 0
+                ) ||
+                roundMoney(task.items.reduce(
+                    (sum, item) => sum + item.driverEarning,
+                    0
+                )) !== roundMoney(task.driverEarning)
+            ) {
+                throw error("Only an in-progress task can be completed", 409);
+            }
+
+            const taskItemsByOrderId = new Map(
+                taskItems(task).map((item) => [item.orderId.toString(), item])
+            );
+            for (const result of outcomes) {
+                const taskItem = taskItemsByOrderId.get(result.orderId.toString());
+                if (!taskItem) {
+                    throw error("Order is not included in this delivery task", 400);
+                }
+                if (taskItem.outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
+                    throw error("Order already has a terminal task outcome", 409);
+                }
+                if (result.outcome === DELIVERY_TASK_ITEM_OUTCOME.CANCELLED) {
+                    throw error(
+                        "Cancelling an Order after delivery work has started is not supported by the existing Order cancellation rules",
+                        409
+                    );
+                }
+            }
+
+            const orderIds = [...new Set(outcomes.map(({ orderId }) => orderId.toString()))];
+            const orders = await Order.find({ _id: { $in: orderIds } })
+                .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+                .session(session)
+                .lean();
+            const ordersById = new Map(
+                orders.map((order) => [order._id.toString(), order])
+            );
+            if (ordersById.size !== orderIds.length) {
+                throw error("One or more task Orders were not found", 404);
+            }
+
+            const legChanges = outcomes.map((result) => {
+                const item = taskItemsByOrderId.get(result.orderId.toString());
+                const order = ordersById.get(item.orderId.toString());
+                if (order.status !== ORDER_STATUS.PENDING) {
+                    throw error("Order is not eligible for task completion", 409);
+                }
+                const leg = order.deliveryPlan?.legs?.find(
+                    (candidate) => candidate._id?.toString() === item.legId.toString()
+                );
+                if (!leg) throw error("Task delivery leg was not found in its Order", 404);
+                if (leg.status !== DELIVERY_LEG_STATUS.IN_PROGRESS) {
+                    throw error("Task delivery leg is not IN_PROGRESS", 409);
+                }
+                assertLegMatchesTask(leg, order, task);
+                return { ...item, order, leg, outcome: result.outcome };
+            });
+
+            const waitingGroups = new Map();
+            const ordersToCheck = new Set();
+            const orderGroupsToCheck = new Set();
+            for (const item of legChanges) {
+                await transitionOrderLeg({
+                    orderId: item.orderId,
+                    legId: item.legId,
+                    expectedStatus: DELIVERY_LEG_STATUS.IN_PROGRESS,
+                    nextStatus: DELIVERY_LEG_STATUS.COMPLETED,
+                    session,
+                });
+
+                const taskItem = taskItemsByOrderId.get(item.orderId.toString());
+                const earningAmount = roundMoney(taskItem.driverEarning);
+                if (earningAmount > 0) {
+                    const idempotencyKey =
+                        `delivery-task:${task._id.toString()}:order:${item.orderId.toString()}:driver-earning`;
+                    const existingEarning = await Transaction.findOne({
+                        userId: task.driverId,
+                        type: TRANSACTION_TYPE.DRIVER_EARNING,
+                        idempotencyKey,
+                    }).session(session);
+                    if (existingEarning) {
+                        if (
+                            roundMoney(existingEarning.amount) !== earningAmount ||
+                            existingEarning.status !== TRANSACTION_STATUS.APPROVED
+                        ) {
+                            throw error("Existing task earning does not match the stored Order allocation", 409);
+                        }
+                    } else {
+                        await createTransaction({
+                            userId: task.driverId,
+                            amount: earningAmount,
+                            type: TRANSACTION_TYPE.DRIVER_EARNING,
+                            status: TRANSACTION_STATUS.APPROVED,
+                            referenceId: task._id.toString(),
+                            idempotencyKey,
+                        }, session);
+                    }
+                }
+
+                const taskItemUpdate = await DeliveryTask.updateOne(
+                    {
+                        _id: task._id,
+                        status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                        driverId: actor._id,
+                        items: {
+                            $elemMatch: {
+                                orderId: item.orderId,
+                                legId: item.legId,
+                                outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                            },
+                        },
+                    },
+                    {
+                        $set: {
+                            "items.$.outcome": DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+                        },
+                    },
+                    { session, runValidators: true }
+                );
+                if (taskItemUpdate.matchedCount !== 1) {
+                    throw error("Order task outcome changed before completion", 409);
+                }
+
+                ordersToCheck.add(item.orderId.toString());
+                const waitingGroup = await markNextLegReady(
+                    item.order,
+                    item.leg,
+                    session
+                );
+                if (waitingGroup) {
+                    waitingGroups.set(
+                        waitingGroup.orderGroupId,
+                        waitingGroup.destinationRegionId
+                    );
+                }
+
+                if (
+                    item.order.deliveryPlan.mode === DELIVERY_MODE.MIXED_EXTERNAL &&
+                    item.leg.destination.kind === DELIVERY_LOCATION_KIND.HUB &&
+                    item.leg.destination.regionId ===
+                    item.order.deliveryPlan.destinationRegionId
+                ) {
+                    waitingGroups.set(
+                        item.order.orderGroupId.toString(),
+                        item.order.deliveryPlan.destinationRegionId
+                    );
+                }
+            }
+
+            for (const [orderGroupId, destinationRegionId] of waitingGroups) {
+                await releaseReadyFinalLegs(
+                    orderGroupId,
+                    destinationRegionId,
+                    session
+                );
+            }
+            for (const orderId of ordersToCheck) {
+                const delivered = await markOrderDeliveredIfComplete(orderId, session);
+                if (delivered) {
+                    const order = ordersById.get(orderId);
+                    orderGroupsToCheck.add(order.orderGroupId.toString());
+                }
+            }
+            for (const orderGroupId of orderGroupsToCheck) {
+                await markOrderGroupDeliveredIfComplete(orderGroupId, session);
+            }
+
+            const updatedTask = await findTaskOrThrow(task._id, session);
+            if (updatedTask.items.every(
+                ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
+            )) {
+                const taskUpdate = await DeliveryTask.updateOne(
+                    {
+                        _id: task._id,
+                        status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                        items: {
+                            $not: {
+                                $elemMatch: {
+                                    outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                                },
+                            },
+                        },
+                    },
+                    {
+                        $set: {
+                            status: DELIVERY_TASK_STATUS.COMPLETED,
+                            completedAt: new Date(),
+                        },
+                    },
+                    { session, runValidators: true }
+                );
+                if (taskUpdate.matchedCount !== 1) {
+                    throw error("Task could not be completed after all Orders were processed", 409);
+                }
+            }
+
+            completedTask = await findTaskOrThrow(task._id, session);
+        });
+        return completedTask;
+    } finally {
+        await session.endSession();
+    }
+}
+
+async function cancelTasksForOrders({
+    orderIds,
+    orderGroupId,
+    cancelRelatedTasks = true,
+    session,
+}) {
+    const orderIdSet = new Set(orderIds.map((id) => id.toString()));
+    const legacyInProgressTask = await DeliveryTask.collection.findOne(
+        {
+            orderIds: { $in: orderIds },
+            status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+        },
+        { session, projection: { _id: 1 } }
+    );
+    if (legacyInProgressTask) {
+        throw error(
+            "An Order cannot be cancelled while a related legacy delivery task is in progress",
+            409
+        );
+    }
+
+    const legacyCompletedTask = await DeliveryTask.collection.findOne(
+        {
+            orderIds: { $in: orderIds },
+            status: DELIVERY_TASK_STATUS.COMPLETED,
+        },
+        { session, projection: { _id: 1 } }
+    );
+    if (legacyCompletedTask) {
+        throw error(
+            "An Order cannot be cancelled after legacy delivery work completed",
+            409
+        );
+    }
+
+    const relatedTasks = await DeliveryTask.find({
+        "items.orderId": { $in: orderIds },
+    }).session(session);
+
+    if (relatedTasks.length && cancelRelatedTasks && !orderGroupId) {
+        throw error("OrderGroup context is required to cancel related tasks", 409);
+    }
+
+    if (relatedTasks.length && cancelRelatedTasks) {
+        const relatedOrderIds = [...new Set(
+            relatedTasks.flatMap((task) =>
+                task.items.map((item) => item.orderId.toString())
+            )
+        )];
+        const relatedOrders = await Order.find({
+            _id: { $in: relatedOrderIds },
+        })
+            .select("_id orderGroupId")
+            .session(session)
+            .lean();
+        const orderGroupsByOrderId = new Map(
+            relatedOrders.map((order) => [
+                order._id.toString(),
+                order.orderGroupId?.toString(),
+            ])
+        );
+
+        if (orderGroupsByOrderId.size !== relatedOrderIds.length) {
+            throw error("Cannot verify all Orders linked to a related task", 409);
+        }
+
+        const targetOrderGroupId = orderGroupId.toString();
+        const containsCrossGroupTask = relatedTasks.some((task) =>
+            task.items.some((item) =>
+                orderGroupsByOrderId.get(item.orderId.toString()) !==
+                targetOrderGroupId
+            )
+        );
+        if (containsCrossGroupTask) {
+            throw error(
+                "Cancellation is not allowed because a related delivery task contains Orders from another OrderGroup",
+                409
+            );
+        }
+
+        const containsOutOfScopeOrders = relatedTasks.some((task) =>
+            task.items.some((item) => !orderIdSet.has(item.orderId.toString()))
+        );
+        if (containsOutOfScopeOrders) {
+            throw error(
+                "Cancellation is not allowed because a related delivery task also contains Orders outside this cancellation",
+                409
+            );
+        }
+    }
+
+    const inProgressTask = relatedTasks.find((task) =>
+        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+        task.items.some((item) => orderIdSet.has(item.orderId.toString()))
+    );
+    if (inProgressTask) {
+        throw error(
+            "An Order cannot be cancelled while a related delivery task is in progress",
+            409
+        );
+    }
+
+    const completedTaskItem = relatedTasks.some((task) =>
+        task.items.some((item) =>
+            orderIdSet.has(item.orderId.toString()) &&
+            item.outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+        )
+    );
+    if (completedTaskItem) {
+        throw error("An Order cannot be cancelled after delivery work completed", 409);
+    }
+
+    if (!cancelRelatedTasks) return [];
+
+    return [];
+}
+
+module.exports = {
+    createDeliveryTask,
+    getDeliveryTasks,
+    getDeliveryTask,
+    completeDeliveryTask,
+    cancelTasksForOrders,
+    assertDriverCanCancelUnavailableItem,
+    markDriverTaskOrderCancelled,
+    refreshWaitAllForOrderGroup,
+};

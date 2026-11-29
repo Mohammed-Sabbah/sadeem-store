@@ -69,8 +69,25 @@ async function verifyActiveStore(req, res, next) {
     next();
 }
 
+function optionalAuthenticate(req, res, next) {
+    const hasCookieToken = Boolean(req.cookies && req.cookies.accessToken);
+    const authorization = req.headers && req.headers.authorization;
+    const hasBearerToken = Boolean(
+        authorization &&
+        authorization.startsWith('Bearer ') &&
+        authorization.split(' ')[1]
+    );
+
+    if (!hasCookieToken && !hasBearerToken) {
+        return next();
+    }
+
+    return authenticate(req, res, next);
+}
+
 module.exports = {
     authenticate,
     authorize,
     verifyActiveStore,
+    optionalAuthenticate
 };

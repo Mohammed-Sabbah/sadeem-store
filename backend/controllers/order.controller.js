@@ -53,9 +53,6 @@ const placeOrder = async (req, res, next) => {
             deliveryAddress: req.body.deliveryAddress,
             deliveryPhone: req.body.deliveryPhone,
             paymentMethod: req.body.paymentMethod,
-            ownerId: req.body.ownerId,
-            cartRevision: req.body.cartRevision,
-            expectedSubtotal: req.body.expectedSubtotal
         })
         return success(res, 201, { order })
     } catch (err) {
@@ -67,8 +64,7 @@ const cancelOrder = async (req, res, next) => {
     try {
         const order = await orderService.cancelOrder({
             user: req.user,
-            orderGroupId: req.params.id,
-            store: req.store?._id
+            orderGroupId: req.params.orderGroupId,
         })
         return success(res, 200, { order })
     } catch (err) {
@@ -81,7 +77,7 @@ const cancelOrderItem = async (req, res, next) => {
         const order = await orderService.cancelOrderItem({
             orderId: req.params.orderId,
             storeId: req.store._id,
-            variantId: req.params.itemId,
+            variantId: req.params.variantId,
         })
         success(res, 200, order)
     } catch (err) {

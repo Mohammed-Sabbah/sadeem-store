@@ -1,16 +1,14 @@
 const express = require('express');
 const {
     getAllRegions,
-    getAllRegionsForAdmin,
     getRegionById,
-    getRegionByIdForAdmin,
     createRegion,
     addCity,
     updateRegionStatus,
     updateRegionCenter,
     updateCityCenter,
 } = require('../controllers/regionController');
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate, authorize, optionalAuthenticate } = require('../middleware/auth');
 const { ROLE } = require('../constants/enums');
 const {
     validateRegionScope,
@@ -25,13 +23,11 @@ const {
 const router = express.Router();
 const adminOnly = [authenticate, authorize(ROLE.ADMIN)];
 
-router.get('/admin/regions', ...adminOnly, getAllRegionsForAdmin);
-router.get('/admin/regions/:id', ...adminOnly, validateRegionId, getRegionByIdForAdmin);
 router.post('/', ...adminOnly, validateCreateRegion, createRegion);
 router.post('/:id/cities', ...adminOnly, validateCreateCity, addCity);
 
-router.get('/', validateRegionScope, getAllRegions);
-router.get('/:id', validateRegionId, getRegionById);
+router.get('/', optionalAuthenticate, validateRegionScope, getAllRegions);
+router.get('/:id', optionalAuthenticate, validateRegionId, getRegionById);
 
 router.patch(
     '/:id/status',

@@ -34,3 +34,5 @@ Thumbs.db
 
 *.excalidraw
 .scratch/
+*.md
+!backend/docs/DELIVERY_SYSTEM.md

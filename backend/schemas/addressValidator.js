@@ -9,20 +9,32 @@ function hasValue(value) {
         !(typeof value === 'string' && value.trim() === '');
 }
 
-function createAddressesValidator(path, type = "array") {
+function createAddressesValidator(path, type = "array", { optional = false } = {}) {
     if (type !== 'array' && type !== 'object') {
         throw new TypeError('Address validator type must be "array" or "object"');
     }
 
     const addressPath = type === 'array' ? `${path}.*` : path;
+    const createValidator = (fieldPath) => {
+        const validator = body(fieldPath);
+        if (optional) {
+            validator.if((_value, { req }) => {
+                const address = path
+                    .split('.')
+                    .reduce((value, key) => value?.[key], req.body);
+                return address !== undefined;
+            });
+        }
+        return validator;
+    };
     const containerValidator = type === 'array'
-        ? body(path)
+        ? createValidator(path)
             .isArray({ min: 1 })
             .withMessage('At least one address is required')
         : null;
-    const coordinatesValidator = body(`${addressPath}.coordinates`);
-    const latitudeValidator = body(`${addressPath}.coordinates.lat`);
-    const longitudeValidator = body(`${addressPath}.coordinates.lng`);
+    const coordinatesValidator = createValidator(`${addressPath}.coordinates`);
+    const latitudeValidator = createValidator(`${addressPath}.coordinates.lat`);
+    const longitudeValidator = createValidator(`${addressPath}.coordinates.lng`);
 
     if (type === 'array') {
         coordinatesValidator.optional();
@@ -57,7 +69,7 @@ function createAddressesValidator(path, type = "array") {
 
     return [
         ...(containerValidator ? [containerValidator] : []),
-        body(addressPath)
+        createValidator(addressPath)
             .isObject({ strict: true })
             .withMessage('Address must be an object')
             .bail()
@@ -71,10 +83,10 @@ function createAddressesValidator(path, type = "array") {
 
                 return true;
             }),
-        body(`${addressPath}.region`)
+        createValidator(`${addressPath}.region`)
             .isIn(regionIds)
             .withMessage('Address Region is invalid'),
-        body(`${addressPath}.city`)
+        createValidator(`${addressPath}.city`)
             .custom((city, { req, path: fieldPath }) => {
                 const addressPath = fieldPath
                     .replace(/\[(\d+)\]/g, '.$1')
@@ -85,7 +97,7 @@ function createAddressesValidator(path, type = "array") {
                 return Boolean(region && region.cities.some((regionCity) => regionCity.id === city));
             })
             .withMessage('Address city must belong to the selected region'),
-        body(`${addressPath}.detailedAddress`)
+        createValidator(`${addressPath}.detailedAddress`)
             .isString()
             .withMessage('Detailed address must be a string')
             .bail()
@@ -95,7 +107,7 @@ function createAddressesValidator(path, type = "array") {
         coordinatesValidator,
         latitudeValidator,
         longitudeValidator,
-        body(`${addressPath}.isDefault`)
+        createValidator(`${addressPath}.isDefault`)
             .optional()
             .isBoolean()
             .withMessage('Address isDefault must be a boolean')

@@ -1,0 +1,85 @@
+const {
+    DELIVERY_MODE,
+    DELIVERY_LEG_TYPE,
+    DELIVERY_LEG_STATUS,
+    DELIVERY_LOCATION_KIND,
+} = require('../constants/enums');
+const { getRegionRoute } = require('../constants/delivery-route');
+
+function createLocation(kind, regionId, storeId = null) {
+    return { kind, regionId, storeId };
+}
+
+function buildDeliveryPlans(storeOrders, destinationRegionId) {
+    if (!Array.isArray(storeOrders) || storeOrders.length === 0) {
+        throw new TypeError('At least one store order is required to build delivery plans');
+    }
+
+    const deliveryMode = storeOrders.some((storeOrder) =>
+        storeOrder.region !== destinationRegionId
+    )
+        ? DELIVERY_MODE.MIXED_EXTERNAL
+        : DELIVERY_MODE.LOCAL_ONLY;
+
+    return storeOrders.map((storeOrder) => {
+        const storeRegionId = storeOrder.region;
+        const routeRegionIds = getRegionRoute(storeRegionId, destinationRegionId);
+        const legs = [];
+
+        const addLeg = (type, origin, destination, status) => {
+            legs.push({
+                sequence: legs.length + 1,
+                type,
+                origin,
+                destination,
+                status,
+            });
+        };
+
+        if (deliveryMode === DELIVERY_MODE.LOCAL_ONLY) {
+            addLeg(
+                DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                createLocation(DELIVERY_LOCATION_KIND.STORE, storeRegionId, storeOrder.storeId),
+                createLocation(DELIVERY_LOCATION_KIND.CUSTOMER, destinationRegionId),
+                DELIVERY_LEG_STATUS.READY
+            );
+        } else {
+            addLeg(
+                DELIVERY_LEG_TYPE.COLLECTING,
+                createLocation(DELIVERY_LOCATION_KIND.STORE, storeRegionId, storeOrder.storeId),
+                createLocation(DELIVERY_LOCATION_KIND.HUB, storeRegionId),
+                DELIVERY_LEG_STATUS.READY
+            );
+
+            for (let index = 1; index < routeRegionIds.length; index += 1) {
+                addLeg(
+                    DELIVERY_LEG_TYPE.HUB_TRANSFER,
+                    createLocation(DELIVERY_LOCATION_KIND.HUB, routeRegionIds[index - 1]),
+                    createLocation(DELIVERY_LOCATION_KIND.HUB, routeRegionIds[index]),
+                    DELIVERY_LEG_STATUS.PENDING
+                );
+            }
+
+            addLeg(
+                DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+                createLocation(DELIVERY_LOCATION_KIND.HUB, destinationRegionId),
+                createLocation(DELIVERY_LOCATION_KIND.CUSTOMER, destinationRegionId),
+                DELIVERY_LEG_STATUS.PENDING
+            );
+        }
+
+        return {
+            ...storeOrder,
+            deliveryPlan: {
+                mode: deliveryMode,
+                destinationRegionId,
+                routeRegionIds: [...routeRegionIds],
+                legs,
+            },
+        };
+    });
+}
+
+module.exports = {
+    buildDeliveryPlans,
+};

@@ -1,89 +1,127 @@
-const mongoose = require("mongoose")
-const { DELIVERY_STATUS_VALUES, DELIVERY_STATUS, DELIVERY_TYPE_VALUES, DELIVERY_TYPE, DRIVER_PAYOUT_STATUS, DRIVER_PAYOUT_STATUS_VALUES } = require("../constants/enums")
+const mongoose = require("mongoose");
+const {
+    DELIVERY_LEG_TYPE,
+    DELIVERY_LOCATION_KIND,
+    DELIVERY_TASK_ITEM_OUTCOME,
+    DELIVERY_TASK_ITEM_OUTCOME_VALUES,
+    DELIVERY_TASK_STATUS_VALUES,
+} = require("../constants/enums");
+const { addressSchema } = require("./address");
 
-// const driverPaymentSchema = new mongoose.Schema(
-//     {
-//         amount: {
-//             type: Number,
-//             min: 0,
-//             default: null
-//         },
-//         status: {
-//             type: String,
-//             enum: DRIVER_PAYOUT_STATUS_VALUES,
-//             default: DRIVER_PAYOUT_STATUS.PENDING
-//         },
-//         paidAt: {
-//             type: Date,
-//             default: null
-//         }
-//     },
-//     { _id: false }
-// );
-
-
-const deliverySchema = new mongoose.Schema({
-    orderGroupId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "OrderGroup",
-        required: true
+const taskLocationSchema = new mongoose.Schema(
+    {
+        kind: {
+            type: String,
+            enum: Object.values(DELIVERY_LOCATION_KIND),
+            required: true,
+        },
+        regionId: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        storeId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Store",
+            default: null,
+        },
+        hubId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Hub",
+            default: null,
+        },
+        address: {
+            type: addressSchema,
+            default: undefined,
+        },
     },
-    orderIds: {
-        type: [{
+    { _id: false }
+);
+
+const deliveryTaskItemSchema = new mongoose.Schema(
+    {
+        orderId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Order",
-        }],
-        default: []
+            required: true,
+        },
+        legId: {
+            type: mongoose.Schema.Types.ObjectId,
+            required: true,
+        },
+        outcome: {
+            type: String,
+            enum: DELIVERY_TASK_ITEM_OUTCOME_VALUES,
+            default: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+            required: true,
+        },
+        driverEarning: {
+            type: Number,
+            required: true,
+            min: 0,
+        },
     },
-    driverId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-    },
-    status: {
-        type: String,
-        enum: DELIVERY_STATUS_VALUES,
-        default: DELIVERY_STATUS.INPROGRESS
-    },
-    pickupLocations: {
-        type: [mongoose.Schema.Types.Mixed],
-        required: true
-    },
-    deliveryLocation: {
-        type: mongoose.Schema.Types.Mixed,
-        required: true
-    },
-    type: {
-        type: String,
-        enum: DELIVERY_TYPE_VALUES,
-        default: DELIVERY_TYPE.COLLECTION,
-    },
-    driverPayment: {
-        type: Number,
-        required: true
-    },
-    assignedAt: {
-        type: Date,
-        default: null
-    },
-    completedAt: {
-        type: Date,
-        default: null
-    },
-    cancelledAt: {
-        type: Date,
-        default: null
-    },
-    cancellationReason: {
-        type: String,
-        default: null,
-        trim: true
-    },
-    createdBy: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        required: true
-    }
-}, { timestamps: true })
+    { _id: false }
+);
 
-const Delivery = new mongoose.model("DeliveryTask", deliverySchema)
-module.exports = Delivery
+const deliveryTaskSchema = new mongoose.Schema(
+    {
+        type: {
+            type: String,
+            enum: Object.values(DELIVERY_LEG_TYPE),
+            required: true,
+        },
+        origin: {
+            type: taskLocationSchema,
+            required: true,
+        },
+        destination: {
+            type: taskLocationSchema,
+            required: true,
+        },
+        items: {
+            type: [deliveryTaskItemSchema],
+            required: true,
+            default: undefined,
+        },
+        driverEarning: {
+            type: Number,
+            required: true,
+            min: 0,
+        },
+        driverId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+        },
+        status: {
+            type: String,
+            enum: DELIVERY_TASK_STATUS_VALUES,
+            required: true,
+        },
+        assignedAt: {
+            type: Date,
+            required: true,
+        },
+        startedAt: {
+            type: Date,
+            required: true,
+        },
+        completedAt: {
+            type: Date,
+            default: null,
+        },
+        createdBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+        },
+    },
+    { timestamps: true }
+);
+
+deliveryTaskSchema.index({ status: 1, createdAt: -1 });
+deliveryTaskSchema.index({ driverId: 1, createdAt: -1 });
+deliveryTaskSchema.index({ "items.orderId": 1, status: 1 });
+
+module.exports = mongoose.model("DeliveryTask", deliveryTaskSchema);

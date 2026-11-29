@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const {
     TRANSACTION_TYPE_VALUES,
+    TRANSACTION_TYPE,
     TRANSFER_PROVIDER_VALUES,
     BALANCE_TYPE_VALUES,
     TRANSACTION_STATUS,
@@ -147,5 +148,15 @@ transactionSchema.index({ walletId: 1, createdAt: -1 });
 transactionSchema.index({ storeId: 1, createdAt: -1 });
 transactionSchema.index({ status: 1, type: 1 });
 transactionSchema.index({ userId: 1, idempotencyKey: 1, type: 1 });
+transactionSchema.index(
+    { idempotencyKey: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            type: TRANSACTION_TYPE.DRIVER_EARNING,
+            idempotencyKey: { $type: 'string', $ne: '' },
+        },
+    }
+);
 
 module.exports = mongoose.model('Transaction', transactionSchema);

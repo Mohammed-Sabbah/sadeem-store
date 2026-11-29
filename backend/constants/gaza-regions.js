@@ -38,17 +38,6 @@ const GAZA_REGIONS = [
         ],
     },
     {
-        id: 'north',
-        name: 'شمال غزة',
-        isActive: false,
-        center: { lat: 31.545, lng: 34.505 },
-        cities: [
-            { id: 'jabalia', name: 'جباليا ومخيمها', center: { lat: 31.528, lng: 34.485 } },
-            { id: 'beit_lahia', name: 'بيت لاهيا', center: { lat: 31.545, lng: 34.505 } },
-            { id: 'beit_hanoun', name: 'بيت حانون', center: { lat: 31.542, lng: 34.536 } },
-        ],
-    },
-    {
         id: 'rafah',
         name: 'رفح',
         isActive: false,

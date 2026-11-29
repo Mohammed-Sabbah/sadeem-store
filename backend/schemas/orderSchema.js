@@ -12,6 +12,14 @@ const validateOrderId = [
     validateRequest,
 ];
 
+const validateOrderGroupId = [
+    param("orderGroupId")
+        .isMongoId()
+        .withMessage("OrderGroup ID must be a valid Mongo ID"),
+
+    validateRequest,
+];
+
 // Validate order creation
 const validateCreateOrder = [
     body().custom((value) => {
@@ -35,17 +43,6 @@ const validateCreateOrder = [
 
         return true;
     }),
-
-    // body("ownerId")
-    //     .isMongoId()
-    //     .withMessage("Cart owner is required"),
-    // body("cartRevision")
-    //     .isInt({ min: 0 })
-    //     .custom(value => typeof value === "number")
-    //     .withMessage("Cart revision is required"),
-    // body("expectedSubtotal")
-    //     .custom(value => typeof value === "number" && Number.isFinite(value) && value >= 0)
-    //     .withMessage("Confirmed subtotal is required"),
 
     body("items")
         .isArray({ min: 1, max: 50 })
@@ -138,7 +135,12 @@ const validateCreateOrder = [
     body("deliveryAddress.coordinates")
         .optional()
         .isObject({ strict: true })
-        .withMessage("Delivery address coordinates must be an object"),
+        .withMessage("Delivery address coordinates must be an object")
+        .bail()
+        .custom((coordinates) =>
+            (coordinates.lat === undefined) === (coordinates.lng === undefined)
+        )
+        .withMessage("Delivery address coordinates must include both latitude and longitude"),
     body("deliveryAddress.coordinates.lat")
         .optional()
         .isFloat({ min: -90, max: 90 })
@@ -206,7 +208,12 @@ const validateCalculateOrderTotal = [
     body("deliveryAddress.coordinates")
         .optional()
         .isObject({ strict: true })
-        .withMessage("Delivery address coordinates must be an object"),
+        .withMessage("Delivery address coordinates must be an object")
+        .bail()
+        .custom((coordinates) =>
+            (coordinates.lat === undefined) === (coordinates.lng === undefined)
+        )
+        .withMessage("Delivery address coordinates must include both latitude and longitude"),
     body("deliveryAddress.coordinates.lat")
         .optional()
         .isFloat({ min: -90, max: 90 })
@@ -335,7 +342,7 @@ const validateCancelOrderItemStatus = [
         .isMongoId()
         .withMessage("Invalid Order ID"),
 
-    param("itemId")
+    param("variantId")
         .exists()
         .withMessage("Variant ID is required")
         .bail()
@@ -346,6 +353,7 @@ const validateCancelOrderItemStatus = [
 
 module.exports = {
     validateOrderId,
+    validateOrderGroupId,
     validateCreateOrder,
     validateCalculateOrderTotal,
     validateListOrders,

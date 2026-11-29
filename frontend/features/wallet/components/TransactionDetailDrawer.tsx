@@ -61,7 +61,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
           onClick={(e) => e.stopPropagation()}
         >
           {/* Mobile Drag Indicator */}
-          <div className="w-12 h-1.5 rounded-full bg-stone-300 dark:bg-stone-700 mx-auto mt-3 mb-1 sm:hidden" />
+          <div className="w-12 h-1.5 rounded-full bg-brand-border mx-auto mt-3 mb-1 sm:hidden" />
 
           {/* Header */}
           <div className="flex items-center justify-between p-4 sm:p-5 border-b border-brand-border">
@@ -125,7 +125,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   </span>
                 )}
                 {isCancelled && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-200 text-stone-700 border border-stone-300 text-xs font-bold">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-bg text-brand-muted border border-brand-border text-xs font-bold">
                     ملغاة ذاتياً
                   </span>
                 )}

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMerchantJoin } from '@/features/auth/hooks/useMerchantJoin';
 import { useStoreTaxonomy } from '@/features/store/hooks/useStoreTaxonomy';
@@ -19,6 +19,7 @@ export default function MerchantJoinPage() {
     setShowPassword,
     showConfirmPassword,
     setShowConfirmPassword,
+    watch,
     selectedLat,
     selectedLng,
     selectedGovernorate,
@@ -33,535 +34,615 @@ export default function MerchantJoinPage() {
     isLoading: isLoadingTaxonomy,
   } = useStoreTaxonomy();
 
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+
   const allowedHubIds = hubGovernorates.length > 0
     ? hubGovernorates.map((g) => g.code)
     : ['central'];
 
-  // Dynamic cities based on current governorate
   const currentCities = getCitiesForGovernorate(selectedGovernorate || 'central');
 
+  const storeNameValue = watch('storeName');
+  const categoryIdValue = watch('category');
+  const governorateValue = watch('governorate');
+  const cityIdValue = watch('city');
+  const storeAddressValue = watch('storeAddress');
+  const ownerNameValue = watch('name');
+  const ownerPhoneValue = watch('phone');
+  const ownerEmailValue = watch('email');
+
+  const categoryLabel =
+    categories.find((c) => c._id === categoryIdValue)?.title || 'غير محددة';
+  const governorateLabel =
+    allGovernorates.find((g) => g.code === governorateValue)?.name || 'المحافظة الوسطى';
+  const cityLabel =
+    currentCities.find((c) => c.id === cityIdValue)?.name || cityIdValue || 'غير محدد';
+
+  const hasStep1Error = Boolean(
+    errors.storeName ||
+      errors.category ||
+      errors.lat ||
+      errors.lng ||
+      errors.governorate ||
+      errors.city ||
+      errors.storeAddress
+  );
+  const hasStep2Error = Boolean(
+    errors.name || errors.phone || errors.email || errors.password || errors.confirmPassword
+  );
+
   return (
-    <main className="max-w-[1240px] mx-auto px-4 pt-6 sm:pt-8 pb-24 md:pb-16 font-almarai text-right">
-      {/* Top Breadcrumb & Page Header */}
-      <div className="flex items-center justify-between gap-4 pb-4 mb-6 sm:mb-8 border-b border-brand-border/60">
-        <div>
-          <span className="text-xs font-bold text-brand-primary tracking-wide block mb-1">
-            شراكة المتاجر والحرفيين
-          </span>
-          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark tracking-tight m-0">
-            انضمام متجر جديد إلى سَدِيم
-          </h1>
-        </div>
+    <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
+      <main className="max-w-[68rem] mx-auto px-4 pt-6 sm:pt-10 lg:pt-[clamp(40px,7vh,76px)] pb-24 text-right">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] gap-6 md:gap-10 items-start">
+          {/* Masthead Column (Demo MERCHANT-JOIN-01) */}
+          <header className="space-y-5 md:sticky md:top-8">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-[8px] bg-brand-surface border border-brand-border text-xs sm:text-sm font-bold text-brand-muted hover:text-brand-primary hover:border-brand-primary transition-colors no-underline"
+            >
+              <span>العودة للرئيسية</span>
+            </Link>
 
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-brand-muted hover:text-brand-dark transition-colors py-2 px-3.5 rounded-lg border border-brand-border/80 bg-white shrink-0 no-underline shadow-2xs"
-        >
-          <span>الرئيسية</span>
-          <span className="text-xs">←</span>
-        </Link>
-      </div>
+            <Link href="/" className="block w-fit" aria-label="سَدِيم، الرئيسية">
+              <img
+                src="/images/logo/beside-light.png"
+                alt="سَدِيم"
+                className="h-12 w-auto object-contain"
+              />
+            </Link>
 
-      {/* Two-Column Balanced Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* ===================================================================
-            COLUMN 1: EDITORIAL VALUE PROPOSITION (Quiet Luxury & Editorial Serenity)
-            =================================================================== */}
-        <div className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-24">
-          <div className="space-y-3">
-            <h2 className="text-xl sm:text-2xl font-black text-brand-dark leading-snug tracking-tight m-0">
-              ركّز على إتقان بضاعتك، وسَدِيم تتولى التسويق والربط اللوجستي الميداني
-            </h2>
-
-            <p className="text-xs sm:text-sm text-brand-muted leading-relaxed m-0">
-              سَدِيم تدمج متجرك ضمن شبكة المتاجر المعتمدة في غزة، مع إدارة لوجستية متكاملة تضمن راحة التاجر واستلام الطرود من موقع محلك مباشرة.
-            </p>
-          </div>
-
-          {/* Serene 3 Pillars (Pure Minimalist Line SVGs, Zero Emojis) */}
-          <div className="space-y-3.5 pt-1">
-            {/* Pillar 1 */}
-            <div className="flex items-start gap-3">
-              <span className="w-8 h-8 rounded-lg bg-brand-surface border border-brand-border/80 text-brand-dark flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M16 16h6v-5.5a1.5 1.5 0 0 0-1.5-1.5H16" />
-                  <rect x="2" y="6" width="14" height="10" rx="1.5" />
-                  <circle cx="6" cy="18" r="2" />
-                  <circle cx="18" cy="18" r="2" />
-                </svg>
-              </span>
-              <div className="space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-extrabold text-brand-dark m-0">
-                  استلام مباشر من موقعك عبر الـ GPS
-                </h3>
-                <p className="text-xs text-brand-muted leading-relaxed m-0">
-                  يتولى مناديب سَدِيم استلام القطع من موقعك الجغرافي المسجل وتوصيلها للزبائن بطرد موحد.
-                </p>
-              </div>
-            </div>
-
-            {/* Pillar 2 */}
-            <div className="flex items-start gap-3">
-              <span className="w-8 h-8 rounded-lg bg-brand-surface border border-brand-border/80 text-brand-dark flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="5" width="20" height="14" rx="2" />
-                  <line x1="2" y1="10" x2="22" y2="10" />
-                </svg>
-              </span>
-              <div className="space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-extrabold text-brand-dark m-0">
-                  تسويات مالية موثقة ودورية
-                </h3>
-                <p className="text-xs text-brand-muted leading-relaxed m-0">
-                  تحصيل مستحقات مبيعاتك فورياً عبر محفظة سَدِيم أو جوال باي أو حوالة منتظمة دون أي تأخير.
-                </p>
-              </div>
-            </div>
-
-            {/* Pillar 3 */}
-            <div className="flex items-start gap-3">
-              <span className="w-8 h-8 rounded-lg bg-brand-surface border border-brand-border/80 text-brand-dark flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                </svg>
-              </span>
-              <div className="space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-extrabold text-brand-dark m-0">
-                  واجهة عرض فاخرة ومعتمدة
-                </h3>
-                <p className="text-xs text-brand-muted leading-relaxed m-0">
-                  إبراز علامتك التجارية ومنتجاتك بتنسيق راقٍ يعكس جودة بضاعتك ومكانتها الرفيعة.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Reassurance Footnote */}
-          <div className="p-3.5 rounded-lg bg-brand-surface/80 border border-brand-border/70 text-xs text-brand-muted leading-relaxed space-y-1">
-            <span className="font-extrabold text-brand-dark block">
-              مسار التحقق الميداني:
-            </span>
-            <p className="m-0">
-              يراجع فريق التوثيق في سَدِيم الطلب خلال 24 ساعة، ثم نتواصل معك هاتفياً لترتيب الزيارة الميدانية وتفعيل حساب المتجر رسمياً.
-            </p>
-          </div>
-        </div>
-
-        {/* ===================================================================
-            COLUMN 2: ULTRA-CLEAN REGISTRATION FORM (Apple Quiet Luxury Architecture)
-            =================================================================== */}
-        <div className="lg:col-span-7 bg-white border border-brand-border/80 rounded-[14px] p-6 sm:p-8 shadow-[0_2px_16px_rgba(23,23,42,0.04)]">
-          {submitted ? (
-            <div className="text-center py-10 px-4">
-              <div className="w-14 h-14 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] flex items-center justify-center mx-auto mb-4 text-brand-trust">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
-              <h3 className="text-lg sm:text-xl font-black text-brand-dark mb-2">
-                تم استلام طلب انضمام «{registeredStoreName || 'متجرك'}» بنجاح
-              </h3>
-              <p className="text-xs sm:text-sm text-brand-muted max-w-md mx-auto mb-6 leading-relaxed">
-                حسابك مسجل حالياً بحالة <strong>قيد المراجعة والاعتماد</strong> من قبل إدارة سَدِيم. سيتواصل معك فريق التوثيق قريباً عبر الهاتف ({registeredPhone}) لإتمام التحقق الميداني وتفعيل لوحة التحكم.
+            <div className="hidden md:block max-w-[18rem]">
+              <p className="text-base text-brand-dark leading-relaxed m-0">
+                انضم لمتاجر سَدِيم <strong className="font-extrabold">في المحافظة الوسطى</strong>
               </p>
-              <div className="p-3.5 rounded-lg bg-brand-surface border border-brand-border text-xs text-brand-muted max-w-md mx-auto mb-6 text-right">
-                <span className="font-bold text-brand-dark block mb-0.5">تنويه الدخول:</span>
-                يمكنك تسجيل الدخول لحساب التاجر فور اكتمال مكالمة التحقق واعتماد المتجر من الإدارة.
-              </div>
-              <Link
-                href="/"
-                className="inline-flex items-center justify-center bg-brand-primary text-white hover:brightness-105 px-6 py-2.5 rounded-lg text-xs sm:text-sm font-extrabold shadow-xs transition-all no-underline"
-              >
-                العودة للرئيسية
-              </Link>
+              <dl className="mt-5 pt-4 border-t border-brand-border space-y-3 text-sm">
+                <div>
+                  <dt className="font-bold text-brand-dark">من وين بنستلم الطرود؟</dt>
+                  <dd className="m-0 mt-1 text-brand-muted leading-relaxed">
+                    من نقطة الاستلام اللي بتثبّتها عبر الـ GPS عند مدخل متجرك.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-bold text-brand-dark">متى بتقدر تدخل حساب التاجر؟</dt>
+                  <dd className="m-0 mt-1 text-brand-muted leading-relaxed">
+                    بعد مراجعة طلبك واعتماد المتجر من الإدارة والتحقق الميداني.
+                  </dd>
+                </div>
+              </dl>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {errors.root && (
-                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-                    !
-                  </span>
-                  <span>{errors.root.message}</span>
-                </div>
-              )}
+          </header>
 
-              {/* -------------------------------------------------------------
-                  Section 1: بيانات ونشاط المتجر
-                  ------------------------------------------------------------- */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between pb-1">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-brand-dark m-0">
-                    1. بيانات ونشاط المتجر
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Store Name */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      اسم المتجر أو العلامة التجارية <span className="text-brand-primary">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="مثال: خيوط سَدِيم للأزياء"
-                      {...register('storeName')}
-                      className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                        errors.storeName
-                          ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                          : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                      }`}
-                    />
-                    {errors.storeName && (
-                      <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.storeName.message}</p>
-                    )}
+          {/* Wizard Card */}
+          <section
+            className="bg-brand-surface border border-brand-border rounded-[16px] p-5 sm:p-8 shadow-card"
+            aria-labelledby="merchant-join-title"
+          >
+            {submitted ? (
+              <div className="space-y-5 py-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-brand-trust-soft border border-brand-trust-border flex items-center justify-center text-brand-trust shrink-0">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
                   </div>
-
-                  {/* Category (Dynamic from DB) */}
                   <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      تصنيف المنتجات الأساسي <span className="text-brand-primary">*</span>
-                    </label>
-                    <select
-                      {...register('category')}
-                      disabled={isLoadingTaxonomy}
-                      className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai ${
-                        errors.category
-                          ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                          : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                      }`}
-                    >
-                      <option value="">
-                        {isLoadingTaxonomy ? 'جاري تحميل التصنيفات...' : '-- اختر تصنيف المتجر --'}
-                      </option>
-                      {categories.map((cat) => (
-                        <option key={cat._id} value={cat._id}>
-                          {cat.title}
-                        </option>
-                      ))}
-                    </select>
-                    {errors.category && (
-                      <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.category.message}</p>
-                    )}
+                    <h1 id="merchant-join-title" className="font-alexandria text-lg sm:text-xl font-bold text-brand-dark m-0">
+                      تم استلام طلب الانضمام بنجاح
+                    </h1>
+                    <p className="text-xs sm:text-sm text-brand-muted m-0 mt-0.5">
+                      حسابك مسجل حالياً بحالة قيد المراجعة والاعتماد.
+                    </p>
                   </div>
+                </div>
+
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 p-4 rounded-[12px] bg-brand-primary-soft border border-brand-primary-border text-sm m-0">
+                  <dt className="font-bold text-brand-dark">المتجر</dt>
+                  <dd className="m-0 text-brand-dark break-words">{registeredStoreName || 'متجرك'}</dd>
+                  <dt className="font-bold text-brand-dark">حالة الطلب</dt>
+                  <dd className="m-0 text-brand-primary-hover font-bold">قيد مراجعة الإدارة</dd>
+                  <dt className="font-bold text-brand-dark">جوال التواصل</dt>
+                  <dd className="m-0 font-mono text-brand-dark">
+                    <bdi dir="ltr">{registeredPhone}</bdi>
+                  </dd>
+                </dl>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Link
+                    href="/auth/login"
+                    className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold no-underline transition-colors"
+                  >
+                    تسجيل الدخول لحساب التاجر
+                  </Link>
+                  <Link
+                    href="/"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[8px] border border-brand-border bg-brand-surface hover:bg-brand-bg text-brand-dark text-sm font-bold no-underline transition-colors"
+                  >
+                    العودة للرئيسية
+                  </Link>
                 </div>
               </div>
-
-              {/* -------------------------------------------------------------
-                  Section 2: الموقع الجغرافي ونقطة الاستلام
-                  ------------------------------------------------------------- */}
-              <div className="space-y-4 pt-5 border-t border-brand-border/60">
-                <div className="flex items-center justify-between pb-1">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-brand-dark m-0">
-                    2. الموقع الجغرافي ونقطة الاستلام
-                  </h3>
-                </div>
-
-                {/* GPS Trigger & Map Picker */}
-                <StoreMapPicker
-                  initialLat={selectedLat}
-                  initialLng={selectedLng}
-                  allowedHubIds={allowedHubIds}
-                  onLocationSelect={(payload) => {
-                    if (payload) {
-                      setLocation(payload.lat, payload.lng, payload.suggestedCityId, payload.suggestedGovernorateId);
-                    } else {
-                      setLocation(undefined, undefined);
-                    }
-                  }}
-                  error={errors.lat?.message || errors.lng?.message}
-                />
-
-                {/* Governorate & City Dropdowns */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Governorate */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      المحافظة <span className="text-brand-primary">*</span>
-                    </label>
-                    <select
-                      {...register('governorate')}
-                      className="w-full h-11 px-3.5 rounded-lg border border-brand-border bg-white text-xs sm:text-sm text-brand-dark outline-none font-almarai font-bold"
-                    >
-                      {allGovernorates.length > 0 ? (
-                        allGovernorates.map((gov) => {
-                          const isHub = gov.status === 'hub';
-                          const isDeliveryOnly = gov.status === 'delivery_only';
-                          let labelSuffix = '(قريباً)';
-                          if (isHub) labelSuffix = '(مركز معتمد - متاحة حالياً)';
-                          else if (isDeliveryOnly) labelSuffix = '(توصيل طلبات فقط حالياً)';
-
-                          return (
-                            <option
-                              key={gov.code}
-                              value={gov.code}
-                              disabled={!isHub}
-                              className={!isHub ? 'text-gray-400 bg-gray-50' : 'font-bold'}
-                            >
-                              {gov.name} {labelSuffix}
-                            </option>
-                          );
-                        })
-                      ) : (
-                        <>
-                          <option value="central">المحافظة الوسطى (مركز معتمد - متاحة حالياً)</option>
-                          <option value="khan_younis" disabled className="text-gray-400 bg-gray-50">
-                            خان يونس (توصيل طلبات فقط حالياً)
-                          </option>
-                          <option value="gaza" disabled className="text-gray-400 bg-gray-50">
-                            مدينة غزة (قريباً)
-                          </option>
-                          <option value="north" disabled className="text-gray-400 bg-gray-50">
-                            شمال غزة (قريباً)
-                          </option>
-                          <option value="rafah" disabled className="text-gray-400 bg-gray-50">
-                            رفح (قريباً)
-                          </option>
-                        </>
-                      )}
-                    </select>
-                    {errors.governorate && (
-                      <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.governorate.message}</p>
-                    )}
-                  </div>
-
-                  {/* City */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      المدينة / المخيم <span className="text-brand-primary">*</span>
-                    </label>
-                    <select
-                      {...register('city')}
-                      className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai ${
-                        errors.city
-                          ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                          : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                      }`}
-                    >
-                      {currentCities.length > 0 ? (
-                        currentCities.map((city) => (
-                          <option key={city.id} value={city.id}>
-                            {city.name}
-                          </option>
-                        ))
-                      ) : (
-                        <>
-                          <option value="deir_albalah">دير البلح</option>
-                          <option value="nuseirat">مخيم النصيرات</option>
-                          <option value="zawayda">الزوايدة</option>
-                          <option value="maghazi">مخيم المغازي</option>
-                          <option value="bureij">مخيم البريج</option>
-                        </>
-                      )}
-                    </select>
-                    <span className="text-[10px] text-brand-muted block mt-1">
-                      {selectedLat && selectedLng
-                        ? 'محددة تلقائياً عبر الـ GPS (يمكنك تعديلها يدوياً)'
-                        : 'تُحدد تلقائياً عند التقاط الموقع'}
-                    </span>
-                    {errors.city && (
-                      <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.city.message}</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Detailed Address */}
-                <div>
-                  <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                    العنوان التفصيلي ونقطة الاستلام <span className="text-brand-primary">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="الشارع وأقرب معلَم بارز بجوار المحل"
-                    {...register('storeAddress')}
-                    className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                      errors.storeAddress
-                        ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                        : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                    }`}
-                  />
-                  {errors.storeAddress && (
-                    <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.storeAddress.message}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* -------------------------------------------------------------
-                  Section 3: بيانات المسؤول وحساب الدخول
-                  ------------------------------------------------------------- */}
-              <div className="space-y-4 pt-5 border-t border-brand-border/60">
-                <div className="flex items-center justify-between pb-1">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-brand-dark m-0">
-                    3. حساب الدخول وإدارة المتجر
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Name */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      اسم المسؤول / صاحب المتجر <span className="text-brand-primary">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="الاسم الثلاثي"
-                      {...register('name')}
-                      className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                        errors.name
-                          ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                          : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                      }`}
-                    />
-                    {errors.name && <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.name.message}</p>}
-                  </div>
-
-                  {/* Primary Phone */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      رقم الجوال الأساسي للتواصل والتحقق <span className="text-brand-primary">*</span>
-                    </label>
-                    <input
-                      type="tel"
-                      dir="ltr"
-                      placeholder="059xxxxxxx أو 056xxxxxxx"
-                      {...register('phone')}
-                      className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                        errors.phone
-                          ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                          : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                      }`}
-                    />
-                    {errors.phone && <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.phone.message}</p>}
-                  </div>
-                </div>
-
-                {/* Email */}
-                <div>
-                  <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                    البريد الإلكتروني (لتسجيل الدخول وإدارة المتجر) <span className="text-brand-primary">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    dir="ltr"
-                    placeholder="store@example.com"
-                    {...register('email')}
-                    className={`w-full h-11 px-3.5 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                      errors.email
-                        ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                        : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                    }`}
-                  />
-                  {errors.email && <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.email.message}</p>}
-                </div>
-
-                {/* Passwords */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Password */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      كلمة مرور الحساب <span className="text-brand-primary">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="8 خانات على الأقل"
-                        {...register('password')}
-                        className={`w-full h-11 pr-3.5 pl-11 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                          errors.password
-                            ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                            : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                        }`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-dark cursor-pointer bg-transparent border-0 p-1 flex items-center justify-center transition-colors"
-                        aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                      >
-                        {showPassword ? (
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                            <line x1="1" y1="1" x2="23" y2="23" />
-                          </svg>
-                        ) : (
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
-                        )}
-                      </button>
-                    </div>
-                    {errors.password && <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.password.message}</p>}
-                  </div>
-
-                  {/* Confirm Password */}
-                  <div>
-                    <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                      تأكيد كلمة المرور <span className="text-brand-primary">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        placeholder="أعد إدخال كلمة المرور"
-                        {...register('confirmPassword')}
-                        className={`w-full h-11 pr-3.5 pl-11 rounded-lg border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai placeholder:text-brand-subtle ${
-                          errors.confirmPassword
-                            ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-100'
-                            : 'border-brand-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20'
-                        }`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-dark cursor-pointer bg-transparent border-0 p-1 flex items-center justify-center transition-colors"
-                        aria-label={showConfirmPassword ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'}
-                      >
-                        {showConfirmPassword ? (
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                            <line x1="1" y1="1" x2="23" y2="23" />
-                          </svg>
-                        ) : (
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
-                        )}
-                      </button>
-                    </div>
-                    {errors.confirmPassword && (
-                      <p className="text-[11px] text-red-600 mt-1 font-bold m-0">{errors.confirmPassword.message}</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* -------------------------------------------------------------
-                  Submit Action (Tactile Apple-grade CTA)
-                  ------------------------------------------------------------- */}
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full h-12 bg-brand-primary text-white hover:brightness-105 active:scale-[0.99] rounded-lg text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+            ) : (
+              <div>
+                {/* 3-Step Indicator */}
+                <ol
+                  className="grid grid-cols-3 gap-1.5 sm:gap-2 p-0 m-0 mb-5 list-none text-[13px]"
+                  aria-label="مراحل طلب الانضمام"
                 >
-                  {isSubmitting ? (
-                    <span className="flex items-center gap-2">
-                      <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>جاري إرسال طلب الانضمام...</span>
-                    </span>
-                  ) : (
-                    <>
-                      <span>تقديم طلب الانضمام لشبكة سَدِيم</span>
-                      <span className="text-sm">←</span>
-                    </>
+                  {(
+                    [
+                      { num: 1, arNum: '١', label: 'بيانات المتجر', hasErr: hasStep1Error },
+                      { num: 2, arNum: '٢', label: 'بيانات الحساب', hasErr: hasStep2Error },
+                      { num: 3, arNum: '٣', label: 'مراجعة الطلب', hasErr: false },
+                    ] as const
+                  ).map((item) => {
+                    const isCurrent = step === item.num;
+                    const isComplete = step > item.num && !item.hasErr;
+                    return (
+                      <li key={item.num}>
+                        <button
+                          type="button"
+                          onClick={() => setStep(item.num)}
+                          aria-current={isCurrent ? 'step' : undefined}
+                          className={`w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-[60px] sm:min-h-[44px] px-1.5 py-1.5 rounded-[10px] border text-center leading-tight cursor-pointer transition-colors ${
+                            item.hasErr
+                              ? 'border-brand-rose bg-brand-rose-soft text-brand-rose font-bold'
+                              : isCurrent
+                              ? 'border-brand-primary-hover bg-brand-primary-soft text-brand-primary-hover font-bold'
+                              : isComplete
+                              ? 'border-brand-border bg-brand-surface text-brand-primary-hover font-bold'
+                              : 'border-brand-border bg-brand-surface text-brand-muted'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`grid place-items-center w-[22px] h-[22px] rounded-full text-xs font-bold shrink-0 ${
+                              item.hasErr
+                                ? 'bg-brand-rose text-white'
+                                : isCurrent
+                                ? 'bg-brand-primary-hover text-white'
+                                : isComplete
+                                ? 'bg-brand-primary-soft text-brand-primary-hover'
+                                : 'bg-brand-bg text-inherit'
+                            }`}
+                          >
+                            {isComplete ? '✓' : item.arNum}
+                          </span>
+                          <span>{item.label}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                <header className="mb-5">
+                  <h1 id="merchant-join-title" className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark m-0">
+                    انضم كتاجر
+                  </h1>
+                  <p className="text-xs sm:text-sm text-brand-muted m-0 mt-1">
+                    {step === 1
+                      ? 'أدخل اسم المتجر، التصنيف، وحدد نقطة استلام الطرود عبر الخريطة.'
+                      : step === 2
+                      ? 'أدخل بيانات صاحب المتجر وبيانات الدخول الخاصة بلوحة التحكم.'
+                      : 'راجع تفاصيل المتجر والحساب قبل تقديم طلب الانضمام.'}
+                  </p>
+                </header>
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {errors.root && (
+                    <div className="p-3.5 rounded-[10px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs sm:text-sm flex items-center gap-2.5 font-bold">
+                      <span className="w-5 h-5 rounded-full bg-brand-rose text-white flex items-center justify-center text-[11px] shrink-0">
+                        !
+                      </span>
+                      <span>{errors.root.message}</span>
+                    </div>
                   )}
-                </button>
+
+                  {/* Step 1: Store & Location */}
+                  <div className={step === 1 ? 'space-y-4' : 'hidden'}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          اسم المتجر <span className="text-brand-primary">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="مثال: خيوط سَدِيم للأزياء"
+                          {...register('storeName')}
+                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none transition-colors ${
+                            errors.storeName
+                              ? 'border-brand-rose focus:border-brand-rose'
+                              : 'border-brand-border focus:border-brand-primary-hover'
+                          }`}
+                        />
+                        {errors.storeName && (
+                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.storeName.message}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          فئة المتجر <span className="text-brand-primary">*</span>
+                        </label>
+                        <select
+                          {...register('category')}
+                          disabled={isLoadingTaxonomy}
+                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none transition-colors ${
+                            errors.category
+                              ? 'border-brand-rose focus:border-brand-rose'
+                              : 'border-brand-border focus:border-brand-primary-hover'
+                          }`}
+                        >
+                          <option value="">
+                            {isLoadingTaxonomy ? 'جاري تحميل التصنيفات...' : '-- اختر الفئة --'}
+                          </option>
+                          {categories.map((cat) => (
+                            <option key={cat._id} value={cat._id}>
+                              {cat.title}
+                            </option>
+                          ))}
+                        </select>
+                        {errors.category && (
+                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.category.message}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Location & Pickup Block */}
+                    <section className="p-3 sm:p-4 rounded-[14px] border border-brand-border space-y-3" aria-labelledby="merchant-pickup-title">
+                      <div>
+                        <h2 id="merchant-pickup-title" className="text-base font-bold text-brand-dark m-0">
+                          نقطة استلام الطرود
+                        </h2>
+                        <p className="text-xs text-brand-muted m-0 mt-0.5">
+                          حدّد مدخل المتجر حتى يعرف المندوب من وين يستلم الطرود.
+                        </p>
+                      </div>
+
+                      <StoreMapPicker
+                        initialLat={selectedLat}
+                        initialLng={selectedLng}
+                        allowedHubIds={allowedHubIds}
+                        onLocationSelect={(payload) => {
+                          if (payload) {
+                            setLocation(payload.lat, payload.lng, payload.suggestedCityId, payload.suggestedGovernorateId);
+                          } else {
+                            setLocation(undefined, undefined);
+                          }
+                        }}
+                        error={errors.lat?.message || errors.lng?.message}
+                      />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                            المحافظة <span className="text-brand-primary">*</span>
+                          </label>
+                          <select
+                            {...register('governorate')}
+                            className="w-full min-h-[48px] px-3 rounded-[12px] border border-brand-border bg-brand-bg/55 text-sm text-brand-dark outline-none font-bold"
+                          >
+                            {allGovernorates.length > 0 ? (
+                              allGovernorates.map((gov) => {
+                                const isHub = gov.status === 'hub';
+                                const isDeliveryOnly = gov.status === 'delivery_only';
+                                let labelSuffix = '(قريباً)';
+                                if (isHub) labelSuffix = '(مركز معتمد - متاحة حالياً)';
+                                else if (isDeliveryOnly) labelSuffix = '(توصيل طلبات فقط حالياً)';
+
+                                return (
+                                  <option key={gov.code} value={gov.code} disabled={!isHub}>
+                                    {gov.name} {labelSuffix}
+                                  </option>
+                                );
+                              })
+                            ) : (
+                              <>
+                                <option value="central">المحافظة الوسطى (مركز معتمد - متاحة حالياً)</option>
+                                <option value="khan_younis" disabled>خان يونس (توصيل طلبات فقط حالياً)</option>
+                                <option value="gaza" disabled>مدينة غزة (قريباً)</option>
+                                <option value="north" disabled>شمال غزة (قريباً)</option>
+                                <option value="rafah" disabled>رفح (قريباً)</option>
+                              </>
+                            )}
+                          </select>
+                          {errors.governorate && (
+                            <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.governorate.message}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                            المدينة أو المخيم <span className="text-brand-primary">*</span>
+                          </label>
+                          <select
+                            {...register('city')}
+                            className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
+                              errors.city ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                            }`}
+                          >
+                            {currentCities.length > 0 ? (
+                              currentCities.map((city) => (
+                                <option key={city.id} value={city.id}>
+                                  {city.name}
+                                </option>
+                              ))
+                            ) : (
+                              <>
+                                <option value="deir_albalah">دير البلح</option>
+                                <option value="nuseirat">مخيم النصيرات</option>
+                                <option value="zawayda">الزوايدة</option>
+                                <option value="maghazi">مخيم المغازي</option>
+                                <option value="bureij">مخيم البريج</option>
+                              </>
+                            )}
+                          </select>
+                          {errors.city && (
+                            <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.city.message}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          العنوان التفصيلي <span className="text-brand-primary">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="الشارع أو أقرب معلم"
+                          {...register('storeAddress')}
+                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
+                            errors.storeAddress ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                          }`}
+                        />
+                        {errors.storeAddress && (
+                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.storeAddress.message}</p>
+                        )}
+                      </div>
+                    </section>
+
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="w-full min-h-[48px] rounded-[10px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold cursor-pointer border-0 transition-colors"
+                    >
+                      تابع إلى بيانات الحساب
+                    </button>
+                  </div>
+
+                  {/* Step 2: Owner & Account */}
+                  <div className={step === 2 ? 'space-y-4' : 'hidden'}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          اسم صاحب الحساب <span className="text-brand-primary">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="الاسم الثلاثي"
+                          {...register('name')}
+                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
+                            errors.name ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                          }`}
+                        />
+                        {errors.name && <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.name.message}</p>}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          جوال التواصل <span className="text-brand-primary">*</span>
+                        </label>
+                        <input
+                          type="tel"
+                          dir="ltr"
+                          placeholder="059XXXXXXXX"
+                          {...register('phone')}
+                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none font-mono ${
+                            errors.phone ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                          }`}
+                        />
+                        {errors.phone && <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.phone.message}</p>}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                        البريد الإلكتروني <span className="text-brand-primary">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        dir="ltr"
+                        placeholder="store@example.com"
+                        {...register('email')}
+                        className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
+                          errors.email ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                        }`}
+                      />
+                      {errors.email && <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.email.message}</p>}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          كلمة المرور <span className="text-brand-primary">*</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            dir="ltr"
+                            placeholder="8 خانات على الأقل"
+                            {...register('password')}
+                            className={`w-full min-h-[48px] pl-16 pr-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
+                              errors.password ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[40px] px-2 text-xs font-bold text-brand-primary-hover hover:underline cursor-pointer bg-transparent border-0"
+                            aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                          >
+                            {showPassword ? 'إخفاء' : 'إظهار'}
+                          </button>
+                        </div>
+                        <small className="block text-[11px] text-brand-muted mt-1">٨ خانات على الأقل.</small>
+                        {errors.password && (
+                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.password.message}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+                          تأكيد كلمة المرور <span className="text-brand-primary">*</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            dir="ltr"
+                            placeholder="أعد إدخال كلمة المرور"
+                            {...register('confirmPassword')}
+                            className={`w-full min-h-[48px] pl-16 pr-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
+                              errors.confirmPassword ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                            className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[40px] px-2 text-xs font-bold text-brand-primary-hover hover:underline cursor-pointer bg-transparent border-0"
+                            aria-label={showConfirmPassword ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'}
+                          >
+                            {showConfirmPassword ? 'إخفاء' : 'إظهار'}
+                          </button>
+                        </div>
+                        {errors.confirmPassword && (
+                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.confirmPassword.message}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setStep(3)}
+                      className="w-full min-h-[48px] rounded-[10px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold cursor-pointer border-0 transition-colors"
+                    >
+                      راجع طلب الانضمام
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="min-h-[44px] bg-transparent border-0 p-0 text-sm font-bold text-brand-primary-hover underline underline-offset-4 cursor-pointer"
+                    >
+                      الرجوع إلى بيانات المتجر
+                    </button>
+                  </div>
+
+                  {/* Step 3: Review & Submit */}
+                  <div className={step === 3 ? 'space-y-4' : 'hidden'}>
+                    {(hasStep1Error || hasStep2Error) && (
+                      <div className="p-3.5 rounded-[10px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs sm:text-sm space-y-2 font-bold">
+                        <p className="m-0">توجد بيانات ناقصة أو غير صالحة في الخطوات السابقة، يرجى مراجعتها قبل الإرسال:</p>
+                        <div className="flex flex-wrap gap-2">
+                          {hasStep1Error && (
+                            <button
+                              type="button"
+                              onClick={() => setStep(1)}
+                              className="min-h-[36px] px-3 rounded-[6px] bg-brand-surface border border-brand-rose-border text-brand-rose text-xs font-bold cursor-pointer"
+                            >
+                              تصحيح بيانات المتجر
+                            </button>
+                          )}
+                          {hasStep2Error && (
+                            <button
+                              type="button"
+                              onClick={() => setStep(2)}
+                              className="min-h-[36px] px-3 rounded-[6px] bg-brand-surface border border-brand-rose-border text-brand-rose text-xs font-bold cursor-pointer"
+                            >
+                              تصحيح بيانات الحساب
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <section className="pb-3 border-b border-brand-border space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-bold text-brand-dark m-0">المتجر ونقطة الاستلام</h2>
+                        <button
+                          type="button"
+                          onClick={() => setStep(1)}
+                          className="min-h-[44px] bg-transparent border-0 p-0 text-sm font-bold text-brand-primary-hover underline underline-offset-4 cursor-pointer"
+                        >
+                          تعديل
+                        </button>
+                      </div>
+                      <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-sm m-0">
+                        <dt className="text-brand-muted">اسم المتجر</dt>
+                        <dd className="m-0 break-words">{storeNameValue || 'غير مدخل'}</dd>
+                        <dt className="text-brand-muted">الفئة</dt>
+                        <dd className="m-0 break-words">{categoryLabel}</dd>
+                        <dt className="text-brand-muted">عنوان المتجر</dt>
+                        <dd className="m-0 break-words">
+                          {governorateLabel} · {cityLabel}
+                          {storeAddressValue ? ` — ${storeAddressValue}` : ''}
+                        </dd>
+                        <dt className="text-brand-muted">نقطة الاستلام</dt>
+                        <dd className="m-0 font-mono text-xs">
+                          {selectedLat && selectedLng
+                            ? `${selectedLat.toFixed(4)}, ${selectedLng.toFixed(4)}`
+                            : 'غير محددة على الخريطة'}
+                        </dd>
+                      </dl>
+                    </section>
+
+                    <section className="pb-3 border-b border-brand-border space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-bold text-brand-dark m-0">صاحب الحساب</h2>
+                        <button
+                          type="button"
+                          onClick={() => setStep(2)}
+                          className="min-h-[44px] bg-transparent border-0 p-0 text-sm font-bold text-brand-primary-hover underline underline-offset-4 cursor-pointer"
+                        >
+                          تعديل
+                        </button>
+                      </div>
+                      <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-sm m-0">
+                        <dt className="text-brand-muted">الاسم</dt>
+                        <dd className="m-0 break-words">{ownerNameValue || 'غير مدخل'}</dd>
+                        <dt className="text-brand-muted">جوال التواصل</dt>
+                        <dd className="m-0 font-mono">
+                          <bdi dir="ltr">{ownerPhoneValue || 'غير مدخل'}</bdi>
+                        </dd>
+                        <dt className="text-brand-muted">البريد للدخول</dt>
+                        <dd className="m-0 break-words">
+                          <bdi dir="ltr">{ownerEmailValue || 'غير مدخل'}</bdi>
+                        </dd>
+                      </dl>
+                    </section>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full min-h-[48px] bg-brand-primary hover:bg-brand-primary-hover text-white rounded-[10px] text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer border-0 disabled:opacity-60"
+                    >
+                      {isSubmitting ? (
+                        <span className="flex items-center gap-2">
+                          <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>جاري إرسال طلب الانضمام...</span>
+                        </span>
+                      ) : (
+                        <>
+                          <span>تقديم طلب الانضمام لشبكة سَدِيم</span>
+                          <span>←</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
               </div>
-            </form>
-          )}
+            )}
+          </section>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

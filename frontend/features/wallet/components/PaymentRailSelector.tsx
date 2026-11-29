@@ -65,7 +65,7 @@ export const PaymentRailSelector: React.FC<PaymentRailSelectorProps> = ({
                   className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
                     isSelected
                       ? 'border-transparent text-white shadow-2xs'
-                      : 'border-stone-300 bg-white group-hover:border-stone-400'
+                      : 'border-brand-border bg-brand-surface group-hover:border-brand-primary'
                   }`}
                 >
                   {isSelected && (

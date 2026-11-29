@@ -90,7 +90,7 @@ export function Drawer({ isOpen, onClose, title, description, children, classNam
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         >
-          <div className="w-12 h-1.5 rounded-full bg-stone-300" />
+          <div className="w-12 h-1.5 rounded-full bg-brand-border" />
         </div>
 
         {/* Header */}

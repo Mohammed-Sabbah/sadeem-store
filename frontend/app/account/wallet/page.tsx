@@ -506,7 +506,7 @@ export default function CustomerWalletPage() {
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                               : isWithdrawal
                               ? 'bg-amber-50 text-amber-700 border-amber-200/80'
-                              : 'bg-stone-100 text-stone-700 border-stone-200'
+                              : 'bg-brand-bg text-brand-muted border-brand-border'
                           }`}
                         >
                           {isDeposit ? (
@@ -520,7 +520,7 @@ export default function CustomerWalletPage() {
                               <polyline points="5 12 12 5 19 12" />
                             </svg>
                           ) : (
-                            <svg className="w-3.5 h-3.5 text-stone-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg className="w-3.5 h-3.5 text-brand-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
                               <line x1="3" y1="6" x2="21" y2="6" />
                               <path d="M16 10a4 4 0 0 1-8 0" />
@@ -542,7 +542,7 @@ export default function CustomerWalletPage() {
                                   ? 'bg-amber-500/10 text-amber-800 border border-amber-500/30'
                                   : isRejected
                                   ? 'bg-red-50 text-red-700 border border-red-200'
-                                  : 'bg-stone-100 text-stone-600 border border-stone-200'
+                                  : 'bg-brand-bg text-brand-muted border border-brand-border'
                               }`}
                             >
                               {isApproved ? 'معتمدة' : isPending ? 'قيد التدقيق' : isRejected ? 'مرفوضة' : tx.status}
@@ -813,7 +813,7 @@ export default function CustomerWalletPage() {
                           {/* Thumbnail with Click-to-preview */}
                           <div
                             onClick={() => setReceiptPreviewOpen(true)}
-                            className="relative w-14 h-14 rounded-[8px] border border-brand-border overflow-hidden bg-stone-900 shrink-0 cursor-pointer hover:opacity-95 transition-opacity group shadow-2xs"
+                            className="relative w-14 h-14 rounded-[8px] border border-brand-border overflow-hidden bg-brand-dark shrink-0 cursor-pointer hover:opacity-95 transition-opacity group shadow-2xs"
                             title="انقر لمعاينة الإشعار"
                           >
                             <img

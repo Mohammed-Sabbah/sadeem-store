@@ -40,7 +40,7 @@ export function BottomSheet({ isOpen, onClose, title, children }: BottomSheetPro
       >
         {/* Pull Handle (Mobile) */}
         <div className="pt-3 pb-1 flex justify-center md:hidden cursor-pointer" onClick={onClose}>
-          <div className="w-10 h-1.5 rounded-full bg-stone-300" />
+          <div className="w-10 h-1.5 rounded-full bg-brand-border" />
         </div>
 
         {/* Header */}

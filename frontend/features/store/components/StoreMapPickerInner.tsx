@@ -53,8 +53,8 @@ export default function StoreMapPickerInner({
       className: 'sadeem-map-pin-container',
       html: `
         <div style="position: relative; display: flex; align-items: center; justify-content: center; transform: translate(-50%, -100%);">
-          <div style="position: absolute; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(184, 98, 27, 0.22); animation: ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
-          <div style="width: 28px; height: 28px; border-radius: 50%; background-color: #B8621B; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(28, 25, 23, 0.25); border: 2px solid #FFFFFF;">
+          <div style="position: absolute; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(114, 83, 232, 0.22); animation: ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
+          <div style="width: 28px; height: 28px; border-radius: 50%; background-color: #7253E8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(23, 23, 42, 0.25); border: 2px solid #FFFFFF;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
               <circle cx="12" cy="10" r="3"></circle>
@@ -358,8 +358,8 @@ export default function StoreMapPickerInner({
       )}
 
       {error && (
-        <p className="text-[11px] text-red-600 font-bold m-0 flex items-center gap-1.5 pt-0.5">
-          <span className="w-3.5 h-3.5 rounded-full bg-red-100 text-red-700 flex items-center justify-center text-[10px] shrink-0">!</span>
+        <p className="text-[11px] text-brand-rose font-bold m-0 flex items-center gap-1.5 pt-0.5">
+          <span className="w-3.5 h-3.5 rounded-full bg-brand-rose-soft text-brand-rose flex items-center justify-center text-[10px] shrink-0">!</span>
           <span>{error}</span>
         </p>
       )}

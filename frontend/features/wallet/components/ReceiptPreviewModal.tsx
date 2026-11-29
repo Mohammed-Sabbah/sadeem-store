@@ -118,7 +118,7 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
         </div>
 
         {/* Modal Body / Image Viewport */}
-        <div className="relative flex-1 overflow-auto p-4 flex items-center justify-center bg-stone-900/10 min-h-[320px] max-h-[68vh]">
+        <div className="relative flex-1 overflow-auto p-4 flex items-center justify-center bg-brand-bg min-h-[320px] max-h-[68vh]">
           <div
             className="transition-transform duration-200 ease-out origin-center select-none"
             style={{ transform: `scale(${zoomLevel})` }}

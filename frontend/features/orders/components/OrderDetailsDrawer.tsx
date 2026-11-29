@@ -77,7 +77,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
             <div className="p-3 rounded-[10px] bg-brand-surface border border-brand-border/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-trust/60 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-trust" />
                 </span>
                 <span className="text-xs font-bold text-brand-dark truncate">
@@ -119,7 +119,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
                     <img
                       src={item.image || '/placeholder_product.svg'}
                       alt={item.title}
-                      className="w-11 h-11 rounded-[8px] object-cover border border-brand-border bg-stone-100 shrink-0"
+                      className="w-11 h-11 rounded-[8px] object-contain border border-brand-border bg-brand-card p-0.5 shrink-0"
                     />
                     <div className="min-w-0 space-y-0.5">
                       <h4 className="text-xs font-bold text-brand-dark truncate m-0">

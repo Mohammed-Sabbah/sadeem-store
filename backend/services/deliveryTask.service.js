@@ -401,6 +401,68 @@ async function isWaitAllSatisfied(orderGroupId, destinationRegionId, session) {
         );
 }
 
+async function assertFinalDeliveryOrderGroups(taskItems, session, currentTaskId = null) {
+    const itemsByOrderGroup = new Map();
+    for (const item of taskItems) {
+        const orderGroupId = item.orderGroupId.toString();
+        if (!itemsByOrderGroup.has(orderGroupId)) {
+            itemsByOrderGroup.set(orderGroupId, []);
+        }
+        itemsByOrderGroup.get(orderGroupId).push(item);
+    }
+
+    for (const [orderGroupId, groupTaskItems] of itemsByOrderGroup) {
+        const groupOrders = await Order.find({
+            orderGroupId,
+            status: { $ne: ORDER_STATUS.CANCELLED },
+        })
+            .select("_id")
+            .session(session)
+            .lean();
+        const groupOrderIds = new Set(
+            groupOrders.map(({ _id }) => _id.toString())
+        );
+        const taskOrderIds = new Set(
+            groupTaskItems.map(({ orderId }) => orderId.toString())
+        );
+
+        if (
+            groupOrders.length === 0 ||
+            groupOrderIds.size !== groupTaskItems.length ||
+            taskOrderIds.size !== groupTaskItems.length ||
+            [...groupOrderIds].some((orderId) => !taskOrderIds.has(orderId))
+        ) {
+            throw error(
+                "A final delivery task must include every active Order in its OrderGroup",
+                409
+            );
+        }
+
+        const existingTaskFilter = {
+            type: DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+            status: {
+                $in: [
+                    DELIVERY_TASK_STATUS.IN_PROGRESS,
+                    DELIVERY_TASK_STATUS.COMPLETED,
+                ],
+            },
+            "items.orderId": { $in: [...groupOrderIds] },
+        };
+        if (currentTaskId) existingTaskFilter._id = { $ne: currentTaskId };
+
+        const existingTask = await DeliveryTask.findOne(existingTaskFilter)
+            .select("_id")
+            .session(session)
+            .lean();
+        if (existingTask) {
+            throw error(
+                "An active or completed final delivery task already exists for this OrderGroup",
+                409
+            );
+        }
+    }
+}
+
 async function releaseReadyFinalLegs(orderGroupId, destinationRegionId, session) {
     const groupUpdate = await OrderGroup.updateOne(
         {
@@ -629,6 +691,10 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
                 }
             }
             for (const [orderGroupId, destinationRegionId] of finalGroups) {
+                const groupTaskItems = taskLegs.filter(
+                    (leg) => leg.orderGroupId.toString() === orderGroupId
+                );
+                await assertFinalDeliveryOrderGroups(groupTaskItems, session);
                 if (!await isWaitAllSatisfied(orderGroupId, destinationRegionId, session)) {
                     throw error("An OrderGroup has not met the WAIT_ALL arrival condition", 409);
                 }
@@ -698,7 +764,6 @@ function requireDriver(user) {
 
 function assertTaskActor(task, actor) {
     requireDriver(actor);
-    console.log(task.driverId.toString(), actor._id.toString())
     if (
         task.driverId &&
         task.driverId.toString() === actor._id.toString()
@@ -1421,6 +1486,27 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
             const taskItemsByOrderId = new Map(
                 taskItems(task).map((item) => [item.orderId.toString(), item])
             );
+            if (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+                const outcomeOrderIds = new Set(
+                    outcomes.map(({ orderId }) => orderId.toString())
+                );
+                if (
+                    outcomes.length !== task.items.length ||
+                    outcomeOrderIds.size !== task.items.length ||
+                    task.items.some(
+                        ({ orderId }) => !outcomeOrderIds.has(orderId.toString())
+                    ) ||
+                    outcomes.some(
+                        ({ outcome }) =>
+                            outcome !== DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+                    )
+                ) {
+                    throw error(
+                        "A final delivery task must be completed successfully for all Orders at once",
+                        409
+                    );
+                }
+            }
             for (const result of outcomes) {
                 const taskItem = taskItemsByOrderId.get(result.orderId.toString());
                 if (!taskItem) {
@@ -1447,6 +1533,16 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
             );
             if (ordersById.size !== orderIds.length) {
                 throw error("One or more task Orders were not found", 404);
+            }
+            if (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+                await assertFinalDeliveryOrderGroups(
+                    task.items.map((item) => ({
+                        orderId: item.orderId,
+                        orderGroupId: ordersById.get(item.orderId.toString()).orderGroupId,
+                    })),
+                    session,
+                    task._id
+                );
             }
 
             const legChanges = outcomes.map((result) => {

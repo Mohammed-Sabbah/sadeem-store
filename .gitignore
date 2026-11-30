@@ -34,3 +34,5 @@ Thumbs.db
 
 *.excalidraw
 .scratch/
+docs/design/
+docs/

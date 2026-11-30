@@ -1,5 +1,7 @@
 # Sadeem Backend — AI Coding Rules
 
+Read [the root working instructions](../AGENTS.md) and [the current project reference](../docs/PROJECT_REFERENCE.md) before changes. Update the reference when an approved decision or its implementation status changes, and apply shared decisions across their relevant scope.
+
 ## 1. Project Philosophy
 
 Sadeem is an MVP. Prioritize working features, correctness, readability, and maintainability over architectural complexity.

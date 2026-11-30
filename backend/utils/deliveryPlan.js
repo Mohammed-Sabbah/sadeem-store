@@ -10,7 +10,12 @@ function createLocation(kind, regionId, storeId = null) {
     return { kind, regionId, storeId };
 }
 
-function buildDeliveryPlans(storeOrders, destinationRegionId) {
+function buildDeliveryPlans(
+    storeOrders,
+    destinationRegionId,
+    activeHubRegionIds,
+    finalCollectionRegionId
+) {
     if (!Array.isArray(storeOrders) || storeOrders.length === 0) {
         throw new TypeError('At least one store order is required to build delivery plans');
     }
@@ -23,8 +28,21 @@ function buildDeliveryPlans(storeOrders, destinationRegionId) {
 
     return storeOrders.map((storeOrder) => {
         const storeRegionId = storeOrder.region;
-        const routeRegionIds = getRegionRoute(storeRegionId, destinationRegionId);
+        const routeRegionIds = deliveryMode === DELIVERY_MODE.LOCAL_ONLY
+            ? getRegionRoute(storeRegionId, destinationRegionId)
+            : getRegionRoute(storeRegionId, finalCollectionRegionId)
+                .filter((regionId) => activeHubRegionIds.has(regionId));
         const legs = [];
+
+        if (
+            deliveryMode === DELIVERY_MODE.MIXED_EXTERNAL &&
+            (
+                routeRegionIds.length === 0 ||
+                routeRegionIds[routeRegionIds.length - 1] !== finalCollectionRegionId
+            )
+        ) {
+            throw new TypeError("No active Hub is available along the delivery route");
+        }
 
         const addLeg = (type, origin, destination, status) => {
             legs.push({
@@ -47,7 +65,7 @@ function buildDeliveryPlans(storeOrders, destinationRegionId) {
             addLeg(
                 DELIVERY_LEG_TYPE.COLLECTING,
                 createLocation(DELIVERY_LOCATION_KIND.STORE, storeRegionId, storeOrder.storeId),
-                createLocation(DELIVERY_LOCATION_KIND.HUB, storeRegionId),
+                createLocation(DELIVERY_LOCATION_KIND.HUB, routeRegionIds[0]),
                 DELIVERY_LEG_STATUS.READY
             );
 
@@ -62,7 +80,7 @@ function buildDeliveryPlans(storeOrders, destinationRegionId) {
 
             addLeg(
                 DELIVERY_LEG_TYPE.FINAL_DELIVERY,
-                createLocation(DELIVERY_LOCATION_KIND.HUB, destinationRegionId),
+                createLocation(DELIVERY_LOCATION_KIND.HUB, finalCollectionRegionId),
                 createLocation(DELIVERY_LOCATION_KIND.CUSTOMER, destinationRegionId),
                 DELIVERY_LEG_STATUS.PENDING
             );

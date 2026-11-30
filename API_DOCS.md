@@ -28,68 +28,153 @@ New requests start as `pending`. The original submitted amount is retained as `r
 
 `POST /api/delivery/driver/:id/payouts` is admin-only and requires an `Idempotency-Key` header between 8 and 128 characters. Retrying with the same key and request returns the original payout transaction; reusing the key with a different driver, amount, or admin returns `409`. The amount must be positive, have at most two decimal places, and not exceed the driver's approved earnings balance.
 
-## Delivery Tasks
+## Orders, Hubs, and Delivery Tasks
 
-All paths below are under `/api` and require authentication.
+The routes in this section use `/api` as their base path and require
+authentication unless otherwise noted. Checkout is available to Users,
+delivery-task management is available to Admins and Drivers as specified,
+and Hub management is Admin-only.
+
+### Checkout and automatic delivery planning
 
 | Method | Endpoint | Role | Purpose |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/delivery` | Admin / Driver | List tasks. Drivers see only their own assigned tasks. Optional filters: `status`, `type`, `driverId` (Admin only), `page`, `limit`. |
-| `GET` | `/delivery/:id` | Admin / assigned Driver | View a task. A Driver can only view their own task. |
-| `POST` | `/delivery` | Admin | Create an immediately assigned, `IN_PROGRESS` task from compatible Orders' next READY legs. |
-| `PATCH` | `/delivery/:id/complete` | Assigned Driver | Submit terminal outcomes for one or more task Orders. |
+| `POST` | `/orders/calculate-total` | User | Calculate the checkout total without creating an Order. |
+| `POST` | `/orders` | User | Create an OrderGroup and its per-Store Orders; delivery legs are planned by the backend. |
+
+Example checkout request:
+
+```json
+{
+  "items": [
+    {
+      "variantId": "64f000000000000000000001",
+      "quantity": 1
+    }
+  ],
+  "deliveryAddress": {
+    "region": "khan_younis",
+    "city": "khan_younis_city",
+    "detailedAddress": "Example street, building 12"
+  },
+  "deliveryPhone": "+970599000000",
+  "paymentMethod": "wallet"
+}
+```
+
+The customer sends product variant IDs and a delivery address; clients do
+not send Hub IDs, route regions, or delivery legs. Local-only Orders are
+delivered directly from the Store and do not require a Hub. For mixed
+external Orders, the backend uses active Hubs only. It chooses the
+customer's regional Hub when active; otherwise it selects the last active
+Hub at or before the customer's region in the configured route
+`gaza → central → khan_younis → rafah`. Regions without active Hubs are
+skipped. A Store may be collected directly to the first active Hub on
+its route. If there is no eligible active Hub on the destination side,
+checkout returns `409`.
+
+All Orders in a mixed OrderGroup share the same final collection Hub.
+Their final-delivery legs become ready only after every non-cancelled
+Order has arrived there. Final delivery must contain all active Orders in
+that OrderGroup; an individual Order cannot bypass the collection Hub.
+
+### Hub management
+
+| Method | Endpoint | Role | Purpose |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/hubs` | Admin | Create a Hub. New Hubs are active by default. |
+| `GET` | `/hubs?regionId=central&isActive=true` | Admin | List Hubs, optionally filtered by region and active status. |
+| `GET` | `/hubs/:hubId` | Admin | Get Hub details. |
+| `PATCH` | `/hubs/:hubId` | Admin | Update the Hub name or address. |
+| `PATCH` | `/hubs/:hubId/status` | Admin | Toggle the Hub's active status; no request body is required. |
+
+Example `POST /api/hubs` request:
+
+```json
+{
+  "name": "Central Hub",
+  "address": {
+    "region": "central",
+    "city": "deir_albalah",
+    "detailedAddress": "Example street, building 5",
+    "coordinates": {
+      "lat": 31.418,
+      "lng": 34.351
+    }
+  }
+}
+```
+
+Only active Hubs participate when a new delivery plan is created. A
+delivery task also requires each referenced Hub to still be active.
+Deactivating a Hub does not rewrite saved plans or automatically reroute
+existing Orders.
+
+### Delivery task routes
+
+| Method | Endpoint | Role | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/delivery` | Admin / Driver | List tasks. Drivers see only their assigned tasks. Filters: `status`, `type`, `driverId` (Admin only), `page`, `limit`. |
+| `GET` | `/delivery/:id` | Admin / assigned Driver | View task details. |
+| `POST` | `/delivery` | Admin | Create an immediately assigned task from Orders' next READY legs. |
+| `PATCH` | `/delivery/:id/complete` | Assigned Driver | Submit outcomes for one or more task Orders. |
 | `PATCH` | `/delivery/:id/orders/:orderId/items/:variantId/cancel-unavailable` | Assigned Driver | Cancel an unavailable item during an active `COLLECTING` task. |
 | `GET` | `/delivery/my-balance` | Driver | Read the authenticated Driver's balance. |
 | `GET` | `/delivery/driver/:id/balance` | Admin | Read a Driver's balance. |
 | `POST` | `/delivery/driver/:id/payouts` | Admin | Record a Driver payout. Requires `Idempotency-Key`. |
 
-### Create a task
+#### Create a task
 
 `POST /api/delivery` accepts only `orderIds` and `driverId`:
 
 ```json
 {
-  "orderIds": ["64f000000000000000000001"],
+  "orderIds": [
+    "64f000000000000000000001",
+    "64f000000000000000000002"
+  ],
   "driverId": "64f000000000000000000003"
 }
 ```
 
-Both fields are required. `orderIds` must be a non-empty array of unique
-Mongo IDs; `driverId` must identify an active Driver. The backend selects
-each Order's next READY leg and rejects incompatible Orders. Success
-returns `{ "deliveryTask": ... }`; the task has `status: "inprogress"`,
-and includes its internal Order/leg items and expected `driverEarning`.
+`orderIds` must be a non-empty array of unique Order IDs, and `driverId`
+must identify an active Driver. The backend chooses each Order's next
+READY leg and rejects incompatible legs. Hub stops in the saved plan
+were active when the plan was created and must still be active when the
+task is created. A task starts as `inprogress`; its type, locations,
+leg IDs, and earnings are assigned by the backend.
 
-### Complete Orders incrementally
+#### Complete task Orders
 
-`PATCH /api/delivery/:id/complete` accepts one or more Order outcomes:
+`PATCH /api/delivery/:id/complete` accepts one or more task-item outcomes:
 
 ```json
 {
   "items": [
-    { "orderId": "64f000000000000000000001", "outcome": "succeeded" }
+    {
+      "orderId": "64f000000000000000000001",
+      "outcome": "succeeded"
+    }
   ]
 }
 ```
 
-Each Order ID must be unique, belong to the task, and still have a
-`pending` task-item outcome. Supported values are `succeeded` and
-`cancelled`. Drivers do not submit `legId`; the backend resolves it from
-the task. The task remains `inprogress` while any task Order is pending
-and becomes `completed` once all have a terminal outcome. Successful
-items advance their delivery legs and record only their stored earning
-allocation. Updates are transactional.
+Each Order must belong to the task and have a pending outcome. Supported
+values are `succeeded` and `cancelled`. The task remains `inprogress`
+while any item is pending and becomes `completed` when all items have a
+terminal outcome. Successful outcomes advance the delivery plan.
 
-Although `cancelled` is an accepted outcome value, whole-Order
-cancellation during an active task is currently rejected with `409`:
-the existing Order cancellation service prohibits cancellation while
-related delivery work is in progress or after a leg has completed. Do not
-use this outcome until that cancellation policy is separately resolved.
+For a mixed OrderGroup, completing the preceding Hub leg does not permit
+partial final delivery. The backend releases final legs only when all
+non-cancelled Orders have reached the same final collection Hub, and a
+final-delivery task must include every active Order in the group. The
+`cancelled` task outcome is accepted by validation but whole-Order
+cancellation during active delivery is currently rejected with `409`.
 
-### Cancel an unavailable item during collection
+#### Cancel an unavailable item during collection
 
 `PATCH /api/delivery/:id/orders/:orderId/items/:variantId/cancel-unavailable`
-requires this body:
+requires:
 
 ```json
 {
@@ -97,19 +182,18 @@ requires this body:
 }
 ```
 
-The reason is required and must identify the item as unavailable. Only
-the assigned Driver may cancel an active item belonging to an active
-`COLLECTING` task. The backend reuses the existing cancellation,
-inventory-restoration, refund, delivery-fee recalculation, and pending
-store-earning flows. If it was the Order's last active item, the Order
-and its non-completed legs are cancelled and that task item receives a
-`cancelled` outcome. Other Orders in the OrderGroup remain in the
-existing flow.
+Only the assigned Driver can use this route during an active
+`COLLECTING` task. The reason must indicate that the item is unavailable.
+The existing cancellation flow restores inventory and handles refunds,
+delivery-fee recalculation, and pending Store earnings. If it was the
+Order's last active item, that Order and its non-completed legs are
+cancelled; other Orders in the OrderGroup continue through their own
+plans.
 
-Tasks are created in progress; there are no driver acceptance, start,
+Tasks start in progress; there are no driver acceptance, start,
 assignment/reassignment, failed-item retry, or task-level cancellation
-endpoints in this lifecycle. Whole-OrderGroup cancellation remains
-subject to its existing restrictions.
+routes in this lifecycle. Whole-OrderGroup cancellation remains subject
+to its existing restrictions.
 
 ---
 

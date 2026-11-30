@@ -3,6 +3,7 @@ const Order = require("../models/order.model");
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Store = require("../models/Store")
+const Hub = require("../models/Hub.model")
 const OrderGroup = require("../models/OrderGroup.model")
 const error = require("../utils/error");
 const {
@@ -14,6 +15,7 @@ const {
     ORDER_STATUS,
     PAYMENT_STATUS,
     DELIVERY_MODE,
+    DELIVERY_LEG_TYPE,
     DELIVERY_LEG_STATUS,
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
@@ -28,6 +30,7 @@ const {
 const { roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
 const { buildDeliveryPlans } = require("../utils/deliveryPlan");
+const { DELIVERY_REGION_ORDER } = require("../constants/delivery-route");
 const {
     cancelTasksForOrders,
     refreshWaitAllForOrderGroup,
@@ -539,9 +542,41 @@ const createOrder = async ({ userId, items, deliveryAddress, deliveryPhone, paym
         await session.withTransaction(async () => {
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
+            const hasExternalOrders = storeOrders.some(
+                ({ region }) => region !== deliveryAddress.region
+            );
+            const activeHubRegionIds = new Set();
+            let finalCollectionRegionId;
+            if (hasExternalOrders) {
+                const activeHubs = await Hub.find({ isActive: true })
+                    .select("address.region")
+                    .session(session)
+                    .lean();
+                for (const hub of activeHubs) {
+                    if (hub.address?.region) {
+                        activeHubRegionIds.add(hub.address.region);
+                    }
+                }
+
+                const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
+                    deliveryAddress.region
+                );
+                finalCollectionRegionId = DELIVERY_REGION_ORDER
+                    .slice(0, destinationIndex + 1)
+                    .reverse()
+                    .find((regionId) => activeHubRegionIds.has(regionId));
+                if (!finalCollectionRegionId) {
+                    throw error(
+                        "No active Hub is available along the route to the customer's region",
+                        409
+                    );
+                }
+            }
             const plannedStoreOrders = buildDeliveryPlans(
                 storeOrders,
-                deliveryAddress.region
+                deliveryAddress.region,
+                activeHubRegionIds,
+                finalCollectionRegionId
             );
 
             // create the order group
@@ -702,7 +737,9 @@ const cancelOrderItem = async ({
             ) {
                 await refreshWaitAllForOrderGroup({
                     orderGroupId: order.orderGroupId,
-                    destinationRegionId: order.deliveryPlan.destinationRegionId,
+                    collectionRegionId: order.deliveryPlan.legs.find(
+                        ({ type }) => type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+                    )?.origin?.regionId,
                     session,
                 })
             }

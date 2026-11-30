@@ -7,7 +7,10 @@ const Store = require("../models/Store");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction.model");
 const { GAZA_REGIONS } = require("../constants/gaza-regions");
-const { getRegionRoute } = require("../constants/delivery-route");
+const {
+    DELIVERY_REGION_ORDER,
+    getRegionRoute,
+} = require("../constants/delivery-route");
 const { DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE } = require("../constants/delivery-earnings");
 const { roundMoney } = require("../utils/wallet");
 const { createTransaction } = require("./transaction.service");
@@ -125,7 +128,7 @@ function validateLegTypeAndLocations(type, origin, destination, routeRegionIds) 
             if (
                 origin.kind !== DELIVERY_LOCATION_KIND.STORE ||
                 destination.kind !== DELIVERY_LOCATION_KIND.HUB ||
-                origin.regionId !== destination.regionId
+                routeRegionIds[0] !== destination.regionId
             ) {
                 throw error("Order delivery plan contains an invalid collection leg", 409);
             }
@@ -146,8 +149,7 @@ function validateLegTypeAndLocations(type, origin, destination, routeRegionIds) 
         case DELIVERY_LEG_TYPE.FINAL_DELIVERY:
             if (
                 origin.kind !== DELIVERY_LOCATION_KIND.HUB ||
-                destination.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
-                origin.regionId !== destination.regionId
+                destination.kind !== DELIVERY_LOCATION_KIND.CUSTOMER
             ) {
                 throw error("Order delivery plan contains an invalid final delivery leg", 409);
             }
@@ -169,7 +171,6 @@ function assertOrderDeliveryPlan(order) {
         routeRegionIds.length === 0 ||
         routeRegionIds.some((regionId) => !REGION_IDS.has(regionId)) ||
         new Set(routeRegionIds).size !== routeRegionIds.length ||
-        routeRegionIds[routeRegionIds.length - 1] !== plan.destinationRegionId ||
         !Array.isArray(legs) ||
         legs.length === 0 ||
         legs.some((leg, index) =>
@@ -186,19 +187,6 @@ function assertOrderDeliveryPlan(order) {
     if (!REGION_IDS.has(originRegionId)) {
         throw error("Order delivery plan route snapshot is invalid", 409);
     }
-    const expectedRouteRegionIds = getRegionRoute(
-        originRegionId,
-        plan.destinationRegionId
-    );
-    if (
-        expectedRouteRegionIds.length !== routeRegionIds.length ||
-        expectedRouteRegionIds.some(
-            (regionId, index) => regionId !== routeRegionIds[index]
-        )
-    ) {
-        throw error("Order delivery plan route snapshot is invalid", 409);
-    }
-
     if (plan.mode === DELIVERY_MODE.LOCAL_ONLY) {
         const [leg] = legs;
         if (
@@ -228,10 +216,36 @@ function assertOrderDeliveryPlan(order) {
         !order.storeId ||
         legs[0].type !== DELIVERY_LEG_TYPE.COLLECTING ||
         legs[0].origin?.kind !== DELIVERY_LOCATION_KIND.STORE ||
-        legs[0].origin.storeId?.toString() !== order.storeId.toString() ||
-        legs[0].origin.regionId !== routeRegionIds[0]
+        legs[0].origin.storeId?.toString() !== order.storeId.toString()
     ) {
         throw error("Mixed Order delivery plan snapshot is invalid", 409);
+    }
+
+    const finalLeg = legs[legs.length - 1];
+    const finalCollectionRegionId = finalLeg?.origin?.regionId;
+    if (!REGION_IDS.has(finalCollectionRegionId)) {
+        throw error("Mixed Order delivery plan final Hub is invalid", 409);
+    }
+    const expectedRouteRegionIds = getRegionRoute(
+        originRegionId,
+        finalCollectionRegionId
+    );
+    let previousRouteIndex = -1;
+    const isOrderedRoute = routeRegionIds.every((regionId) => {
+        const routeIndex = expectedRouteRegionIds.indexOf(regionId);
+        if (routeIndex <= previousRouteIndex) return false;
+        previousRouteIndex = routeIndex;
+        return true;
+    });
+    if (
+        routeRegionIds[routeRegionIds.length - 1] !== finalCollectionRegionId ||
+        DELIVERY_REGION_ORDER.indexOf(finalCollectionRegionId) >
+            DELIVERY_REGION_ORDER.indexOf(plan.destinationRegionId) ||
+        !isOrderedRoute ||
+        legs[0].destination?.kind !== DELIVERY_LOCATION_KIND.HUB ||
+        legs[0].destination.regionId !== routeRegionIds[0]
+    ) {
+        throw error("Mixed Order delivery plan route snapshot is invalid", 409);
     }
 
     for (let index = 0; index < routeRegionIds.length - 1; index += 1) {
@@ -251,11 +265,9 @@ function assertOrderDeliveryPlan(order) {
         );
     }
 
-    const finalLeg = legs[legs.length - 1];
     if (
         finalLeg.type !== DELIVERY_LEG_TYPE.FINAL_DELIVERY ||
         finalLeg.origin?.kind !== DELIVERY_LOCATION_KIND.HUB ||
-        finalLeg.origin.regionId !== plan.destinationRegionId ||
         finalLeg.destination?.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
         finalLeg.destination.regionId !== plan.destinationRegionId
     ) {
@@ -353,7 +365,7 @@ function getFinalDeliveryLeg(order) {
     );
 }
 
-function hasReachedDestinationHub(order, destinationRegionId) {
+function hasReachedCollectionHub(order, collectionRegionId) {
     const plan = order.deliveryPlan;
     const finalLeg = getFinalDeliveryLeg(order);
 
@@ -361,10 +373,9 @@ function hasReachedDestinationHub(order, destinationRegionId) {
     assertOrderDeliveryPlan(order);
     if (
         plan.mode !== DELIVERY_MODE.MIXED_EXTERNAL ||
-        plan.destinationRegionId !== destinationRegionId ||
         !finalLeg ||
         finalLeg.origin?.kind !== DELIVERY_LOCATION_KIND.HUB ||
-        finalLeg.origin.regionId !== destinationRegionId
+        finalLeg.origin.regionId !== collectionRegionId
     ) {
         return false;
     }
@@ -381,12 +392,12 @@ function hasReachedDestinationHub(order, destinationRegionId) {
         lastHubLeg &&
         lastHubLeg.sequence + 1 === finalLeg.sequence &&
         lastHubLeg.destination?.kind === DELIVERY_LOCATION_KIND.HUB &&
-        lastHubLeg.destination.regionId === destinationRegionId &&
+        lastHubLeg.destination.regionId === collectionRegionId &&
         precedingLegs.every(({ status }) => status === DELIVERY_LEG_STATUS.COMPLETED)
     );
 }
 
-async function isWaitAllSatisfied(orderGroupId, destinationRegionId, session) {
+async function isWaitAllSatisfied(orderGroupId, collectionRegionId, session) {
     const orders = await Order.find({ orderGroupId })
         .select("_id storeId status deliveryPlan")
         .session(session)
@@ -397,7 +408,7 @@ async function isWaitAllSatisfied(orderGroupId, destinationRegionId, session) {
 
     return requiredOrders.length > 0 &&
         requiredOrders.every((order) =>
-            hasReachedDestinationHub(order, destinationRegionId)
+            hasReachedCollectionHub(order, collectionRegionId)
         );
 }
 
@@ -463,7 +474,7 @@ async function assertFinalDeliveryOrderGroups(taskItems, session, currentTaskId 
     }
 }
 
-async function releaseReadyFinalLegs(orderGroupId, destinationRegionId, session) {
+async function releaseReadyFinalLegs(orderGroupId, collectionRegionId, session) {
     const groupUpdate = await OrderGroup.updateOne(
         {
             _id: orderGroupId,
@@ -476,7 +487,7 @@ async function releaseReadyFinalLegs(orderGroupId, destinationRegionId, session)
         throw error("OrderGroup is not available for delivery progression", 409);
     }
 
-    if (!await isWaitAllSatisfied(orderGroupId, destinationRegionId, session)) {
+    if (!await isWaitAllSatisfied(orderGroupId, collectionRegionId, session)) {
         return false;
     }
 
@@ -484,7 +495,6 @@ async function releaseReadyFinalLegs(orderGroupId, destinationRegionId, session)
         orderGroupId,
         status: { $ne: ORDER_STATUS.CANCELLED },
         "deliveryPlan.mode": DELIVERY_MODE.MIXED_EXTERNAL,
-        "deliveryPlan.destinationRegionId": destinationRegionId,
     })
         .select("_id deliveryPlan.legs")
         .session(session)
@@ -522,10 +532,10 @@ async function releaseReadyFinalLegs(orderGroupId, destinationRegionId, session)
 
 async function refreshWaitAllForOrderGroup({
     orderGroupId,
-    destinationRegionId,
+    collectionRegionId,
     session,
 }) {
-    return releaseReadyFinalLegs(orderGroupId, destinationRegionId, session);
+    return releaseReadyFinalLegs(orderGroupId, collectionRegionId, session);
 }
 
 async function resolveTaskLocations(legs, session) {
@@ -686,16 +696,16 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
                 ) {
                     finalGroups.set(
                         leg.orderGroupId.toString(),
-                        leg.destination.regionId
+                        leg.origin.regionId
                     );
                 }
             }
-            for (const [orderGroupId, destinationRegionId] of finalGroups) {
+            for (const [orderGroupId, collectionRegionId] of finalGroups) {
                 const groupTaskItems = taskLegs.filter(
                     (leg) => leg.orderGroupId.toString() === orderGroupId
                 );
                 await assertFinalDeliveryOrderGroups(groupTaskItems, session);
-                if (!await isWaitAllSatisfied(orderGroupId, destinationRegionId, session)) {
+                if (!await isWaitAllSatisfied(orderGroupId, collectionRegionId, session)) {
                     throw error("An OrderGroup has not met the WAIT_ALL arrival condition", 409);
                 }
             }
@@ -1100,7 +1110,7 @@ async function markNextLegReady(order, completedLeg, session) {
     ) {
         return {
             orderGroupId: order.orderGroupId.toString(),
-            destinationRegionId: order.deliveryPlan.destinationRegionId,
+            collectionRegionId: nextLeg.origin.regionId,
         };
     }
 
@@ -1636,7 +1646,7 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                 if (waitingGroup) {
                     waitingGroups.set(
                         waitingGroup.orderGroupId,
-                        waitingGroup.destinationRegionId
+                        waitingGroup.collectionRegionId
                     );
                 }
 
@@ -1644,19 +1654,19 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                     item.order.deliveryPlan.mode === DELIVERY_MODE.MIXED_EXTERNAL &&
                     item.leg.destination.kind === DELIVERY_LOCATION_KIND.HUB &&
                     item.leg.destination.regionId ===
-                    item.order.deliveryPlan.destinationRegionId
+                    getFinalDeliveryLeg(item.order)?.origin.regionId
                 ) {
                     waitingGroups.set(
                         item.order.orderGroupId.toString(),
-                        item.order.deliveryPlan.destinationRegionId
+                        item.leg.destination.regionId
                     );
                 }
             }
 
-            for (const [orderGroupId, destinationRegionId] of waitingGroups) {
+            for (const [orderGroupId, collectionRegionId] of waitingGroups) {
                 await releaseReadyFinalLegs(
                     orderGroupId,
-                    destinationRegionId,
+                    collectionRegionId,
                     session
                 );
             }

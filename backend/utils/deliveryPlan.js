@@ -86,10 +86,18 @@ function buildDeliveryPlans(
             );
         }
 
+        const hasTransferLeg = legs.some(
+            ({ type }) => type === DELIVERY_LEG_TYPE.HUB_TRANSFER
+        );
+
         return {
             ...storeOrder,
             deliveryPlan: {
-                mode: deliveryMode,
+                mode: deliveryMode === DELIVERY_MODE.LOCAL_ONLY
+                    ? DELIVERY_MODE.LOCAL_ONLY
+                    : hasTransferLeg
+                        ? DELIVERY_MODE.MIXED_EXTERNAL
+                        : DELIVERY_MODE.COLLECTING_FINAL,
                 destinationRegionId,
                 routeRegionIds: [...routeRegionIds],
                 legs,

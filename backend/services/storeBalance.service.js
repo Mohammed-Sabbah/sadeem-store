@@ -68,7 +68,16 @@ const updatePendingStoreEarning = async ({ order, session }) => {
     await ensureStoreBalanceObject(order.storeId, session);
 
     const nextAmount = roundMoney(order.subtotal);
-    const difference = roundMoney(transaction.amount - nextAmount);
+    const previousReversals = await Transaction.find({
+        storeId: order.storeId,
+        referenceId: order._id.toString(),
+        type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+    }).select("amount").session(session).lean();
+    const alreadyReversed = roundMoney(
+        previousReversals.reduce((sum, reversal) => sum + reversal.amount, 0)
+    );
+    const currentNetEarning = roundMoney(transaction.amount - alreadyReversed);
+    const difference = roundMoney(currentNetEarning - nextAmount);
     if (difference < 0) {
         throw error("Store earning cannot be increased during cancellation", 409);
     }
@@ -84,12 +93,21 @@ const updatePendingStoreEarning = async ({ order, session }) => {
         }
     }
 
+    if (difference > 0) {
+        await createTransaction({
+            userId: transaction.userId,
+            storeId: transaction.storeId,
+            amount: difference,
+            type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+            status: TRANSACTION_STATUS.APPROVED,
+            referenceId: order._id.toString(),
+        }, session);
+    }
+
     if (nextAmount === 0) {
         transaction.status = TRANSACTION_STATUS.CANCELLED;
-    } else {
-        transaction.amount = nextAmount;
+        await transaction.save({ session });
     }
-    await transaction.save({ session });
 };
 
 const cancelPendingStoreEarning = async ({ order, session }) => {
@@ -113,9 +131,18 @@ const cancelPendingStoreEarning = async ({ order, session }) => {
     }
     await ensureStoreBalanceObject(order.storeId, session);
 
+    const reversals = await Transaction.find({
+        storeId: order.storeId,
+        referenceId: order._id.toString(),
+        type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+    }).select("amount").session(session).lean();
+    const alreadyReversed = roundMoney(
+        reversals.reduce((sum, reversal) => sum + reversal.amount, 0)
+    );
+    const remainingAmount = roundMoney(transaction.amount - alreadyReversed);
     const result = await Store.updateOne(
-        { _id: order.storeId, "balance.pending": { $gte: transaction.amount } },
-        { $inc: { "balance.pending": -transaction.amount } },
+        { _id: order.storeId, "balance.pending": { $gte: remainingAmount } },
+        { $inc: { "balance.pending": -remainingAmount } },
         { session }
     );
     if (result.matchedCount !== 1) {
@@ -124,31 +151,54 @@ const cancelPendingStoreEarning = async ({ order, session }) => {
 
     transaction.status = TRANSACTION_STATUS.CANCELLED;
     await transaction.save({ session });
+    if (remainingAmount > 0) {
+        await createTransaction({
+            userId: transaction.userId,
+            storeId: transaction.storeId,
+            amount: remainingAmount,
+            type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+            status: TRANSACTION_STATUS.APPROVED,
+            referenceId: order._id.toString(),
+        }, session);
+    }
 };
 
 const completeStoreEarnings = async ({ orders, session }) => {
     for (const order of orders) {
-        const transaction = await Transaction.findOneAndUpdate(
+        const transaction = await Transaction.findOne(
             {
                 storeId: order.storeId,
                 referenceId: order._id.toString(),
                 type: TRANSACTION_TYPE.STORE_EARNING,
                 status: TRANSACTION_STATUS.PENDING,
             },
-            { $set: { status: TRANSACTION_STATUS.COMPLETED } },
-            { new: true, session }
-        );
+        ).session(session);
         if (!transaction) {
             throw error("Pending store earning not found", 409);
         }
+        const reversals = await Transaction.find({
+            storeId: order.storeId,
+            referenceId: order._id.toString(),
+            type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+        }).select("amount").session(session).lean();
+        const reversedAmount = roundMoney(
+            reversals.reduce((sum, reversal) => sum + reversal.amount, 0)
+        );
+        const netEarning = roundMoney(transaction.amount - reversedAmount);
+        if (netEarning < 0) {
+            throw error("Store earning reversals exceed the original earning", 409);
+        }
+
+        transaction.status = TRANSACTION_STATUS.COMPLETED;
+        await transaction.save({ session });
         await ensureStoreBalanceObject(order.storeId, session);
 
         const result = await Store.updateOne(
-            { _id: order.storeId, "balance.pending": { $gte: transaction.amount } },
+            { _id: order.storeId, "balance.pending": { $gte: netEarning } },
             {
                 $inc: {
-                    "balance.pending": -transaction.amount,
-                    "balance.available": transaction.amount,
+                    "balance.pending": -netEarning,
+                    "balance.available": netEarning,
                 },
             },
             { session }

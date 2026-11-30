@@ -38,27 +38,51 @@ const approveDeposit = async ({ transactionId, amount, verifiedBy }) => {
             if (!deposit) throw error("Deposit Transaction not found", 404)
 
             // Increase Wallet Balance
-            const depositAmount = amount ?? deposit.amount
+            const depositAmount = amount === undefined
+                ? deposit.amount
+                : parsePositiveMoney(amount, "Deposit amount")
             await increaseWalletBalance({
                 userId: deposit.userId,
                 withdrawableBalance: depositAmount
             }, session)
 
-            // Update Transaction
-            const query = {
-                status: TRANSACTION_STATUS.PENDING
+            if (depositAmount === deposit.amount) {
+                approvedDeposit = await updateTransaction({
+                    transactionId: deposit._id,
+                    query: { status: TRANSACTION_STATUS.PENDING },
+                    updates: {
+                        status: TRANSACTION_STATUS.APPROVED,
+                        verifiedBy,
+                        reviewedAt: new Date(),
+                    }
+                }, session)
+            } else {
+                const replacement = await createTransaction({
+                    userId: deposit.userId,
+                    walletId: deposit.walletId,
+                    amount: depositAmount,
+                    type: TRANSACTION_TYPE.DEPOSIT,
+                    status: TRANSACTION_STATUS.APPROVED,
+                    balanceType: deposit.balanceType,
+                    transferProvider: deposit.transferProvider,
+                    proofImage: deposit.proofImage,
+                    createdBy: deposit.createdBy,
+                    verifiedBy,
+                    reviewedAt: new Date(),
+                    referenceId: deposit.referenceId,
+                }, session)
+                await updateTransaction({
+                    transactionId: deposit._id,
+                    query: { status: TRANSACTION_STATUS.PENDING },
+                    updates: {
+                        status: TRANSACTION_STATUS.CANCELLED,
+                        verifiedBy,
+                        reviewedAt: new Date(),
+                        rejectReason: `Replaced by deposit transaction ${replacement._id}`,
+                    }
+                }, session)
+                approvedDeposit = replacement
             }
-            const updates = {
-                status: TRANSACTION_STATUS.APPROVED,
-                amount: depositAmount,
-                verifiedBy
-            }
-            const updatedDeposit = await updateTransaction({
-                transactionId: deposit._id,
-                query,
-                updates
-            }, session)
-            approvedDeposit = updatedDeposit
         })
         return approvedDeposit
     }

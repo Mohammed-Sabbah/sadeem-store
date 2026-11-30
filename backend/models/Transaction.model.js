@@ -59,6 +59,7 @@ const transactionSchema = new mongoose.Schema(
         amount: {
             type: Number,
             required: true,
+            immutable: true,
             min: 0.01,
             validate: {
                 validator: isMoneyAmount,
@@ -69,10 +70,12 @@ const transactionSchema = new mongoose.Schema(
             storeCreditBalance: {
                 type: Number,
                 min: 0,
+                immutable: true,
             },
             withdrawableBalance: {
                 type: Number,
                 min: 0,
+                immutable: true,
             },
         },
         balanceType: {

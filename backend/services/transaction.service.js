@@ -1,3 +1,4 @@
+const mongoose = require("mongoose")
 const { TRANSACTION_STATUS, TRANSACTION_TYPE } = require("../constants/enums")
 const Transaction = require("../models/Transaction.model")
 const error = require("../utils/error")
@@ -128,6 +129,13 @@ const createTransaction = async (transactionData, session = null) => {
 };
 
 const updateTransaction = async ({ transactionId, updates, query = {} }, session) => {
+    if (
+        Object.prototype.hasOwnProperty.call(updates, "amount") ||
+        Object.prototype.hasOwnProperty.call(updates, "allocations")
+    ) {
+        throw error("Transaction amount and allocations are immutable", 400)
+    }
+
     const updatedTransaction = await Transaction.findOneAndUpdate(
         {
             _id: transactionId,

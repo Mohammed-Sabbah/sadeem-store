@@ -733,7 +733,10 @@ const cancelOrderItem = async ({
 
             if (
                 allItemsCancelled &&
-                order.deliveryPlan?.mode === DELIVERY_MODE.MIXED_EXTERNAL
+                [
+                    DELIVERY_MODE.MIXED_EXTERNAL,
+                    DELIVERY_MODE.COLLECTING_FINAL,
+                ].includes(order.deliveryPlan?.mode)
             ) {
                 await refreshWaitAllForOrderGroup({
                     orderGroupId: order.orderGroupId,

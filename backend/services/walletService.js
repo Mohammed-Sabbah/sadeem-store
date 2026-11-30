@@ -173,7 +173,11 @@ const refundOrder = async ({ orderGroupId, userId }, session) => {
     if (!transaction)
         throw error("Transaction not found")
 
-    const allocations = transaction.allocations
+    const refundState = await getPurchaseRefundState(transaction, session);
+    if (refundState.remainingAmount <= 0) {
+        throw error("Purchase has already been fully refunded", 409)
+    }
+
     const walletId = transaction.walletId
 
     // update original transaction
@@ -194,8 +198,8 @@ const refundOrder = async ({ orderGroupId, userId }, session) => {
     // increase wallet balance
     await increaseWalletBalance({
         userId,
-        storeCreditBalance: allocations.storeCreditBalance,
-        withdrawableBalance: allocations.withdrawableBalance
+        storeCreditBalance: refundState.remainingAllocations.storeCreditBalance,
+        withdrawableBalance: refundState.remainingAllocations.withdrawableBalance
     }, session)
 
     // create refund transaction
@@ -204,11 +208,49 @@ const refundOrder = async ({ orderGroupId, userId }, session) => {
         walletId,
         status: TRANSACTION_STATUS.APPROVED,
         type: TRANSACTION_TYPE.REFUND,
-        allocations,
-        amount: transaction.amount,
+        allocations: refundState.remainingAllocations,
+        amount: refundState.remainingAmount,
         referenceId: orderGroupId
     }, session)
 }
+
+const getPurchaseRefundState = async (purchase, session) => {
+    const refunds = await WalletTransaction.find({
+        referenceId: purchase.referenceId,
+        userId: purchase.userId,
+        type: TRANSACTION_TYPE.REFUND,
+        status: TRANSACTION_STATUS.APPROVED,
+    }).select("amount allocations").session(session).lean();
+
+    const refundedAmount = roundMoney(
+        refunds.reduce((sum, refund) => sum + refund.amount, 0)
+    );
+    const refundedAllocations = refunds.reduce((sum, refund) => ({
+        storeCreditBalance: roundMoney(
+            sum.storeCreditBalance + (refund.allocations?.storeCreditBalance || 0)
+        ),
+        withdrawableBalance: roundMoney(
+            sum.withdrawableBalance + (refund.allocations?.withdrawableBalance || 0)
+        ),
+    }), { storeCreditBalance: 0, withdrawableBalance: 0 });
+    const originalAllocations = {
+        storeCreditBalance: purchase.allocations?.storeCreditBalance || 0,
+        withdrawableBalance: purchase.allocations?.withdrawableBalance || 0,
+    };
+
+    return {
+        refundedAmount,
+        remainingAmount: roundMoney(purchase.amount - refundedAmount),
+        remainingAllocations: {
+            storeCreditBalance: roundMoney(
+                originalAllocations.storeCreditBalance - refundedAllocations.storeCreditBalance
+            ),
+            withdrawableBalance: roundMoney(
+                originalAllocations.withdrawableBalance - refundedAllocations.withdrawableBalance
+            ),
+        },
+    };
+};
 
 const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount }, session) => {
     if (!session)
@@ -230,8 +272,14 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount }, se
     if (!transaction)
         throw error("Transaction not found")
 
-    const allocations = transaction.allocations
-    const { refundAllocations, remainingAllocations } = calculateRefundAllocations(refundAmount, allocations)
+    const refundState = await getPurchaseRefundState(transaction, session);
+    if (refundAmount > refundState.remainingAmount) {
+        throw error("Refund amount exceeds the remaining purchase amount", 409);
+    }
+    const { refundAllocations } = calculateRefundAllocations(
+        refundAmount,
+        refundState.remainingAllocations
+    );
 
     // increase wallet
     await increaseWalletBalance({
@@ -241,9 +289,9 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount }, se
     }, session)
 
     // update original transaction
-    const remainingAmount = roundMoney(transaction.amount - refundAmount);
+    const cumulativeRefund = roundMoney(refundState.refundedAmount + refundAmount);
 
-    const newStatus = remainingAmount === 0
+    const newStatus = cumulativeRefund === transaction.amount
         ? TRANSACTION_STATUS.REFUNDED
         : TRANSACTION_STATUS.PARTIALLY_REFUND;
 
@@ -253,8 +301,6 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount }, se
         userId
     }
     const updates = {
-        allocations: remainingAllocations,
-        amount: remainingAmount,
         status: newStatus
     }
     await updateTransaction({

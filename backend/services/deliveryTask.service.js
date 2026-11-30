@@ -33,6 +33,22 @@ const error = require("../utils/error");
 const REGION_IDS = new Set(GAZA_REGIONS.map(({ id }) => id));
 const LEG_TYPES = new Set(Object.values(DELIVERY_LEG_TYPE));
 const LOCATION_KINDS = new Set(Object.values(DELIVERY_LOCATION_KIND));
+const EXTERNAL_DELIVERY_MODES = new Set([
+    DELIVERY_MODE.MIXED_EXTERNAL,
+    DELIVERY_MODE.COLLECTING_FINAL,
+]);
+
+function isExternalDeliveryMode(mode) {
+    return EXTERNAL_DELIVERY_MODES.has(mode);
+}
+
+function getExternalEarningsMode(order) {
+    return order.deliveryPlan.legs.some(
+        (leg) => leg.type === DELIVERY_LEG_TYPE.HUB_TRANSFER
+    )
+        ? DELIVERY_MODE.MIXED_EXTERNAL
+        : DELIVERY_MODE.COLLECTING_FINAL;
+}
 
 function copyAddressSnapshot(address) {
     if (!address || typeof address !== "object") {
@@ -212,6 +228,7 @@ function assertOrderDeliveryPlan(order) {
     }
 
     if (
+        !isExternalDeliveryMode(plan.mode) ||
         legs.length !== routeRegionIds.length + 1 ||
         !order.storeId ||
         legs[0].type !== DELIVERY_LEG_TYPE.COLLECTING ||
@@ -219,6 +236,12 @@ function assertOrderDeliveryPlan(order) {
         legs[0].origin.storeId?.toString() !== order.storeId.toString()
     ) {
         throw error("Mixed Order delivery plan snapshot is invalid", 409);
+    }
+    if (
+        plan.mode === DELIVERY_MODE.COLLECTING_FINAL &&
+        routeRegionIds.length !== 1
+    ) {
+        throw error("Collecting-final delivery plan must have exactly one Hub", 409);
     }
 
     const finalLeg = legs[legs.length - 1];
@@ -372,7 +395,7 @@ function hasReachedCollectionHub(order, collectionRegionId) {
     if (order.status === ORDER_STATUS.CANCELLED) return false;
     assertOrderDeliveryPlan(order);
     if (
-        plan.mode !== DELIVERY_MODE.MIXED_EXTERNAL ||
+        !isExternalDeliveryMode(plan.mode) ||
         !finalLeg ||
         finalLeg.origin?.kind !== DELIVERY_LOCATION_KIND.HUB ||
         finalLeg.origin.regionId !== collectionRegionId
@@ -494,7 +517,9 @@ async function releaseReadyFinalLegs(orderGroupId, collectionRegionId, session) 
     const orders = await Order.find({
         orderGroupId,
         status: { $ne: ORDER_STATUS.CANCELLED },
-        "deliveryPlan.mode": DELIVERY_MODE.MIXED_EXTERNAL,
+        "deliveryPlan.mode": {
+            $in: [...EXTERNAL_DELIVERY_MODES],
+        },
     })
         .select("_id deliveryPlan.legs")
         .session(session)
@@ -692,7 +717,7 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
             for (const leg of taskLegs) {
                 if (
                     leg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY &&
-                    leg.deliveryMode === DELIVERY_MODE.MIXED_EXTERNAL
+                    isExternalDeliveryMode(leg.deliveryMode)
                 ) {
                     finalGroups.set(
                         leg.orderGroupId.toString(),
@@ -871,7 +896,12 @@ async function markDriverTaskOrderCancelled({
     if (updatedTask.items.every(
         ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
     )) {
-        const completed = await DeliveryTask.updateOne(
+        const terminalStatus = updatedTask.items.every(
+            ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.CANCELLED
+        )
+            ? DELIVERY_TASK_STATUS.CANCELLED
+            : DELIVERY_TASK_STATUS.COMPLETED;
+        const terminal = await DeliveryTask.updateOne(
             {
                 _id: task._id,
                 status: DELIVERY_TASK_STATUS.IN_PROGRESS,
@@ -885,14 +915,14 @@ async function markDriverTaskOrderCancelled({
             },
             {
                 $set: {
-                    status: DELIVERY_TASK_STATUS.COMPLETED,
+                    status: terminalStatus,
                     completedAt: new Date(),
                 },
             },
             { session, runValidators: true }
         );
-        if (completed.matchedCount !== 1) {
-            throw error("Task could not be completed after all Orders were processed", 409);
+        if (terminal.matchedCount !== 1) {
+            throw error("Task could not be closed after all Orders were processed", 409);
         }
     }
 }
@@ -1106,7 +1136,7 @@ async function markNextLegReady(order, completedLeg, session) {
 
     if (
         nextLeg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY &&
-        order.deliveryPlan.mode === DELIVERY_MODE.MIXED_EXTERNAL
+        isExternalDeliveryMode(order.deliveryPlan.mode)
     ) {
         return {
             orderGroupId: order.orderGroupId.toString(),
@@ -1302,16 +1332,16 @@ async function calculateTaskDriverEarnings({
         const driverPoolCents = Math.round(deliveryFeeCents * 70 / 100);
         const relevantOrders = (ordersByGroup.get(groupId) || [])
             .filter((order) => order.status !== ORDER_STATUS.CANCELLED);
-        const mixedOrders = relevantOrders.filter(
-            (order) => order.deliveryPlan?.mode === DELIVERY_MODE.MIXED_EXTERNAL
+        const externalOrders = relevantOrders.filter(
+            (order) => isExternalDeliveryMode(order.deliveryPlan?.mode)
         );
         const localOrders = relevantOrders.filter(
             (order) => order.deliveryPlan?.mode === DELIVERY_MODE.LOCAL_ONLY
         );
 
-        if (localOrders.length > 0 && mixedOrders.length > 0) {
+        if (localOrders.length > 0 && externalOrders.length > 0) {
             throw error(
-                "An OrderGroup cannot mix LOCAL_ONLY and MIXED_EXTERNAL orders",
+                "An OrderGroup cannot mix LOCAL_ONLY and external delivery orders",
                 409
             );
         }
@@ -1335,24 +1365,42 @@ async function calculateTaskDriverEarnings({
                     );
                 }
             });
-        } else if (mixedOrders.length > 0) {
-            const stagePercentages =
-                DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE[DELIVERY_MODE.MIXED_EXTERNAL];
-            const stageAllocations = divideCentsByWeights(
-                driverPoolCents,
-                [
-                    stagePercentages[DELIVERY_LEG_TYPE.COLLECTING],
-                    stagePercentages[DELIVERY_LEG_TYPE.HUB_TRANSFER],
-                    stagePercentages[DELIVERY_LEG_TYPE.FINAL_DELIVERY],
-                ]
-            );
+        } else if (externalOrders.length > 0) {
             const stagePools = {
-                [DELIVERY_LEG_TYPE.COLLECTING]: stageAllocations[0],
-                [DELIVERY_LEG_TYPE.HUB_TRANSFER]: stageAllocations[1],
-                [DELIVERY_LEG_TYPE.FINAL_DELIVERY]: stageAllocations[2],
+                [DELIVERY_LEG_TYPE.COLLECTING]: 0,
+                [DELIVERY_LEG_TYPE.HUB_TRANSFER]: 0,
+                [DELIVERY_LEG_TYPE.FINAL_DELIVERY]: 0,
             };
+            const externalModes = [
+                DELIVERY_MODE.MIXED_EXTERNAL,
+                DELIVERY_MODE.COLLECTING_FINAL,
+            ].filter((mode) =>
+                externalOrders.some(
+                    (order) => getExternalEarningsMode(order) === mode
+                )
+            );
+            const modePools = divideCentsByWeights(
+                driverPoolCents,
+                externalModes.map((mode) =>
+                    externalOrders.filter(
+                        (order) => getExternalEarningsMode(order) === mode
+                    ).length
+                )
+            );
+            externalModes.forEach((mode, modeIndex) => {
+                const stagePercentages =
+                    DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE[mode];
+                const stages = Object.entries(stagePercentages);
+                const stageAllocations = divideCentsByWeights(
+                    modePools[modeIndex],
+                    stages.map(([, percentage]) => percentage)
+                );
+                stages.forEach(([stage], stageIndex) => {
+                    stagePools[stage] += stageAllocations[stageIndex];
+                });
+            });
 
-            const collectionOrders = mixedOrders.filter((order) =>
+            const collectionOrders = externalOrders.filter((order) =>
                 order.deliveryPlan.legs.some(
                     (leg) => leg.type === DELIVERY_LEG_TYPE.COLLECTING
                 )
@@ -1402,7 +1450,7 @@ async function calculateTaskDriverEarnings({
                 });
             });
 
-            const transferOrders = mixedOrders.filter((order) =>
+            const transferOrders = externalOrders.filter((order) =>
                 order.deliveryPlan.legs.some(
                     (leg) => leg.type === DELIVERY_LEG_TYPE.HUB_TRANSFER
                 )
@@ -1430,7 +1478,7 @@ async function calculateTaskDriverEarnings({
                 });
             });
 
-            const finalOrders = mixedOrders.filter((order) =>
+            const finalOrders = externalOrders.filter((order) =>
                 order.deliveryPlan.legs.some(
                     (leg) => leg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
                 )
@@ -1651,7 +1699,7 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                 }
 
                 if (
-                    item.order.deliveryPlan.mode === DELIVERY_MODE.MIXED_EXTERNAL &&
+                    isExternalDeliveryMode(item.order.deliveryPlan.mode) &&
                     item.leg.destination.kind === DELIVERY_LOCATION_KIND.HUB &&
                     item.leg.destination.regionId ===
                     getFinalDeliveryLeg(item.order)?.origin.regionId

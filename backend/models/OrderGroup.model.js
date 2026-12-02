@@ -3,8 +3,8 @@ const {
     PAYMENT_METHODS_VALUES,
     PAYMENT_STATUS_VALUES,
     PAYMENT_STATUS,
-    ORDER_STATUS_VALUES,
-    ORDER_STATUS
+    ORDER_GROUP_STATUS_VALUES,
+    ORDER_GROUP_STATUS
 } = require('../constants/enums');
 const { addressSchema } = require('./address');
 
@@ -67,8 +67,8 @@ const orderGroupSchema = new mongoose.Schema(
         },
         status: {
             type: String,
-            enum: ORDER_STATUS_VALUES,
-            default: ORDER_STATUS.PENDING
+            enum: ORDER_GROUP_STATUS_VALUES,
+            default: ORDER_GROUP_STATUS.PENDING
         },
         cancelledAt: {
             type: Date,

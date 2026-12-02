@@ -7,14 +7,19 @@ const Store = require("../models/Store");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction.model");
 const { GAZA_REGIONS } = require("../constants/gaza-regions");
+const { getRegionRoute } = require("../constants/delivery-route");
 const {
-    DELIVERY_REGION_ORDER,
-    getRegionRoute,
-} = require("../constants/delivery-route");
-const { DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE } = require("../constants/delivery-earnings");
+    getStagePercentagesByDeliveryType,
+} = require("./deliveryEarningsConfig.service");
 const { roundMoney } = require("../utils/wallet");
 const { createTransaction } = require("./transaction.service");
 const { completeStoreEarnings } = require("./storeBalance.service");
+const {
+    generateVerificationCode,
+    protectVerificationCode,
+    verifyVerificationCode,
+    decryptVerificationCode,
+} = require("../utils/verificationCode");
 const {
     DELIVERY_LEG_STATUS,
     DELIVERY_LEG_TYPE,
@@ -22,6 +27,7 @@ const {
     DELIVERY_MODE,
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS,
+    ORDER_GROUP_STATUS,
     ORDER_STATUS,
     ROLE,
     STATUS,
@@ -37,9 +43,112 @@ const EXTERNAL_DELIVERY_MODES = new Set([
     DELIVERY_MODE.MIXED_EXTERNAL,
     DELIVERY_MODE.COLLECTING_FINAL,
 ]);
+const VERIFICATION_CODES_SELECT = [
+    "+verificationCodes",
+    "+verificationCodes.codeHash",
+    "+verificationCodes.encryptedCode",
+    "+verificationCodes.encryptionIv",
+    "+verificationCodes.encryptionTag",
+    "+verificationCodes.usedAt",
+].join(" ");
 
 function isExternalDeliveryMode(mode) {
     return EXTERNAL_DELIVERY_MODES.has(mode);
+}
+
+function verificationCodeContext(taskId, orderGroupId = null) {
+    return `${taskId.toString()}:${orderGroupId?.toString() || "task"}`;
+}
+
+function selectTaskItemsForOrderGroup(taskItems, groupOrderIds) {
+    const orderIds = new Set(
+        groupOrderIds.map((orderId) => orderId.toString())
+    );
+    return taskItems.filter(
+        ({ orderId }) => orderIds.has(orderId.toString())
+    );
+}
+
+function getDriverItemCancellationState(task) {
+    if (
+        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+        task.type === DELIVERY_LEG_TYPE.COLLECTING
+    ) {
+        return {
+            orderStatus: ORDER_STATUS.COLLECTING,
+            legStatus: DELIVERY_LEG_STATUS.IN_PROGRESS,
+        };
+    }
+    if (
+        task.status === DELIVERY_TASK_STATUS.PENDING &&
+        task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
+    ) {
+        return {
+            orderStatus: ORDER_STATUS.PENDING,
+            legStatus: DELIVERY_LEG_STATUS.READY,
+        };
+    }
+    return null;
+}
+
+function getTaskStartOrderStatusTransition(type) {
+    switch (type) {
+        case DELIVERY_LEG_TYPE.COLLECTING:
+            return {
+                expected: [ORDER_STATUS.PENDING],
+                next: ORDER_STATUS.COLLECTING,
+            };
+        case DELIVERY_LEG_TYPE.LOCAL_DELIVERY:
+            return {
+                expected: [ORDER_STATUS.PENDING],
+                next: ORDER_STATUS.IN_DELIVERY,
+            };
+        case DELIVERY_LEG_TYPE.HUB_TRANSFER:
+        case DELIVERY_LEG_TYPE.FINAL_DELIVERY:
+            return {
+                expected: [ORDER_STATUS.COLLECTED, ORDER_STATUS.IN_DELIVERY],
+                next: ORDER_STATUS.IN_DELIVERY,
+            };
+        default:
+            throw error("Unsupported delivery task type", 409);
+    }
+}
+
+function isOrderEligibleForTaskType(status, type) {
+    return getTaskStartOrderStatusTransition(type).expected.includes(status);
+}
+
+function getOrderGroupStatus(orders) {
+    if (orders.length === 0) return null;
+
+    const activeOrders = orders.filter(
+        ({ status }) => status !== ORDER_STATUS.CANCELLED
+    );
+    if (activeOrders.length === 0) return ORDER_GROUP_STATUS.CANCELLED;
+    if (activeOrders.length !== orders.length) {
+        return ORDER_GROUP_STATUS.PARTIALLY_CANCELLED;
+    }
+    if (activeOrders.every(({ status }) => status === ORDER_STATUS.DELIVERED)) {
+        return ORDER_GROUP_STATUS.DELIVERED;
+    }
+    if (activeOrders.every(({ status }) =>
+        [ORDER_STATUS.IN_DELIVERY, ORDER_STATUS.DELIVERED].includes(status)
+    )) {
+        return ORDER_GROUP_STATUS.IN_DELIVERY;
+    }
+    if (activeOrders.some(({ status }) => status === ORDER_STATUS.COLLECTING)) {
+        return ORDER_GROUP_STATUS.COLLECTING;
+    }
+    if (activeOrders.every(({ status }) =>
+        [
+            ORDER_STATUS.COLLECTED,
+            ORDER_STATUS.IN_DELIVERY,
+            ORDER_STATUS.DELIVERED,
+        ].includes(status)
+    )) {
+        return ORDER_GROUP_STATUS.COLLECTED;
+    }
+    return ORDER_GROUP_STATUS.PENDING;
 }
 
 function getExternalEarningsMode(order) {
@@ -262,8 +371,6 @@ function assertOrderDeliveryPlan(order) {
     });
     if (
         routeRegionIds[routeRegionIds.length - 1] !== finalCollectionRegionId ||
-        DELIVERY_REGION_ORDER.indexOf(finalCollectionRegionId) >
-            DELIVERY_REGION_ORDER.indexOf(plan.destinationRegionId) ||
         !isOrderedRoute ||
         legs[0].destination?.kind !== DELIVERY_LOCATION_KIND.HUB ||
         legs[0].destination.regionId !== routeRegionIds[0]
@@ -367,18 +474,92 @@ function locationKey(location) {
 
 function assertCompatibleLegs(legs) {
     const first = legs[0];
-    const originKey = locationKey(first.origin);
-    const destinationKey = locationKey(first.destination);
+    const sameOrigin = (leg) =>
+        locationKey(leg.origin) === locationKey(first.origin);
+    const sameDestination = (leg) =>
+        locationKey(leg.destination) === locationKey(first.destination);
+    const isStorePickup = [
+        DELIVERY_LEG_TYPE.COLLECTING,
+        DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+    ].includes(first.type);
+    const isFinalDelivery =
+        first.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY;
+    const isLocalDelivery =
+        first.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY;
+    const hasCompatibleStorePickups = isStorePickup
+        ? legs.every((leg) =>
+            leg.origin.kind === DELIVERY_LOCATION_KIND.STORE &&
+            first.origin.kind === DELIVERY_LOCATION_KIND.STORE &&
+            leg.origin.regionId === first.origin.regionId
+        )
+        : true;
+    const hasCompatibleLocalDestinations = isLocalDelivery
+        ? legs.every((leg) =>
+            leg.destination.kind === DELIVERY_LOCATION_KIND.CUSTOMER &&
+            first.destination.kind === DELIVERY_LOCATION_KIND.CUSTOMER &&
+            leg.destination.regionId === first.destination.regionId
+        )
+        : true;
+    const hasCompatibleFinalOrigins = isFinalDelivery
+        ? legs.every((leg) =>
+            leg.origin.kind === DELIVERY_LOCATION_KIND.HUB &&
+            first.origin.kind === DELIVERY_LOCATION_KIND.HUB &&
+            leg.origin.regionId === first.origin.regionId
+        )
+        : true;
 
-    if (legs.some((leg) =>
-        leg.type !== first.type ||
-        locationKey(leg.origin) !== originKey ||
-        locationKey(leg.destination) !== destinationKey
-    )) {
+    if (
+        legs.some((leg) => leg.type !== first.type) ||
+        (!isStorePickup && !isFinalDelivery && legs.some((leg) => !sameOrigin(leg))) ||
+        (!isFinalDelivery && !isLocalDelivery &&
+            legs.some((leg) => !sameDestination(leg))) ||
+        !hasCompatibleStorePickups ||
+        !hasCompatibleLocalDestinations ||
+        !hasCompatibleFinalOrigins
+    ) {
         throw error(
-            "All task legs must have the same type, origin, and destination",
+            "Task legs have incompatible origins or destinations for their delivery stage",
             409
         );
+    }
+}
+
+async function assertLocalDeliveryOrderGroups(taskLegs, session) {
+    const taskItemsByOrderGroup = new Map();
+    for (const taskLeg of taskLegs) {
+        const orderGroupId = taskLeg.orderGroupId.toString();
+        if (!taskItemsByOrderGroup.has(orderGroupId)) {
+            taskItemsByOrderGroup.set(orderGroupId, []);
+        }
+        taskItemsByOrderGroup.get(orderGroupId).push(taskLeg);
+    }
+
+    for (const [orderGroupId, groupTaskItems] of taskItemsByOrderGroup) {
+        const groupOrders = await Order.find({
+            orderGroupId,
+            status: { $ne: ORDER_STATUS.CANCELLED },
+        })
+            .select("_id")
+            .session(session)
+            .lean();
+        const groupOrderIds = new Set(
+            groupOrders.map(({ _id }) => _id.toString())
+        );
+        const taskOrderIds = new Set(
+            groupTaskItems.map(({ orderId }) => orderId.toString())
+        );
+
+        if (
+            groupOrders.length === 0 ||
+            groupOrderIds.size !== groupTaskItems.length ||
+            taskOrderIds.size !== groupTaskItems.length ||
+            [...groupOrderIds].some((orderId) => !taskOrderIds.has(orderId))
+        ) {
+            throw error(
+                "A local delivery task must include every active Order in its OrderGroup",
+                409
+            );
+        }
     }
 }
 
@@ -418,6 +599,31 @@ function hasReachedCollectionHub(order, collectionRegionId) {
         lastHubLeg.destination.regionId === collectionRegionId &&
         precedingLegs.every(({ status }) => status === DELIVERY_LEG_STATUS.COMPLETED)
     );
+}
+
+async function assertNoActiveDeliveryTask(taskLegs, session) {
+    const existingTask = await DeliveryTask.findOne({
+        type: taskLegs[0].type,
+        status: {
+            $in: [
+                DELIVERY_TASK_STATUS.PENDING,
+                DELIVERY_TASK_STATUS.IN_PROGRESS,
+            ],
+        },
+        "items.orderId": {
+            $in: taskLegs.map(({ orderId }) => orderId),
+        },
+    })
+        .select("_id")
+        .session(session)
+        .lean();
+
+    if (existingTask) {
+        throw error(
+            "An active delivery task already exists for one or more Orders",
+            409
+        );
+    }
 }
 
 async function isWaitAllSatisfied(orderGroupId, collectionRegionId, session) {
@@ -476,6 +682,7 @@ async function assertFinalDeliveryOrderGroups(taskItems, session, currentTaskId 
             type: DELIVERY_LEG_TYPE.FINAL_DELIVERY,
             status: {
                 $in: [
+                    DELIVERY_TASK_STATUS.PENDING,
                     DELIVERY_TASK_STATUS.IN_PROGRESS,
                     DELIVERY_TASK_STATUS.COMPLETED,
                 ],
@@ -630,7 +837,8 @@ async function resolveTaskLocations(legs, session) {
     }
 }
 
-async function startOrderLegs(items, session) {
+async function startOrderLegs(items, type, session) {
+    const statusTransition = getTaskStartOrderStatusTransition(type);
     for (const { orderId, legId } of items) {
         await transitionOrderLeg({
             orderId,
@@ -639,6 +847,17 @@ async function startOrderLegs(items, session) {
             nextStatus: DELIVERY_LEG_STATUS.IN_PROGRESS,
             session,
         });
+        const orderUpdate = await Order.updateOne(
+            {
+                _id: orderId,
+                status: { $in: statusTransition.expected },
+            },
+            { $set: { status: statusTransition.next } },
+            { session, runValidators: true }
+        );
+        if (orderUpdate.matchedCount !== 1) {
+            throw error("Order status changed before its delivery task started", 409);
+        }
     }
 }
 
@@ -661,6 +880,7 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
     const session = await mongoose.startSession();
     try {
         let createdTask;
+        let rawVerificationCodes = [];
         await session.withTransaction(async () => {
             await assertEligibleDriver(driverId, session);
             const orders = await Order.find({ _id: { $in: normalizedOrderIds } })
@@ -676,9 +896,6 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
 
             const taskLegs = normalizedOrderIds.map((orderId) => {
                 const order = ordersById.get(orderId);
-                if (order.status !== ORDER_STATUS.PENDING) {
-                    throw error("Order is not eligible for delivery task creation", 409);
-                }
                 assertOrderDeliveryPlan(order);
                 const readyLegs = order.deliveryPlan.legs
                     .filter(({ status }) => status === DELIVERY_LEG_STATUS.READY)
@@ -691,6 +908,9 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
                 }
 
                 const leg = readyLegs[0];
+                if (!isOrderEligibleForTaskType(order.status, leg.type)) {
+                    throw error("Order is not eligible for delivery task creation", 409);
+                }
                 assertLegPrerequisites(order, leg);
                 const origin = createTaskLocation(leg.origin, order);
                 const destination = createTaskLocation(leg.destination, order);
@@ -713,6 +933,10 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
             });
 
             assertCompatibleLegs(taskLegs);
+            if (taskLegs[0].type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY) {
+                await assertLocalDeliveryOrderGroups(taskLegs, session);
+            }
+            await assertNoActiveDeliveryTask(taskLegs, session);
             const finalGroups = new Map();
             for (const leg of taskLegs) {
                 if (
@@ -750,32 +974,99 @@ async function createDeliveryTask({ orderIds, driverId, authenticatedUser }) {
                 ) || 0;
             }
 
-            await startOrderLegs(taskLegs, session);
+            const originsByLocation = new Map();
+            const destinationsByLocation = new Map();
+            for (const leg of taskLegs) {
+                originsByLocation.set(locationKey(leg.origin), leg.origin);
+                destinationsByLocation.set(
+                    locationKey(leg.destination),
+                    leg.destination
+                );
+            }
+            const verificationCodes = [];
+            rawVerificationCodes = [];
+            const verificationTaskId = new mongoose.Types.ObjectId();
+            if (
+                [
+                    DELIVERY_LEG_TYPE.COLLECTING,
+                    DELIVERY_LEG_TYPE.HUB_TRANSFER,
+                ].includes(taskLegs[0].type)
+            ) {
+                const code = generateVerificationCode();
+                const protectedCode = protectVerificationCode(
+                    code,
+                    verificationCodeContext(verificationTaskId)
+                );
+                verificationCodes.push({
+                    orderGroupId: null,
+                    ...protectedCode,
+                    usedAt: null,
+                });
+                rawVerificationCodes.push({ code });
+            } else if (taskLegs[0].type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+                const orderGroupIds = [...new Set(
+                    taskLegs.map(({ orderGroupId }) => orderGroupId.toString())
+                )];
+                const generatedCodes = new Set();
+                for (const orderGroupId of orderGroupIds) {
+                    let code = generateVerificationCode();
+                    while (generatedCodes.has(code)) {
+                        code = generateVerificationCode();
+                    }
+                    generatedCodes.add(code);
+                    const protectedCode = protectVerificationCode(
+                        code,
+                        verificationCodeContext(verificationTaskId, orderGroupId)
+                    );
+                    verificationCodes.push({
+                        orderGroupId,
+                        ...protectedCode,
+                        usedAt: null,
+                    });
+                    rawVerificationCodes.push({ orderGroupId, code });
+                }
+            }
             const now = new Date();
             const [task] = await DeliveryTask.create(
                 [{
+                    ...(verificationCodes.length ? { _id: verificationTaskId } : {}),
                     type: taskLegs[0].type,
-                    origin: taskLegs[0].origin,
-                    destination: taskLegs[0].destination,
+                    origins: [...originsByLocation.values()],
+                    destinations: [...destinationsByLocation.values()],
                     items: taskLegs.map((leg) => ({
                         orderId: leg.orderId,
                         legId: leg.legId,
+                        origin: leg.origin,
+                        destination: leg.destination,
                         driverEarning: leg.driverEarning,
                     })),
                     driverEarning: roundMoney(
                         taskLegs.reduce((sum, leg) => sum + leg.driverEarning, 0)
                     ),
-                    status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                    ...(verificationCodes.length ? { verificationCodes } : {}),
+                    status: DELIVERY_TASK_STATUS.PENDING,
                     driverId,
                     assignedAt: now,
-                    startedAt: now,
                     createdBy: authenticatedUser._id,
                 }],
                 { session }
             );
             createdTask = task;
         });
-        return createdTask;
+        const deliveryTask = createdTask.toObject();
+        delete deliveryTask.verificationCodes;
+        if (createdTask.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+            return {
+                deliveryTask,
+                verificationCodes: rawVerificationCodes,
+            };
+        }
+        return {
+            deliveryTask,
+            ...(rawVerificationCodes.length
+                ? { verificationCode: rawVerificationCodes[0].code }
+                : {}),
+        };
     } finally {
         await session.endSession();
     }
@@ -808,6 +1099,178 @@ function assertTaskActor(task, actor) {
     throw error("Forbidden", 403);
 }
 
+async function startDeliveryTask({ taskId, actor }) {
+    requireDriver(actor);
+
+    const session = await mongoose.startSession();
+    try {
+        let startedTask;
+        await session.withTransaction(async () => {
+            const task = await findTaskOrThrow(taskId, session);
+            assertTaskActor(task, actor);
+            if (
+                task.status !== DELIVERY_TASK_STATUS.PENDING ||
+                task.startedAt
+            ) {
+                throw error("Only a pending task can be started", 409);
+            }
+
+            const pendingTaskItems = task.items.filter(
+                ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING
+            );
+            if (pendingTaskItems.length === 0) {
+                throw error("Task has no remaining Orders to start", 409);
+            }
+            const taskOrders = await Order.find({
+                _id: { $in: pendingTaskItems.map(({ orderId }) => orderId) },
+            })
+                .select("_id orderGroupId")
+                .session(session)
+                .lean();
+            if (taskOrders.length !== pendingTaskItems.length) {
+                throw error("One or more task Orders were not found", 404);
+            }
+            await startOrderLegs(pendingTaskItems, task.type, session);
+            const orderGroupIds = new Set();
+            for (const order of taskOrders) {
+                orderGroupIds.add(order.orderGroupId.toString());
+            }
+            for (const orderGroupId of orderGroupIds) {
+                await syncOrderGroupStatus(orderGroupId, session);
+            }
+
+            const startedAt = new Date();
+            const result = await DeliveryTask.updateOne(
+                {
+                    _id: task._id,
+                    driverId: actor._id,
+                    status: DELIVERY_TASK_STATUS.PENDING,
+                    startedAt: null,
+                },
+                {
+                    $set: {
+                        status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                        startedAt,
+                    },
+                },
+                { session, runValidators: true }
+            );
+            if (result.matchedCount !== 1) {
+                throw error("Task could not be started", 409);
+            }
+            startedTask = await findTaskOrThrow(task._id, session);
+        });
+        return startedTask;
+    } finally {
+        await session.endSession();
+    }
+}
+
+async function cancelDeliveryTask({ taskId, actor }) {
+    requireAdmin(actor);
+
+    const session = await mongoose.startSession();
+    try {
+        let cancelledTask;
+        await session.withTransaction(async () => {
+            const task = await findTaskOrThrow(taskId, session);
+            if (
+                ![
+                    DELIVERY_TASK_STATUS.PENDING,
+                    DELIVERY_TASK_STATUS.IN_PROGRESS,
+                ].includes(task.status) ||
+                (task.status === DELIVERY_TASK_STATUS.PENDING && task.startedAt) ||
+                (task.status === DELIVERY_TASK_STATUS.IN_PROGRESS && !task.startedAt) ||
+                task.items.some(
+                    ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
+                )
+            ) {
+                throw error(
+                    "Only a pending or in-progress task without completed items can be cancelled",
+                    409
+                );
+            }
+
+            const result = await DeliveryTask.updateOne(
+                {
+                    _id: task._id,
+                    status: task.status,
+                    startedAt: task.startedAt,
+                    items: {
+                        $not: {
+                            $elemMatch: {
+                                outcome: { $ne: DELIVERY_TASK_ITEM_OUTCOME.PENDING },
+                            },
+                        },
+                    },
+                },
+                {
+                    $set: {
+                        status: DELIVERY_TASK_STATUS.CANCELLED,
+                        cancelledAt: new Date(),
+                        cancelledBy: actor._id,
+                        cancellationReason: "Cancelled by Admin",
+                    },
+                },
+                { session, runValidators: true }
+            );
+            if (result.matchedCount !== 1) {
+                throw error("Task could not be cancelled", 409);
+            }
+
+            const taskOrderIds = [...new Set(
+                task.items.map((item) => item.orderId.toString())
+            )];
+            const taskOrders = await Order.find({ _id: { $in: taskOrderIds } })
+                .session(session);
+            if (taskOrders.length !== taskOrderIds.length) {
+                throw error("One or more task Orders were not found", 404);
+            }
+            const orderGroupsToSync = new Set();
+            for (const order of taskOrders) {
+                for (const taskItem of task.items) {
+                    if (taskItem.orderId.toString() !== order._id.toString()) continue;
+                    const leg = order.deliveryPlan?.legs?.find(
+                        (candidate) => candidate._id.toString() === taskItem.legId.toString()
+                    );
+                    const expectedLegStatus = task.startedAt
+                        ? DELIVERY_LEG_STATUS.IN_PROGRESS
+                        : DELIVERY_LEG_STATUS.READY;
+                    if (!leg || leg.status !== expectedLegStatus) {
+                        throw error("Order delivery leg is not in the expected cancellation state", 409);
+                    }
+                    leg.status = DELIVERY_LEG_STATUS.READY;
+
+                    if (task.startedAt) {
+                        const expectedOrderStatus =
+                            task.type === DELIVERY_LEG_TYPE.COLLECTING
+                                ? ORDER_STATUS.COLLECTING
+                                : ORDER_STATUS.IN_DELIVERY;
+                        if (order.status !== expectedOrderStatus) {
+                            throw error("Order status changed before its delivery task was cancelled", 409);
+                        }
+                        order.status = [
+                            DELIVERY_LEG_TYPE.COLLECTING,
+                            DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                        ].includes(task.type)
+                            ? ORDER_STATUS.PENDING
+                            : ORDER_STATUS.COLLECTED;
+                    }
+                }
+                await order.save({ session });
+                orderGroupsToSync.add(order.orderGroupId.toString());
+            }
+            for (const orderGroupId of orderGroupsToSync) {
+                await syncOrderGroupStatus(orderGroupId, session);
+            }
+            cancelledTask = await findTaskOrThrow(task._id, session);
+        });
+        return cancelledTask;
+    } finally {
+        await session.endSession();
+    }
+}
+
 async function assertDriverCanCancelUnavailableItem({
     taskId,
     orderId,
@@ -817,11 +1280,12 @@ async function assertDriverCanCancelUnavailableItem({
     requireDriver(actor);
     const task = await findTaskOrThrow(taskId, session);
     assertTaskActor(task, actor);
-    if (
-        task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS ||
-        task.type !== DELIVERY_LEG_TYPE.COLLECTING
-    ) {
-        throw error("Unavailable items can only be cancelled during an active collecting task", 409);
+    const cancellationState = getDriverItemCancellationState(task);
+    if (!cancellationState) {
+        throw error(
+            "Driver item cancellation is allowed only for a collecting task in progress or a pending local delivery task",
+            409
+        );
     }
 
     const taskItem = task.items.find(
@@ -834,14 +1298,14 @@ async function assertDriverCanCancelUnavailableItem({
         .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
         .session(session)
         .lean();
-    if (!order || order.status !== ORDER_STATUS.PENDING) {
+    if (!order || order.status !== cancellationState.orderStatus) {
         throw error("Order is not eligible for an unavailable-item cancellation", 409);
     }
     const leg = order.deliveryPlan?.legs?.find(
         (candidate) => candidate._id?.toString() === taskItem.legId.toString()
     );
-    if (!leg || leg.status !== DELIVERY_LEG_STATUS.IN_PROGRESS) {
-        throw error("Order collecting leg is not in progress", 409);
+    if (!leg || leg.status !== cancellationState.legStatus) {
+        throw error("Order delivery leg is not in the expected cancellation state", 409);
     }
     assertLegMatchesTask(leg, order, task);
     return { task, taskItem };
@@ -856,10 +1320,7 @@ async function markDriverTaskOrderCancelled({
     requireDriver(actor);
     const task = await findTaskOrThrow(taskId, session);
     assertTaskActor(task, actor);
-    if (
-        task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS ||
-        task.type !== DELIVERY_LEG_TYPE.COLLECTING
-    ) {
+    if (!getDriverItemCancellationState(task)) {
         throw error("Order cancellation is not valid for this delivery task", 409);
     }
     const taskItem = task.items.find(
@@ -871,7 +1332,7 @@ async function markDriverTaskOrderCancelled({
     const result = await DeliveryTask.updateOne(
         {
             _id: task._id,
-            status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+            status: task.status,
             driverId: actor._id,
             items: {
                 $elemMatch: {
@@ -884,6 +1345,10 @@ async function markDriverTaskOrderCancelled({
         {
             $set: {
                 "items.$.outcome": DELIVERY_TASK_ITEM_OUTCOME.CANCELLED,
+                "items.$.driverEarning": 0,
+            },
+            $inc: {
+                driverEarning: -roundMoney(taskItem.driverEarning),
             },
         },
         { session, runValidators: true }
@@ -896,15 +1361,19 @@ async function markDriverTaskOrderCancelled({
     if (updatedTask.items.every(
         ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
     )) {
-        const terminalStatus = updatedTask.items.every(
+        const allItemsCancelled = updatedTask.items.every(
             ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.CANCELLED
-        )
+        );
+        if (allItemsCancelled) {
+            for (const item of updatedTask.items) item.driverEarning = 0;
+        }
+        const terminalStatus = allItemsCancelled
             ? DELIVERY_TASK_STATUS.CANCELLED
             : DELIVERY_TASK_STATUS.COMPLETED;
         const terminal = await DeliveryTask.updateOne(
             {
                 _id: task._id,
-                status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                status: task.status,
                 items: {
                     $not: {
                         $elemMatch: {
@@ -916,7 +1385,21 @@ async function markDriverTaskOrderCancelled({
             {
                 $set: {
                     status: terminalStatus,
-                    completedAt: new Date(),
+                    driverEarning: roundMoney(
+                        updatedTask.items.reduce(
+                            (sum, item) => sum + item.driverEarning,
+                            0
+                        )
+                    ),
+                    ...(allItemsCancelled
+                        ? {
+                            completedAt: null,
+                            cancelledAt: new Date(),
+                            cancelledBy: actor._id,
+                            cancellationReason: "All task items were cancelled",
+                            "items.$[].driverEarning": 0,
+                        }
+                        : { completedAt: new Date() }),
                 },
             },
             { session, runValidators: true }
@@ -940,8 +1423,15 @@ async function assertEligibleDriver(driverId, session = null) {
     if (!driver) throw error("Active driver not found", 404);
 }
 
-async function findTaskOrThrow(taskId, session = null) {
+async function findTaskOrThrow(
+    taskId,
+    session = null,
+    includeVerificationCodes = false
+) {
     let query = DeliveryTask.findById(taskId);
+    if (includeVerificationCodes) {
+        query = query.select(VERIFICATION_CODES_SELECT);
+    }
     if (session) query = query.session(session);
     const task = await query;
     if (!task) throw error("Delivery task not found", 404);
@@ -958,6 +1448,119 @@ function taskItems(task) {
         outcome: item.outcome,
         driverEarning: item.driverEarning,
     }));
+}
+
+function taskResponseData(task) {
+    return typeof task.toObject === "function" ? task.toObject() : { ...task };
+}
+
+function serializeDriverTask(task) {
+    const taskData = taskResponseData(task);
+    delete taskData.verificationCodes;
+    delete taskData.verificationCode;
+    return taskData;
+}
+
+function serializeAdminTask(task) {
+    const taskData = taskResponseData(task);
+    const verificationCodes = taskData.verificationCodes || [];
+    delete taskData.verificationCodes;
+    delete taskData.verificationCode;
+
+    if (
+        taskData.status === DELIVERY_TASK_STATUS.COMPLETED ||
+        taskData.status === DELIVERY_TASK_STATUS.CANCELLED
+    ) {
+        return taskData;
+    }
+
+    const availableCodes = verificationCodes.filter(({ usedAt }) => !usedAt);
+    if (availableCodes.some(({ encryptedCode, encryptionIv, encryptionTag }) =>
+        !encryptedCode || !encryptionIv || !encryptionTag
+    )) {
+        throw error("Stored verification code cannot be retrieved for this task", 409);
+    }
+
+    if (taskData.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+        if (availableCodes.length) {
+            taskData.verificationCodes = availableCodes.map((record) => ({
+                orderGroupId: record.orderGroupId.toString(),
+                code: decryptVerificationCode(
+                    record,
+                    verificationCodeContext(taskData._id, record.orderGroupId)
+                ),
+            }));
+        }
+    } else if (
+        [
+            DELIVERY_LEG_TYPE.COLLECTING,
+            DELIVERY_LEG_TYPE.HUB_TRANSFER,
+        ].includes(taskData.type)
+    ) {
+        const record = availableCodes.find(({ orderGroupId }) => !orderGroupId);
+        if (record) {
+            taskData.verificationCode = decryptVerificationCode(
+                record,
+                verificationCodeContext(taskData._id)
+            );
+        }
+    }
+    return taskData;
+}
+
+async function verifyTaskCompletionCode(task, verificationCode, orderGroupId) {
+    const targetOrderGroupId = orderGroupId?.toString() || null;
+    const record = task.verificationCodes?.find(
+        ({ orderGroupId: codeOrderGroupId }) =>
+            (codeOrderGroupId?.toString() || null) === targetOrderGroupId
+    );
+    if (!record) {
+        throw error("No verification code is configured for this task or OrderGroup", 409);
+    }
+    if (record.usedAt) {
+        throw error("Verification code has already been used", 409);
+    }
+    if (!verifyVerificationCode(
+        verificationCode,
+        record,
+        verificationCodeContext(task._id, orderGroupId)
+    )) {
+        throw error("Invalid verification code", 400);
+    }
+}
+
+async function markTaskCompletionCodeUsed(taskId, orderGroupId, session) {
+    const targetOrderGroupId = orderGroupId
+        ? new mongoose.Types.ObjectId(orderGroupId)
+        : null;
+    const result = await DeliveryTask.updateOne(
+        {
+            _id: taskId,
+            verificationCodes: {
+                $elemMatch: {
+                    orderGroupId: targetOrderGroupId,
+                    usedAt: null,
+                },
+            },
+        },
+        {
+            $set: {
+                "verificationCodes.$[code].usedAt": new Date(),
+            },
+        },
+        {
+            arrayFilters: [
+                {
+                    "code.orderGroupId": targetOrderGroupId,
+                    "code.usedAt": null,
+                },
+            ],
+            session,
+        }
+    );
+    if (result.matchedCount !== 1) {
+        throw error("Verification code has already been used", 409);
+    }
 }
 
 function paginationValues(page, limit) {
@@ -987,17 +1590,26 @@ async function getDeliveryTasks({ actor, filters = {} }) {
     if (filters.status) query.status = filters.status;
     if (filters.type) query.type = filters.type;
 
+    let taskQuery = DeliveryTask.find(query)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean();
+    if (actor.role === ROLE.ADMIN) {
+        taskQuery = taskQuery.select(VERIFICATION_CODES_SELECT);
+    }
+
     const [tasks, total] = await Promise.all([
-        DeliveryTask.find(query)
-            .sort({ createdAt: -1, _id: -1 })
-            .skip(skip)
-            .limit(limit)
-            .lean(),
+        taskQuery,
         DeliveryTask.countDocuments(query),
     ]);
 
     return {
-        tasks,
+        tasks: tasks.map((task) =>
+            actor.role === ROLE.ADMIN
+                ? serializeAdminTask(task)
+                : serializeDriverTask(task)
+        ),
         pagination: {
             page,
             limit,
@@ -1015,13 +1627,19 @@ async function getDeliveryTask({ taskId, actor }) {
         throw error("Forbidden", 403);
     }
 
-    const task = await findTaskOrThrow(taskId);
-    if (actor.role === ROLE.ADMIN) return task;
+    const task = await findTaskOrThrow(
+        taskId,
+        null,
+        actor.role === ROLE.ADMIN
+    );
+    if (actor.role === ROLE.ADMIN) {
+        return serializeAdminTask(task);
+    }
 
     requireDriver(actor);
     const isAssignedDriver = task.driverId?.toString() === actor._id.toString();
     if (!isAssignedDriver) throw error("Forbidden", 403);
-    return task;
+    return serializeDriverTask(task);
 }
 
 async function transitionOrderLeg({
@@ -1072,21 +1690,29 @@ function addressIdentity(address) {
 
 function assertLegMatchesTask(leg, order, task) {
     assertOrderDeliveryPlan(order);
+    const taskItem = task.items.find((item) =>
+        item.orderId.toString() === order._id.toString() &&
+        item.legId.toString() === leg._id.toString()
+    );
+    const taskOrigin =
+        taskItem?.origin || task.origins?.[0] || task.origin;
+    const taskDestination =
+        taskItem?.destination || task.destinations?.[0] || task.destination;
     if (
         leg.type !== task.type ||
-        !locationIdentityMatches(leg.origin, task.origin) ||
-        !locationIdentityMatches(leg.destination, task.destination)
+        !locationIdentityMatches(leg.origin, taskOrigin) ||
+        !locationIdentityMatches(leg.destination, taskDestination)
     ) {
         throw error("Order delivery leg does not match the task route", 409);
     }
 
     validateLegTypeAndLocations(
         leg.type,
-        task.origin,
-        task.destination,
+        taskOrigin,
+        taskDestination,
         order.deliveryPlan.routeRegionIds
     );
-    for (const taskLocation of [task.origin, task.destination]) {
+    for (const taskLocation of [taskOrigin, taskDestination]) {
         if (taskLocation.kind === DELIVERY_LOCATION_KIND.HUB) {
             if (
                 !taskLocation.hubId ||
@@ -1161,7 +1787,7 @@ async function markOrderDeliveredIfComplete(orderId, session) {
         .lean();
     if (
         !order ||
-        order.status !== ORDER_STATUS.PENDING ||
+        order.status !== ORDER_STATUS.IN_DELIVERY ||
         !order.deliveryPlan?.legs?.length ||
         !order.deliveryPlan.legs.every(
             ({ status }) => status === DELIVERY_LEG_STATUS.COMPLETED
@@ -1171,7 +1797,7 @@ async function markOrderDeliveredIfComplete(orderId, session) {
     }
 
     const result = await Order.updateOne(
-        { _id: order._id, status: ORDER_STATUS.PENDING },
+        { _id: order._id, status: ORDER_STATUS.IN_DELIVERY },
         {
             $set: {
                 status: ORDER_STATUS.DELIVERED,
@@ -1183,54 +1809,28 @@ async function markOrderDeliveredIfComplete(orderId, session) {
     return result.matchedCount === 1;
 }
 
-async function markOrderGroupDeliveredIfComplete(orderGroupId, session) {
+async function syncOrderGroupStatus(orderGroupId, session) {
     const orderGroup = await OrderGroup.findById(orderGroupId)
         .select("_id status")
         .session(session)
         .lean();
     if (!orderGroup) throw error("OrderGroup was not found", 404);
-    if (orderGroup.status !== ORDER_STATUS.PENDING) return;
-
-    const groupLock = await OrderGroup.updateOne(
-        {
-            _id: orderGroupId,
-            status: ORDER_STATUS.PENDING,
-        },
-        { $currentDate: { updatedAt: true } },
-        { session, timestamps: false }
-    );
-    if (groupLock.matchedCount !== 1) return;
-
-    const undeliveredOrder = await Order.exists({
-        orderGroupId,
-        status: {
-            $nin: [ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED],
-        },
-    }).session(session);
-    if (undeliveredOrder) return;
-
-    const deliveredOrders = await Order.find({
-        orderGroupId,
-        status: ORDER_STATUS.DELIVERED,
-    })
-        .select("_id storeId")
+    const orders = await Order.find({ orderGroupId })
+        .select("_id storeId status")
         .session(session)
         .lean();
-    if (deliveredOrders.length === 0) return;
+    const nextStatus = getOrderGroupStatus(orders);
+    if (!nextStatus || nextStatus === orderGroup.status) return;
 
     const groupUpdate = await OrderGroup.updateOne(
         {
             _id: orderGroupId,
-            status: ORDER_STATUS.PENDING,
+            status: orderGroup.status,
         },
-        { $set: { status: ORDER_STATUS.DELIVERED } },
+        { $set: { status: nextStatus } },
         { session, runValidators: true }
     );
-    if (groupUpdate.matchedCount !== 1) {
-        throw error("OrderGroup changed before delivery completion", 409);
-    }
-
-    await completeStoreEarnings({ orders: deliveredOrders, session });
+    if (groupUpdate.matchedCount !== 1) return;
 }
 
 function moneyToCents(amount) {
@@ -1302,7 +1902,7 @@ async function calculateTaskDriverEarnings({
     const groupIds = [...new Set(
         successfulItems.map(({ order }) => order.orderGroupId.toString())
     )];
-    const [groups, groupOrders] = await Promise.all([
+    const [groups, groupOrders, stagePercentagesByOrderType] = await Promise.all([
         OrderGroup.find({ _id: { $in: groupIds } })
             .select("_id deliveryFee")
             .session(session)
@@ -1311,6 +1911,7 @@ async function calculateTaskDriverEarnings({
             .select("_id orderGroupId status deliveryPlan")
             .session(session)
             .lean(),
+        getStagePercentagesByDeliveryType(session),
     ]);
 
     const groupsById = new Map(
@@ -1347,11 +1948,18 @@ async function calculateTaskDriverEarnings({
         }
 
         if (localOrders.length > 0) {
+            const localStagePercentage =
+                stagePercentagesByOrderType[DELIVERY_MODE.LOCAL_ONLY][
+                    DELIVERY_LEG_TYPE.LOCAL_DELIVERY
+                ];
+            const localStagePoolCents = Math.round(
+                driverPoolCents * localStagePercentage / 100
+            );
             const sortedLocalOrders = [...localOrders].sort((a, b) =>
                 a._id.toString().localeCompare(b._id.toString())
             );
             const localOrderPools = divideCentsEvenly(
-                driverPoolCents,
+                localStagePoolCents,
                 sortedLocalOrders.length
             );
             sortedLocalOrders.forEach((order, orderIndex) => {
@@ -1389,7 +1997,7 @@ async function calculateTaskDriverEarnings({
             );
             externalModes.forEach((mode, modeIndex) => {
                 const stagePercentages =
-                    DEFAULT_STAGE_PERCENTAGES_BY_ORDER_TYPE[mode];
+                    stagePercentagesByOrderType[mode];
                 const stages = Object.entries(stagePercentages);
                 const stageAllocations = divideCentsByWeights(
                     modePools[modeIndex],
@@ -1514,14 +2122,123 @@ async function calculateTaskDriverEarnings({
     return allocations;
 }
 
-async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
+async function recalculateTaskDriverEarningsForOrderGroups({
+    orderGroupIds,
+    session,
+}) {
+    const normalizedOrderGroupIds = [...new Set(
+        orderGroupIds.map((id) => id.toString())
+    )];
+    if (normalizedOrderGroupIds.length === 0) return;
+
+    const groupOrders = await Order.find({
+        orderGroupId: { $in: normalizedOrderGroupIds },
+    })
+        .select("_id")
+        .session(session)
+        .lean();
+    if (groupOrders.length === 0) return;
+
+    const tasks = await DeliveryTask.find({
+        status: {
+            $in: [
+                DELIVERY_TASK_STATUS.PENDING,
+                DELIVERY_TASK_STATUS.IN_PROGRESS,
+            ],
+        },
+        "items.orderId": { $in: groupOrders.map(({ _id }) => _id) },
+    }).session(session);
+
+    for (const task of tasks) {
+        const successfulItems = task.items.filter(
+            ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+        );
+        if (
+            task.status === DELIVERY_TASK_STATUS.PENDING &&
+            successfulItems.length > 0
+        ) {
+            throw error("A pending delivery task cannot contain completed Orders", 409);
+        }
+
+        const pendingItems = task.items.filter(
+            ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING
+        );
+
+        if (pendingItems.length === 0) {
+            if (successfulItems.length > 0) {
+                task.status = DELIVERY_TASK_STATUS.COMPLETED;
+                task.completedAt = task.completedAt || new Date();
+            } else {
+                for (const item of task.items) item.driverEarning = 0;
+                task.driverEarning = 0;
+                task.status = DELIVERY_TASK_STATUS.CANCELLED;
+                task.completedAt = null;
+                task.cancelledAt = task.cancelledAt || new Date();
+                task.cancellationReason =
+                    task.cancellationReason || "All task items were cancelled";
+            }
+            await task.save({ session });
+            continue;
+        }
+
+        const taskOrders = await Order.find({
+            _id: { $in: pendingItems.map(({ orderId }) => orderId) },
+        })
+            .select("_id orderGroupId status deliveryPlan")
+            .session(session)
+            .lean();
+        const ordersById = new Map(
+            taskOrders.map((order) => [order._id.toString(), order])
+        );
+        if (ordersById.size !== pendingItems.length) {
+            throw error("One or more pending task Orders were not found", 404);
+        }
+
+        const allocationItems = pendingItems.map((item) => {
+            const order = ordersById.get(item.orderId.toString());
+            if (order.status === ORDER_STATUS.CANCELLED) {
+                throw error("A cancelled Order remains pending in a delivery task", 409);
+            }
+            return { orderId: item.orderId, legId: item.legId, order };
+        });
+        const allocations = await calculateTaskDriverEarnings({
+            successfulItems: allocationItems,
+            session,
+        });
+
+        for (const item of task.items) {
+            if (item.outcome === DELIVERY_TASK_ITEM_OUTCOME.CANCELLED) {
+                item.driverEarning = 0;
+                continue;
+            }
+            if (item.outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED) {
+                continue;
+            }
+            item.driverEarning = allocations.get(
+                allocationKey(item.orderId, item.legId)
+            ) || 0;
+        }
+        task.driverEarning = roundMoney(
+            task.items.reduce((sum, item) => sum + item.driverEarning, 0)
+        );
+        await task.save({ session });
+    }
+}
+
+async function completeDeliveryTask({
+    taskId,
+    items: requestedOutcomes,
+    verificationCode,
+    orderGroupId,
+    actor,
+}) {
     requireDriver(actor);
 
     const session = await mongoose.startSession();
     try {
         let completedTask;
         await session.withTransaction(async () => {
-            const task = await findTaskOrThrow(taskId, session);
+            const task = await findTaskOrThrow(taskId, session, true);
             assertTaskActor(task, actor);
             if (
                 task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS ||
@@ -1544,26 +2261,111 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
             const taskItemsByOrderId = new Map(
                 taskItems(task).map((item) => [item.orderId.toString(), item])
             );
-            if (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
-                const outcomeOrderIds = new Set(
-                    outcomes.map(({ orderId }) => orderId.toString())
-                );
+            let targetTaskItems = task.items;
+            let outcomes = requestedOutcomes;
+            let verificationOrderGroupId = null;
+            const requiresTaskVerification = [
+                DELIVERY_LEG_TYPE.COLLECTING,
+                DELIVERY_LEG_TYPE.HUB_TRANSFER,
+            ].includes(task.type);
+
+            if (requiresTaskVerification) {
                 if (
-                    outcomes.length !== task.items.length ||
-                    outcomeOrderIds.size !== task.items.length ||
-                    task.items.some(
-                        ({ orderId }) => !outcomeOrderIds.has(orderId.toString())
-                    ) ||
-                    outcomes.some(
-                        ({ outcome }) =>
-                            outcome !== DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
-                    )
+                    requestedOutcomes !== undefined ||
+                    orderGroupId !== undefined ||
+                    !verificationCode
                 ) {
                     throw error(
-                        "A final delivery task must be completed successfully for all Orders at once",
-                        409
+                        "Submit only the six-digit verificationCode for this task",
+                        400
                     );
                 }
+                if (task.items.some(({ outcome }) =>
+                    outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING &&
+                    outcome !== DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+                )) {
+                    throw error("Task contains an unsupported Order outcome", 409);
+                }
+                targetTaskItems = task.items.filter(
+                    ({ outcome }) =>
+                        outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING
+                );
+                if (targetTaskItems.length === 0) {
+                    throw error("Task has no remaining Orders to complete", 409);
+                }
+                outcomes = targetTaskItems.map(({ orderId }) => ({
+                    orderId,
+                    outcome: DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+                }));
+            } else if (task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY) {
+                if (
+                    requestedOutcomes !== undefined ||
+                    !mongoose.Types.ObjectId.isValid(orderGroupId) ||
+                    verificationCode !== undefined
+                ) {
+                    throw error(
+                        "Submit only the OrderGroup ID for local delivery completion",
+                        400
+                    );
+                }
+                const groupOrders = await Order.find({
+                    _id: { $in: task.items.map(({ orderId }) => orderId) },
+                    orderGroupId,
+                })
+                    .select("_id")
+                    .session(session)
+                    .lean();
+                targetTaskItems = selectTaskItemsForOrderGroup(
+                    task.items,
+                    groupOrders.map(({ _id }) => _id)
+                );
+                if (targetTaskItems.length === 0) {
+                    throw error("OrderGroup is not part of this local delivery task", 400);
+                }
+                outcomes = targetTaskItems.map(({ orderId }) => ({
+                    orderId,
+                    outcome: DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+                }));
+            } else if (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+                if (
+                    requestedOutcomes !== undefined ||
+                    !mongoose.Types.ObjectId.isValid(orderGroupId) ||
+                    !verificationCode
+                ) {
+                    throw error(
+                        "Submit the OrderGroup ID and its six-digit verificationCode without items",
+                        400
+                    );
+                }
+                verificationOrderGroupId = orderGroupId;
+                const groupOrders = await Order.find({
+                    _id: { $in: task.items.map(({ orderId }) => orderId) },
+                    orderGroupId: verificationOrderGroupId,
+                })
+                    .select("_id")
+                    .session(session)
+                    .lean();
+                const groupOrderIds = new Set(
+                    groupOrders.map(({ _id }) => _id.toString())
+                );
+                targetTaskItems = selectTaskItemsForOrderGroup(
+                    task.items,
+                    [...groupOrderIds]
+                );
+                if (targetTaskItems.length === 0) {
+                    throw error("OrderGroup is not part of this final delivery task", 400);
+                }
+                outcomes = targetTaskItems.map(({ orderId }) => ({
+                    orderId,
+                    outcome: DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+                }));
+            } else if (
+                !Array.isArray(requestedOutcomes) ||
+                requestedOutcomes.length === 0 ||
+                verificationCode !== undefined ||
+                orderGroupId !== undefined
+            ) {
+                throw error("Order outcomes are required for this task type", 400);
             }
             for (const result of outcomes) {
                 const taskItem = taskItemsByOrderId.get(result.orderId.toString());
@@ -1594,7 +2396,7 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
             }
             if (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
                 await assertFinalDeliveryOrderGroups(
-                    task.items.map((item) => ({
+                    targetTaskItems.map((item) => ({
                         orderId: item.orderId,
                         orderGroupId: ordersById.get(item.orderId.toString()).orderGroupId,
                     })),
@@ -1606,7 +2408,11 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
             const legChanges = outcomes.map((result) => {
                 const item = taskItemsByOrderId.get(result.orderId.toString());
                 const order = ordersById.get(item.orderId.toString());
-                if (order.status !== ORDER_STATUS.PENDING) {
+                const expectedOrderStatus =
+                    task.type === DELIVERY_LEG_TYPE.COLLECTING
+                        ? ORDER_STATUS.COLLECTING
+                        : ORDER_STATUS.IN_DELIVERY;
+                if (order.status !== expectedOrderStatus) {
                     throw error("Order is not eligible for task completion", 409);
                 }
                 const leg = order.deliveryPlan?.legs?.find(
@@ -1620,6 +2426,15 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                 return { ...item, order, leg, outcome: result.outcome };
             });
 
+            if (requiresTaskVerification ||
+                task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+                await verifyTaskCompletionCode(
+                    task,
+                    verificationCode,
+                    verificationOrderGroupId
+                );
+            }
+
             const waitingGroups = new Map();
             const ordersToCheck = new Set();
             const orderGroupsToCheck = new Set();
@@ -1631,6 +2446,20 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                     nextStatus: DELIVERY_LEG_STATUS.COMPLETED,
                     session,
                 });
+
+                if (item.leg.type === DELIVERY_LEG_TYPE.COLLECTING) {
+                    const orderUpdate = await Order.updateOne(
+                        {
+                            _id: item.orderId,
+                            status: ORDER_STATUS.COLLECTING,
+                        },
+                        { $set: { status: ORDER_STATUS.COLLECTED } },
+                        { session, runValidators: true }
+                    );
+                    if (orderUpdate.matchedCount !== 1) {
+                        throw error("Order status changed before collection completed", 409);
+                    }
+                }
 
                 const taskItem = taskItemsByOrderId.get(item.orderId.toString());
                 const earningAmount = roundMoney(taskItem.driverEarning);
@@ -1686,6 +2515,7 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                 }
 
                 ordersToCheck.add(item.orderId.toString());
+                orderGroupsToCheck.add(item.order.orderGroupId.toString());
                 const waitingGroup = await markNextLegReady(
                     item.order,
                     item.leg,
@@ -1718,15 +2548,26 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                     session
                 );
             }
+            const newlyDeliveredOrders = [];
             for (const orderId of ordersToCheck) {
                 const delivered = await markOrderDeliveredIfComplete(orderId, session);
                 if (delivered) {
                     const order = ordersById.get(orderId);
                     orderGroupsToCheck.add(order.orderGroupId.toString());
+                    newlyDeliveredOrders.push({
+                        _id: order._id,
+                        storeId: order.storeId,
+                    });
                 }
             }
             for (const orderGroupId of orderGroupsToCheck) {
-                await markOrderGroupDeliveredIfComplete(orderGroupId, session);
+                await syncOrderGroupStatus(orderGroupId, session);
+            }
+            if (newlyDeliveredOrders.length > 0) {
+                await completeStoreEarnings({
+                    orders: newlyDeliveredOrders,
+                    session,
+                });
             }
 
             const updatedTask = await findTaskOrThrow(task._id, session);
@@ -1758,6 +2599,23 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
                 }
             }
 
+            if (requiresTaskVerification &&
+                updatedTask.items.some(
+                    ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING
+                )) {
+                throw error("All Orders must be completed before the task can be closed", 409);
+            }
+            if (
+                requiresTaskVerification ||
+                task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+            ) {
+                await markTaskCompletionCodeUsed(
+                    task._id,
+                    verificationOrderGroupId,
+                    session
+                );
+            }
+
             completedTask = await findTaskOrThrow(task._id, session);
         });
         return completedTask;
@@ -1768,11 +2626,18 @@ async function completeDeliveryTask({ taskId, items: outcomes, actor }) {
 
 async function cancelTasksForOrders({
     orderIds,
+    cancelledOrderIds = [],
     orderGroupId,
     cancelRelatedTasks = true,
+    allowInProgressCollecting = false,
+    cancellationReason,
     session,
 }) {
     const orderIdSet = new Set(orderIds.map((id) => id.toString()));
+    const cancelledOrderIdSet = new Set(
+        (cancelledOrderIds.length ? cancelledOrderIds : orderIds)
+            .map((id) => id.toString())
+    );
     const legacyInProgressTask = await DeliveryTask.collection.findOne(
         {
             orderIds: { $in: orderIds },
@@ -1805,69 +2670,6 @@ async function cancelTasksForOrders({
         "items.orderId": { $in: orderIds },
     }).session(session);
 
-    if (relatedTasks.length && cancelRelatedTasks && !orderGroupId) {
-        throw error("OrderGroup context is required to cancel related tasks", 409);
-    }
-
-    if (relatedTasks.length && cancelRelatedTasks) {
-        const relatedOrderIds = [...new Set(
-            relatedTasks.flatMap((task) =>
-                task.items.map((item) => item.orderId.toString())
-            )
-        )];
-        const relatedOrders = await Order.find({
-            _id: { $in: relatedOrderIds },
-        })
-            .select("_id orderGroupId")
-            .session(session)
-            .lean();
-        const orderGroupsByOrderId = new Map(
-            relatedOrders.map((order) => [
-                order._id.toString(),
-                order.orderGroupId?.toString(),
-            ])
-        );
-
-        if (orderGroupsByOrderId.size !== relatedOrderIds.length) {
-            throw error("Cannot verify all Orders linked to a related task", 409);
-        }
-
-        const targetOrderGroupId = orderGroupId.toString();
-        const containsCrossGroupTask = relatedTasks.some((task) =>
-            task.items.some((item) =>
-                orderGroupsByOrderId.get(item.orderId.toString()) !==
-                targetOrderGroupId
-            )
-        );
-        if (containsCrossGroupTask) {
-            throw error(
-                "Cancellation is not allowed because a related delivery task contains Orders from another OrderGroup",
-                409
-            );
-        }
-
-        const containsOutOfScopeOrders = relatedTasks.some((task) =>
-            task.items.some((item) => !orderIdSet.has(item.orderId.toString()))
-        );
-        if (containsOutOfScopeOrders) {
-            throw error(
-                "Cancellation is not allowed because a related delivery task also contains Orders outside this cancellation",
-                409
-            );
-        }
-    }
-
-    const inProgressTask = relatedTasks.find((task) =>
-        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
-        task.items.some((item) => orderIdSet.has(item.orderId.toString()))
-    );
-    if (inProgressTask) {
-        throw error(
-            "An Order cannot be cancelled while a related delivery task is in progress",
-            409
-        );
-    }
-
     const completedTaskItem = relatedTasks.some((task) =>
         task.items.some((item) =>
             orderIdSet.has(item.orderId.toString()) &&
@@ -1878,7 +2680,58 @@ async function cancelTasksForOrders({
         throw error("An Order cannot be cancelled after delivery work completed", 409);
     }
 
+    if (relatedTasks.some((task) =>
+        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+        (
+            !allowInProgressCollecting ||
+            task.type !== DELIVERY_LEG_TYPE.COLLECTING
+        )
+    )) {
+        throw error("An Order cannot be cancelled while a related delivery task is in progress", 409);
+    }
+
     if (!cancelRelatedTasks) return [];
+
+    for (const task of relatedTasks) {
+        let changed = false;
+        for (const item of task.items) {
+            if (
+                cancelledOrderIdSet.has(item.orderId.toString()) &&
+                item.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING
+            ) {
+                item.outcome = DELIVERY_TASK_ITEM_OUTCOME.CANCELLED;
+                item.driverEarning = 0;
+                changed = true;
+            }
+        }
+        if (!changed) continue;
+
+        if (
+            task.items.every(
+                ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.CANCELLED
+            )
+        ) {
+            for (const item of task.items) item.driverEarning = 0;
+            task.status = DELIVERY_TASK_STATUS.CANCELLED;
+            task.driverEarning = 0;
+            task.completedAt = null;
+            task.cancelledAt = task.cancelledAt || new Date();
+            task.cancellationReason = cancellationReason || "All task items were cancelled";
+        } else if (
+            task.status !== DELIVERY_TASK_STATUS.COMPLETED &&
+            task.status !== DELIVERY_TASK_STATUS.CANCELLED &&
+            task.items.every(({ outcome }) =>
+                outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
+            )
+        ) {
+            task.status = DELIVERY_TASK_STATUS.COMPLETED;
+            task.completedAt = task.completedAt || new Date();
+        }
+        task.driverEarning = roundMoney(
+            task.items.reduce((sum, item) => sum + item.driverEarning, 0)
+        );
+        await task.save({ session });
+    }
 
     return [];
 }
@@ -1887,9 +2740,16 @@ module.exports = {
     createDeliveryTask,
     getDeliveryTasks,
     getDeliveryTask,
+    startDeliveryTask,
     completeDeliveryTask,
+    cancelDeliveryTask,
     cancelTasksForOrders,
     assertDriverCanCancelUnavailableItem,
     markDriverTaskOrderCancelled,
     refreshWaitAllForOrderGroup,
+    syncOrderGroupStatus,
+    getOrderGroupStatus,
+    recalculateTaskDriverEarningsForOrderGroups,
+    selectTaskItemsForOrderGroup,
+    getDriverItemCancellationState,
 };

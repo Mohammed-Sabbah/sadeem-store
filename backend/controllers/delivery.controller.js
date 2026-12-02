@@ -1,7 +1,30 @@
 const deliveryTaskService = require("../services/deliveryTask.service");
 const deliveryService = require("../services/delivery.service");
 const orderService = require("../services/order.service");
+const deliveryEarningsConfigService = require("../services/deliveryEarningsConfig.service");
 const { success } = require("../utils/responses");
+
+const getDeliveryEarningsConfig = async (req, res, next) => {
+    try {
+        const earningsConfig =
+            await deliveryEarningsConfigService.getDeliveryEarningsConfig();
+        return success(res, 200, { earningsConfig });
+    } catch (err) {
+        return next(err);
+    }
+};
+
+const updateDeliveryEarningsConfig = async (req, res, next) => {
+    try {
+        const config = await deliveryEarningsConfigService.updateDeliveryEarningsConfig({
+            deliveryType: req.params.deliveryType,
+            stagePercentages: req.body,
+        });
+        return success(res, 200, config);
+    } catch (err) {
+        return next(err);
+    }
+};
 
 const getDeliveryTasks = async (req, res, next) => {
     try {
@@ -32,12 +55,24 @@ const getDeliveryTask = async (req, res, next) => {
 
 const createDeliveryTask = async (req, res, next) => {
     try {
-        const deliveryTask = await deliveryTaskService.createDeliveryTask({
+        const result = await deliveryTaskService.createDeliveryTask({
             orderIds: req.body.orderIds,
             driverId: req.body.driverId,
             authenticatedUser: req.user,
         });
-        return success(res, 201, { deliveryTask });
+        return success(res, 201, result);
+    } catch (err) {
+        return next(err);
+    }
+};
+
+const startDeliveryTask = async (req, res, next) => {
+    try {
+        const deliveryTask = await deliveryTaskService.startDeliveryTask({
+            taskId: req.params.id,
+            actor: req.user,
+        });
+        return success(res, 200, { deliveryTask });
     } catch (err) {
         return next(err);
     }
@@ -48,6 +83,20 @@ const completeDeliveryTask = async (req, res, next) => {
         const deliveryTask = await deliveryTaskService.completeDeliveryTask({
             taskId: req.params.id,
             items: req.body.items,
+            verificationCode: req.body.verificationCode,
+            orderGroupId: req.body.orderGroupId,
+            actor: req.user,
+        });
+        return success(res, 200, { deliveryTask });
+    } catch (err) {
+        return next(err);
+    }
+};
+
+const cancelDeliveryTask = async (req, res, next) => {
+    try {
+        const deliveryTask = await deliveryTaskService.cancelDeliveryTask({
+            taskId: req.params.id,
             actor: req.user,
         });
         return success(res, 200, { deliveryTask });
@@ -104,10 +153,14 @@ const getDriverBalance = async (req, res, next) => {
 };
 
 module.exports = {
+    getDeliveryEarningsConfig,
+    updateDeliveryEarningsConfig,
     getDeliveryTasks,
     getDeliveryTask,
     createDeliveryTask,
+    startDeliveryTask,
     completeDeliveryTask,
+    cancelDeliveryTask,
     cancelUnavailableOrderItem,
     createDriverPayout,
     getMyBalance,

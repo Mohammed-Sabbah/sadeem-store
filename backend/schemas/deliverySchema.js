@@ -6,6 +6,53 @@ const {
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS_VALUES,
 } = require('../constants/enums');
+const { DELIVERY_EARNINGS_STAGE_KEYS } = require('../constants/delivery-earnings');
+
+const validateUpdateDeliveryEarningsConfig = [
+    param('deliveryType')
+        .isIn(Object.keys(DELIVERY_EARNINGS_STAGE_KEYS))
+        .withMessage('Invalid delivery type'),
+    body().custom((value, { req }) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error('Earnings percentages must be an object');
+        }
+
+        const stageKeys = DELIVERY_EARNINGS_STAGE_KEYS[req.params.deliveryType];
+        if (!stageKeys) {
+            throw new Error('Invalid delivery type');
+        }
+
+        const requiredStages = Object.keys(stageKeys);
+        const providedStages = Object.keys(value);
+        if (
+            providedStages.length !== requiredStages.length ||
+            requiredStages.some((stage) =>
+                !Object.prototype.hasOwnProperty.call(value, stage)
+            ) ||
+            providedStages.some((stage) => !requiredStages.includes(stage))
+        ) {
+            throw new Error('Provide exactly the stages applicable to this delivery type');
+        }
+
+        const percentages = requiredStages.map((stage) => value[stage]);
+        if (percentages.some((percentage) =>
+            typeof percentage !== 'number' ||
+            !Number.isFinite(percentage) ||
+            percentage < 0 ||
+            percentage > 100
+        )) {
+            throw new Error('Each stage percentage must be a number between 0 and 100');
+        }
+
+        const total = percentages.reduce((sum, percentage) => sum + percentage, 0);
+        if (Math.abs(total - 100) > 1e-9) {
+            throw new Error('Stage percentages must add up to exactly 100');
+        }
+
+        return true;
+    }),
+    validateRequest,
+];
 
 const validateCreateDeliveryTask = [
     body().custom((value) => {
@@ -45,15 +92,15 @@ const validateCompleteDeliveryTask = [
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Task completion data must be an object');
         }
-        if (Object.keys(value).some((field) => field !== 'items')) {
+        if (Object.keys(value).some((field) =>
+            !['items', 'verificationCode', 'orderGroupId'].includes(field)
+        )) {
             throw new Error('Task completion contains unsupported fields');
         }
         return true;
     }),
     body('items')
-        .exists()
-        .withMessage('At least one Order outcome is required')
-        .bail()
+        .optional()
         .isArray({ min: 1 })
         .withMessage('items must be a non-empty array')
         .bail()
@@ -78,6 +125,14 @@ const validateCompleteDeliveryTask = [
     body('items.*.outcome')
         .isIn([DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED, DELIVERY_TASK_ITEM_OUTCOME.CANCELLED])
         .withMessage('Outcome must be succeeded or cancelled'),
+    body('verificationCode')
+        .optional()
+        .matches(/^\d{6}$/)
+        .withMessage('verificationCode must contain exactly six digits'),
+    body('orderGroupId')
+        .optional()
+        .isMongoId()
+        .withMessage('orderGroupId must be a valid Mongo ID'),
     validateRequest,
 ];
 
@@ -184,6 +239,7 @@ const validateCreateDriverPayout = [
 ];
 
 module.exports = {
+    validateUpdateDeliveryEarningsConfig,
     validateDeliveryTaskId,
     validateCreateDeliveryTask,
     validateCompleteDeliveryTask,

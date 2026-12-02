@@ -348,6 +348,26 @@ const validateCancelOrderItemStatus = [
         .bail()
         .isMongoId()
         .withMessage("Invalid Variant ID"),
+    body("cancellationReason")
+        .optional()
+        .isString()
+        .withMessage("Cancellation reason must be a string")
+        .bail()
+        .trim()
+        .isLength({ max: 500 })
+        .withMessage("Cancellation reason must be at most 500 characters"),
+    body().custom((value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new Error("Cancellation data must be an object");
+        }
+        if (Object.keys(value).some((field) =>
+            field !== "cancellationReason"
+        )) {
+            throw new Error("Cancellation data contains unsupported fields");
+        }
+        return true;
+    }),
+    validateRequest,
 ];
 
 

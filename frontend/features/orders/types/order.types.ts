@@ -57,7 +57,7 @@ export interface BackendOrderGroup {
   totalAmount: number;
   paymentMethod: 'wallet' | 'jawwalpay';
   paymentStatus: 'paid' | 'refunded';
-  status: 'pending' | 'collecting' | 'collected' | 'in_delivery' | 'delivered' | 'cancelled';
+  status: 'pending' | 'collecting' | 'collected' | 'in_delivery' | 'delivered' | 'partially_cancelled' | 'cancelled';
   cancelledAt?: string | null;
   cancellationReason?: string | null;
   createdAt: string;

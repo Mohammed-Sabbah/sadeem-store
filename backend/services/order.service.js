@@ -13,6 +13,7 @@ const {
     PAYMENT_METHODS_VALUES,
     PAYMENT_METHODS,
     ORDER_STATUS,
+    ORDER_GROUP_STATUS,
     PAYMENT_STATUS,
     DELIVERY_MODE,
     DELIVERY_LEG_TYPE,
@@ -34,8 +35,10 @@ const { DELIVERY_REGION_ORDER } = require("../constants/delivery-route");
 const {
     cancelTasksForOrders,
     refreshWaitAllForOrderGroup,
+    syncOrderGroupStatus,
     assertDriverCanCancelUnavailableItem,
     markDriverTaskOrderCancelled,
+    recalculateTaskDriverEarningsForOrderGroups,
 } = require("./deliveryTask.service");
 const {
     createStoreEarning,
@@ -221,19 +224,15 @@ const cancelItem = (order, variantId, { cancellationReason, cancelledBy } = {}) 
     );
     if (!orderItem)
         throw error("Order Item Not Found")
-
-    order.items = order.items.map(item =>
-        item.variantId.toString() === variantId
-            ? {
-                ...item.toObject(),
-                status: STATUS.IN_ACTIVE,
-                cancellationReason: cancellationReason || item.cancellationReason,
-                cancelledAt: new Date(),
-                cancelledBy: cancelledBy || item.cancelledBy,
-            }
-            : item
-    );
-    return orderItem
+    orderItem.status = STATUS.IN_ACTIVE
+    orderItem.cancellationReason = cancellationReason || orderItem.cancellationReason
+    orderItem.cancelledAt = new Date()
+    orderItem.cancelledBy = cancelledBy || orderItem.cancelledBy
+    return {
+        variantId: orderItem.variantId,
+        productId: orderItem.productId,
+        quantity: orderItem.quantity,
+    }
 }
 
 const decreaseVariantsStock = async (items, session) => {
@@ -561,13 +560,18 @@ const createOrder = async ({ userId, items, deliveryAddress, deliveryPhone, paym
                 const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
                     deliveryAddress.region
                 );
-                finalCollectionRegionId = DELIVERY_REGION_ORDER
+                const customerwardHubRegionIds = DELIVERY_REGION_ORDER
                     .slice(0, destinationIndex + 1)
-                    .reverse()
-                    .find((regionId) => activeHubRegionIds.has(regionId));
+                    .reverse();
+                const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
+                    .slice(destinationIndex + 1);
+                finalCollectionRegionId = customerwardHubRegionIds
+                    .find((regionId) => activeHubRegionIds.has(regionId)) ||
+                    oppositeDirectionHubRegionIds
+                        .find((regionId) => activeHubRegionIds.has(regionId));
                 if (!finalCollectionRegionId) {
                     throw error(
-                        "No active Hub is available along the route to the customer's region",
+                        "No active Hub is available for external delivery",
                         409
                     );
                 }
@@ -633,6 +637,10 @@ const cancelOrderItem = async ({
     driver,
     cancellationReason,
 }) => {
+    if (!driverTaskId && !storeId) {
+        throw error("Store authentication is required", 401);
+    }
+
     const session = await mongoose.startSession()
     try {
         let updatedOrder;
@@ -640,7 +648,9 @@ const cancelOrderItem = async ({
             // Find Order
             const orderFilter = {
                 _id: orderId,
-                status: ORDER_STATUS.PENDING,
+                status: driverTaskId
+                    ? { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING] }
+                    : { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING] },
             };
             if (!driverTaskId) orderFilter.storeId = storeId;
             const order = await Order.findOne(orderFilter).session(session)
@@ -685,6 +695,7 @@ const cancelOrderItem = async ({
                     cancelledOrderIds: allItemsCancelled ? [order._id] : [],
                     orderGroupId: order.orderGroupId,
                     cancelRelatedTasks: allItemsCancelled,
+                    allowInProgressCollecting: order.status === ORDER_STATUS.COLLECTING,
                     session,
                 })
             for (const releasedLeg of releasedLegs) {
@@ -750,7 +761,13 @@ const cancelOrderItem = async ({
             // find order group
             const orderGroup = await OrderGroup.findOne({
                 _id: order.orderGroupId,
-                status: ORDER_STATUS.PENDING
+                status: {
+                    $in: [
+                        ORDER_STATUS.PENDING,
+                        ORDER_STATUS.COLLECTING,
+                        ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
+                    ],
+                },
             }).session(session)
 
             if (!orderGroup)
@@ -768,9 +785,10 @@ const cancelOrderItem = async ({
             );
 
             if (allOrdersCancelled) {
-                orderGroup.status = ORDER_STATUS.CANCELLED;
+                orderGroup.status = ORDER_GROUP_STATUS.CANCELLED;
                 orderGroup.paymentStatus = PAYMENT_STATUS.REFUNDED;
                 orderGroup.cancelledAt = new Date();
+                orderGroup.cancellationReason = "All Orders were cancelled";
             }
 
             // calculate the new deliveryfee
@@ -792,6 +810,7 @@ const cancelOrderItem = async ({
             orderGroup.totalAmount = totalAmount
             orderGroup.deliveryFee = deliveryFee
             await orderGroup.save({ session })
+            await syncOrderGroupStatus(orderGroup._id, session)
 
             // refund the user 
             const refundAmount = roundMoney(oldTotalAmount - totalAmount)
@@ -803,6 +822,10 @@ const cancelOrderItem = async ({
                     amount: refundAmount,
                 }, session);
             }
+            await recalculateTaskDriverEarningsForOrderGroups({
+                orderGroupIds: [orderGroup._id],
+                session,
+            });
             updatedOrder = orderGroup
         })
         return updatedOrder
@@ -823,6 +846,9 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                 case ROLE.ADMIN:
                     break;
                 case ROLE.USER:
+                    if (!user._id) {
+                        throw error("Authenticated customer not found", 401);
+                    }
                     userId = user._id
                     break;
                 default:
@@ -831,7 +857,6 @@ const cancelOrder = async ({ user, orderGroupId }) => {
 
             const orderFilters = {
                 _id: orderGroupId,
-                status: ORDER_STATUS.PENDING,
                 ...(userId ? { userId } : {}),
             }
             const existingOrderGroup = await OrderGroup.findOne(orderFilters).session(session)
@@ -843,26 +868,18 @@ const cancelOrder = async ({ user, orderGroupId }) => {
             if (!existingOrderGroup || !subOrders) {
                 throw error("Order Not Found")
             }
-
-            const hasCompletedDeliveryLeg = subOrders.some((order) =>
-                order.deliveryPlan?.legs?.some(
-                    (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
+            if (
+                existingOrderGroup.status !== ORDER_GROUP_STATUS.PENDING ||
+                subOrders.length === 0 ||
+                subOrders.some((order) =>
+                    order.status !== ORDER_STATUS.PENDING
                 )
-            )
-            if (hasCompletedDeliveryLeg) {
+            ) {
                 throw error(
-                    "OrderGroup cannot be cancelled after a delivery leg has been completed",
+                    "OrderGroup cancellation is not allowed in the current delivery state",
                     409
                 )
             }
-
-            await cancelTasksForOrders({
-                orderIds: subOrders.map(({ _id }) => _id),
-                cancelledOrderIds: subOrders.map(({ _id }) => _id),
-                orderGroupId: existingOrderGroup._id,
-                cancellationReason: "OrderGroup cancelled",
-                session,
-            })
 
             const cancelledAt = new Date();
             const orderGroup = await OrderGroup.findOneAndUpdate(
@@ -872,10 +889,13 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                 },
                 {
                     $set: {
-                        status: ORDER_STATUS.CANCELLED,
+                        status: ORDER_GROUP_STATUS.CANCELLED,
                         paymentStatus: PAYMENT_STATUS.REFUNDED,
                         cancelledAt,
                         cancellationReason: "OrderGroup cancelled",
+                        subtotal: 0,
+                        deliveryFee: 0,
+                        totalAmount: 0,
                     },
                 },
                 { session, new: true }
@@ -896,6 +916,14 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                 order.paymentStatus = PAYMENT_STATUS.REFUNDED
                 order.cancelledAt = cancelledAt
                 order.cancellationReason = "OrderGroup cancelled"
+                for (const item of order.items) {
+                    if (item.status === STATUS.ACTIVE) {
+                        item.status = STATUS.IN_ACTIVE;
+                        item.cancellationReason = "OrderGroup cancelled";
+                        item.cancelledAt = cancelledAt;
+                        item.cancelledBy = user._id;
+                    }
+                }
                 for (const leg of order.deliveryPlan?.legs || []) {
                     if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
                         leg.status = DELIVERY_LEG_STATUS.CANCELLED
@@ -904,6 +932,18 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                 await cancelPendingStoreEarning({ order, session });
                 await order.save({ session })
             }
+
+            await cancelTasksForOrders({
+                orderIds: subOrders.map(({ _id }) => _id),
+                cancelledOrderIds: subOrders.map(({ _id }) => _id),
+                orderGroupId: existingOrderGroup._id,
+                cancellationReason: "OrderGroup cancelled",
+                session,
+            });
+            await recalculateTaskDriverEarningsForOrderGroups({
+                orderGroupIds: [orderGroup._id],
+                session,
+            });
 
             cancelledOrder = orderGroup
         })

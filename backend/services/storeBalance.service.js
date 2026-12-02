@@ -60,7 +60,12 @@ const updatePendingStoreEarning = async ({ order, session }) => {
         storeId: order.storeId,
         referenceId: order._id.toString(),
         type: TRANSACTION_TYPE.STORE_EARNING,
-        status: TRANSACTION_STATUS.PENDING,
+        status: {
+            $in: [
+                TRANSACTION_STATUS.PENDING,
+                TRANSACTION_STATUS.PARTIALLY_REFUND,
+            ],
+        },
     }).session(session);
     if (!transaction) {
         throw error("Pending store earning not found", 409);
@@ -107,6 +112,9 @@ const updatePendingStoreEarning = async ({ order, session }) => {
     if (nextAmount === 0) {
         transaction.status = TRANSACTION_STATUS.CANCELLED;
         await transaction.save({ session });
+    } else if (difference > 0) {
+        transaction.status = TRANSACTION_STATUS.PARTIALLY_REFUND;
+        await transaction.save({ session });
     }
 };
 
@@ -115,9 +123,16 @@ const cancelPendingStoreEarning = async ({ order, session }) => {
         storeId: order.storeId,
         referenceId: order._id.toString(),
         type: TRANSACTION_TYPE.STORE_EARNING,
-        status: TRANSACTION_STATUS.PENDING
     };
-    const transaction = await Transaction.findOne(earningQuery)
+    const transaction = await Transaction.findOne({
+        ...earningQuery,
+        status: {
+            $in: [
+                TRANSACTION_STATUS.PENDING,
+                TRANSACTION_STATUS.PARTIALLY_REFUND,
+            ],
+        },
+    })
         .session(session);
     if (!transaction) {
         const cancelledEarning = await Transaction.exists({
@@ -170,7 +185,12 @@ const completeStoreEarnings = async ({ orders, session }) => {
                 storeId: order.storeId,
                 referenceId: order._id.toString(),
                 type: TRANSACTION_TYPE.STORE_EARNING,
-                status: TRANSACTION_STATUS.PENDING,
+                status: {
+                    $in: [
+                        TRANSACTION_STATUS.PENDING,
+                        TRANSACTION_STATUS.PARTIALLY_REFUND,
+                    ],
+                },
             },
         ).session(session);
         if (!transaction) {

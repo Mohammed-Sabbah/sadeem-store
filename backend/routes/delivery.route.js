@@ -5,13 +5,18 @@ const {
     getDeliveryTasks,
     getDeliveryTask,
     createDeliveryTask,
+    startDeliveryTask,
     completeDeliveryTask,
+    cancelDeliveryTask,
     cancelUnavailableOrderItem,
     createDriverPayout,
     getMyBalance,
     getDriverBalance,
+    getDeliveryEarningsConfig,
+    updateDeliveryEarningsConfig,
 } = require("../controllers/delivery.controller");
 const {
+    validateUpdateDeliveryEarningsConfig,
     validateDeliveryTaskId,
     validateCreateDeliveryTask,
     validateCompleteDeliveryTask,
@@ -28,6 +33,17 @@ router.get(
     "/my-balance",
     authorize(ROLE.DRIVER),
     getMyBalance
+);
+router.get(
+    "/earnings-config",
+    authorize(ROLE.ADMIN),
+    getDeliveryEarningsConfig
+);
+router.patch(
+    "/earnings-config/:deliveryType",
+    authorize(ROLE.ADMIN),
+    validateUpdateDeliveryEarningsConfig,
+    updateDeliveryEarningsConfig
 );
 router.get(
     "/",
@@ -49,11 +65,23 @@ router.post(
     createDeliveryTask
 );
 router.patch(
+    "/:id/start",
+    authorize(ROLE.DRIVER),
+    validateDeliveryTaskId,
+    startDeliveryTask
+);
+router.patch(
     "/:id/complete",
     authorize(ROLE.DRIVER),
     validateDeliveryTaskId,
     validateCompleteDeliveryTask,
     completeDeliveryTask
+);
+router.patch(
+    "/:id/cancel",
+    authorize(ROLE.ADMIN),
+    validateDeliveryTaskId,
+    cancelDeliveryTask
 );
 router.patch(
     "/:id/orders/:orderId/items/:variantId/cancel-unavailable",

@@ -78,6 +78,7 @@ const cancelOrderItem = async (req, res, next) => {
             orderId: req.params.orderId,
             storeId: req.store._id,
             variantId: req.params.variantId,
+            cancellationReason: req.body.cancellationReason,
         })
         success(res, 200, order)
     } catch (err) {

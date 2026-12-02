@@ -360,7 +360,7 @@ function TrackingContent() {
                 <span className="text-xs sm:text-sm font-extrabold text-brand-dark">
                   محتويات الطرد ({tracking.items.length} أصناف)
                 </span>
-                <span className="text-sm font-extrabold text-brand-primary font-mono">{tracking.total} ₪</span>
+                <span className="text-sm font-extrabold text-brand-primary tabular-nums">{tracking.total} ₪</span>
               </div>
 
               <div className="space-y-2.5">
@@ -381,7 +381,7 @@ function TrackingContent() {
                         </span>
                       </div>
                     </div>
-                    <span className="text-xs font-extrabold text-brand-dark whitespace-nowrap font-mono">
+                    <span className="text-xs font-extrabold text-brand-dark whitespace-nowrap tabular-nums">
                       {item.price * item.quantity} ₪
                     </span>
                   </div>
@@ -391,15 +391,15 @@ function TrackingContent() {
               <div className="border-t border-brand-border pt-3 space-y-1.5 text-xs">
                 <div className="flex justify-between text-brand-muted">
                   <span>مجموع المنتجات:</span>
-                  <span className="font-mono text-brand-dark">{tracking.subtotal} ₪</span>
+                  <span className="tabular-nums text-brand-dark">{tracking.subtotal} ₪</span>
                 </div>
                 <div className="flex justify-between text-brand-muted">
                   <span>أجر طرد سَدِيم الموحد:</span>
-                  <span className="font-mono text-brand-dark">{tracking.deliveryFee} ₪</span>
+                  <span className="tabular-nums text-brand-dark">{tracking.deliveryFee} ₪</span>
                 </div>
                 <div className="flex justify-between font-extrabold text-brand-dark pt-2 border-t border-brand-border text-sm">
                   <span>المبلغ الإجمالي:</span>
-                  <span className="text-brand-primary font-mono">{tracking.total} ₪</span>
+                  <span className="text-brand-primary tabular-nums">{tracking.total} ₪</span>
                 </div>
               </div>
 

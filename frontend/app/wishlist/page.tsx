@@ -5,19 +5,21 @@ import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
 import { Product } from '@/types';
 import { ProductCard } from '@/components/ui/ProductCard';
+import { useToast } from '@/components/ui/toast';
 
 const INITIAL_WISHLIST: Product[] = [];
 
 export default function WishlistPage() {
   const { addToCart } = useCart();
+  const { success: toastSuccess, warning: toastWarning } = useToast();
   const [items, setItems] = useState<Product[]>(INITIAL_WISHLIST);
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastVisible, setToastVisible] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setToastVisible(true);
-    setTimeout(() => setToastVisible(false), 2600);
+  const showToast = (msg: string, isWarn = false) => {
+    if (isWarn) {
+      toastWarning(msg);
+    } else {
+      toastSuccess(msg);
+    }
   };
 
   const handleRemove = (productId: string) => {
@@ -151,15 +153,6 @@ export default function WishlistPage() {
           </section>
         )}
       </main>
-
-      {toastVisible && (
-        <div
-          role="status"
-          className="fixed bottom-20 sm:bottom-8 left-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-xl"
-        >
-          <span>{toastMsg}</span>
-        </div>
-      )}
     </div>
   );
 }

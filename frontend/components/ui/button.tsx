@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'trust' | 'secondary' | 'soft' | 'outline' | 'ghost' | 'danger' | 'glow';
+  variant?: 'primary' | 'trust' | 'warning' | 'secondary' | 'soft' | 'outline' | 'ghost' | 'danger' | 'glow';
   size?: 'sm' | 'md' | 'lg' | 'icon';
   isLoading?: boolean;
 }
@@ -10,32 +10,34 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', isLoading = false, disabled, children, ...props }, ref) => {
     const baseStyles =
-      'relative inline-flex items-center justify-center font-bold tracking-tight rounded-[8px] transition-colors duration-150 cursor-pointer select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98] outline-none focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:outline-offset-2';
+      'relative inline-flex items-center justify-center font-bold tracking-tight rounded-btn transition-colors duration-150 cursor-pointer select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98] outline-none focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:outline-offset-2';
 
     const variants = {
       primary:
         'bg-brand-primary text-white hover:bg-brand-primary-hover border border-brand-primary',
+      glow:
+        'bg-brand-primary text-white hover:bg-brand-primary-hover border border-brand-primary shadow-cta',
       trust:
-        'bg-brand-trust text-white hover:bg-[#0B5D3C] border border-brand-trust',
+        'bg-brand-trust text-white hover:bg-brand-trust-deep border border-brand-trust',
+      warning:
+        'bg-brand-warning-soft text-brand-warning hover:bg-brand-warning hover:text-white border border-brand-warning-border',
       secondary:
-        'bg-white text-brand-dark hover:bg-brand-primary-soft border border-brand-border',
+        'bg-brand-surface text-brand-dark hover:bg-brand-primary-soft border border-brand-border',
       soft:
-        'bg-brand-primary-soft text-brand-primary-hover hover:bg-[#E5DDFF] border border-brand-primary-border',
+        'bg-brand-primary-soft text-brand-primary-hover hover:bg-brand-primary-hover-soft border border-brand-primary-border',
       outline:
         'bg-transparent text-brand-dark hover:bg-brand-primary-soft border border-brand-border hover:border-brand-primary',
       ghost:
-        'bg-transparent text-brand-dark hover:bg-brand-primary-soft',
+        'bg-transparent text-brand-dark hover:bg-brand-primary-soft border border-transparent',
       danger:
         'bg-brand-rose-soft text-brand-rose hover:bg-brand-rose hover:text-white border border-brand-rose-border',
-      glow:
-        'bg-brand-primary text-white hover:bg-brand-primary-hover border border-brand-primary shadow-sm',
     };
 
     const sizes = {
-      sm: 'min-h-[38px] px-3.5 text-xs gap-1.5',
+      sm: 'min-h-[44px] md:min-h-[38px] px-3.5 text-xs gap-1.5',
       md: 'min-h-[44px] px-5 text-sm gap-2',
       lg: 'min-h-[48px] px-6 text-base gap-2.5',
-      icon: 'h-11 w-11 p-0 text-sm',
+      icon: 'h-11 w-11 p-0 text-sm shrink-0',
     };
 
     return (

@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
+import { useToast } from '@/components/ui/toast';
 
 interface AddressItem {
   id: string;
@@ -29,12 +30,9 @@ export default function AccountPage() {
     enabled: Boolean(isAuthenticated),
   });
 
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastVisible, setToastVisible] = useState(false);
+  const { success: toastSuccess } = useToast();
   const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setToastVisible(true);
-    setTimeout(() => setToastVisible(false), 2400);
+    toastSuccess(msg);
   };
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
@@ -319,7 +317,7 @@ export default function AccountPage() {
             <div className="p-4 rounded-[12px] bg-brand-surface border border-brand-border flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-brand-dark">
                 <span>سلتك الحالية:</span>
-                <span className="text-brand-primary font-black font-mono">({totalItems} أصناف)</span>
+                <span className="text-brand-primary font-black tabular-nums">({totalItems} أصناف)</span>
               </div>
               <div className="flex items-center gap-2">
                 <Link
@@ -381,7 +379,7 @@ export default function AccountPage() {
 
                   <span className="grid gap-0.5">
                     <small className="text-xs sm:text-sm text-brand-muted font-normal">الرصيد المتاح</small>
-                    <strong className="text-[1.625rem] leading-[1.15] font-extrabold font-mono whitespace-nowrap">
+                    <strong className="text-[1.625rem] leading-[1.15] font-extrabold tabular-nums whitespace-nowrap">
                       <bdi>{isLoadingWallet ? '...' : `${currentBalance.toFixed(2)} ₪`}</bdi>
                     </strong>
                   </span>
@@ -1014,12 +1012,6 @@ export default function AccountPage() {
         </div>
       )}
 
-      {/* Toast Feedback */}
-      {toastVisible && (
-        <div className="fixed bottom-20 sm:bottom-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-[10px] bg-brand-dark text-white text-xs sm:text-sm font-bold shadow-md">
-          {toastMsg}
-        </div>
-      )}
     </div>
   );
 }

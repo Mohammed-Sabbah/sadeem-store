@@ -190,7 +190,7 @@ function OrderSuccessContent() {
               <h2 className="text-sm sm:text-base font-extrabold text-brand-dark m-0">
                 محتويات الطرد الموحد ({items.length} أصناف)
               </h2>
-              <span className="text-base font-extrabold text-brand-primary font-mono">
+              <span className="text-base font-extrabold text-brand-primary tabular-nums">
                 {total > 0 ? `${total} ₪` : '---'}
               </span>
             </div>
@@ -219,7 +219,7 @@ function OrderSuccessContent() {
                       </div>
                     </div>
 
-                    <span className="text-xs sm:text-sm font-extrabold text-brand-dark whitespace-nowrap font-mono">
+                    <span className="text-xs sm:text-sm font-extrabold text-brand-dark whitespace-nowrap tabular-nums">
                       {item.price * item.quantity} ₪
                     </span>
                   </div>

@@ -321,7 +321,7 @@ export default function CustomerWalletPage() {
                   <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-[8px] border border-brand-border text-brand-muted">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
                     <span>رصيد المشتريات:</span>
-                    <strong className="text-brand-primary-hover font-mono">{storeCreditBalance.toFixed(2)} ₪</strong>
+                    <strong className="text-brand-primary-hover tabular-nums">{storeCreditBalance.toFixed(2)} ₪</strong>
                   </span>
                 )}
               </div>
@@ -363,7 +363,7 @@ export default function CustomerWalletPage() {
                   <div className="text-xs sm:text-sm font-black text-amber-950 flex items-center gap-2">
                     <span>
                       طلب {pendingTransactions[0].type === 'deposit' ? 'شحن رصيد' : 'سحب نقدي'} بقيمة{' '}
-                      <strong className="font-mono">{pendingTransactions[0].amount} ₪</strong> قيد التدقيق لدى الإدارة
+                      <strong className="tabular-nums">{pendingTransactions[0].amount} ₪</strong> قيد التدقيق لدى الإدارة
                     </span>
                   </div>
                   <p className="text-[11px] text-amber-800 m-0 mt-0.5">
@@ -568,7 +568,7 @@ export default function CustomerWalletPage() {
 
                       <div className="text-left space-y-0.5 shrink-0">
                         <span
-                          className={`text-xs sm:text-sm font-black font-mono block ${
+                          className={`text-xs sm:text-sm font-black tabular-nums block ${
                             isDeposit ? 'text-brand-trust' : 'text-brand-dark'
                           }`}
                         >
@@ -771,7 +771,7 @@ export default function CustomerWalletPage() {
                       onChange={(e) => setDepositAmount(e.target.value)}
                       placeholder="أو أدخل مبلغاً آخر..."
                       required
-                      className="w-full h-12 pr-4 pl-12 text-base font-black font-mono rounded-[8px] border-2 border-brand-border bg-brand-card text-brand-dark placeholder:text-brand-muted/50 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition-all shadow-2xs"
+                      className="w-full h-12 pr-4 pl-12 text-base font-black tabular-nums rounded-[8px] border-2 border-brand-border bg-brand-card text-brand-dark placeholder:text-brand-muted/50 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition-all shadow-2xs"
                     />
                     <div className="absolute left-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-[6px] bg-brand-surface border border-brand-border text-xs font-black text-brand-dark pointer-events-none">
                       ₪
@@ -973,7 +973,7 @@ export default function CustomerWalletPage() {
                     </label>
                     <div className="flex items-center gap-1.5 text-[11px]">
                       <span className="text-brand-muted">المتاح:</span>
-                      <strong className="text-brand-trust font-mono font-black">{withdrawableBalance.toFixed(2)} ₪</strong>
+                      <strong className="text-brand-trust tabular-nums font-black">{withdrawableBalance.toFixed(2)} ₪</strong>
                       {withdrawableBalance > 0 && (
                         <button
                           type="button"
@@ -997,7 +997,7 @@ export default function CustomerWalletPage() {
                       onChange={(e) => setWithdrawAmount(e.target.value)}
                       placeholder="0.00"
                       required
-                      className="w-full h-12 pr-4 pl-12 text-base font-black font-mono rounded-[8px] border-2 border-brand-border bg-brand-card text-brand-dark placeholder:text-brand-muted/50 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition-all shadow-2xs"
+                      className="w-full h-12 pr-4 pl-12 text-base font-black tabular-nums rounded-[8px] border-2 border-brand-border bg-brand-card text-brand-dark placeholder:text-brand-muted/50 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition-all shadow-2xs"
                     />
                     <div className="absolute left-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-[6px] bg-brand-surface border border-brand-border text-xs font-black text-brand-dark pointer-events-none">
                       ₪

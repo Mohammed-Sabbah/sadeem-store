@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { useToast } from '@/components/ui/toast';
 import { catalogService, type CatalogStore, type CatalogProduct } from '@/features/catalog/catalog.service';
 import type { Store, Product } from '@/types';
 
@@ -17,7 +18,7 @@ export default function StoreDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [storeDrawerOpen, setStoreDrawerOpen] = useState(false);
-  const [copiedToast, setCopiedToast] = useState(false);
+  const { success: toastSuccess } = useToast();
 
   // Helper to determine if a product is an anonymous direct Sadeem supply
   const isAnonymous = (p: any) => Boolean(p.isAnonymousVendor);
@@ -78,8 +79,8 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
       navigator.share({ title: currentStore?.name || 'متجر سَدِيم', url: window.location.href }).catch(() => {});
     } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(window.location.href);
-      setCopiedToast(true);
-      setTimeout(() => setCopiedToast(false), 2400);
+      toastSuccess('تم نسخ رابط المتجر إلى الحافظة بنجاح');
+
     }
   };
 
@@ -479,15 +480,6 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
           </div>
         </div>
       </BottomSheet>
-
-      {/* Sadeem Toast Component */}
-      <div
-        className={`fixed bottom-20 md:bottom-6 start-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white text-xs md:text-sm font-bold px-4 py-2.5 rounded-xl shadow-lg transition-all duration-300 pointer-events-none ${
-          copiedToast ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
-        }`}
-      >
-        تم نسخ رابط المتجر إلى الحافظة بنجاح
-      </div>
     </>
   );
 }

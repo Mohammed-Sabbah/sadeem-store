@@ -45,9 +45,16 @@
   --color-brand-primary-hover: var(--brand-primary-hover);
   --color-brand-primary-soft: var(--brand-primary-soft);
   --color-brand-primary-border: var(--brand-primary-border);
+  --color-brand-primary-hover-soft: var(--brand-primary-hover-soft);
 
   --color-brand-trust: var(--brand-trust);
+  --color-brand-trust-deep: var(--brand-trust-deep);
   --color-brand-trust-soft: var(--brand-trust-soft);
+  --color-brand-trust-border: var(--brand-trust-border);
+
+  --color-brand-warning: var(--brand-warning);
+  --color-brand-warning-soft: var(--brand-warning-soft);
+  --color-brand-warning-border: var(--brand-warning-border);
 
   --color-brand-rose: var(--brand-rose);
   --color-brand-rose-soft: var(--brand-rose-soft);
@@ -59,6 +66,7 @@
 
   --color-brand-bg: var(--brand-bg);
   --color-brand-surface: var(--brand-surface);
+  --color-brand-surface-alt: var(--brand-surface-alt);
   --color-brand-card: var(--brand-card-inset);
   --color-brand-border: var(--brand-border);
   --color-brand-border-subtle: var(--brand-border-subtle);
@@ -68,6 +76,19 @@
 
   --font-almarai: 'Almarai', sans-serif;
   --font-alexandria: 'Alexandria', 'Almarai', sans-serif;
+
+  --radius-btn: var(--radius-btn);
+  --radius-card: var(--radius-card);
+  --radius-badge: var(--radius-badge);
+  --radius-chip: var(--radius-chip);
+  --radius-field: var(--radius-field);
+  --radius-sheet: var(--radius-sheet);
+
+  --shadow-subtle: var(--shadow-subtle);
+  --shadow-card: var(--shadow-card);
+  --shadow-hover: var(--shadow-hover);
+  --shadow-cta: var(--shadow-cta);
+  --shadow-sheet: var(--shadow-sheet);
 }
 
 @keyframes slideInFromRight {
@@ -84,6 +105,17 @@
 }
 
 /* Mobile-Native Platform Layer */
+@layer base {
+  h1, h2, h3 {
+    font-family: var(--font-alexandria);
+  }
+}
+
+.price-num {
+  font-family: var(--font-almarai);
+  font-variant-numeric: tabular-nums;
+}
+
 html {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;

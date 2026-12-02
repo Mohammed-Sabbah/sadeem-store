@@ -516,7 +516,7 @@ export default function OrdersPage() {
 
                       <div className="text-end">
                         <span className="block text-xs text-brand-muted">المبلغ المدفوع</span>
-                        <strong className="text-base sm:text-lg font-extrabold text-brand-dark font-mono">
+                        <strong className="text-base sm:text-lg font-extrabold text-brand-dark tabular-nums">
                           <bdi>{formatPrice(parcel.total)}</bdi>
                         </strong>
                       </div>

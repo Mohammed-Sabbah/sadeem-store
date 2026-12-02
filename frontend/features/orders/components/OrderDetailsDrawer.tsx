@@ -134,13 +134,13 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
                           </>
                         )}
                       </div>
-                      <span className="text-[10px] text-brand-muted block font-mono">
+                      <span className="text-[10px] text-brand-muted block tabular-nums">
                         {item.quantity > 1 ? `${item.quantity} × ${formatPrice(item.price)}` : `الكمية: 1`}
                       </span>
                     </div>
                   </div>
 
-                  <span className="text-xs sm:text-sm font-black font-mono text-brand-dark shrink-0">
+                  <span className="text-xs sm:text-sm font-black tabular-nums text-brand-dark shrink-0">
                     {formatPrice(item.price * item.quantity)}
                   </span>
                 </div>
@@ -168,12 +168,12 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
           <div className="pt-2 border-t border-brand-border/60 space-y-1.5 text-xs">
             <div className="flex items-center justify-between text-brand-muted">
               <span>المنتجات:</span>
-              <span className="font-mono font-bold text-brand-dark">{formatPrice(order.subtotal)}</span>
+              <span className="tabular-nums font-bold text-brand-dark">{formatPrice(order.subtotal)}</span>
             </div>
 
             <div className="flex items-center justify-between text-brand-muted">
               <span>التوصيل:</span>
-              <span className="font-mono font-bold text-brand-trust">{formatPrice(order.deliveryFee)}</span>
+              <span className="tabular-nums font-bold text-brand-trust">{formatPrice(order.deliveryFee)}</span>
             </div>
 
             <div className="flex items-center justify-between text-brand-muted">
@@ -183,7 +183,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
 
             <div className="pt-2 border-t border-brand-border/60 flex items-center justify-between">
               <span className="text-sm font-black text-brand-dark">الإجمالي:</span>
-              <span className="text-base sm:text-lg font-black font-mono text-brand-primary">
+              <span className="text-base sm:text-lg font-black tabular-nums text-brand-primary">
                 {formatPrice(order.total)}
               </span>
             </div>

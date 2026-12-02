@@ -91,6 +91,8 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           hasVariantsUnderTheHood={editor.hasVariantsUnderTheHood}
           basePrice={editor.basePrice}
           setBasePrice={editor.setBasePrice}
+          baseCompareAtPrice={editor.baseCompareAtPrice}
+          setBaseCompareAtPrice={editor.setBaseCompareAtPrice}
           baseStock={editor.baseStock}
           setBaseStock={editor.setBaseStock}
           categorySupportsVariants={editor.categorySupportsVariants}
@@ -157,6 +159,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         existingRows={editor.matrix.variantsRows}
         images={editor.images}
         defaultPrice={editor.basePrice}
+        defaultCompareAtPrice={editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}
         onAddVariant={editor.matrix.handleAddSingleCustomVariant}
       />

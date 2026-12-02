@@ -14,12 +14,14 @@ interface ProductVariantModalProps {
   existingRows: VariantRowState[];
   images: string[];
   defaultPrice: number | '';
+  defaultCompareAtPrice?: number | '';
   defaultStock: number | '';
   onAddVariant: (
     attributes: Record<string, string>,
     price: number | '',
     stock: number | '',
-    image?: string
+    image?: string,
+    compareAtPrice?: number | ''
   ) => boolean;
 }
 
@@ -32,11 +34,13 @@ export function ProductVariantModal({
   existingRows,
   images,
   defaultPrice,
+  defaultCompareAtPrice = '',
   defaultStock,
   onAddVariant,
 }: ProductVariantModalProps) {
   const [attributes, setAttributes] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<number | ''>(defaultPrice);
+  const [compareAtPrice, setCompareAtPrice] = useState<number | ''>(defaultCompareAtPrice);
   const [stock, setStock] = useState<number | ''>(defaultStock || 10);
   const [image, setImage] = useState<string | undefined>(undefined);
   const [customInputMode, setCustomInputMode] = useState<Record<string, boolean>>({});
@@ -55,11 +59,17 @@ export function ProductVariantModal({
       )
     );
 
+  const hasInvalidCompareAt =
+    compareAtPrice !== '' &&
+    price !== '' &&
+    Number(compareAtPrice) <= Number(price);
+
   const canSubmit =
     requiredKeys.length > 0 &&
     requiredKeys.every((k) => attributes[k] && attributes[k].trim()) &&
     price !== '' &&
     Number(price) > 0 &&
+    !hasInvalidCompareAt &&
     stock !== '' &&
     Number(stock) >= 0 &&
     !isDuplicate;
@@ -68,7 +78,7 @@ export function ProductVariantModal({
     e.preventDefault();
     if (!canSubmit) return;
 
-    const success = onAddVariant(attributes, price, stock, image);
+    const success = onAddVariant(attributes, price, stock, image, compareAtPrice);
     if (success) {
       onClose();
     }
@@ -170,8 +180,8 @@ export function ProductVariantModal({
             })}
           </div>
 
-          {/* Price & Stock */}
-          <div className="grid grid-cols-2 gap-3 pt-1">
+          {/* Price, CompareAtPrice & Stock */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-brand-dark">السعر (₪) *</label>
               <div className="relative">
@@ -189,6 +199,29 @@ export function ProductVariantModal({
                   ₪
                 </span>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-brand-dark">قبل الخصم (₪)</label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="اختياري"
+                  value={compareAtPrice}
+                  onChange={(e) => setCompareAtPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                  className="w-full h-9 px-3 pl-7 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary tabular-nums"
+                />
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-muted">
+                  ₪
+                </span>
+              </div>
+              {hasInvalidCompareAt && (
+                <p className="text-[10px] font-bold text-red-600">
+                  يجب أن يكون أكبر من السعر
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">

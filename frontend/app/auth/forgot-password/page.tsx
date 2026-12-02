@@ -178,7 +178,7 @@ function ForgotPasswordContent() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 inset-inline-end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 text-xs font-bold text-brand-primary-hover cursor-pointer"
+                className="absolute inset-y-0 end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 text-xs font-bold text-brand-primary-hover cursor-pointer"
               >
                 {showPassword ? 'إخفاء' : 'إظهار'}
               </button>

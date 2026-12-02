@@ -133,10 +133,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
     if (loadedVariants.length > 0) {
       setBasePrice(loadedVariants[0].price !== undefined ? loadedVariants[0].price : '');
+      setBaseCompareAtPrice((loadedVariants[0] as any).compareAtPrice ? Number((loadedVariants[0] as any).compareAtPrice) : '');
       setBaseStock(loadedVariants[0].stock !== undefined ? loadedVariants[0].stock : 10);
     } else {
       const fallbackPrice = (prod as any).price !== undefined ? (prod as any).price : prod.minPrice;
       setBasePrice(fallbackPrice !== undefined ? fallbackPrice : '');
+      setBaseCompareAtPrice((prod as any).compareAtPrice ? Number((prod as any).compareAtPrice) : '');
       setBaseStock(prod.totalStock !== undefined ? prod.totalStock : 10);
     }
   }, [mode, productDetailQuery.data]);
@@ -196,6 +198,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         matrixHook.activeOptionKeys.length > 0 ||
         matrixHook.variantsRows.length > 0 ||
         basePrice !== '' ||
+        baseCompareAtPrice !== '' ||
         baseStock !== 10
       );
     }
@@ -234,6 +237,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       if (rawDbVariants.length > 0) {
         const v = rawDbVariants[0];
         if (Number(basePrice) !== Number(v.price)) return true;
+        if (Number(baseCompareAtPrice || 0) !== Number((v as any).compareAtPrice || 0)) return true;
         if (Number(baseStock) !== Number(v.stock)) return true;
       } else {
         const fallbackPrice = (product as any).price ?? product.minPrice ?? 0;
@@ -251,6 +255,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       if (!originalVar) return true;
 
       if (Number(row.price) !== Number(originalVar.price)) return true;
+      if (Number(row.compareAtPrice || 0) !== Number((originalVar as any).compareAtPrice || 0)) return true;
       if (Number(row.stock) !== Number(originalVar.stock)) return true;
 
       const rowStatus = row.status === 'inActive' ? 'inActive' : 'active';
@@ -276,6 +281,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     mediaHook.images,
     mediaHook.imageFiles,
     basePrice,
+    baseCompareAtPrice,
     baseStock,
     deletedDbIds,
     matrixHook.activeOptionKeys,
@@ -328,6 +334,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         toast.error('المخزون غير صالح', 'حدد كمية المخزون المتوفرة.');
         return;
       }
+      if (baseCompareAtPrice !== '' && Number(baseCompareAtPrice) <= Number(basePrice)) {
+        const msg = 'السعر قبل الخصم يجب أن يكون أكبر من سعر البيع الحالي.';
+        setErrorMessage(msg);
+        toast.error('خطأ في السعر قبل الخصم', msg);
+        return;
+      }
     } else {
       // Validation for variants table
       for (const row of matrixHook.variantsRows) {
@@ -338,6 +350,15 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
           const msg = `يرجى تحديد سعر بيع صحيح للصنف (${label}).`;
           setErrorMessage(msg);
           toast.error('خطأ في السعر', msg);
+          return;
+        }
+        if (row.compareAtPrice !== '' && row.compareAtPrice !== undefined && Number(row.compareAtPrice) <= Number(row.price)) {
+          const label = Object.entries(row.attributes)
+            .map(([k, v]) => `${getAttributeDisplayName(k)}: ${v}`)
+            .join(' / ');
+          const msg = `السعر قبل الخصم يجب أن يكون أكبر من سعر البيع للصنف (${label}).`;
+          setErrorMessage(msg);
+          toast.error('خطأ في السعر قبل الخصم', msg);
           return;
         }
         if (row.stock === '' || Number(row.stock) < 0) {
@@ -412,8 +433,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     description,
     setDescription,
     basePrice,
-    setBasePrice,
     baseCompareAtPrice,
+    setBasePrice,
     setBaseCompareAtPrice,
     baseStock,
     setBaseStock,

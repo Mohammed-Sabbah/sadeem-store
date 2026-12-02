@@ -132,7 +132,7 @@ function RegisterForm() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                className="absolute inset-y-0 inset-inline-end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 rounded-[8px] text-xs font-bold text-brand-primary-hover hover:text-brand-dark cursor-pointer"
+                className="absolute inset-y-0 end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 rounded-[8px] text-xs font-bold text-brand-primary-hover hover:text-brand-dark cursor-pointer"
               >
                 {showPassword ? 'إخفاء' : 'إظهار'}
               </button>
@@ -162,7 +162,7 @@ function RegisterForm() {
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 aria-label={showConfirmPassword ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'}
-                className="absolute inset-y-0 inset-inline-end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 rounded-[8px] text-xs font-bold text-brand-primary-hover hover:text-brand-dark cursor-pointer"
+                className="absolute inset-y-0 end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 rounded-[8px] text-xs font-bold text-brand-primary-hover hover:text-brand-dark cursor-pointer"
               >
                 {showConfirmPassword ? 'إخفاء' : 'إظهار'}
               </button>

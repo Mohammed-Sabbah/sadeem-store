@@ -7,6 +7,13 @@ import type { Product } from '@/types';
 import type { CatalogProduct } from '@/features/catalog/catalog.service';
 import { useCart } from '@/context/CartContext';
 import { useToast } from '@/components/ui/toast';
+import { Badge } from '@/components/ui/badge';
+import {
+  IconHeart,
+  IconShoppingBag,
+  IconStar,
+  IconChevronLeft,
+} from '@/components/ui/icons';
 
 interface ProductCardProps {
   product: Product | CatalogProduct;
@@ -14,6 +21,25 @@ interface ProductCardProps {
   showWishlist?: boolean;
   onRemoveFromWishlist?: (productId: string) => void;
 }
+
+const SWATCH_HEX_MAP: Record<string, string> = {
+  زيتوني: '#565A33',
+  طيني: '#A65F3C',
+  أسود: '#1E1F29',
+  رمادي: '#717481',
+  أبيض: '#FFFFFF',
+  رملي: '#D6C6B2',
+  بيج: '#E6DCCB',
+  بني: '#6E4730',
+  كحلي: '#1F2A44',
+  أزرق: '#2563EB',
+  أخضر: '#15803D',
+  أحمر: '#B91C1C',
+  وردي: '#DB2777',
+  بنفسجي: '#7253E8',
+  عسلي: '#B8621B',
+  ذهبي: '#B08D57',
+};
 
 function isCatalogProduct(product: Product | CatalogProduct): product is CatalogProduct {
   return 'variants' in product && Array.isArray(product.variants);
@@ -31,6 +57,8 @@ export function ProductCard({
   const [isWished, setIsWished] = useState(isWishlistPage);
   const [imgFailed, setImgFailed] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [activeColor, setActiveColor] = useState<string | null>(null);
 
   const catalogProduct = isCatalogProduct(product) ? product : null;
   const availableVariants = catalogProduct
@@ -39,26 +67,39 @@ export function ProductCard({
   const hasOptions = catalogProduct
     ? !catalogProduct.isSimple && catalogProduct.variants.length > 0
     : false;
-  const optionCount = availableVariants.length > 0 ? availableVariants.length : (catalogProduct?.variants.length ?? 0);
+  const optionCount =
+    availableVariants.length > 0
+      ? availableVariants.length
+      : catalogProduct?.variants.length ?? 0;
+
+  // Determine lowest priced available variant cleanly
+  const minAvailableVariant =
+    availableVariants
+      .filter((v) => Number(v.price) > 0)
+      .sort((a, b) => Number(a.price) - Number(b.price))[0] ||
+    catalogProduct?.variants[0] ||
+    null;
 
   const priceSet = new Set(
     availableVariants.map((v) => v.price).filter((p) => Number.isFinite(p) && p > 0)
   );
   const priceVaries = hasOptions && priceSet.size > 1;
-  const displayPrice = priceSet.size > 0 ? Math.min(...priceSet) : product.price;
+  const displayPrice =
+    priceSet.size > 0 ? Math.min(...priceSet) : product.price;
 
+  const compareAtPrice =
+    minAvailableVariant?.compareAtPrice ?? product.originalPrice ?? null;
   const hasDiscount =
-    !hasOptions &&
-    typeof product.originalPrice === 'number' &&
-    product.originalPrice > displayPrice &&
-    displayPrice >= 0;
-  const discountPercent = hasDiscount && product.originalPrice
-    ? Math.round(((product.originalPrice - displayPrice) / product.originalPrice) * 100)
+    typeof compareAtPrice === 'number' &&
+    compareAtPrice > displayPrice &&
+    displayPrice > 0;
+  const discountPercent = hasDiscount
+    ? Math.round(((compareAtPrice - displayPrice) / compareAtPrice) * 100)
     : 0;
 
   const optionsLabel =
     optionCount === 1
-      ? 'خيار واحد متاح'
+      ? 'خيار واحد'
       : optionCount === 2
       ? 'خياران متاحان'
       : `${optionCount} خيارات متاحة`;
@@ -69,6 +110,27 @@ export function ProductCard({
     product.rating > 0 &&
     (product.reviewsCount ?? 0) > 0;
 
+  const totalStock = catalogProduct?.stock ?? (product.inStock ? 99 : 0);
+  const isLowStock = product.inStock && totalStock > 0 && totalStock <= 5;
+
+  const colorEntries = catalogProduct
+    ? Object.entries(catalogProduct.colorImageMap || {})
+    : [];
+  const gallery =
+    catalogProduct?.gallery || product.gallery || [];
+  const baseImage =
+    (product.image && product.image.trim()) || '/placeholder_product.svg';
+  const secondaryImage =
+    gallery.find((src) => src && src !== baseImage) || null;
+  const activeColorImage =
+    activeColor && catalogProduct?.colorImageMap?.[activeColor]
+      ? catalogProduct.colorImageMap[activeColor]
+      : null;
+
+  const displayImage =
+    activeColorImage ||
+    (isHovered && secondaryImage ? secondaryImage : baseImage);
+
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -76,9 +138,15 @@ export function ProductCard({
 
     setIsAdding(true);
     try {
-      const result = await addToCart(product, 1, undefined, undefined, product.variantId);
+      const result = await addToCart(
+        product,
+        1,
+        undefined,
+        undefined,
+        product.variantId
+      );
       if (result.success) {
-        success('✓ أضيف إلى السلة', product.title, {
+        success('أضيف إلى السلة', product.title, {
           label: 'عرض السلة',
           onClick: () => router.push('/cart'),
         });
@@ -102,12 +170,15 @@ export function ProductCard({
 
   const activeWish = isWishlistPage ? true : isWished;
   const productHref = `/product/${product.id}`;
-  const imgSrc = (product.image && product.image.trim()) || '/placeholder_product.svg';
 
   return (
-    <article className="group min-w-0 bg-white border border-brand-border rounded-[14px] overflow-hidden flex flex-col text-right transition-colors hover:border-brand-primary/50">
-      {/* Thumbnail Stage (Square 1:1 with object-contain per Demo IMG-03 / CARD-03) */}
-      <div className="relative aspect-square shrink-0 w-full overflow-hidden bg-[#F0EFF4]">
+    <article
+      className="group min-w-0 bg-brand-surface border border-brand-border rounded-card overflow-hidden flex flex-col text-right transition-all duration-200 hover:border-brand-primary-border hover:shadow-card"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {/* Thumbnail Stage (1:1 aspect ratio) */}
+      <div className="relative aspect-square shrink-0 w-full overflow-hidden bg-brand-surface-alt">
         <Link
           href={productHref}
           className="block w-full h-full focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:-outline-offset-2"
@@ -116,7 +187,7 @@ export function ProductCard({
           {!imgFailed ? (
             <img
               className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
-              src={imgSrc}
+              src={displayImage}
               alt={product.title}
               width={400}
               height={400}
@@ -131,34 +202,46 @@ export function ProductCard({
           )}
         </Link>
 
-        {/* Out-of-stock overlay badge */}
+        {/* Out-of-stock overlay */}
         {!product.inStock && (
-          <div className="absolute inset-0 bg-white/55 flex items-center justify-center pointer-events-none">
-            <span className="text-xs font-bold text-brand-muted bg-white px-3 py-1 rounded-full border border-brand-border">
+          <div className="absolute inset-0 bg-brand-surface/65 flex items-center justify-center pointer-events-none">
+            <Badge variant="neutral" size="sm" className="bg-brand-surface shadow-subtle">
               نفد المخزون
-            </span>
+            </Badge>
           </div>
         )}
 
-        {/* Discount Badge (Rose DES-04) */}
-        {hasDiscount && discountPercent > 0 && (
-          <span className="absolute top-2 inset-inline-start-2 z-10 max-w-[calc(100%-64px)] px-1.5 py-0.5 rounded-[6px] bg-brand-rose-soft text-brand-rose text-[10px] font-extrabold leading-[1.6] select-none pointer-events-none">
-            خصم {discountPercent}%
-          </span>
-        )}
+        {/* Top-Start Badges Stack: Discount + Featured */}
+        <div className="absolute top-2 start-2 z-10 flex flex-col items-start gap-1 max-w-[calc(100%-56px)] pointer-events-none">
+          {hasDiscount && discountPercent > 0 && (
+            <Badge variant="discount" shape="chip" size="sm" className="font-extrabold">
+              خصم {discountPercent}%
+            </Badge>
+          )}
+          {product.isFeatured && !hasDiscount && (
+            <Badge variant="primary" shape="chip" size="sm">
+              الأكثر طلباً
+            </Badge>
+          )}
+        </div>
 
-        {/* Option Count Pill (CARD-03: shows count, selection lives on product page) */}
+        {/* Option Count Chip (for products with multiple variants) */}
         {hasOptions && product.inStock && optionCount > 0 && (
-          <span className="absolute bottom-2 inset-inline-start-2 z-10 max-w-[calc(100%-24px)] px-2 py-0.5 rounded-[6px] bg-brand-primary-soft border border-brand-primary text-brand-primary-hover text-[10px] font-bold leading-[1.6] pointer-events-none truncate">
+          <Badge
+            variant="primary"
+            shape="chip"
+            size="sm"
+            className="absolute bottom-2 start-2 z-10 max-w-[calc(100%-24px)] truncate pointer-events-none"
+          >
             {optionsLabel}
-          </span>
+          </Badge>
         )}
 
-        {/* Wishlist Toggle (44x44px touch target, 32px inner visual circle) */}
+        {/* Wishlist Toggle (44x44 touch target) */}
         {showWishlist && (
           <button
             type="button"
-            className="absolute top-1 inset-inline-end-1 z-10 w-[44px] h-[44px] grid place-items-center bg-transparent border-0 cursor-pointer group/fav"
+            className="absolute top-1 end-1 z-10 w-[44px] h-[44px] grid place-items-center bg-transparent border-0 cursor-pointer group/fav"
             aria-label={
               isWishlistPage
                 ? `إزالة ${product.title} من المفضلة`
@@ -171,47 +254,41 @@ export function ProductCard({
               className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
                 activeWish
                   ? 'bg-brand-rose-soft border-brand-rose text-brand-rose'
-                  : 'bg-white border-brand-border text-brand-muted group-hover/fav:text-brand-rose group-hover/fav:border-[#E6B2BF]'
+                  : 'bg-brand-surface border-brand-border text-brand-muted group-hover/fav:text-brand-rose group-hover/fav:border-brand-rose-border'
               }`}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill={activeWish ? 'currentColor' : 'none'}
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
-              </svg>
+              <IconHeart size={16} filled={activeWish} aria-hidden="true" />
             </span>
           </button>
         )}
       </div>
 
-      {/* Product Content */}
+      {/* Product Body */}
       <div className="p-2.5 min-[801px]:p-3 flex flex-col flex-1 min-w-0 gap-1">
-        {/* Title: 1-line truncated on <=800px, 2-line clamped on desktop */}
-        <h3 className="m-0 font-almarai text-[13px] min-[801px]:text-[14px] font-bold leading-[1.65] text-brand-dark">
+        {/* Title */}
+        <h3 className="m-0 font-almarai text-[13px] min-[801px]:text-[14px] font-bold leading-[1.6] text-brand-dark">
           <Link
             href={productHref}
             title={product.title}
-            className="block truncate min-[801px]:whitespace-normal min-[801px]:line-clamp-2 min-[801px]:min-h-[3.3em] text-inherit hover:text-brand-primary transition-colors no-underline"
+            className="block truncate min-[801px]:whitespace-normal min-[801px]:line-clamp-2 min-[801px]:min-h-[3.2em] text-inherit hover:text-brand-primary transition-colors no-underline"
           >
             {product.title}
           </Link>
         </h3>
 
-        {/* Merchant Row */}
+        {/* Store / Vendor Row */}
         <p
-          className="m-0 text-[11px] leading-[1.7] text-[#494B60] truncate"
-          title={product.isAnonymousVendor ? 'توريد مباشر وموثق عبر سَدِيم' : product.vendor?.name}
+          className="m-0 text-[11px] leading-[1.6] text-brand-muted truncate"
+          title={
+            product.isAnonymousVendor
+              ? 'توريد مباشر وموثق عبر سَدِيم'
+              : product.vendor?.name
+          }
         >
           {product.isAnonymousVendor ? (
-            <span className="text-brand-trust font-bold">توريد مباشر وموثق عبر سَدِيم</span>
+            <span className="text-brand-trust font-bold">
+              توريد مباشر وموثق عبر سَدِيم
+            </span>
           ) : (
             <span>
               {product.vendor?.name || 'متجر معتمد'}
@@ -220,37 +297,89 @@ export function ProductCard({
           )}
         </p>
 
-        {/* Rating Row (Always reserves 22px height for grid alignment) */}
-        {hasRating ? (
-          <p
-            className="m-0 h-[22px] min-h-[22px] flex items-center gap-1 text-[11px] leading-[1.6] text-brand-muted whitespace-nowrap"
-            aria-label={`التقييم ${product.rating?.toFixed(1)} من 5، من ${product.reviewsCount} مراجعة`}
-          >
-            <span className="text-brand-primary text-[13px]" aria-hidden="true">★</span>
-            <bdi className="font-bold text-brand-dark">{product.rating?.toFixed(1)}</bdi>
-            <span>(<bdi>{product.reviewsCount}</bdi>)</span>
-          </p>
-        ) : (
-          <p className="m-0 h-[22px] min-h-[22px] flex items-center text-[11px] leading-[1.6] text-brand-muted whitespace-nowrap">
-            لا تقييمات بعد
-          </p>
+        {/* Color Swatches Preview (when product has >= 2 colors) */}
+        {colorEntries.length > 1 && (
+          <div className="flex items-center gap-1.5 pt-0.5 min-h-[20px]">
+            {colorEntries.slice(0, 4).map(([colorName]) => {
+              const hex = SWATCH_HEX_MAP[colorName] || '#9CA3AF';
+              const isSelected = activeColor === colorName;
+              return (
+                <button
+                  key={colorName}
+                  type="button"
+                  title={colorName}
+                  aria-label={`معاينة لون ${colorName}`}
+                  aria-pressed={isSelected}
+                  onMouseEnter={() => {
+                    setImgFailed(false);
+                    setActiveColor(colorName);
+                  }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setImgFailed(false);
+                    setActiveColor((prev) =>
+                      prev === colorName ? null : colorName
+                    );
+                  }}
+                  style={{ backgroundColor: hex }}
+                  className={`w-3.5 h-3.5 rounded-full border transition-transform cursor-pointer p-0 ${
+                    isSelected
+                      ? 'ring-2 ring-brand-primary ring-offset-1 border-brand-primary scale-110'
+                      : 'border-brand-border hover:scale-110'
+                  }`}
+                />
+              );
+            })}
+            {colorEntries.length > 4 && (
+              <span className="text-[10px] text-brand-muted font-bold">
+                +{colorEntries.length - 4}
+              </span>
+            )}
+          </div>
         )}
 
-        {/* Buy Area: Price + Compact Action */}
-        <div className="mt-auto pt-1.5 flex items-center gap-1.5">
+        {/* Fixed-Height Positive Signal Row (Rating -> Low Stock -> Featured -> Category) */}
+        <div className="h-[22px] min-h-[22px] flex items-center text-[11px] leading-[1.6] whitespace-nowrap truncate">
+          {hasRating ? (
+            <span
+              className="inline-flex items-center gap-1 text-brand-muted"
+              aria-label={`التقييم ${product.rating?.toFixed(1)} من 5، من ${product.reviewsCount} مراجعة`}
+            >
+              <IconStar size={12} className="text-brand-primary" aria-hidden="true" />
+              <bdi className="font-bold text-brand-dark tabular-nums">
+                {product.rating?.toFixed(1)}
+              </bdi>
+              <span className="tabular-nums">(<bdi>{product.reviewsCount}</bdi>)</span>
+            </span>
+          ) : isLowStock ? (
+            <span className="text-brand-warning font-bold">
+              متبقٍ {totalStock} فقط
+            </span>
+          ) : product.isFeatured ? (
+            <span className="text-brand-primary-hover font-bold">
+              اختيار سَدِيم المميّز
+            </span>
+          ) : product.category ? (
+            <span className="text-brand-subtle truncate">{product.category}</span>
+          ) : null}
+        </div>
+
+        {/* Buy Area: Price + Touch-Safe Action */}
+        <div className="mt-auto pt-1.5 flex items-center justify-between flex-wrap gap-1.5">
           <div className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5 gap-y-0">
             {priceVaries && (
               <span className="text-[10px] text-brand-muted font-medium">من</span>
             )}
-            <strong className="text-[15px] min-[360px]:text-[17px] leading-[1.5] font-extrabold text-brand-dark">
+            <strong className="text-[15px] min-[360px]:text-[17px] leading-[1.4] font-extrabold text-brand-dark tabular-nums whitespace-nowrap">
               <bdi>{displayPrice.toLocaleString('en-US')} ₪</bdi>
             </strong>
-            {hasDiscount && product.originalPrice && (
+            {hasDiscount && compareAtPrice && (
               <del
-                className="text-[11px] leading-[1.5] text-brand-muted"
-                aria-label={`السعر السابق ${product.originalPrice} شيكل`}
+                className="text-[11px] leading-[1.4] text-brand-muted tabular-nums whitespace-nowrap"
+                aria-label={`السعر السابق ${compareAtPrice} شيكل`}
               >
-                <bdi>{product.originalPrice.toLocaleString('en-US')} ₪</bdi>
+                <bdi>{compareAtPrice.toLocaleString('en-US')} ₪</bdi>
               </del>
             )}
           </div>
@@ -259,7 +388,7 @@ export function ProductCard({
             <button
               type="button"
               disabled
-              className="shrink-0 min-h-[44px] px-2.5 rounded-[8px] border border-brand-border bg-[#F0F1F5] text-brand-muted text-[11px] font-bold cursor-not-allowed"
+              className="shrink-0 min-h-[44px] px-3 rounded-btn border border-brand-border bg-brand-bg text-brand-muted text-xs font-bold cursor-not-allowed"
             >
               نفد
             </button>
@@ -267,12 +396,10 @@ export function ProductCard({
             <Link
               href={productHref}
               aria-label={`عرض خيارات ${product.title}`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-[8px] border border-[#D6CCFA] bg-brand-primary-soft hover:bg-brand-primary text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] font-bold transition-colors no-underline"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-brand-primary-border bg-brand-primary-soft hover:bg-brand-primary text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] sm:text-xs font-bold transition-colors no-underline"
             >
               <span>عرض</span>
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M19 12H5m7-7-7 7 7 7" />
-              </svg>
+              <IconChevronLeft size={15} className="shrink-0" aria-hidden="true" />
             </Link>
           ) : (
             <button
@@ -280,13 +407,9 @@ export function ProductCard({
               disabled={isAdding}
               onClick={handleAddToCart}
               aria-label={`أضف للسلة: ${product.title}`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-[8px] border border-[#D6CCFA] bg-brand-primary-soft hover:bg-brand-primary active:bg-brand-primary-hover text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-brand-primary-border bg-brand-primary-soft hover:bg-brand-primary active:bg-brand-primary-hover text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] sm:text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
             >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M3 3h2l2.5 11.5A2 2 0 0 0 9.5 16H18a2 2 0 0 0 2-1.6L21 7H6" />
-                <circle cx="10" cy="20" r="1" />
-                <circle cx="18" cy="20" r="1" />
-              </svg>
+              <IconShoppingBag size={15} className="shrink-0" aria-hidden="true" />
               <span>أضف</span>
             </button>
           )}

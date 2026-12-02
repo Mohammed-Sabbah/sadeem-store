@@ -108,7 +108,7 @@ async function upsertStore(spec) {
     );
 }
 
-async function upsertProductWithVariants({ storeId, categoryId, title, description, images, variants }) {
+async function upsertProductWithVariants({ storeId, categoryId, title, description, images, variants, isFeatured = false, soldCount = 0 }) {
     let product = await Product.findOne({ storeId, title, isDeleted: false });
     if (!product) {
         product = await Product.create({
@@ -119,6 +119,8 @@ async function upsertProductWithVariants({ storeId, categoryId, title, descripti
             images,
             status: STATUS.ACTIVE,
             approveStatus: APPROVE_STATUS.APPROVED,
+            isFeatured,
+            soldCount,
             isDeleted: false,
         });
     } else {
@@ -127,6 +129,8 @@ async function upsertProductWithVariants({ storeId, categoryId, title, descripti
         product.images = images;
         product.status = STATUS.ACTIVE;
         product.approveStatus = APPROVE_STATUS.APPROVED;
+        product.isFeatured = isFeatured;
+        product.soldCount = soldCount;
         await product.save();
     }
 
@@ -147,6 +151,7 @@ async function upsertProductWithVariants({ storeId, categoryId, title, descripti
                 productId: product._id,
                 attributes: vSpec.attributes || {},
                 price: vSpec.price,
+                compareAtPrice: vSpec.compareAtPrice ?? null,
                 stock: vSpec.stock,
                 image: vSpec.image || images[0] || '/placeholder_product.svg',
                 status: vSpec.status || STATUS.ACTIVE,
@@ -155,6 +160,7 @@ async function upsertProductWithVariants({ storeId, categoryId, title, descripti
             });
         } else {
             variant.price = vSpec.price;
+            variant.compareAtPrice = vSpec.compareAtPrice ?? null;
             variant.stock = vSpec.stock;
             variant.image = vSpec.image || images[0] || '/placeholder_product.svg';
             variant.status = vSpec.status || STATUS.ACTIVE;
@@ -387,12 +393,15 @@ async function seed() {
         storeId: storeEnergy._id,
         categoryId: categoriesMap.energy._id,
         title: 'محطة طاقة محمولة 1200W',
+        isFeatured: true,
+        soldCount: 18,
         description: 'محطة طاقة محمولة بقدرة 1200 واط للاستخدام في البيت أو أثناء التنقّل، مزودة بمخارج AC وUSB-C عالية الكفاءة.',
         images: ['/images/seed/power-station.png', '/canaan_power_station_1788773915636.jpg'],
         variants: [
             {
                 attributes: { capacity: '1200W' },
                 price: 1480,
+                compareAtPrice: 1690,
                 stock: 8,
                 image: '/images/seed/power-station.png',
             },
@@ -447,7 +456,8 @@ async function seed() {
             {
                 attributes: {},
                 price: 65,
-                stock: 18,
+                compareAtPrice: 80,
+                stock: 4,
                 image: '/images/seed/lantern.webp',
             },
         ],
@@ -457,6 +467,8 @@ async function seed() {
         storeId: storeOlive._id,
         categoryId: categoriesMap.food._id,
         title: 'زيت زيتون بلدي بكر ممتاز',
+        isFeatured: true,
+        soldCount: 27,
         description: 'زيت زيتون عصرة أولى من أشجار الوسطى بنكهة أصيلة وحموضة منخفضة، معبأ بإحكام.',
         images: ['/images/seed/olive-oil.png', '/canaan_olive_amphora_1788773956733.jpg'],
         variants: [
@@ -501,6 +513,8 @@ async function seed() {
         storeId: storeFashion._id,
         categoryId: categoriesMap.fashion._id,
         title: 'هودي قطني بغطاء رأس',
+        isFeatured: true,
+        soldCount: 34,
         description: 'هودي قطني دافئ بقبعة وجيب أمامي مريح، متوفر بألوان هادئة ومقاسات متعددة مع حق القياس عند الاستلام.',
         images: [
             '/images/seed/hoodie-olive.png',
@@ -509,9 +523,9 @@ async function seed() {
             '/canaan_product_hoodie_detail.jpg',
         ],
         variants: [
-            { attributes: { color: 'زيتوني', size: 'M' }, price: 95, stock: 6, image: '/canaan_product_hoodie_olive.jpg' },
-            { attributes: { color: 'زيتوني', size: 'L' }, price: 105, stock: 4, image: '/canaan_product_hoodie_olive.jpg' },
-            { attributes: { color: 'طيني', size: 'M' }, price: 95, stock: 5, image: '/canaan_product_hoodie_clay.jpg' },
+            { attributes: { color: 'زيتوني', size: 'M' }, price: 95, compareAtPrice: 120, stock: 6, image: '/canaan_product_hoodie_olive.jpg' },
+            { attributes: { color: 'زيتوني', size: 'L' }, price: 105, compareAtPrice: 130, stock: 4, image: '/canaan_product_hoodie_olive.jpg' },
+            { attributes: { color: 'طيني', size: 'M' }, price: 95, compareAtPrice: 120, stock: 5, image: '/canaan_product_hoodie_clay.jpg' },
             { attributes: { color: 'طيني', size: 'L' }, price: 105, stock: 3, image: '/canaan_product_hoodie_clay.jpg' },
             { attributes: { color: 'أسود', size: 'L' }, price: 105, stock: 0, image: '/canaan_product_hoodie_detail.jpg' },
             { attributes: { color: 'رمادي', size: 'XL' }, price: 115, stock: 2, image: '/images/seed/hoodie-olive.png' },
@@ -548,7 +562,7 @@ async function seed() {
         description: 'طبق تقديم فخاري فاخر بمقاس واسع للمائدة والضيافة العائلية.',
         images: ['/images/seed/platter.webp'],
         variants: [
-            { attributes: {}, price: 58, stock: 9, image: '/images/seed/platter.webp' },
+            { attributes: {}, price: 58, compareAtPrice: 70, stock: 3, image: '/images/seed/platter.webp' },
         ],
     }));
 

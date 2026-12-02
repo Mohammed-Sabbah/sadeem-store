@@ -260,7 +260,7 @@ export function HeroSlider() {
           type="button"
           onClick={() => goToSlide(activeSlide - 1)}
           aria-label="الشريحة السابقة"
-          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 inset-inline-start-3 z-20 w-[44px] h-[44px] rounded-full border border-brand-border bg-white text-brand-primary-hover hover:bg-brand-primary-soft hover:border-brand-primary transition-colors cursor-pointer"
+          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 start-3 z-20 w-[44px] h-[44px] rounded-full border border-brand-border bg-white text-brand-primary-hover hover:bg-brand-primary-soft hover:border-brand-primary transition-colors cursor-pointer"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m9 5 7 7-7 7" />
@@ -270,7 +270,7 @@ export function HeroSlider() {
           type="button"
           onClick={() => goToSlide(activeSlide + 1)}
           aria-label="الشريحة التالية"
-          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 inset-inline-end-3 z-20 w-[44px] h-[44px] rounded-full border border-brand-border bg-white text-brand-primary-hover hover:bg-brand-primary-soft hover:border-brand-primary transition-colors cursor-pointer"
+          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 end-3 z-20 w-[44px] h-[44px] rounded-full border border-brand-border bg-white text-brand-primary-hover hover:bg-brand-primary-soft hover:border-brand-primary transition-colors cursor-pointer"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m15 5-7 7 7 7" />

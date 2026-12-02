@@ -22,6 +22,8 @@ export interface Product {
   isAnonymousVendor?: boolean;
   variantId?: string;
   variantAttributes?: Record<string, string>;
+  isFeatured?: boolean;
+  soldCount?: number;
   createdAt?: string;
 }
 

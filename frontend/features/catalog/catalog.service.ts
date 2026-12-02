@@ -55,6 +55,7 @@ export interface ApiProduct {
   };
   isAnonymousVendor?: boolean;
   isFeatured?: boolean;
+  soldCount?: number;
   status?: 'active' | 'inActive';
   approveStatus?: 'pending' | 'approved' | 'rejected';
   variants?: ApiVariant[];
@@ -233,8 +234,13 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
 
   const store = typeof product.storeId === 'object' ? product.storeId : null;
 
-  const price = available.price || (product as any).minPrice || 0;
-  const compareAtPrice = available.compareAtPrice ?? (product as any).compareAtPrice ?? null;
+  const cheapestAvailable =
+    variants
+      .filter((v) => (Number(v.stock) || 0) > 0 && Number(v.price) > 0)
+      .sort((a, b) => Number(a.price) - Number(b.price))[0] || available;
+  const price = cheapestAvailable.price || (product as any).minPrice || 0;
+  const compareAtPrice = cheapestAvailable.compareAtPrice ?? available.compareAtPrice ?? (product as any).compareAtPrice ?? null;
+
   const originalPrice = compareAtPrice && compareAtPrice > price ? compareAtPrice : undefined;
   const discountAmount = originalPrice ? Math.round(originalPrice - price) : undefined;
   const totalStock = variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
@@ -266,6 +272,8 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     variantDefinitions: definitions,
     colorImageMap,
     isSimple,
+    isFeatured: Boolean(product.isFeatured),
+    soldCount: Number(product.soldCount) || 0,
     isAnonymousVendor: Boolean(product.isAnonymousVendor),
     rating: (product as any).ratingsAverage || 0,
     reviewsCount: (product as any).ratingsQuantity || 0,

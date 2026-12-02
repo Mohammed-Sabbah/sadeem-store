@@ -37,7 +37,7 @@ const validateCreateProduct = [
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Product data must be an object');
         }
-        const allowedFields = ['title', 'description', 'categoryId', 'images', 'price', 'stock', 'variants'];
+        const allowedFields = ['title', 'description', 'categoryId', 'images', 'price', 'compareAtPrice', 'stock', 'variants'];
         if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
             throw new Error('Product contains unsupported fields');
         }
@@ -97,7 +97,7 @@ const validateCreateProduct = [
                 throw new Error('Each variant must be an object');
             }
             const unsupportedFields = Object.keys(value)
-                .filter((field) => !['attributes', 'price', 'stock', 'image'].includes(field));
+                .filter((field) => !['attributes', 'price', 'compareAtPrice', 'stock', 'image'].includes(field));
             if (unsupportedFields.length) {
                 throw new Error(`Variant contains unsupported fields: ${unsupportedFields.join(', ')}`);
             }
@@ -124,6 +124,11 @@ const validateCreateProduct = [
         .if((_, { req }) => !Array.isArray(req.body.variants) || req.body.variants.length === 0)
         .isFloat({ min: 0.01 })
         .withMessage('Price must be greater than zero')
+        .toFloat(),
+    body('compareAtPrice')
+        .optional({ nullable: true })
+        .isFloat({ min: 0.01 })
+        .withMessage('Compare-at price must be greater than zero')
         .toFloat(),
     body('stock')
         .if((_, { req }) => !Array.isArray(req.body.variants) || req.body.variants.length === 0)

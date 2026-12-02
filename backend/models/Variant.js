@@ -13,6 +13,7 @@ const variantSchema = new mongoose.Schema(
             of: mongoose.Schema.Types.Mixed,
             default: {},
         },
+        compareAtPrice: { type: Number, default: null, min: 0.01 },
         price: {
             type: Number,
             required: true,

@@ -188,7 +188,12 @@
   --shadow-sheet: 0 -12px 32px rgba(23, 23, 42, 0.16);
   --sd-backdrop: rgba(23, 23, 42, 0.50);
 
+  /* مقاسات الهيكل العام (Single Source of Truth) */
+  --bottom-nav-height: 64px;
+
   /* طبقات العرض (Z-Index Scale — Single Source of Truth) */
+  --z-header: 60;
+  --z-bottom-nav: 70;
   --z-drawer: 80;
   --z-modal: 90;
   --z-toast: 120;

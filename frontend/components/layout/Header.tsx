@@ -1,11 +1,102 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
+import { DESKTOP_NAV_ITEMS, SITE_BRAND, isTransactionalPath } from '@/config/siteConfig';
+import {
+  IconCheck,
+  IconChevronRight,
+  IconHeart,
+  IconSearch,
+  IconShieldCheck,
+  IconShoppingCart,
+  IconStore,
+  IconUser,
+  IconWallet,
+  IconX,
+  IconZap,
+} from '@/components/ui/icons';
+
+function HeaderSearchInput({
+  initialValue,
+  isMobileCompact,
+  onSearch,
+}: {
+  initialValue: string;
+  isMobileCompact: boolean;
+  onSearch: (query: string) => void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSearch(value.trim());
+  };
+
+  const handleClear = () => {
+    setValue('');
+    inputRef.current?.focus();
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      role="search"
+      className={`flex items-center gap-2 w-full min-w-0 bg-[var(--brand-surface)] text-[var(--brand-muted)] rounded-[var(--radius-field)] ps-3 pe-1.5 focus-within:outline-3 focus-within:outline-[var(--palette-border)] focus-within:outline-offset-2 ${
+        isMobileCompact
+          ? 'col-start-1 row-start-1 h-[44px]'
+          : 'col-span-2 row-start-2 min-[550px]:col-span-1 min-[550px]:col-start-2 min-[550px]:row-start-1 min-[550px]:max-w-[440px] min-[550px]:justify-self-center h-[42px]'
+      }`}
+    >
+      <IconSearch size={19} className="shrink-0 text-[var(--brand-muted)]" aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="ابحث عن منتج أو متجر..."
+        aria-label="ابحث عن منتج أو متجر"
+        className="w-full min-w-0 h-full bg-transparent border-0 text-[var(--brand-dark)] placeholder:text-[var(--brand-muted)] text-base min-[801px]:text-sm font-medium focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value.length > 0 && (
+        <button
+          type="button"
+          onClick={handleClear}
+          aria-label="مسح البحث"
+          title="مسح"
+          className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] transition-colors cursor-pointer shrink-0 border-0 bg-transparent"
+        >
+          <IconX size={15} />
+        </button>
+      )}
+    </form>
+  );
+}
+
+function HeaderSearchSync({ isMobileCompact }: { isMobileCompact: boolean }) {
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const urlQuery = pathname === '/explore' ? searchParams.get('q') || '' : '';
+
+  const handleSearch = (q: string) => {
+    router.push(q ? `/explore?q=${encodeURIComponent(q)}` : '/explore');
+  };
+
+  return (
+    <HeaderSearchInput
+      key={pathname === '/explore' ? `explore:${urlQuery}` : pathname || 'root'}
+      initialValue={urlQuery}
+      isMobileCompact={isMobileCompact}
+      onSearch={handleSearch}
+    />
+  );
+}
 
 export function Header() {
   const { totalItems } = useCart();
@@ -18,9 +109,8 @@ export function Header() {
   const isCheckout = pathname === '/checkout';
   const isOrderSuccess = pathname === '/order-success';
   const isTracking = pathname === '/tracking';
-  const isTransactional = isCheckout || isOrderSuccess || isTracking;
+  const isTransactional = isTransactionalPath(pathname);
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [isDesktopCompact, setIsDesktopCompact] = useState(false);
   const [isMobileCompact, setIsMobileCompact] = useState(false);
 
@@ -29,7 +119,7 @@ export function Header() {
   const travelledRef = useRef(0);
   const lastDirRef = useRef(0);
 
-  // Scroll behavior matching Demo NAV-08 / NAV-09 / NAV-12
+  // Scroll compaction tuned for both mobile single-hand use and desktop sub-nav folding
   useEffect(() => {
     if (isTransactional) return;
 
@@ -75,7 +165,8 @@ export function Header() {
 
       if (!delta) return;
       const dir = Math.sign(delta);
-      travelledRef.current = dir === lastDirRef.current ? travelledRef.current + Math.abs(delta) : Math.abs(delta);
+      travelledRef.current =
+        dir === lastDirRef.current ? travelledRef.current + Math.abs(delta) : Math.abs(delta);
       lastDirRef.current = dir;
 
       if (travelledRef.current >= (dir > 0 ? 48 : 14)) {
@@ -88,48 +179,40 @@ export function Header() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [isTransactional]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    if (q) {
-      router.push(`/explore?q=${encodeURIComponent(q)}`);
-    } else {
-      router.push('/explore');
-    }
-  };
-
   // Dedicated Distraction-Free Header for Checkout & Order Confirmation & Tracking
   if (isTransactional) {
     return (
-      <header className="w-full bg-brand-primary text-white sticky top-0 z-40 shadow-xs">
+      <header className="w-full bg-[var(--brand-primary)] text-white sticky top-0 z-[var(--z-header)] shadow-xs">
         <div className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 h-16 flex items-center justify-between gap-3">
-          <Link href="/" className="inline-flex items-center gap-2 no-underline shrink-0" aria-label="سَدِيم — الرئيسية">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 no-underline shrink-0"
+            aria-label={`${SITE_BRAND.name} — الرئيسية`}
+          >
             <picture className="block shrink-0">
               <source media="(max-width: 425px)" srcSet="/images/logo/mark-dark.png" />
               <img
                 src="/images/logo/beside-dark.png"
-                alt="سَدِيم"
+                alt={SITE_BRAND.name}
                 width={108}
                 height={44}
-                className="h-10 w-auto object-contain"
+                className="h-9 sm:h-10 w-auto object-contain"
               />
             </picture>
           </Link>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {isCheckout && (
               <>
                 <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
+                  <IconShieldCheck size={14} aria-hidden="true" />
                   <span>دفع آمن ومعاينة مكفولة</span>
                 </div>
                 <Link
                   href="/cart"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs font-bold transition-colors no-underline"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 rounded-[var(--radius-field)] bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs font-bold transition-colors no-underline"
                 >
-                  <span>→</span>
+                  <IconChevronRight size={15} aria-hidden="true" />
                   <span>العودة للسلة</span>
                 </Link>
               </>
@@ -138,16 +221,14 @@ export function Header() {
             {isOrderSuccess && (
               <>
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                  <IconCheck size={14} aria-hidden="true" />
                   <span>طلب معتمد وموثق</span>
                 </div>
                 <Link
                   href="/"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs font-bold transition-colors no-underline"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 rounded-[var(--radius-field)] bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs font-bold transition-colors no-underline"
                 >
-                  <span>→</span>
+                  <IconChevronRight size={15} aria-hidden="true" />
                   <span>الرئيسية</span>
                 </Link>
               </>
@@ -155,17 +236,15 @@ export function Header() {
 
             {isTracking && (
               <>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                  </svg>
+                <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold">
+                  <IconZap size={14} aria-hidden="true" />
                   <span>تتبع ميداني مباشر</span>
                 </div>
                 <Link
                   href="/orders"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs font-bold transition-colors no-underline"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 rounded-[var(--radius-field)] bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs font-bold transition-colors no-underline"
                 >
-                  <span>→</span>
+                  <IconChevronRight size={15} aria-hidden="true" />
                   <span>طلباتي</span>
                 </Link>
               </>
@@ -177,20 +256,22 @@ export function Header() {
   }
 
   const isSeller = isAuthenticated && (user?.role === 'seller' || (user?.role as string) === 'merchant');
-  const formattedBalance = `${Number(displayWalletBalance || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪`;
+  const formattedBalance = `${Number(displayWalletBalance || 0).toLocaleString('en-US', {
+    maximumFractionDigits: 2,
+  })} ₪`;
 
   return (
     <header
       ref={headerRef}
-      className="w-full bg-brand-primary text-white sticky top-0 z-40 shadow-[0_1px_0_rgba(23,23,42,0.14)] transition-all duration-200"
+      className="w-full bg-[var(--brand-primary)] text-white sticky top-0 z-[var(--z-header)] shadow-[0_1px_0_rgba(23,23,42,0.14)] transition-all duration-200"
     >
-      <div className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7">
+      <div className="max-w-[1180px] mx-auto px-3.5 min-[375px]:px-4 min-[801px]:px-7">
         {/* Main Header Row */}
         <div
           className={`grid items-center transition-all duration-200 ${
             isMobileCompact
               ? 'grid-cols-[minmax(0,1fr)_auto] gap-2 min-h-[56px] py-1.5'
-              : 'grid-cols-[minmax(0,1fr)_auto] min-[550px]:grid-cols-[auto_minmax(160px,1fr)_auto] gap-x-2 gap-y-3 min-[550px]:gap-4 py-3 min-[801px]:py-4'
+              : 'grid-cols-[minmax(0,1fr)_auto] min-[550px]:grid-cols-[auto_minmax(160px,1fr)_auto] gap-x-2 gap-y-2.5 min-[550px]:gap-4 py-2.5 min-[801px]:py-4'
           }`}
         >
           {/* Brand Logo & Delivery Context */}
@@ -199,141 +280,96 @@ export function Header() {
             className={`items-center gap-2 min-[801px]:gap-4 min-w-0 no-underline text-white ${
               isMobileCompact ? 'hidden min-[550px]:flex' : 'flex'
             } min-[550px]:col-start-1 min-[550px]:row-start-1`}
-            aria-label="سَدِيم — الرئيسية"
+            aria-label={`${SITE_BRAND.name} — الرئيسية`}
           >
             <picture className="block shrink-0">
               <source media="(max-width: 425px)" srcSet="/images/logo/mark-dark.png" />
               <img
                 src="/images/logo/beside-dark.png"
-                alt="سَدِيم"
+                alt={SITE_BRAND.name}
                 width={132}
                 height={64}
-                className="w-[96px] h-[42px] min-[801px]:w-[128px] min-[801px]:h-[52px] object-contain"
+                className="w-[82px] min-[375px]:w-[96px] h-[38px] min-[375px]:h-[42px] min-[801px]:w-[128px] min-[801px]:h-[52px] object-contain"
               />
             </picture>
             <div className="hidden min-[426px]:block border-s border-[var(--palette-border)]/60 ps-2 min-[801px]:ps-4 leading-tight">
               <small className="block text-[10px] min-[801px]:text-[11px] text-[var(--palette-on-primary)]">
-                التوصيل الموحد
+                {SITE_BRAND.deliveryBadgeLabel}
               </small>
               <strong className="block text-[12px] min-[801px]:text-[14px] font-bold text-white whitespace-nowrap">
-                المحافظة الوسطى
+                {SITE_BRAND.defaultRegionLabel}
               </strong>
             </div>
           </Link>
 
-          {/* Search Form */}
-          <form
-            onSubmit={handleSearchSubmit}
-            role="search"
-            className={`flex items-center gap-2.5 w-full min-w-0 bg-white text-brand-muted rounded-[10px] px-3.5 focus-within:outline-3 focus-within:outline-[var(--palette-border)] focus-within:outline-offset-2 ${
-              isMobileCompact
-                ? 'col-start-1 row-start-1 h-[44px]'
-                : 'col-span-2 row-start-2 min-[550px]:col-span-1 min-[550px]:col-start-2 min-[550px]:row-start-1 min-[550px]:max-w-[420px] min-[550px]:justify-self-center h-[42px] max-[800px]:h-[40px]'
-            }`}
+          {/* Search Form synced with URL query */}
+          <Suspense
+            fallback={
+              <HeaderSearchInput
+                initialValue=""
+                isMobileCompact={isMobileCompact}
+                onSearch={(q) => router.push(q ? `/explore?q=${encodeURIComponent(q)}` : '/explore')}
+              />
+            }
           >
-            <svg
-              className="w-5 h-5 shrink-0 text-brand-muted"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="m16 16 4 4" />
-            </svg>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ابحث عن منتج أو متجر..."
-              aria-label="ابحث عن منتج أو متجر"
-              className="w-full min-w-0 h-full bg-transparent border-0 text-brand-dark placeholder:text-brand-muted text-base min-[801px]:text-sm font-medium focus:outline-none"
-            />
-          </form>
+            <HeaderSearchSync isMobileCompact={isMobileCompact} />
+          </Suspense>
 
           {/* Header Action Buttons */}
           <div className="col-start-2 min-[550px]:col-start-3 row-start-1 justify-self-end flex items-center gap-1.5 min-[801px]:gap-2 shrink-0">
             {/* Wallet Pill */}
             <Link
               href={isAuthenticated ? '/account/wallet' : '/auth/login?redirect=/account/wallet'}
-              className={`items-center gap-2 min-h-[44px] px-2.5 min-[801px]:px-3 py-2 rounded-[10px] bg-brand-primary-soft hover:bg-white text-brand-primary-hover transition-colors no-underline ${
+              className={`items-center gap-1.5 min-[801px]:gap-2 min-h-[44px] px-2.5 min-[801px]:px-3 py-2 rounded-[var(--radius-field)] bg-[var(--brand-primary-soft)] hover:bg-[var(--brand-surface)] text-[var(--brand-primary-hover)] transition-colors no-underline ${
                 isMobileCompact ? 'hidden min-[550px]:flex' : 'flex'
               }`}
-              title={isAuthenticated ? `محفظة سَدِيم: ${formattedBalance}` : 'محفظة سَدِيم'}
+              title={isAuthenticated ? `محفظة ${SITE_BRAND.name}: ${formattedBalance}` : `محفظة ${SITE_BRAND.name}`}
               aria-label={isAuthenticated ? `المحفظة، الرصيد ${formattedBalance}` : 'شحن المحفظة'}
             >
-              <svg
-                className="w-5 h-5 min-[801px]:w-[22px] min-[801px]:h-[22px] shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="6" width="18" height="15" rx="2" />
-                <path d="M3 8V5a2 2 0 0 1 2-2h13v3" />
-                <path d="M21 11h-5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h5M18 14h.01" />
-              </svg>
-              <bdi className="text-[13px] min-[801px]:text-[14px] leading-none font-extrabold text-[var(--sd-wallet-balance)]">
+              <IconWallet size={20} className="shrink-0 min-[801px]:w-[22px] min-[801px]:h-[22px]" aria-hidden="true" />
+              <bdi className="text-[12.5px] min-[801px]:text-[14px] leading-none font-extrabold text-[var(--sd-wallet-balance)] tabular-nums">
                 {isAuthenticated ? formattedBalance : 'المحفظة'}
               </bdi>
             </Link>
 
+            {/* Seller Quick Access on Mobile (<801px) */}
+            {isSeller && !isMobileCompact && (
+              <Link
+                href="/merchant/dashboard"
+                className="min-[801px]:hidden grid place-items-center w-[44px] h-[44px] rounded-[var(--radius-field)] bg-[var(--brand-surface)] text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] transition-colors"
+                aria-label="لوحة تحكم التاجر"
+                title="لوحة التاجر"
+              >
+                <IconStore size={20} aria-hidden="true" />
+              </Link>
+            )}
+
             {/* Desktop Favorites */}
             <Link
               href="/wishlist"
-              className={`hidden min-[801px]:grid place-items-center w-[44px] h-[44px] rounded-[10px] border border-white/35 bg-white/10 hover:bg-white/20 text-white transition-colors ${
-                pathname === '/wishlist' ? 'bg-brand-primary-soft! text-brand-primary-hover! border-transparent!' : ''
+              className={`hidden min-[801px]:grid place-items-center w-[44px] h-[44px] rounded-[var(--radius-field)] border border-white/35 bg-white/10 hover:bg-white/20 text-white transition-colors ${
+                pathname === '/wishlist' ? 'bg-[var(--brand-primary-soft)]! text-[var(--brand-primary-hover)]! border-transparent!' : ''
               }`}
               aria-label="المفضلة"
               title="المفضلة"
             >
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
-              </svg>
+              <IconHeart size={20} filled={pathname === '/wishlist'} aria-hidden="true" />
             </Link>
 
             {/* Cart Button */}
             <Link
               href="/cart"
-              className={`relative grid place-items-center w-[44px] h-[44px] rounded-[10px] border border-white/35 bg-white/10 hover:bg-white/20 text-white transition-colors ${
-                pathname === '/cart' ? 'bg-brand-primary-soft! text-brand-primary-hover! border-transparent!' : ''
+              className={`relative grid place-items-center w-[44px] h-[44px] rounded-[var(--radius-field)] border border-white/35 bg-white/10 hover:bg-white/20 text-white transition-colors ${
+                pathname === '/cart' ? 'bg-[var(--brand-primary-soft)]! text-[var(--brand-primary-hover)]! border-transparent!' : ''
               }`}
               aria-label="سلة المشتريات"
               title="سلة المشتريات"
             >
-              <svg
-                className="w-6 h-6"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 3h2l2.5 11.5A2 2 0 0 0 9.5 16H18a2 2 0 0 0 2-1.6L21 7H6" />
-                <circle cx="10" cy="20" r="1" />
-                <circle cx="18" cy="20" r="1" />
-              </svg>
+              <IconShoppingCart size={22} aria-hidden="true" />
               {totalItems > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -start-0.5 grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-brand-rose text-white text-[10px] leading-none font-extrabold ring-2 ring-brand-primary"
+                  className="absolute -top-0.5 -start-0.5 grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-rose)] text-white text-[10px] leading-none font-extrabold ring-2 ring-[var(--brand-primary)] tabular-nums"
                 >
                   {totalItems > 99 ? '99+' : totalItems}
                 </span>
@@ -344,40 +380,28 @@ export function Header() {
             {isSeller ? (
               <Link
                 href="/merchant/dashboard"
-                className="hidden min-[801px]:inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[10px] bg-white text-brand-primary-hover hover:bg-brand-primary-soft text-xs font-extrabold transition-colors no-underline"
+                className="hidden min-[801px]:inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[var(--radius-field)] bg-[var(--brand-surface)] text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] text-xs font-extrabold transition-colors no-underline"
                 title="لوحة تحكم التاجر"
               >
+                <IconStore size={15} aria-hidden="true" />
                 <span>لوحة التاجر</span>
-                <span aria-hidden="true">↗</span>
               </Link>
             ) : (
               <Link
                 href={isAuthenticated ? '/account' : '/auth/login?redirect=/account'}
-                className={`hidden min-[801px]:grid place-items-center w-[44px] h-[44px] rounded-[10px] border border-white/35 bg-white/10 hover:bg-white/20 text-white transition-colors ${
-                  pathname?.startsWith('/account') ? 'bg-brand-primary-soft! text-brand-primary-hover! border-transparent!' : ''
+                className={`hidden min-[801px]:grid place-items-center w-[44px] h-[44px] rounded-[var(--radius-field)] border border-white/35 bg-white/10 hover:bg-white/20 text-white transition-colors ${
+                  pathname?.startsWith('/account') ? 'bg-[var(--brand-primary-soft)]! text-[var(--brand-primary-hover)]! border-transparent!' : ''
                 }`}
                 aria-label={isAuthenticated ? `حسابي (${user?.name?.split(' ')[0] || ''})` : 'تسجيل الدخول وحسابي'}
                 title={isAuthenticated ? 'حسابي' : 'دخول / حسابي'}
               >
-                <svg
-                  className="w-6 h-6"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="7" r="3.5" />
-                  <path d="M5 21v-1a7 7 0 0 1 14 0v1" />
-                </svg>
+                <IconUser size={22} aria-hidden="true" />
               </Link>
             )}
           </div>
         </div>
 
-        {/* Desktop Sub-Navigation (Folds smoothly on scroll per NAV-09) */}
+        {/* Desktop Sub-Navigation (Reads from Single Source of Truth) */}
         <nav
           aria-label="روابط السوق"
           aria-hidden={isDesktopCompact || undefined}
@@ -387,44 +411,20 @@ export function Header() {
               : 'max-h-12 py-2.5 opacity-100'
           }`}
         >
-          <Link
-            href="/"
-            className={`py-1 transition-colors hover:text-white no-underline ${
-              pathname === '/' ? 'font-extrabold underline underline-offset-[5px]' : 'font-medium'
-            }`}
-          >
-            الرئيسية
-          </Link>
-          <Link
-            href="/explore"
-            className={`py-1 transition-colors hover:text-white no-underline ${
-              pathname === '/explore' ? 'font-extrabold underline underline-offset-[5px]' : 'font-medium'
-            }`}
-          >
-            تسوّق المنتجات
-          </Link>
-          <Link
-            href="/#stores"
-            className="py-1 font-medium transition-colors hover:text-white no-underline"
-          >
-            متاجر الوسطى
-          </Link>
-          {isAuthenticated && (
-            <Link
-              href="/orders"
-              className={`py-1 transition-colors hover:text-white no-underline ${
-                pathname === '/orders' ? 'font-extrabold underline underline-offset-[5px]' : 'font-medium'
-              }`}
-            >
-              طلباتي
-            </Link>
-          )}
-          <Link
-            href="/#home-footer"
-            className="py-1 font-medium transition-colors hover:text-white no-underline"
-          >
-            خدمة الزبائن
-          </Link>
+          {DESKTOP_NAV_ITEMS.filter((item) => !item.requiresAuth || isAuthenticated).map((item) => {
+            const isActive = item.matchExact ? pathname === item.href : false;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`py-1 transition-colors hover:text-white no-underline ${
+                  isActive ? 'font-extrabold underline underline-offset-[5px]' : 'font-medium'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
       </div>
     </header>

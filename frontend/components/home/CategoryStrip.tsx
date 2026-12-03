@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { IconChevronLeft, IconGrid, IconHome, IconZap } from '@/components/ui/icons';
 import type { ApiCategory } from '@/features/catalog/catalog.service';
 
 interface CategoryStripProps {
@@ -14,11 +15,7 @@ function getCategoryIcon(title: string, slug?: string) {
   const text = `${title} ${slug || ''}`.toLowerCase();
 
   if (text.includes('طاقة') || text.includes('شمس') || text.includes('بطار') || text.includes('solar') || text.includes('energy')) {
-    return (
-      <svg className="w-6 h-6 min-[801px]:w-7 min-[801px]:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="m13 2-9 12h7l-1 8L20 9h-8l1-7Z" />
-      </svg>
-    );
+    return <IconZap size={24} className="min-[801px]:w-7 min-[801px]:h-7" aria-hidden="true" />;
   }
 
   if (text.includes('مؤونة') || text.includes('زيت') || text.includes('غذاء') || text.includes('طعام') || text.includes('بلدي') || text.includes('food')) {
@@ -41,11 +38,7 @@ function getCategoryIcon(title: string, slug?: string) {
   }
 
   if (text.includes('منزل') || text.includes('تجهيز') || text.includes('بيت') || text.includes('home')) {
-    return (
-      <svg className="w-6 h-6 min-[801px]:w-7 min-[801px]:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" />
-      </svg>
-    );
+    return <IconHome size={24} className="min-[801px]:w-7 min-[801px]:h-7" aria-hidden="true" />;
   }
 
   if (text.includes('عناية') || text.includes('نظافة') || text.includes('تجميل') || text.includes('عطر') || text.includes('care') || text.includes('beauty')) {
@@ -76,15 +69,7 @@ function getCategoryIcon(title: string, slug?: string) {
     );
   }
 
-  // Fallback: Tabler grid icon
-  return (
-    <svg className="w-6 h-6 min-[801px]:w-7 min-[801px]:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-      <path d="M14 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-      <path d="M4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-      <path d="M14 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-    </svg>
-  );
+  return <IconGrid size={24} className="min-[801px]:w-7 min-[801px]:h-7" aria-hidden="true" />;
 }
 
 const DEFAULT_CATEGORIES = [
@@ -106,55 +91,48 @@ export function CategoryStrip({
 
   return (
     <section
-      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-2 min-[801px]:pt-4 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-2 min-[801px]:pt-4 w-full font-almarai"
       aria-labelledby="cat-head"
     >
-      <div className="flex items-center justify-between gap-3 mb-3.5">
+      <div className="flex items-center justify-between gap-3 mb-3">
         <h2
           id="cat-head"
-          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-brand-dark leading-[1.6] m-0"
+          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-[var(--brand-dark)] leading-[1.5] m-0"
         >
           تصفّح حسب احتياجك
         </h2>
         <Link
           href="/explore"
-          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-brand-primary-hover hover:underline underline-offset-4 whitespace-nowrap no-underline"
+          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 whitespace-nowrap no-underline"
         >
           <span>جميع الأقسام</span>
-          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M19 12H5m7-7-7 7 7 7" />
-          </svg>
+          <IconChevronLeft size={16} aria-hidden="true" />
         </Link>
       </div>
 
-      {/* Horizontal swipe on <=800px, clean responsive grid on >=801px (CAT-02) */}
-      <div className="flex min-[801px]:grid min-[801px]:grid-cols-6 min-[1100px]:grid-cols-8 gap-1.5 min-[801px]:gap-x-4 min-[801px]:gap-y-4 overflow-x-auto min-[801px]:overflow-visible scrollbar-none pb-1 snap-x snap-proximity">
+      {/* Horizontal snap strip on <=800px mobile, balanced auto-fit columns on >=801px desktop */}
+      <div className="flex min-[801px]:grid min-[801px]:grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-2.5 min-[801px]:gap-4 overflow-x-auto min-[801px]:overflow-visible scrollbar-none py-1 snap-x snap-proximity">
         {onSelect && (
           <button
             type="button"
             onClick={() => onSelect(null)}
             aria-pressed={selectedCategoryId === null}
-            className="flex flex-col items-center gap-1.5 min-w-[76px] w-[22vw] max-w-[88px] min-[801px]:w-auto min-[801px]:max-w-none min-h-[92px] min-[1100px]:min-h-[100px] shrink-0 snap-start text-center bg-transparent border-0 p-0 cursor-pointer group"
+            className="flex flex-col items-center gap-2 min-w-[78px] w-[22vw] max-w-[92px] min-[801px]:w-auto min-[801px]:max-w-none min-h-[96px] shrink-0 snap-start text-center bg-transparent border-0 p-1 cursor-pointer group"
           >
             <span
-              className={`grid place-items-center w-[56px] h-[56px] min-[1100px]:w-[64px] min-[1100px]:h-[64px] rounded-[14px] transition-colors ${
+              className={`grid place-items-center w-[58px] h-[58px] min-[1100px]:w-[66px] min-[1100px]:h-[66px] rounded-[var(--radius-lg)] transition-all duration-200 shadow-[var(--shadow-subtle)] ${
                 selectedCategoryId === null
-                  ? 'bg-brand-primary text-white'
-                  : 'bg-brand-primary-soft text-brand-primary-hover group-hover:bg-[#E6DFFF]'
+                  ? 'bg-[var(--brand-primary)] text-white ring-2 ring-[var(--brand-primary)] ring-offset-2 ring-offset-[var(--brand-bg)] scale-102'
+                  : 'bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] group-hover:bg-[var(--brand-primary-soft)] group-hover:border-[var(--brand-primary-border)] group-hover:-translate-y-0.5'
               }`}
             >
-              <svg className="w-6 h-6 min-[801px]:w-7 min-[801px]:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-                <path d="M14 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-                <path d="M4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-                <path d="M14 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1l0-4" />
-              </svg>
+              <IconGrid size={24} className="min-[801px]:w-7 min-[801px]:h-7" aria-hidden="true" />
             </span>
             <span
-              className={`max-w-full px-0.5 text-[12px] min-[801px]:text-[13px] leading-[1.5] truncate min-[801px]:whitespace-normal ${
+              className={`max-w-full px-0.5 text-xs min-[801px]:text-[13px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
                 selectedCategoryId === null
-                  ? 'font-extrabold text-brand-primary-hover'
-                  : 'font-bold text-brand-dark group-hover:underline underline-offset-4'
+                  ? 'font-extrabold text-[var(--brand-primary-hover)]'
+                  : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary-hover)]'
               }`}
             >
               الكل
@@ -167,19 +145,19 @@ export function CategoryStrip({
           const inner = (
             <>
               <span
-                className={`grid place-items-center w-[56px] h-[56px] min-[1100px]:w-[64px] min-[1100px]:h-[64px] rounded-[14px] transition-colors ${
+                className={`grid place-items-center w-[58px] h-[58px] min-[1100px]:w-[66px] min-[1100px]:h-[66px] rounded-[var(--radius-lg)] transition-all duration-200 shadow-[var(--shadow-subtle)] ${
                   isSelected
-                    ? 'bg-brand-primary text-white'
-                    : 'bg-brand-primary-soft text-brand-primary-hover group-hover:bg-[#E6DFFF]'
+                    ? 'bg-[var(--brand-primary)] text-white ring-2 ring-[var(--brand-primary)] ring-offset-2 ring-offset-[var(--brand-bg)] scale-102'
+                    : 'bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] group-hover:bg-[var(--brand-primary-soft)] group-hover:border-[var(--brand-primary-border)] group-hover:-translate-y-0.5'
                 }`}
               >
                 {getCategoryIcon(cat.title, cat.slug)}
               </span>
               <span
-                className={`max-w-full px-0.5 text-[12px] min-[801px]:text-[13px] leading-[1.5] truncate min-[801px]:whitespace-normal ${
+                className={`max-w-full px-0.5 text-xs min-[801px]:text-[13px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
                   isSelected
-                    ? 'font-extrabold text-brand-primary-hover'
-                    : 'font-bold text-brand-dark group-hover:underline underline-offset-4'
+                    ? 'font-extrabold text-[var(--brand-primary-hover)]'
+                    : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary-hover)]'
                 }`}
               >
                 {cat.title}
@@ -195,7 +173,7 @@ export function CategoryStrip({
                 onClick={() => onSelect(isSelected ? null : cat._id)}
                 aria-pressed={isSelected}
                 title={cat.title}
-                className="flex flex-col items-center gap-1.5 min-w-[76px] w-[22vw] max-w-[88px] min-[801px]:w-auto min-[801px]:max-w-none min-h-[92px] min-[1100px]:min-h-[100px] shrink-0 snap-start text-center bg-transparent border-0 p-0 cursor-pointer group"
+                className="flex flex-col items-center gap-2 min-w-[78px] w-[22vw] max-w-[92px] min-[801px]:w-auto min-[801px]:max-w-none min-h-[96px] shrink-0 snap-start text-center bg-transparent border-0 p-1 cursor-pointer group"
               >
                 {inner}
               </button>
@@ -207,7 +185,7 @@ export function CategoryStrip({
               key={cat._id}
               href={`/explore?category=${encodeURIComponent(cat._id)}`}
               title={cat.title}
-              className="flex flex-col items-center gap-1.5 min-w-[76px] w-[22vw] max-w-[88px] min-[801px]:w-auto min-[801px]:max-w-none min-h-[92px] min-[1100px]:min-h-[100px] shrink-0 snap-start text-center no-underline group"
+              className="flex flex-col items-center gap-2 min-w-[78px] w-[22vw] max-w-[92px] min-[801px]:w-auto min-[801px]:max-w-none min-h-[96px] shrink-0 snap-start text-center no-underline group p-1"
             >
               {inner}
             </Link>

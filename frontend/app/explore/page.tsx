@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   catalogService,
   type CatalogStore,
@@ -10,6 +10,22 @@ import {
   type ApiCategory,
 } from '@/features/catalog/catalog.service';
 import { ProductCard } from '@/components/ui/ProductCard';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  IconCheck,
+  IconChevronLeft,
+  IconGrid,
+  IconMapPin,
+  IconPackage,
+  IconSearch,
+  IconSliders,
+  IconStore,
+  IconX,
+  IconZap,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
 
 const CITIES = [
   'الكل',
@@ -20,18 +36,54 @@ const CITIES = [
   'البريج',
 ];
 
-function ExploreContent() {
-  const searchParams = useSearchParams();
-  const initialQuery = searchParams.get('q') || '';
-  const initialCategory = searchParams.get('category');
+type ProductSortOption = 'featured' | 'newest' | 'low' | 'high' | 'discount';
+type StoreSortOption = 'featured' | 'products' | 'newest';
 
-  const [activeTab, setActiveTab] = useState<'stores' | 'categories'>(
-    initialQuery || initialCategory ? 'categories' : 'stores'
-  );
+const PRODUCT_SORT_LABELS: Record<ProductSortOption, string> = {
+  featured: 'المميزة أولاً',
+  newest: 'الأحدث',
+  low: 'الأقل سعراً',
+  high: 'الأعلى سعراً',
+  discount: 'أعلى خصم',
+};
+
+const STORE_SORT_LABELS: Record<StoreSortOption, string> = {
+  featured: 'الأكثر نشاطاً',
+  products: 'الأكثر منتجات',
+  newest: 'الأحدث انضماماً',
+};
+
+function getDiscountPercent(p: CatalogProduct): number {
+  if (!p.originalPrice || p.originalPrice <= p.price) return 0;
+  return Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100);
+}
+
+function ExploreContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const paramsKey = searchParams.toString();
+
+  const urlTab = searchParams.get('tab') === 'stores' ? 'stores' : 'products';
+  const urlQuery = searchParams.get('q') || '';
+  const urlCategory = searchParams.get('category');
+
+  const [prevParamsKey, setPrevParamsKey] = useState(paramsKey);
+  const [activeTab, setActiveTab] = useState<'products' | 'stores'>(urlTab);
+  const [searchQuery, setSearchQuery] = useState<string>(urlQuery);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(urlCategory);
   const [selectedCity, setSelectedCity] = useState<string>('الكل');
-  const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory);
-  const [sortBy, setSortBy] = useState<'default' | 'low' | 'high'>('default');
+  const [productSort, setProductSort] = useState<ProductSortOption>('featured');
+  const [storeSort, setStoreSort] = useState<StoreSortOption>('featured');
+  const [onlyDeals, setOnlyDeals] = useState<boolean>(false);
+  const [onlyInStock, setOnlyInStock] = useState<boolean>(false);
+  const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
+
+  if (paramsKey !== prevParamsKey) {
+    setPrevParamsKey(paramsKey);
+    setActiveTab(urlTab);
+    setSearchQuery(urlQuery);
+    setSelectedCategory(urlCategory);
+  }
 
   const [stores, setStores] = useState<CatalogStore[]>([]);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
@@ -58,6 +110,7 @@ function ExploreContent() {
       .finally(() => {
         if (active) setIsLoading(false);
       });
+
     return () => {
       active = false;
     };
@@ -65,266 +118,232 @@ function ExploreContent() {
 
   const qLower = searchQuery.trim().toLowerCase();
 
-  // Filter stores by city & search
-  const filteredStores = stores.filter((store) => {
-    const matchesCity = selectedCity === 'الكل' || store.city.includes(selectedCity);
-    const matchesSearch =
-      !qLower ||
-      store.name.toLowerCase().includes(qLower) ||
-      store.description.toLowerCase().includes(qLower) ||
-      store.city.toLowerCase().includes(qLower);
-    return matchesCity && matchesSearch;
-  });
+  const filteredStores = useMemo(() => {
+    return stores
+      .filter((store) => {
+        const matchesCity =
+          selectedCity === 'الكل' || (store.city || '').includes(selectedCity);
+        const matchesSearch =
+          !qLower ||
+          store.name.toLowerCase().includes(qLower) ||
+          (store.description || '').toLowerCase().includes(qLower) ||
+          (store.city || '').toLowerCase().includes(qLower) ||
+          (store.categories || []).some((cat) =>
+            cat.title.toLowerCase().includes(qLower)
+          );
+        return matchesCity && matchesSearch;
+      })
+      .sort((a, b) => {
+        if (storeSort === 'products') {
+          return (b.productsCount || 0) - (a.productsCount || 0);
+        }
+        if (storeSort === 'newest') {
+          return (
+            new Date(b.createdAt || 0).getTime() -
+            new Date(a.createdAt || 0).getTime()
+          );
+        }
+        const scoreA = (a.ordersCount || 0) * 2 + (a.productsCount || 0);
+        const scoreB = (b.ordersCount || 0) * 2 + (b.productsCount || 0);
+        return scoreB - scoreA;
+      });
+  }, [stores, selectedCity, qLower, storeSort]);
 
-  // Filter & sort products by category, city, and search query
-  const filteredProducts = products
-    .filter((p) => {
-      const matchesCategory =
-        !selectedCategory ||
-        p.categoryId === selectedCategory ||
-        p.category.includes(selectedCategory) ||
-        p.categoryTitle.includes(selectedCategory);
-      const matchesCity = selectedCity === 'الكل' || (p.vendor?.city || '').includes(selectedCity);
-      const matchesSearch =
-        !qLower ||
-        p.title.toLowerCase().includes(qLower) ||
-        (p.vendor?.name || '').toLowerCase().includes(qLower) ||
-        (p.category || '').toLowerCase().includes(qLower);
-      return matchesCategory && matchesCity && matchesSearch;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'low') return a.price - b.price;
-      if (sortBy === 'high') return b.price - a.price;
-      return 0;
-    });
+  const filteredProducts = useMemo(() => {
+    return products
+      .filter((p) => {
+        const matchesCategory =
+          !selectedCategory ||
+          p.categoryId === selectedCategory ||
+          (p.category || '').includes(selectedCategory) ||
+          (p.categoryTitle || '').includes(selectedCategory);
+        const matchesCity =
+          selectedCity === 'الكل' ||
+          (p.vendor?.city || '').includes(selectedCity);
+        const matchesSearch =
+          !qLower ||
+          p.title.toLowerCase().includes(qLower) ||
+          (p.vendor?.name || '').toLowerCase().includes(qLower) ||
+          (p.categoryTitle || p.category || '').toLowerCase().includes(qLower);
+        const matchesDeals = !onlyDeals || getDiscountPercent(p) > 0;
+        const matchesStock = !onlyInStock || (p.inStock && p.stock > 0);
+        return (
+          matchesCategory &&
+          matchesCity &&
+          matchesSearch &&
+          matchesDeals &&
+          matchesStock
+        );
+      })
+      .sort((a, b) => {
+        if (productSort === 'low') return a.price - b.price;
+        if (productSort === 'high') return b.price - a.price;
+        if (productSort === 'discount') {
+          return getDiscountPercent(b) - getDiscountPercent(a);
+        }
+        if (productSort === 'newest') {
+          return (
+            new Date(b.createdAt || 0).getTime() -
+            new Date(a.createdAt || 0).getTime()
+          );
+        }
+        const featDiff = Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured));
+        if (featDiff !== 0) return featDiff;
+        return (b.soldCount || 0) - (a.soldCount || 0);
+      });
+  }, [
+    products,
+    selectedCategory,
+    selectedCity,
+    qLower,
+    onlyDeals,
+    onlyInStock,
+    productSort,
+  ]);
+
+  const activeAdvancedCount = useMemo(() => {
+    if (activeTab === 'stores') {
+      return (selectedCity !== 'الكل' ? 1 : 0) + (storeSort !== 'featured' ? 1 : 0);
+    }
+    return (
+      (selectedCity !== 'الكل' ? 1 : 0) +
+      (productSort !== 'featured' ? 1 : 0) +
+      (onlyDeals ? 1 : 0) +
+      (onlyInStock ? 1 : 0)
+    );
+  }, [activeTab, selectedCity, productSort, storeSort, onlyDeals, onlyInStock]);
+
+  const hasAnyActiveFilter =
+    Boolean(qLower) ||
+    Boolean(selectedCategory) ||
+    selectedCity !== 'الكل' ||
+    onlyDeals ||
+    onlyInStock ||
+    (activeTab === 'products' ? productSort !== 'featured' : storeSort !== 'featured');
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setSelectedCategory(null);
+    setSelectedCity('الكل');
+    setProductSort('featured');
+    setStoreSort('featured');
+    setOnlyDeals(false);
+    setOnlyInStock(false);
+    if (urlQuery || urlCategory) {
+      router.replace(activeTab === 'stores' ? '/explore?tab=stores' : '/explore');
+    }
+  };
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    if (urlQuery) {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete('q');
+      const qs = nextParams.toString();
+      router.replace(qs ? `/explore?${qs}` : '/explore');
+    }
+  };
+
+  const resultCount =
+    activeTab === 'products' ? filteredProducts.length : filteredStores.length;
 
   return (
-    <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-5 pb-24 min-[801px]:pb-12 font-almarai w-full">
-      {/* Page Heading */}
-      <div className="flex items-center justify-between flex-wrap gap-3 pb-4 mb-4 border-b border-brand-border">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-alexandria text-[22px] min-[801px]:text-[26px] font-bold text-brand-dark m-0">
-              تسوّق في سَدِيم
-            </h1>
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-[6px] bg-brand-primary-soft text-brand-primary-hover border border-brand-primary-border">
-              المحافظة الوسطى
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-brand-muted mt-1 m-0">
-            استكشف المتاجر المعتمدة والمنتجات في دير البلح، النصيرات، الزوايدة، المغازي، والبريج.
-          </p>
-        </div>
-
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-[8px] border border-brand-border bg-white text-xs sm:text-sm font-bold text-brand-primary-hover hover:bg-brand-primary-soft no-underline transition-colors"
-        >
-          <span>→</span>
-          <span>الرئيسية</span>
-        </Link>
-      </div>
-
-      {/* Filter & View Switcher Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <div className="inline-flex p-1 bg-white border border-brand-border rounded-[10px] gap-1 self-start">
-          <button
-            type="button"
-            onClick={() => setActiveTab('stores')}
-            className={`min-h-[40px] px-4 rounded-[8px] text-xs sm:text-sm font-bold transition-colors cursor-pointer border-0 flex items-center gap-2 ${
-              activeTab === 'stores'
-                ? 'bg-brand-primary text-white'
-                : 'bg-transparent text-brand-muted hover:text-brand-dark'
-            }`}
-          >
-            <span>المتاجر المعتمدة</span>
-            <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${activeTab === 'stores' ? 'bg-white/20 text-white' : 'bg-brand-bg text-brand-muted'}`}>
-              {filteredStores.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('categories')}
-            className={`min-h-[40px] px-4 rounded-[8px] text-xs sm:text-sm font-bold transition-colors cursor-pointer border-0 flex items-center gap-2 ${
-              activeTab === 'categories'
-                ? 'bg-brand-primary text-white'
-                : 'bg-transparent text-brand-muted hover:text-brand-dark'
-            }`}
-          >
-            <span>المنتجات والأقسام</span>
-            <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${activeTab === 'categories' ? 'bg-white/20 text-white' : 'bg-brand-bg text-brand-muted'}`}>
-              {filteredProducts.length}
-            </span>
-          </button>
-        </div>
-
-        {/* Inline Local Filter Search */}
-        <div className="flex items-center gap-2 flex-1 sm:max-w-xs">
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={activeTab === 'stores' ? 'تصفية المتاجر...' : 'تصفية المنتجات...'}
-            aria-label="تصفية النتائج"
-            className="w-full min-h-[44px] px-3.5 rounded-[10px] border border-brand-border bg-white text-sm text-brand-dark placeholder:text-brand-muted focus:border-brand-primary focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="min-h-[44px] px-3 rounded-[10px] border border-brand-border bg-white text-xs font-bold text-brand-muted hover:text-brand-dark cursor-pointer shrink-0"
-            >
-              مسح
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* City Filter Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-5 scrollbar-none">
-        <span className="text-xs font-bold text-brand-muted shrink-0">المنطقة:</span>
-        {CITIES.map((city) => {
-          const isSelected = selectedCity === city;
-          return (
-            <button
-              key={city}
-              type="button"
-              onClick={() => setSelectedCity(city)}
-              aria-pressed={isSelected}
-              className={`min-h-[38px] px-3.5 rounded-full text-xs font-bold transition-colors shrink-0 cursor-pointer border ${
-                isSelected
-                  ? 'bg-brand-primary text-white border-brand-primary'
-                  : 'bg-white text-brand-dark border-brand-border hover:border-brand-primary'
-              }`}
-            >
-              {city}
-            </button>
-          );
-        })}
-      </div>
-
-      {loadError && (
-        <div className="p-6 rounded-[12px] border border-brand-rose-border bg-brand-rose-soft text-brand-rose text-sm font-bold text-center mb-6">
-          {loadError}
-        </div>
-      )}
-
-      {/* TAB A: STORES DIRECTORY */}
-      {activeTab === 'stores' && (
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-alexandria text-lg font-bold text-brand-dark m-0">
-              {selectedCity === 'الكل' ? 'كافة المتاجر المعتمدة في الوسطى' : `متاجر ${selectedCity}`}
-            </h2>
-            <span className="text-xs text-brand-muted">{filteredStores.length} متجر</span>
-          </div>
-
-          {isLoading ? (
-            <div className="grid grid-cols-2 min-[801px]:grid-cols-3 min-[1101px]:grid-cols-4 gap-3 min-[801px]:gap-4 animate-pulse">
-              {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="rounded-[12px] border border-brand-border bg-white overflow-hidden">
-                  <div className="aspect-video bg-[#E9ECF2]" />
-                  <div className="p-3 space-y-2">
-                    <div className="h-4 w-3/4 bg-[#E9ECF2] rounded" />
-                    <div className="h-3 w-1/2 bg-[#E9ECF2] rounded" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : filteredStores.length === 0 ? (
-            <div className="py-12 px-5 text-center bg-white rounded-[12px] border border-brand-border">
-              <p className="text-sm font-bold text-brand-dark m-0 mb-2">لا توجد متاجر مطابقة لبحثك</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCity('الكل');
-                  setSearchQuery('');
-                }}
-                className="min-h-[44px] px-4 rounded-[8px] bg-brand-primary text-white text-xs font-bold border-0 cursor-pointer"
-              >
-                عرض كافة المتاجر
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 min-[801px]:grid-cols-3 min-[1101px]:grid-cols-4 gap-3 min-[801px]:gap-4">
-              {filteredStores.map((store) => (
-                <Link
-                  key={store.id}
-                  href={`/store/${store.id}`}
-                  className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-brand-border hover:border-brand-primary rounded-[12px] bg-white hover:bg-brand-primary-soft transition-colors no-underline text-brand-dark"
-                >
-                  <div className="relative aspect-video bg-brand-primary-soft overflow-hidden">
-                    <img
-                      src={(store.image && store.image.trim()) || '/canaan_store_fashion_cover.jpg'}
-                      alt={store.name}
-                      loading="lazy"
-                      className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  </div>
-
-                  <div className="p-3 flex-1 flex flex-col gap-1 min-w-0">
-                    <strong className="text-[14px] min-[801px]:text-[15px] font-extrabold leading-[1.5] text-brand-dark line-clamp-2 overflow-hidden">
-                      {store.name}
-                    </strong>
-
-                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-auto pt-1 text-xs text-brand-muted">
-                      <span className="truncate">{store.city || 'المحافظة الوسطى'}</span>
-                      {typeof store.rating === 'number' && store.rating > 0 && (
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                          <span className="text-brand-primary-hover" aria-hidden="true">★</span>
-                          <bdi className="font-extrabold text-brand-dark">{store.rating.toFixed(1)}</bdi>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-2 mt-1.5 border-t border-brand-border">
-                      <span className="text-[11px] min-[801px]:text-xs text-brand-muted font-medium truncate">
-                        {store.deliveryBadge || 'طرد موحد 8 ₪'}
-                      </span>
-                      <span className="text-brand-primary-hover shrink-0" aria-hidden="true">
-                        ←
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* TAB B: CATEGORIES & PRODUCTS CATALOG */}
-      {activeTab === 'categories' && (
-        <section className="space-y-6">
-          {/* Categories Chips */}
-          {categories.length > 0 && (
+    <main className="min-h-[75vh] bg-[var(--brand-surface)]">
+      {/* Compact Editorial Top Header */}
+      <section className="border-b border-[var(--brand-border)] bg-[linear-gradient(180deg,var(--brand-surface)_0%,var(--brand-surface-alt)_100%)]">
+        <div className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-5">
+          <div className="flex flex-col min-[760px]:flex-row min-[760px]:items-center justify-between gap-3.5">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-alexandria text-base sm:text-lg font-bold text-brand-dark m-0">
-                  التصنيفات
-                </h2>
-                {selectedCategory && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategory(null)}
-                    className="min-h-[36px] text-xs font-bold text-brand-primary-hover hover:underline bg-transparent border-0 cursor-pointer"
-                  >
-                    عرض جميع الأقسام
-                  </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="font-alexandria text-[20px] min-[801px]:text-[24px] font-bold text-[var(--brand-dark)] m-0 leading-[1.3]">
+                  {activeTab === 'products' ? 'تصفح منتجات الوسطى' : 'دليل متاجر الوسطى'}
+                </h1>
+                {!isLoading && (
+                  <Badge variant="neutral" size="sm">
+                    {activeTab === 'products'
+                      ? `${resultCount} منتج`
+                      : `${resultCount} متجر`}
+                  </Badge>
                 )}
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              <p className="text-[13px] text-[var(--brand-muted)] mt-1 mb-0">
+                {activeTab === 'products'
+                  ? 'منتجات منتقاة من متاجر المحافظة الوسطى مع فحص عند الاستلام.'
+                  : 'تعرّف على متاجر دير البلح، النصيرات، الزوايدة، المغازي والبريج.'}
+              </p>
+            </div>
+
+            {/* Segmented Tab Switcher + Single Filter Sheet Trigger */}
+            <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
+              <div
+                role="tablist"
+                aria-label="نوع التصفح"
+                className="inline-flex items-center p-1 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'products'}
+                  onClick={() => setActiveTab('products')}
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[10px] text-[13px] font-bold transition-all cursor-pointer ${
+                    activeTab === 'products'
+                      ? 'bg-[var(--brand-primary)] text-white shadow-xs'
+                      : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                  }`}
+                >
+                  <IconGrid size={15} aria-hidden="true" />
+                  <span>المنتجات</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'stores'}
+                  onClick={() => setActiveTab('stores')}
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[10px] text-[13px] font-bold transition-all cursor-pointer ${
+                    activeTab === 'stores'
+                      ? 'bg-[var(--brand-primary)] text-white shadow-xs'
+                      : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                  }`}
+                >
+                  <IconStore size={15} aria-hidden="true" />
+                  <span>المتاجر</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(true)}
+                className={`inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-[var(--radius-btn)] border text-[13px] font-bold transition-colors cursor-pointer ${
+                  activeAdvancedCount > 0
+                    ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary-border)] text-[var(--brand-primary-hover)]'
+                    : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)]'
+                }`}
+              >
+                <IconSliders size={16} aria-hidden="true" />
+                <span>تصفية وترتيب</span>
+                {activeAdvancedCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--brand-primary)] text-white text-[11px] font-bold tabular-nums">
+                    {activeAdvancedCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Single Clean Quick Filter Strip */}
+          <div className="mt-3.5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {activeTab === 'products' ? (
+              <>
                 <button
                   type="button"
                   onClick={() => setSelectedCategory(null)}
-                  className={`min-h-[40px] px-3.5 rounded-[10px] border text-xs font-bold shrink-0 cursor-pointer transition-colors ${
-                    selectedCategory === null
-                      ? 'bg-brand-primary-soft border-brand-primary text-brand-primary-hover'
-                      : 'bg-white border-brand-border text-brand-dark hover:border-brand-primary/50'
+                  className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+                    !selectedCategory
+                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
                   }`}
                 >
-                  الكل
+                  كل التصنيفات
                 </button>
                 {categories.map((cat) => {
                   const isActive =
@@ -334,81 +353,460 @@ function ExploreContent() {
                       key={cat._id}
                       type="button"
                       onClick={() => setSelectedCategory(isActive ? null : cat._id)}
-                      className={`min-h-[40px] px-3.5 rounded-[10px] border text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                      className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-brand-primary-soft border-brand-primary text-brand-primary-hover'
-                          : 'bg-white border-brand-border text-brand-dark hover:border-brand-primary/50'
+                          ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                          : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
                       }`}
                     >
                       {cat.title}
                     </button>
                   );
                 })}
-              </div>
-            </div>
-          )}
-
-          {/* Products Header + Sort */}
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div>
-              <h2 className="font-alexandria text-lg font-bold text-brand-dark m-0">
-                المنتجات المتوفرة
-              </h2>
-              <p className="text-xs text-brand-muted m-0 mt-0.5">
-                {filteredProducts.length} منتج
-              </p>
-            </div>
-
-            <select
-              aria-label="ترتيب المنتجات"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'default' | 'low' | 'high')}
-              className="min-h-[44px] px-3 rounded-[8px] border border-brand-border bg-white text-xs sm:text-sm text-brand-dark font-bold focus:border-brand-primary"
-            >
-              <option value="default">الترتيب الافتراضي</option>
-              <option value="low">السعر: الأقل أولاً</option>
-              <option value="high">السعر: الأعلى أولاً</option>
-            </select>
+              </>
+            ) : (
+              CITIES.map((city) => {
+                const isActive = selectedCity === city;
+                return (
+                  <button
+                    key={city}
+                    type="button"
+                    onClick={() => setSelectedCity(city)}
+                    className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                      isActive
+                        ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                        : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                    }`}
+                  >
+                    {city !== 'الكل' && (
+                      <IconMapPin size={12} aria-hidden="true" />
+                    )}
+                    <span>{city === 'الكل' ? 'كل المدن' : city}</span>
+                  </button>
+                );
+              })
+            )}
           </div>
 
-          {isLoading ? (
-            <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4 gap-3 min-[801px]:gap-5 animate-pulse">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <div key={n} className="rounded-[14px] border border-brand-border bg-white overflow-hidden">
-                  <div className="aspect-square bg-[#E9ECF2]" />
+          {/* Active Filters Chips Summary (only rendered when something is narrowed) */}
+          {hasAnyActiveFilter && (
+            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+              {qLower && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)] text-[12px] font-bold text-[var(--brand-primary-hover)] cursor-pointer"
+                >
+                  <IconSearch size={12} aria-hidden="true" />
+                  <span>بحث: {searchQuery}</span>
+                  <IconX size={13} aria-hidden="true" />
+                </button>
+              )}
+
+              {activeTab === 'products' && selectedCity !== 'الكل' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCity('الكل')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[12px] font-bold text-[var(--brand-dark)] cursor-pointer"
+                >
+                  <IconMapPin size={12} aria-hidden="true" />
+                  <span>{selectedCity}</span>
+                  <IconX size={13} aria-hidden="true" />
+                </button>
+              )}
+
+              {activeTab === 'products' && onlyDeals && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyDeals(false)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--brand-discount-soft)] border border-[var(--brand-rose-border)] text-[12px] font-bold text-[var(--brand-discount)] cursor-pointer"
+                >
+                  <IconZap size={12} aria-hidden="true" />
+                  <span>العروض فقط</span>
+                  <IconX size={13} aria-hidden="true" />
+                </button>
+              )}
+
+              {activeTab === 'products' && onlyInStock && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyInStock(false)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[12px] font-bold text-[var(--brand-trust-deep)] cursor-pointer"
+                >
+                  <IconCheck size={12} aria-hidden="true" />
+                  <span>المتوفر فقط</span>
+                  <IconX size={13} aria-hidden="true" />
+                </button>
+              )}
+
+              {((activeTab === 'products' && productSort !== 'featured') ||
+                (activeTab === 'stores' && storeSort !== 'featured')) && (
+                <Badge variant="neutral" size="sm">
+                  {activeTab === 'products'
+                    ? PRODUCT_SORT_LABELS[productSort]
+                    : STORE_SORT_LABELS[storeSort]}
+                </Badge>
+              )}
+
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="text-[12px] font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 px-1.5 py-1 cursor-pointer"
+              >
+                مسح الفلاتر
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Main Content Area */}
+      <section className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 min-[801px]:py-7">
+        {isLoading ? (
+          activeTab === 'products' ? (
+            <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  aria-hidden="true"
+                  className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-[4/4.3] bg-[var(--brand-surface-alt)]" />
                   <div className="p-3 space-y-2">
-                    <div className="h-4 w-3/4 bg-[#E9ECF2] rounded" />
-                    <div className="h-8 w-full bg-[#E9ECF2] rounded" />
+                    <div className="h-3 w-1/3 bg-[var(--brand-surface-alt)] rounded" />
+                    <div className="h-4 w-4/5 bg-[var(--brand-surface-alt)] rounded" />
+                    <div className="h-4 w-2/5 bg-[var(--brand-surface-alt)] rounded" />
                   </div>
                 </div>
               ))}
             </div>
-          ) : filteredProducts.length === 0 ? (
-            <div className="py-12 px-5 text-center bg-white rounded-[12px] border border-brand-border">
-              <p className="text-sm font-bold text-brand-dark m-0 mb-2">
-                ما لقينا منتجات مطابقة لهذا الاختيار
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategory(null);
-                  setSelectedCity('الكل');
-                  setSearchQuery('');
-                }}
-                className="min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold border-0 cursor-pointer"
-              >
-                عرض كل المنتجات
-              </button>
-            </div>
           ) : (
-            <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4 min-[1400px]:grid-cols-5 gap-x-3 gap-y-6 min-[801px]:gap-x-5 min-[801px]:gap-y-8">
-              {filteredProducts.map((p) => (
-                <ProductCard key={p.id} product={p} />
+            <div className="grid grid-cols-1 min-[640px]:grid-cols-2 min-[1080px]:grid-cols-3 gap-4 min-[801px]:gap-5">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  aria-hidden="true"
+                  className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-video bg-[var(--brand-surface-alt)]" />
+                  <div className="p-4 space-y-2.5">
+                    <div className="h-4 w-2/3 bg-[var(--brand-surface-alt)] rounded" />
+                    <div className="h-3 w-full bg-[var(--brand-surface-alt)] rounded" />
+                    <div className="h-3 w-1/2 bg-[var(--brand-surface-alt)] rounded" />
+                  </div>
+                </div>
               ))}
             </div>
+          )
+        ) : loadError ? (
+          <div className="max-w-md mx-auto text-center py-14 px-5 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)]">
+            <p className="text-[14px] font-bold text-[var(--brand-dark)] mb-3">
+              {loadError}
+            </p>
+            <Button variant="primary" size="md" onClick={() => window.location.reload()}>
+              إعادة المحاولة
+            </Button>
+          </div>
+        ) : activeTab === 'products' ? (
+          filteredProducts.length > 0 ? (
+            <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+              {filteredProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          ) : (
+            <div className="max-w-md mx-auto text-center py-14 px-5 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)]">
+              <div className="w-12 h-12 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto mb-3">
+                <IconPackage size={22} aria-hidden="true" />
+              </div>
+              <h2 className="font-alexandria text-[16px] font-bold text-[var(--brand-dark)] mb-1">
+                لا توجد منتجات مطابقة
+              </h2>
+              <p className="text-[13px] text-[var(--brand-muted)] mb-4">
+                جرّب إزالة بعض الفلاتر أو التبديل إلى جميع التصنيفات والمدن.
+              </p>
+              <Button variant="soft" size="md" onClick={clearAllFilters}>
+                عرض جميع المنتجات
+              </Button>
+            </div>
+          )
+        ) : filteredStores.length > 0 ? (
+          <div className="grid grid-cols-1 min-[640px]:grid-cols-2 min-[1080px]:grid-cols-3 gap-4 min-[801px]:gap-5">
+            {filteredStores.map((store) => (
+              <Link
+                key={store.id}
+                href={`/store/${store.id}`}
+                className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-hover)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
+              >
+                {/* 16:9 Clean Store Cover */}
+                <div className="relative aspect-video bg-[var(--brand-primary-soft)] overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={
+                      (store.image && store.image.trim()) ||
+                      '/canaan_store_fashion_cover.jpg'
+                    }
+                    alt={store.name}
+                    loading="lazy"
+                    className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                  {typeof store.productsCount === 'number' && store.productsCount > 0 && (
+                    <div className="absolute bottom-2.5 end-2.5 z-10 pointer-events-none">
+                      <Badge
+                        variant="neutral"
+                        size="sm"
+                        className="bg-white/95 backdrop-blur-xs shadow-xs text-[var(--brand-dark)]"
+                      >
+                        <IconPackage size={11} aria-hidden="true" />
+                        <span>{store.productsCount} منتج</span>
+                      </Badge>
+                    </div>
+                  )}
+                </div>
+
+                {/* Store Body */}
+                <div className="flex-1 flex flex-col p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-alexandria text-[15px] font-bold text-[var(--brand-dark)] m-0 leading-[1.35] line-clamp-1 group-hover:text-[var(--brand-primary-hover)] transition-colors">
+                      {store.name}
+                    </h2>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-muted)] shrink-0">
+                      <IconMapPin size={12} aria-hidden="true" />
+                      <span>{store.city || SITE_BRAND.defaultRegionLabel}</span>
+                    </span>
+                  </div>
+
+                  <p className="text-[12.5px] text-[var(--brand-muted)] mt-1.5 mb-3 line-clamp-2 leading-[1.6]">
+                    {store.description ||
+                      'متجر محلي مشارك في منصة سَدِيم.'}
+                  </p>
+
+                  {/* Real Category Pills from Backend */}
+                  {store.categories && store.categories.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap mb-3">
+                      {store.categories.slice(0, 2).map((cat) => (
+                        <span
+                          key={cat._id}
+                          className="px-2 py-0.5 rounded-[var(--radius-pill)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[11px] font-bold text-[var(--brand-dark)]"
+                        >
+                          {cat.title}
+                        </span>
+                      ))}
+                      {store.categories.length > 2 && (
+                        <span className="text-[11px] font-bold text-[var(--brand-muted)]">
+                          +{store.categories.length - 2}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Footer Row */}
+                  <div className="mt-auto pt-2.5 border-t border-[var(--brand-border)]/70 flex items-center justify-between gap-2 text-[12px]">
+                    <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-muted)]">
+                      <IconMapPin size={13} aria-hidden="true" />
+                      <span>{store.city || SITE_BRAND.defaultRegionLabel}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-primary-hover)]">
+                      <span>دخول المتجر</span>
+                      <IconChevronLeft size={14} aria-hidden="true" />
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="max-w-md mx-auto text-center py-14 px-5 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)]">
+            <div className="w-12 h-12 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto mb-3">
+              <IconStore size={22} aria-hidden="true" />
+            </div>
+            <h2 className="font-alexandria text-[16px] font-bold text-[var(--brand-dark)] mb-1">
+              لا توجد متاجر مطابقة
+            </h2>
+            <p className="text-[13px] text-[var(--brand-muted)] mb-4">
+              جرّب تغيير المدينة المختارة أو مسح نص البحث.
+            </p>
+            <Button variant="soft" size="md" onClick={clearAllFilters}>
+              عرض جميع المتاجر
+            </Button>
+          </div>
+        )}
+      </section>
+
+      {/* Filter & Sort BottomSheet */}
+      <BottomSheet
+        isOpen={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        title="تصفية وترتيب النتائج"
+        description={
+          activeTab === 'products'
+            ? 'خصّص عرض المنتجات حسب الترتيب والمنطقة والتوافر'
+            : 'رتّب المتاجر واختر المنطقة المناسبة'
+        }
+        size="md"
+        footer={
+          <div className="flex items-center gap-2.5 w-full">
+            <Button
+              variant="primary"
+              size="md"
+              className="flex-1"
+              onClick={() => setIsFilterOpen(false)}
+            >
+              عرض النتائج ({resultCount})
+            </Button>
+            {hasAnyActiveFilter && (
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => {
+                  clearAllFilters();
+                  setIsFilterOpen(false);
+                }}
+              >
+                إعادة ضبط
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          {/* Sort Group */}
+          <div>
+            <h3 className="font-alexandria text-[13px] font-bold text-[var(--brand-dark)] mb-2.5">
+              ترتيب العرض
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              {activeTab === 'products'
+                ? (Object.keys(PRODUCT_SORT_LABELS) as ProductSortOption[]).map(
+                    (key) => {
+                      const active = productSort === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setProductSort(key)}
+                          className={`min-h-[42px] px-3 rounded-[var(--radius-btn)] border text-[13px] font-bold text-start transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
+                              : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)]'
+                          }`}
+                        >
+                          {PRODUCT_SORT_LABELS[key]}
+                        </button>
+                      );
+                    }
+                  )
+                : (Object.keys(STORE_SORT_LABELS) as StoreSortOption[]).map(
+                    (key) => {
+                      const active = storeSort === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setStoreSort(key)}
+                          className={`min-h-[42px] px-3 rounded-[var(--radius-btn)] border text-[13px] font-bold text-start transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
+                              : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)]'
+                          }`}
+                        >
+                          {STORE_SORT_LABELS[key]}
+                        </button>
+                      );
+                    }
+                  )}
+            </div>
+          </div>
+
+          {/* City Filter */}
+          <div>
+            <h3 className="font-alexandria text-[13px] font-bold text-[var(--brand-dark)] mb-2.5">
+              المدينة / المنطقة
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {CITIES.map((city) => {
+                const active = selectedCity === city;
+                return (
+                  <button
+                    key={city}
+                    type="button"
+                    onClick={() => setSelectedCity(city)}
+                    className={`min-h-[38px] px-3.5 rounded-[var(--radius-pill)] border text-[12.5px] font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                        : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                    }`}
+                  >
+                    {city === 'الكل' ? 'كل الوسطى' : city}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Product Quick Toggles */}
+          {activeTab === 'products' && (
+            <div>
+              <h3 className="font-alexandria text-[13px] font-bold text-[var(--brand-dark)] mb-2.5">
+                خيارات إضافية
+              </h3>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={onlyDeals}
+                  onClick={() => setOnlyDeals((v) => !v)}
+                  className={`w-full flex items-center justify-between min-h-[46px] px-3.5 rounded-[var(--radius-btn)] border text-[13px] font-bold transition-colors cursor-pointer ${
+                    onlyDeals
+                      ? 'bg-[var(--brand-discount-soft)] border-[var(--brand-rose-border)] text-[var(--brand-discount)]'
+                      : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <IconZap size={16} aria-hidden="true" />
+                    <span>العروض والتخفيضات فقط</span>
+                  </span>
+                  <span
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                      onlyDeals
+                        ? 'bg-[var(--brand-discount)] border-[var(--brand-discount)] text-white'
+                        : 'border-[var(--brand-border)]'
+                    }`}
+                  >
+                    {onlyDeals && <IconCheck size={12} aria-hidden="true" />}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={onlyInStock}
+                  onClick={() => setOnlyInStock((v) => !v)}
+                  className={`w-full flex items-center justify-between min-h-[46px] px-3.5 rounded-[var(--radius-btn)] border text-[13px] font-bold transition-colors cursor-pointer ${
+                    onlyInStock
+                      ? 'bg-[var(--brand-trust-soft)] border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]'
+                      : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <IconPackage size={16} aria-hidden="true" />
+                    <span>المتوفر بالمخزون فقط</span>
+                  </span>
+                  <span
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                      onlyInStock
+                        ? 'bg-[var(--brand-trust)] border-[var(--brand-trust)] text-white'
+                        : 'border-[var(--brand-border)]'
+                    }`}
+                  >
+                    {onlyInStock && <IconCheck size={12} aria-hidden="true" />}
+                  </span>
+                </button>
+              </div>
+            </div>
           )}
-        </section>
-      )}
+        </div>
+      </BottomSheet>
     </main>
   );
 }
@@ -417,9 +815,9 @@ export default function ExplorePage() {
   return (
     <Suspense
       fallback={
-        <main className="max-w-[var(--container-max)] mx-auto px-4 py-12 text-center text-xs text-brand-muted font-almarai">
-          جارٍ تحميل الدليل...
-        </main>
+        <div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[var(--brand-muted)] font-bold">
+          جارٍ تحميل الاستكشاف...
+        </div>
       }
     >
       <ExploreContent />

@@ -2,62 +2,9 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-
-interface SlideItem {
-  id: string;
-  layout: 'structured' | 'banner';
-  kicker: string;
-  title: string;
-  description: string;
-  cta: string;
-  href: string;
-  image?: string;
-  imageAlt?: string;
-  artwork?: {
-    desktop: string;
-    medium: string;
-    mobile: string;
-  };
-}
-
-const SLIDES: SlideItem[] = [
-  {
-    id: 'energy',
-    layout: 'structured',
-    kicker: 'منتج مختار',
-    title: 'طاقة تكمل يومك.',
-    description: 'اكتشف محطات الطاقة المحمولة وبدائل الكهرباء مع فحص وتشغيل عند الاستلام.',
-    cta: 'شاهد المنتجات',
-    href: '/explore',
-    image: '/images/carousel/energy-640.webp',
-    imageAlt: 'تكوين لمحطة طاقة محمولة وراوتر إنترنت',
-  },
-  {
-    id: 'clothes-banner',
-    layout: 'banner',
-    kicker: 'مجموعة منتجات',
-    title: 'تشكيلة كل يوم',
-    description: 'راحة وألوان على ذوقك بتوصيل موحد لكل المحافظة الوسطى.',
-    cta: 'تصفّح التشكيلة',
-    href: '/explore',
-    artwork: {
-      desktop: '/images/carousel/clothes-desktop-2400.webp',
-      medium: '/images/carousel/medium-photo.png',
-      mobile: '/images/carousel/clothes-mobile-3-2.webp',
-    },
-  },
-  {
-    id: 'stores',
-    layout: 'structured',
-    kicker: 'متاجر معتمدة',
-    title: 'خيرات الوسطى.',
-    description: 'اطلب من عدة متاجر محلية في طرد واحد موحد وبأجرة توصيل 8 ₪ ثابتة.',
-    cta: 'تعرّف على المتاجر',
-    href: '/#stores',
-    image: '/images/carousel/food-640.webp',
-    imageAlt: 'منتجات مؤونة بلدية وزيت زيتون محلي',
-  },
-];
+import { Badge } from '@/components/ui/badge';
+import { IconChevronLeft, IconChevronRight } from '@/components/ui/icons';
+import { HOME_HERO_SLIDES } from '@/config/siteConfig';
 
 export function HeroSlider() {
   const [activeSlide, setActiveSlide] = useState(0);
@@ -68,29 +15,32 @@ export function HeroSlider() {
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const scheduleNext = useCallback(
-    (waitMs = 4000) => {
+    (waitMs = 4500) => {
       if (timerRef.current) clearTimeout(timerRef.current);
       if (isPaused) return;
-      if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
         return;
       }
       timerRef.current = setTimeout(() => {
-        setActiveSlide((prev) => (prev + 1) % SLIDES.length);
+        setActiveSlide((prev) => (prev + 1) % HOME_HERO_SLIDES.length);
       }, waitMs);
     },
     [isPaused]
   );
 
   useEffect(() => {
-    scheduleNext(4000);
+    scheduleNext(4500);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, [activeSlide, scheduleNext]);
 
   const goToSlide = (idx: number) => {
-    setActiveSlide((idx + SLIDES.length) % SLIDES.length);
-    scheduleNext(6000);
+    setActiveSlide((idx + HOME_HERO_SLIDES.length) % HOME_HERO_SLIDES.length);
+    scheduleNext(6500);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -106,14 +56,13 @@ export function HeroSlider() {
     const dy = e.changedTouches[0].clientY - pointerStartRef.current.y;
     pointerStartRef.current = null;
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-      // RTL: swiping right advances to next, swiping left goes prev
       goToSlide(activeSlide + (dx > 0 ? 1 : -1));
     }
   };
 
   return (
     <section
-      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-4 min-[801px]:pt-6 w-full"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-3.5 min-[801px]:pt-5 w-full"
       aria-label="حملات سَدِيم"
       aria-roledescription="carousel"
       onMouseEnter={() => setIsPaused(true)}
@@ -131,19 +80,17 @@ export function HeroSlider() {
       }}
     >
       <div
-        className="relative rounded-[12px] min-[801px]:rounded-[16px] overflow-hidden bg-brand-primary-soft touch-pan-y select-none"
+        className="relative rounded-[var(--radius-card)] min-[801px]:rounded-[var(--radius-lg)] overflow-hidden border border-[var(--brand-primary-border)]/60 bg-gradient-to-br from-[#EFEAFF] via-[#F7F5FF] to-[#E6DDFF] shadow-[var(--shadow-subtle)] touch-pan-y select-none"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        {/* Slide Stack with responsive ratio preservation (3:2 mobile, 2:1 medium, 4:1 desktop) */}
         <div className="relative grid grid-cols-1 [&>*]:col-start-1 [&>*]:row-start-1">
-          {/* Aspect ratio spacer matching HOME-32 */}
           <div
             aria-hidden="true"
-            className="pointer-events-none aspect-[3/2] min-[426px]:aspect-[2/1] min-[720px]:aspect-[4/1]"
+            className="pointer-events-none aspect-[16/10] min-[426px]:aspect-[2/1] min-[801px]:aspect-[4/1]"
           />
 
-          {SLIDES.map((slide, idx) => {
+          {HOME_HERO_SLIDES.map((slide, idx) => {
             const isActive = idx === activeSlide;
             const isBanner = slide.layout === 'banner' && slide.artwork && !bannerImgFailed[slide.id];
 
@@ -153,9 +100,9 @@ export function HeroSlider() {
                   key={slide.id}
                   role="group"
                   aria-roledescription="slide"
-                  aria-label={`${idx + 1} من ${SLIDES.length}`}
+                  aria-label={`${idx + 1} من ${HOME_HERO_SLIDES.length}`}
                   aria-hidden={!isActive}
-                  className={`relative w-full h-full transition-opacity duration-200 ${
+                  className={`relative w-full h-full transition-opacity duration-300 ${
                     isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
                   }`}
                 >
@@ -163,7 +110,7 @@ export function HeroSlider() {
                     href={slide.href}
                     tabIndex={isActive ? 0 : -1}
                     aria-label={`${slide.title}. ${slide.description}. ${slide.cta}`}
-                    className="block w-full h-full focus-visible:outline-3 focus-visible:outline-brand-primary-hover focus-visible:-outline-offset-4"
+                    className="block w-full h-full focus-visible:outline-3 focus-visible:outline-[var(--brand-primary-hover)] focus-visible:-outline-offset-4"
                   >
                     <picture className="block w-full h-full">
                       <source media="(min-width: 720px)" srcSet={slide.artwork.desktop} />
@@ -173,7 +120,7 @@ export function HeroSlider() {
                         alt=""
                         loading={idx === 0 ? 'eager' : 'lazy'}
                         decoding="async"
-                        className="w-full h-full object-contain object-center bg-brand-primary-soft"
+                        className="w-full h-full object-contain object-center bg-gradient-to-r from-[#EEE9FF] via-[#F7F5FF] to-[#EEE9FF]"
                         onError={() =>
                           setBannerImgFailed((prev) => ({ ...prev, [slide.id]: true }))
                         }
@@ -191,51 +138,52 @@ export function HeroSlider() {
                 key={slide.id}
                 role="group"
                 aria-roledescription="slide"
-                aria-label={`${idx + 1} من ${SLIDES.length}`}
+                aria-label={`${idx + 1} من ${HOME_HERO_SLIDES.length}`}
                 aria-hidden={!isActive}
-                className={`grid items-center gap-2 min-[801px]:gap-4 px-[8%] py-3 min-[801px]:py-4 bg-brand-primary-soft transition-opacity duration-200 ${
+                className={`grid items-center gap-3 min-[801px]:gap-6 px-4 sm:px-[7%] min-[801px]:px-[6%] py-3 min-[801px]:py-4 bg-gradient-to-br from-[#F1EDFF] via-[#FAF9FF] to-[#EAE3FF] transition-opacity duration-300 ${
                   hasStructuredImg
-                    ? 'grid-cols-[1.08fr_0.92fr] min-[801px]:grid-cols-[1.1fr_1fr]'
+                    ? 'grid-cols-[1.12fr_0.88fr] min-[801px]:grid-cols-[1.15fr_0.85fr]'
                     : 'grid-cols-1'
                 } ${
                   isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
                 }`}
               >
-                {/* Copy Column */}
                 <div className="min-w-0 flex flex-col items-start text-right">
-                  <span className="text-[11px] min-[801px]:text-xs font-bold text-brand-primary-hover mb-1 min-[801px]:mb-1.5">
+                  <Badge variant="primary" size="sm" className="mb-1.5 min-[801px]:mb-2">
                     {slide.kicker}
-                  </span>
+                  </Badge>
 
                   {idx === 0 ? (
-                    <h1 className="font-alexandria text-[20px] min-[426px]:text-[23px] min-[801px]:text-[32px] font-bold leading-[1.35] min-[801px]:leading-[1.45] text-brand-dark max-w-[18ch] m-0">
+                    <h1 className="font-alexandria text-[18px] min-[400px]:text-[21px] min-[426px]:text-[24px] min-[801px]:text-[34px] font-bold leading-[1.3] min-[801px]:leading-[1.35] text-[var(--brand-dark)] max-w-[18ch] m-0">
                       {slide.title}
                     </h1>
                   ) : (
-                    <h2 className="font-alexandria text-[20px] min-[426px]:text-[23px] min-[801px]:text-[32px] font-bold leading-[1.35] min-[801px]:leading-[1.45] text-brand-dark max-w-[18ch] m-0">
+                    <h2 className="font-alexandria text-[18px] min-[400px]:text-[21px] min-[426px]:text-[24px] min-[801px]:text-[34px] font-bold leading-[1.3] min-[801px]:leading-[1.35] text-[var(--brand-dark)] max-w-[18ch] m-0">
                       {slide.title}
                     </h2>
                   )}
 
-                  <p className="text-[12px] min-[801px]:text-[15px] leading-[1.55] min-[801px]:leading-[1.75] text-brand-muted max-w-[36ch] mt-1.5 min-[801px]:mt-2.5 line-clamp-2 m-0">
+                  <p className="text-[12px] min-[801px]:text-[15px] leading-[1.55] min-[801px]:leading-[1.7] text-[var(--brand-muted)] max-w-[38ch] mt-1.5 min-[801px]:mt-2 line-clamp-2 m-0">
                     {slide.description}
                   </p>
 
                   <Link
                     href={slide.href}
                     tabIndex={isActive ? 0 : -1}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-[801px]:min-h-[44px] mt-2.5 min-[801px]:mt-4 px-3.5 min-[801px]:px-4.5 py-2 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-[12px] min-[801px]:text-[13px] font-bold transition-colors no-underline"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-[801px]:min-h-[44px] mt-2.5 min-[801px]:mt-4 px-4 min-[801px]:px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs min-[801px]:text-[13px] font-extrabold shadow-[var(--shadow-cta)] transition-all active:scale-95 no-underline"
                   >
                     <span>{slide.cta}</span>
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M19 12H5m7-7-7 7 7 7" />
-                    </svg>
+                    <IconChevronLeft size={16} aria-hidden="true" />
                   </Link>
                 </div>
 
-                {/* Product/Campaign Artwork */}
                 {hasStructuredImg && (
-                  <div className="w-full h-full flex items-center justify-center min-w-0">
+                  <div className="relative w-full h-full flex items-center justify-center min-w-0">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(114,83,232,0.16),transparent_68%)] pointer-events-none"
+                    />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={slide.image}
                       alt={slide.imageAlt || slide.title}
@@ -243,7 +191,7 @@ export function HeroSlider() {
                       height={640}
                       loading={idx === 0 ? 'eager' : 'lazy'}
                       decoding="async"
-                      className="w-full max-w-[240px] min-[801px]:max-w-[340px] max-h-[160px] min-[426px]:max-h-[190px] min-[801px]:max-h-[220px] object-contain"
+                      className="relative w-full max-w-[190px] min-[426px]:max-w-[240px] min-[801px]:max-w-[320px] max-h-[145px] min-[426px]:max-h-[190px] min-[801px]:max-h-[240px] object-contain drop-shadow-sm"
                       onError={() =>
                         setStructuredImgFailed((prev) => ({ ...prev, [slide.id]: true }))
                       }
@@ -255,33 +203,27 @@ export function HeroSlider() {
           })}
         </div>
 
-        {/* Desktop Arrows (visible on pointer/desktop >= 801px) */}
         <button
           type="button"
           onClick={() => goToSlide(activeSlide - 1)}
           aria-label="الشريحة السابقة"
-          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 start-3 z-20 w-[44px] h-[44px] rounded-full border border-brand-border bg-white text-brand-primary-hover hover:bg-brand-primary-soft hover:border-brand-primary transition-colors cursor-pointer"
+          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 start-3 z-20 w-[42px] h-[42px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-surface)]/95 text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] transition-all cursor-pointer active:scale-95"
         >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m9 5 7 7-7 7" />
-          </svg>
+          <IconChevronRight size={20} aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={() => goToSlide(activeSlide + 1)}
           aria-label="الشريحة التالية"
-          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 end-3 z-20 w-[44px] h-[44px] rounded-full border border-brand-border bg-white text-brand-primary-hover hover:bg-brand-primary-soft hover:border-brand-primary transition-colors cursor-pointer"
+          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 end-3 z-20 w-[42px] h-[42px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-surface)]/95 text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] transition-all cursor-pointer active:scale-95"
         >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m15 5-7 7 7 7" />
-          </svg>
+          <IconChevronLeft size={20} aria-hidden="true" />
         </button>
       </div>
 
-      {/* Carousel Indicators Row OUTSIDE the banner on canvas background (HOME-12) */}
-      <div className="flex items-center justify-center min-h-[44px] bg-brand-bg">
-        <div className="flex items-center justify-center">
-          {SLIDES.map((slide, idx) => {
+      <div className="flex items-center justify-center min-h-[36px] mt-0.5">
+        <div className="flex items-center justify-center gap-0.5">
+          {HOME_HERO_SLIDES.map((slide, idx) => {
             const active = idx === activeSlide;
             return (
               <button
@@ -290,11 +232,13 @@ export function HeroSlider() {
                 aria-label={`اعرض الشريحة ${idx + 1}`}
                 aria-current={active ? 'true' : undefined}
                 onClick={() => goToSlide(idx)}
-                className="grid place-items-center w-[28px] h-[44px] min-h-[44px] p-0 bg-transparent border-0 rounded-lg cursor-pointer"
+                className="grid place-items-center w-[28px] h-[36px] p-0 bg-transparent border-0 rounded-lg cursor-pointer"
               >
                 <span
                   className={`h-2 rounded-full transition-all duration-200 ${
-                    active ? 'w-5 bg-brand-primary' : 'w-2 bg-brand-muted/50 hover:bg-brand-muted'
+                    active
+                      ? 'w-6 bg-[var(--brand-primary)]'
+                      : 'w-2 bg-[var(--brand-muted)]/40 hover:bg-[var(--brand-muted)]'
                   }`}
                 />
               </button>

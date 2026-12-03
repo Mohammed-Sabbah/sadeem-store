@@ -7,6 +7,7 @@ import { CategoryStrip } from '@/components/home/CategoryStrip';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { ThreePillarsBanner } from '@/components/home/ThreePillarsBanner';
 import { CuratedStores } from '@/components/home/CuratedStores';
+import { IconChevronLeft } from '@/components/ui/icons';
 import {
   catalogService,
   type ApiCategory,
@@ -58,7 +59,10 @@ export default function HomePage() {
     catalogService
       .getProducts({ categoryId: selectedCategoryId || undefined })
       .then((items) => {
-        if (active) setProducts(items);
+        if (active) {
+          const sorted = [...items].sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
+          setProducts(sorted);
+        }
       })
       .catch(() => {
         if (active) setLoadError('تعذر تحميل المنتجات حالياً، يرجى المحاولة مجدداً.');
@@ -88,7 +92,7 @@ export default function HomePage() {
       {/* 3. CURATED PRODUCTS GRID (HOME-33 / CARD-03) */}
       <section
         id="catalog"
-        className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-6 w-full"
+        className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-6 w-full"
         aria-labelledby="curated-head"
       >
         <div className="flex items-center justify-between gap-3 mb-3.5">
@@ -103,15 +107,13 @@ export default function HomePage() {
             className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-brand-primary hover:underline underline-offset-4 whitespace-nowrap no-underline"
           >
             <span>عرض كل المنتجات</span>
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M19 12H5m7-7-7 7 7 7" />
-            </svg>
+            <IconChevronLeft size={16} aria-hidden="true" />
           </Link>
         </div>
 
         {isLoading && products.length === 0 ? (
           <div
-            className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4 min-[1400px]:grid-cols-5 gap-x-3 gap-y-6 min-[801px]:gap-x-5 min-[801px]:gap-y-8"
+            className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5"
             aria-busy="true"
             aria-label="جارٍ تحميل المنتجات"
           >
@@ -167,19 +169,19 @@ export default function HomePage() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4 min-[1400px]:grid-cols-5 gap-x-3 gap-y-6 min-[801px]:gap-x-5 min-[801px]:gap-y-8">
-            {products.slice(0, 10).map((product) => (
+          <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5">
+            {products.slice(0, 8).map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
         )}
       </section>
 
-      {/* 4. CURATED VERIFIED LOCAL STORES (HOME-03) */}
-      <CuratedStores stores={stores} isLoading={isStoresLoading} />
-
-      {/* 5. COMPACT SERVICE INFO STRIP (HOME-03) */}
+      {/* 4. UNIFIED DELIVERY & INSPECTION PILLARS (HOME-03) */}
       <ThreePillarsBanner />
+
+      {/* 5. CURATED VERIFIED LOCAL STORES (HOME-03) */}
+      <CuratedStores stores={stores} isLoading={isStoresLoading} />
     </main>
   );
 }

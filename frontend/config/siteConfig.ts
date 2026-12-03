@@ -9,6 +9,8 @@ export const SITE_BRAND = {
   copyrightYear: 2026,
   tagline: 'منصة تسوّق محلية موثوقة تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
   deliveryBadgeLabel: 'التوصيل الموحد',
+  unifiedDeliveryFeeIls: 8,
+  unifiedDeliveryBadge: 'طرد موحد 8 ₪',
   defaultRegionLabel: 'المحافظة الوسطى',
   supportWhatsappNumber: '972590000000',
   supportWhatsappUrl: 'https://wa.me/972590000000',
@@ -93,4 +95,60 @@ export const FOOTER_TRUST_BADGES: readonly string[] = [
   'جوال باي',
   'PalPay',
   'معاينة قبل الدفع',
+] as const;
+
+export interface HeroSlideItem {
+  id: string;
+  layout: 'structured' | 'banner';
+  kicker: string;
+  title: string;
+  description: string;
+  cta: string;
+  href: string;
+  image?: string;
+  imageAlt?: string;
+  artwork?: {
+    desktop: string;
+    medium: string;
+    mobile: string;
+  };
+}
+
+export const HOME_HERO_SLIDES: readonly HeroSlideItem[] = [
+  {
+    id: 'energy',
+    layout: 'structured',
+    kicker: 'منتج مختار',
+    title: 'طاقة تكمل يومك.',
+    description: 'اكتشف محطات الطاقة المحمولة وبدائل الكهرباء مع فحص وتشغيل عند الاستلام.',
+    cta: 'شاهد المنتجات',
+    href: '/explore',
+    image: '/images/carousel/energy-640.webp',
+    imageAlt: 'تكوين لمحطة طاقة محمولة وراوتر إنترنت',
+  },
+  {
+    id: 'clothes-banner',
+    layout: 'banner',
+    kicker: 'مجموعة منتجات',
+    title: 'تشكيلة كل يوم',
+    description: 'راحة وألوان على ذوقك بتوصيل موحد لكل المحافظة الوسطى.',
+    cta: 'تصفّح التشكيلة',
+    href: '/explore',
+    artwork: {
+      desktop: '/images/carousel/clothes-desktop-2400.webp',
+      medium: '/images/carousel/medium-photo.png',
+      mobile: '/images/carousel/clothes-mobile-3-2.webp',
+    },
+  },
+  {
+    id: 'stores',
+    layout: 'structured',
+    kicker: 'متاجر معتمدة',
+    title: 'خيرات الوسطى.',
+    description: 'اطلب من عدة متاجر محلية في طرد واحد موحد وبأجرة توصيل 8 ₪ ثابتة.',
+    cta: 'تعرّف على المتاجر',
+    href: '/#stores',
+    image: '/images/carousel/food-640.webp',
+    imageAlt: 'منتجات مؤونة بلدية وزيت زيتون محلي',
+  },
 ] as const;

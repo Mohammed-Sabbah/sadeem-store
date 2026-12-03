@@ -134,43 +134,84 @@ export function Header() {
   const prevScrollYRef = useRef(0);
   const travelledRef = useRef(0);
   const lastDirRef = useRef(0);
+  const lockUntilRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const mobileCompactRef = useRef(false);
+  const desktopCompactRef = useRef(false);
 
-  // Scroll compaction & elevation shadow
+  // Hysteresis + cooldown scroll compaction (prevents sticky header height feedback jitter on mobile)
   useEffect(() => {
-    const handleScroll = () => {
-      const nextY = Math.max(0, window.scrollY);
-      setHasScrolled(nextY > 8);
+    const applyCompactMobile = (next: boolean) => {
+      if (mobileCompactRef.current === next) return;
+      mobileCompactRef.current = next;
+      lockUntilRef.current = performance.now() + 340;
+      travelledRef.current = 0;
+      lastDirRef.current = 0;
+      setIsMobileCompact(next);
+    };
+
+    const applyCompactDesktop = (next: boolean) => {
+      if (desktopCompactRef.current === next) return;
+      desktopCompactRef.current = next;
+      lockUntilRef.current = performance.now() + 260;
+      setIsDesktopCompact(next);
+    };
+
+    const evaluateScroll = () => {
+      rafRef.current = null;
+      const now = performance.now();
+      const rawY = Math.max(0, window.scrollY);
+      setHasScrolled(rawY > 8);
 
       if (isTransactional) return;
       const headerEl = headerRef.current;
       if (!headerEl) return;
 
-      const isMobile = window.matchMedia('(max-width: 800px)').matches;
-      const isTwoRowMobile = window.matchMedia('(max-width: 549px)').matches;
       const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const clampedY = Math.min(maxY, nextY);
+      const clampedY = Math.min(maxY, rawY);
       const delta = clampedY - prevScrollYRef.current;
       prevScrollYRef.current = clampedY;
 
+      // Ignore layout-shift scroll bounces right after toggling compact height
+      if (now < lockUntilRef.current) {
+        travelledRef.current = 0;
+        return;
+      }
+
+      // Skip compaction entirely on short pages to avoid scroll-height feedback loop
+      if (maxY < 220) {
+        applyCompactMobile(false);
+        applyCompactDesktop(false);
+        return;
+      }
+
+      const isMobile = window.matchMedia('(max-width: 800px)').matches;
+      const isTwoRowMobile = window.matchMedia('(max-width: 549px)').matches;
+
       if (!isMobile) {
-        setIsMobileCompact(false);
-        if (clampedY < 64) {
-          setIsDesktopCompact(false);
-        } else if (clampedY > headerEl.offsetHeight + 24) {
+        applyCompactMobile(false);
+        if (clampedY <= 48) {
+          applyCompactDesktop(false);
+        } else if (clampedY >= 148) {
           const active = document.activeElement;
           const navEl = headerEl.querySelector('nav');
           if (!navEl || !navEl.contains(active)) {
-            setIsDesktopCompact(true);
+            applyCompactDesktop(true);
           }
         }
         return;
       }
 
-      setIsDesktopCompact(false);
-      if (!isTwoRowMobile || clampedY < headerEl.offsetHeight + 24) {
-        setIsMobileCompact(false);
+      applyCompactDesktop(false);
+      if (!isTwoRowMobile || clampedY <= 36) {
+        applyCompactMobile(false);
         travelledRef.current = 0;
         lastDirRef.current = 0;
+        return;
+      }
+
+      // Do not collapse below 140px; keeps clean hysteresis gap
+      if (!mobileCompactRef.current && clampedY < 140) {
         return;
       }
 
@@ -181,20 +222,32 @@ export function Header() {
         return;
       }
 
-      if (!delta) return;
+      if (Math.abs(delta) < 2) return;
       const dir = Math.sign(delta);
       travelledRef.current =
         dir === lastDirRef.current ? travelledRef.current + Math.abs(delta) : Math.abs(delta);
       lastDirRef.current = dir;
 
-      if (travelledRef.current >= (dir > 0 ? 48 : 14)) {
-        setIsMobileCompact(dir > 0);
-        travelledRef.current = 0;
+      if (dir > 0 && !mobileCompactRef.current && travelledRef.current >= 36) {
+        applyCompactMobile(true);
+      } else if (dir < 0 && mobileCompactRef.current && travelledRef.current >= 56) {
+        applyCompactMobile(false);
+      }
+    };
+
+    const handleScroll = () => {
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(evaluateScroll);
       }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
   }, [isTransactional]);
 
   // Dedicated Clean Header for Checkout, Order Confirmation & Tracking
@@ -282,7 +335,7 @@ export function Header() {
   return (
     <header
       ref={headerRef}
-      className={`w-full [background:var(--header-bg)] backdrop-blur-md text-[var(--brand-dark)] sticky top-0 z-[var(--z-header)] border-b border-[var(--brand-primary-border)]/60 transition-all duration-200 ${
+      className={`w-full [background:var(--header-bg)] backdrop-blur-md text-[var(--brand-dark)] sticky top-0 z-[var(--z-header)] border-b border-[var(--brand-primary-border)]/60 transition-shadow duration-200 ${
         hasScrolled ? 'shadow-[var(--shadow-card)]' : ''
       }`}
     >
@@ -290,7 +343,7 @@ export function Header() {
       <div className="w-full px-3.5 min-[375px]:px-4 min-[801px]:px-8 lg:px-10">
         {/* Main Header Row */}
         <div
-          className={`grid items-center transition-all duration-200 ${
+          className={`grid items-center ${
             isMobileCompact
               ? 'grid-cols-[minmax(0,1fr)_auto] gap-2 min-h-[56px] py-1.5'
               : 'grid-cols-[minmax(0,1fr)_auto] min-[550px]:grid-cols-[auto_1fr_auto] gap-x-3 gap-y-2.5 min-[550px]:gap-5 min-[801px]:gap-6 py-2.5 min-[801px]:py-3'

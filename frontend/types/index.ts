@@ -37,6 +37,9 @@ export interface Store {
   description: string;
   rating?: number;
   ordersCount?: number;
+  productsCount?: number;
+  categories?: Array<{ _id: string; title: string; slug?: string }>;
+  createdAt?: string;
   deliveryBadge?: string;
 }
 

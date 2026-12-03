@@ -1,6 +1,75 @@
 const Store = require('../models/Store');
 const User = require('../models/User');
-const { STATUS, APPROVE_STATUS } = require('../constants/enums');
+const Product = require('../models/Product');
+const Category = require('../models/Category');
+const Order = require('../models/order.model');
+const { STATUS, APPROVE_STATUS, ORDER_STATUS } = require('../constants/enums');
+
+async function enrichPublicStores(storesList) {
+    if (!Array.isArray(storesList) || storesList.length === 0) return [];
+    const storeIds = storesList.map((st) => st._id);
+
+    const [productStats, orderStats] = await Promise.all([
+        Product.aggregate([
+            {
+                $match: {
+                    storeId: { $in: storeIds },
+                    status: STATUS.ACTIVE,
+                    approveStatus: APPROVE_STATUS.APPROVED,
+                    isDeleted: false,
+                    isAnonymousVendor: { $ne: true },
+                },
+            },
+            {
+                $group: {
+                    _id: '$storeId',
+                    productsCount: { $sum: 1 },
+                    categoryIds: { $addToSet: '$categoryId' },
+                },
+            },
+        ]),
+        Order.aggregate([
+            {
+                $match: {
+                    storeId: { $in: storeIds },
+                    status: { $ne: ORDER_STATUS.CANCELLED },
+                },
+            },
+            {
+                $group: {
+                    _id: '$storeId',
+                    ordersCount: { $sum: 1 },
+                },
+            },
+        ]),
+    ]);
+
+    const allCatIds = Array.from(
+        new Set(productStats.flatMap((row) => (row.categoryIds || []).map((id) => String(id))))
+    );
+    const categoriesDocs = allCatIds.length
+        ? await Category.find({ _id: { $in: allCatIds } }).select('title slug').lean()
+        : [];
+    const catMap = new Map(categoriesDocs.map((c) => [String(c._id), c]));
+
+    const prodMap = new Map(productStats.map((r) => [String(r._id), r]));
+    const ordMap = new Map(orderStats.map((r) => [String(r._id), r.ordersCount || 0]));
+
+    return storesList.map((st) => {
+        const key = String(st._id);
+        const pStat = prodMap.get(key);
+        const storeCategories = (pStat?.categoryIds || [])
+            .map((cid) => catMap.get(String(cid)))
+            .filter(Boolean);
+
+        return {
+            ...st,
+            productsCount: pStat?.productsCount || 0,
+            ordersCount: ordMap.get(key) || 0,
+            categories: storeCategories,
+        };
+    });
+}
 const { success, error } = require('../utils/responses');
 const storeBalanceService = require('../services/storeBalance.service');
 
@@ -53,14 +122,15 @@ async function getPublicStore(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus')
+            .select('name logo description address status approveStatus createdAt')
             .lean();
 
         if (!store) {
             return error(res, 404, 'Store not found');
         }
 
-        return success(res, 200, { store });
+        const [enrichedStore] = await enrichPublicStores([store]);
+        return success(res, 200, { store: enrichedStore });
     } catch (err) {
         return next(err);
     }
@@ -165,10 +235,11 @@ async function getPublicStores(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus')
+            .select('name logo description address status approveStatus createdAt')
             .lean();
 
-        return success(res, 200, { stores });
+        const enrichedStores = await enrichPublicStores(stores);
+        return success(res, 200, { stores: enrichedStores });
     } catch (err) {
         return next(err);
     }

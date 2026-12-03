@@ -70,6 +70,10 @@ export interface ApiStore {
   logo?: string;
   description?: string;
   address?: { governorate?: string; city?: string; detailedAddress?: string };
+  productsCount?: number;
+  ordersCount?: number;
+  categories?: Array<{ _id: string; title: string; slug?: string }>;
+  createdAt?: string;
 }
 
 export interface CatalogProduct extends Product {
@@ -290,6 +294,10 @@ function mapCatalogStore(store: ApiStore): CatalogStore {
     verified: true,
     image: (store.logo && store.logo.trim()) || DEFAULT_CATALOG_STORE_IMAGE,
     description: store.description || '',
+    productsCount: Number(store.productsCount) || 0,
+    ordersCount: Number(store.ordersCount) || 0,
+    categories: Array.isArray(store.categories) ? store.categories : [],
+    createdAt: store.createdAt,
     deliveryBadge: 'طرد موحد 8 ₪',
   };
 }

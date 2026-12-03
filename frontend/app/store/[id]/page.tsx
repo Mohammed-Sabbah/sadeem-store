@@ -1,485 +1,531 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
-import { catalogService, type CatalogStore, type CatalogProduct } from '@/features/catalog/catalog.service';
+import {
+  IconCheck,
+  IconChevronLeft,
+  IconClock,
+  IconMapPin,
+  IconPackage,
+  IconPhone,
+  IconRotateCcw,
+  IconSearch,
+  IconShare2,
+  IconShieldCheck,
+  IconStore,
+  IconTruck,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
+import {
+  catalogService,
+  type CatalogStore,
+  type CatalogProduct,
+} from '@/features/catalog/catalog.service';
 import type { Store, Product } from '@/types';
 
-export default function StoreDetailPage() {
-  const params = useParams();
-  const id = params?.id as string;
+type StoreSortOption = 'featured' | 'low' | 'high';
 
+function StoreDetailInner({ id }: { id: string }) {
   const [store, setStore] = useState<CatalogStore | Store | null>(null);
   const [storeProducts, setStoreProducts] = useState<(CatalogProduct | Product)[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isProductsLoading, setIsProductsLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<StoreSortOption>('featured');
+  const [localQuery, setLocalQuery] = useState<string>('');
   const [storeDrawerOpen, setStoreDrawerOpen] = useState(false);
   const { success: toastSuccess } = useToast();
 
-  // Helper to determine if a product is an anonymous direct Sadeem supply
-  const isAnonymous = (p: any) => Boolean(p.isAnonymousVendor);
-
-  // Fetch real store from backend
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
+    Promise.allSettled([
+      catalogService.getStore(id),
+      catalogService.getProducts({ storeId: id }),
+    ]).then(([storeRes, productsRes]) => {
+      if (!active) return;
 
-    catalogService.getStore(id)
-      .then((liveStore) => {
-        if (!active) return;
-        setStore(liveStore);
-      })
-      .catch(() => {
-        if (!active) return;
+      if (storeRes.status === 'fulfilled') {
+        setStore(storeRes.value);
+      } else {
         setStore(null);
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+      }
 
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  // Fetch products for this store
-  useEffect(() => {
-    let active = true;
-
-    catalogService.getProducts({ storeId: id })
-      .then((items) => {
-        if (!active) return;
-        const visibleItems = items.filter((item) => !item.isAnonymousVendor);
+      if (productsRes.status === 'fulfilled') {
+        const visibleItems = productsRes.value.filter((item) => !item.isAnonymousVendor);
         setStoreProducts(visibleItems);
-      })
-      .catch(() => {
-        if (!active) return;
+      } else {
         setStoreProducts([]);
-      });
+      }
+
+      setIsLoading(false);
+      setIsProductsLoading(false);
+    });
 
     return () => {
       active = false;
     };
   }, [id]);
 
-  const currentStore = store;
-const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.category)))];
+  const categories = useMemo(() => {
+    const unique = Array.from(
+      new Set(
+        storeProducts
+          .map((p) => p.category)
+          .filter((cat): cat is string => Boolean(cat && cat.trim()))
+      )
+    );
+    return ['all', ...unique];
+  }, [storeProducts]);
 
-  const filteredProducts =
-    activeCategory === 'all'
-      ? storeProducts
-      : storeProducts.filter((p) => p.category === activeCategory);
+  const filteredProducts = useMemo(() => {
+    const qLower = localQuery.trim().toLowerCase();
+    return storeProducts
+      .filter((p) => {
+        const matchesCategory =
+          activeCategory === 'all' || p.category === activeCategory;
+        const matchesQuery =
+          !qLower ||
+          p.title.toLowerCase().includes(qLower) ||
+          (p.category || '').toLowerCase().includes(qLower);
+        return matchesCategory && matchesQuery;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'low') return a.price - b.price;
+        if (sortBy === 'high') return b.price - a.price;
+        const featA = 'isFeatured' in a && a.isFeatured ? 1 : 0;
+        const featB = 'isFeatured' in b && b.isFeatured ? 1 : 0;
+        return featB - featA;
+      });
+  }, [storeProducts, activeCategory, localQuery, sortBy]);
 
   const handleShare = () => {
     if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({ title: currentStore?.name || 'متجر سَدِيم', url: window.location.href }).catch(() => {});
+      navigator
+        .share({
+          title: store?.name || `متجر ${SITE_BRAND.name}`,
+          url: window.location.href,
+        })
+        .catch(() => {});
     } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(window.location.href);
-      toastSuccess('تم نسخ رابط المتجر إلى الحافظة بنجاح');
-
+      toastSuccess('تم نسخ رابط المتجر إلى الحافظة');
     }
   };
 
   if (isLoading && !store) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-4 py-20 text-center font-almarai">
-        <div className="w-10 h-10 border-3 border-brand-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-xs font-bold text-brand-muted">جارٍ جلب تفاصيل المتجر المعتمد...</p>
+      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 space-y-5">
+        <div
+          aria-hidden="true"
+          className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+        >
+          <div className="h-28 bg-[var(--brand-surface-alt)]" />
+          <div className="p-4 flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-[var(--brand-surface-alt)] shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="h-5 w-44 bg-[var(--brand-surface-alt)] rounded" />
+              <div className="h-3.5 w-72 max-w-full bg-[var(--brand-surface-alt)] rounded" />
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+            >
+              <div className="aspect-[4/4.3] bg-[var(--brand-surface-alt)]" />
+              <div className="p-3 space-y-2">
+                <div className="h-4 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
+                <div className="h-4 w-1/3 bg-[var(--brand-surface-alt)] rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
       </main>
     );
   }
 
-
-  if (!currentStore) {
+  if (!store) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-4 py-16 text-center font-almarai">
-        <div className="p-8 rounded-2xl bg-white border border-brand-border max-w-md mx-auto flex flex-col items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center text-2xl text-brand-muted">
-            🏪
+      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-14">
+        <div className="max-w-md mx-auto p-7 rounded-[var(--radius-card)] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] text-center flex flex-col items-center gap-3.5">
+          <div className="w-14 h-14 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+            <IconStore size={26} aria-hidden="true" />
           </div>
-          <h1 className="text-lg font-bold text-brand-dark m-0">المتجر غير متاح أو قيد الاعتماد</h1>
-          <p className="text-xs text-brand-muted m-0 leading-relaxed">
-            تعذر العثور على المتجر المطلوب في شبكة متاجر سَدِيم المعتمدة للمحافظة الوسطى.
+          <h1 className="font-alexandria text-[18px] font-bold text-[var(--brand-dark)] m-0">
+            المتجر غير متاح أو قيد الاعتماد
+          </h1>
+          <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-[1.6]">
+            تعذر العثور على المتجر المطلوب في شبكة متاجر {SITE_BRAND.name} المعتمدة.
           </p>
           <Link
-            href="/explore"
-            className="px-5 py-2.5 rounded-lg bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover transition-colors no-underline"
+            href="/explore?tab=stores"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] text-white text-[13px] font-bold hover:bg-[var(--brand-primary-hover)] transition-colors no-underline"
           >
-            استكشاف المتاجر المعتمدة ←
+            <span>استكشاف المتاجر المعتمدة</span>
+            <IconChevronLeft size={15} aria-hidden="true" />
           </Link>
         </div>
       </main>
     );
   }
+
+  const catalogStore = store as CatalogStore;
+  const coverImage =
+    (catalogStore.image && catalogStore.image.trim()) ||
+    '/canaan_store_fashion_cover.jpg';
+  const productCount = storeProducts.length || catalogStore.productsCount || 0;
+  const memberYear = catalogStore.createdAt
+    ? new Date(catalogStore.createdAt).getFullYear()
+    : null;
+  const whatsappText = encodeURIComponent(
+    `مرحباً، استفسار عبر منصة ${SITE_BRAND.name} بخصوص منتجات متجر "${store.name}"`
+  );
 
   return (
     <>
-      <main className="max-w-[var(--container-max)] mx-auto px-4 pt-4 pb-24 md:pb-16 font-almarai">
-        <div className="flex items-center justify-between gap-4 pb-4 mb-4 border-b border-brand-border">
+      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6">
+        {/* Compact Breadcrumb */}
+        <nav
+          aria-label="مسار التنقل"
+          className="flex items-center gap-1.5 text-[12px] text-[var(--brand-muted)] mb-3.5 overflow-x-auto whitespace-nowrap no-scrollbar"
+        >
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs md:text-sm font-bold text-brand-muted hover:text-brand-primary py-1.5 px-3 rounded-lg border border-brand-border bg-brand-surface"
+            className="hover:text-[var(--brand-primary-hover)] font-bold text-[var(--brand-muted)] no-underline"
           >
-            <span>←</span><span>الرئيسية</span>
+            الرئيسية
           </Link>
-          <button
-            type="button"
-            onClick={() => navigator.share?.({ title: currentStore.name, url: window.location.href })}
-            className="text-xs md:text-sm font-bold text-brand-muted hover:text-brand-primary py-1.5 px-3 rounded-lg border border-brand-border bg-brand-surface"
+          <IconChevronLeft size={13} aria-hidden="true" />
+          <Link
+            href="/explore?tab=stores"
+            className="hover:text-[var(--brand-primary-hover)] font-bold text-[var(--brand-muted)] no-underline"
           >
-            مشاركة المتجر
-          </button>
-        </div>
+            المتاجر
+          </Link>
+          <IconChevronLeft size={13} aria-hidden="true" />
+          <span className="font-bold text-[var(--brand-dark)] truncate">
+            {store.name}
+          </span>
+        </nav>
 
-        {/* 2. CANONICAL STORE HERO CARD */}
-        <section className="bg-brand-surface border border-brand-border rounded-2xl overflow-hidden shadow-xs mb-5" aria-label={`بيانات متجر ${currentStore.name}`}>
-          {/* Invariant Media Cover Stage */}
-          <div className="relative w-full aspect-video max-h-[280px] overflow-hidden bg-brand-primary-soft">
+        {/* Uncluttered Compact Store Hero Card */}
+        <section
+          aria-label="ملف المتجر"
+          className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] overflow-hidden mb-5 min-[801px]:mb-6"
+        >
+          {/* Editorial Soft Cover Strip */}
+          <div className="relative h-24 min-[801px]:h-36 bg-[linear-gradient(135deg,#F3EEFA_0%,#ECE6F7_50%,#F9F7FD_100%)] overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={currentStore.image || '/canaan_store_fashion_cover.jpg'}
-              alt={currentStore.name}
-              className="w-full h-full object-cover"
+              src={coverImage}
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover opacity-85"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-            {/* Overlay Badge: Unified Parcel Guarantee */}
-            <div className="absolute bottom-3 start-4 inline-flex items-center gap-2 bg-white/95 backdrop-blur-xs text-brand-dark text-xs font-extrabold px-3 py-1 rounded-full shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-brand-primary" />
-              <span>طرد سَدِيم الموحد (توصيل 8 ₪)</span>
-            </div>
+            <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-black/10 to-transparent" />
           </div>
 
-          {/* Store Profile Body */}
-          <div className="p-4 sm:p-6 relative">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-16 mb-4">
-              {/* Store Avatar Squircle */}
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-4 border-brand-surface bg-brand-surface shadow-md shrink-0 relative z-10 flex items-center justify-center font-black text-brand-primary text-xl bg-white">
-                {Boolean(currentStore.image && currentStore.image.trim()) ? (
+          {/* Identity & Actions Row */}
+          <div className="p-4 sm:p-5 min-[801px]:px-6 min-[801px]:py-5">
+            <div className="flex flex-col min-[960px]:flex-row min-[960px]:items-center justify-between gap-4 min-[801px]:gap-6">
+              <div className="flex items-start sm:items-center gap-3.5 min-[801px]:gap-4 min-w-0">
+                {/* Squircle Logo */}
+                <div className="w-16 h-16 min-[801px]:w-20 min-[801px]:h-20 rounded-2xl border border-[var(--brand-border)] bg-white shadow-[var(--shadow-subtle)] overflow-hidden shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={currentStore.image.trim()}
-                    alt={currentStore.name}
+                    src={coverImage}
+                    alt={store.name}
                     className="w-full h-full object-cover"
                   />
-                ) : (
-                  currentStore.name.slice(0, 2)
-                )}
+                </div>
+
+                {/* Store Meta */}
+                <div className="min-w-0">
+                  <h1 className="font-alexandria text-[18px] min-[801px]:text-[22px] font-bold text-[var(--brand-dark)] m-0 leading-[1.3]">
+                    {store.name}
+                  </h1>
+
+                  {store.description && (
+                    <p className="text-[13px] text-[var(--brand-muted)] mt-1 mb-0 leading-[1.6] line-clamp-2 max-w-2xl">
+                      {store.description}
+                    </p>
+                  )}
+
+                  {/* Honest Backend Metrics Strip (Zero fake ratings or duplicate fee cards) */}
+                  <div className="mt-2.5 flex items-center gap-x-4 gap-y-1.5 flex-wrap text-[12px] font-bold text-[var(--brand-muted)]">
+                    <span className="inline-flex items-center gap-1 text-[var(--brand-dark)]">
+                      <IconMapPin
+                        size={13}
+                        className="text-[var(--brand-primary)]"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {store.address || store.city || SITE_BRAND.defaultRegionLabel}
+                      </span>
+                    </span>
+
+                    <span className="inline-flex items-center gap-1">
+                      <IconPackage size={13} aria-hidden="true" />
+                      <span>{productCount} منتج</span>
+                    </span>
+
+                    {typeof catalogStore.ordersCount === 'number' &&
+                      catalogStore.ordersCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[var(--brand-trust-deep)]">
+                          <IconCheck size={13} aria-hidden="true" />
+                          <span>{catalogStore.ordersCount} طلب منفّذ</span>
+                        </span>
+                      )}
+
+                    {memberYear && !Number.isNaN(memberYear) && (
+                      <span className="inline-flex items-center gap-1">
+                        <IconClock size={13} aria-hidden="true" />
+                        <span>شريك منذ {memberYear}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              {/* Action Cluster (Elevated / Adaptive) */}
-              <div className="flex flex-wrap items-center gap-2.5">
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <Button
+                  variant="soft"
+                  size="sm"
+                  onClick={() => setStoreDrawerOpen(true)}
+                >
+                  <IconShieldCheck size={15} aria-hidden="true" />
+                  <span>ميثاق المتجر</span>
+                </Button>
+
                 <a
-                  href={`https://wa.me/970590000000?text=${encodeURIComponent(`مرحباً ${currentStore.name}، استفسار عبر منصة سَدِيم`)}`}
+                  href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${whatsappText}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 bg-[#25D366]/10 text-[#128C7E] hover:bg-[#25D366] hover:text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-extrabold transition-all border border-[#25D366]/30"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[38px] px-3.5 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-[var(--brand-dark)] text-[12px] font-bold transition-colors no-underline"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                  </svg>
-                  <span>محادثة واتساب</span>
+                  <IconPhone size={14} aria-hidden="true" />
+                  <span>واتساب</span>
                 </a>
 
-                <button
-                  type="button"
-                  onClick={() => setStoreDrawerOpen(true)}
-                  className="inline-flex items-center gap-2 bg-brand-surface text-brand-dark hover:border-brand-primary px-3.5 py-2 rounded-lg text-xs md:text-sm font-extrabold transition-all border border-brand-border cursor-pointer"
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleShare}
+                  aria-label="مشاركة رابط المتجر"
                 >
-                  <svg className="w-4 h-4 text-brand-trust" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    <polyline points="9 12 11 14 15 10" />
-                  </svg>
-                  <span>ميثاق المتجر والتفاصيل</span>
-                  <span className="text-sm">‹</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Store Information Block */}
-            <div className="mb-5">
-              <h1 className="font-alexandria text-xl md:text-2xl font-bold text-brand-dark flex flex-wrap items-center gap-2.5 mb-1.5">
-                <span>{currentStore.name}</span>
-                {currentStore.verified && (
-                  <span className="inline-flex items-center gap-1 bg-[var(--brand-trust-soft)] text-brand-trust text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[var(--brand-trust-border)]">
-                    <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                    <span>معتمد في سَدِيم</span>
-                  </span>
-                )}
-              </h1>
-
-              <div className="flex items-center gap-1.5 text-xs text-brand-muted mb-3 font-medium">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                  <circle cx="12" cy="10" r="3" />
-                </svg>
-                <span>المحافظة الوسطى · {currentStore.city} {currentStore.address ? `— ${currentStore.address}` : ''}</span>
-              </div>
-
-              <p className="text-xs md:text-sm text-brand-muted leading-relaxed max-w-3xl">
-                {currentStore.description || 'متجر معتمد وموثق في المحافظة الوسطى، يقدم منتجات عالية الجودة ضمن منظومة الشحن الموحد لسَدِيم.'}
-              </p>
-            </div>
-
-            {/* Desktop Operational Metrics Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 border-t border-brand-border/60">
-              {/* Metric 1: Rating */}
-              <div className="p-3 rounded-xl bg-brand-card flex items-center gap-3 border border-brand-border/40">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-brand-primary-soft text-brand-primary-hover">
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                  </svg>
-                </div>
-                <div>
-                  <div className="text-xs md:text-sm font-extrabold text-brand-dark">{currentStore.rating || '4.9'} من 5.0</div>
-                  <div className="text-[11px] text-brand-muted mt-0.5">{currentStore.ordersCount || 48} طلباً موثقاً</div>
-                </div>
-              </div>
-
-              {/* Metric 2: Unified Parcel */}
-              <div className="p-3 rounded-xl bg-brand-card flex items-center gap-3 border border-brand-border/40">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--brand-primary-soft)] text-brand-primary">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                    <line x1="12" y1="22.08" x2="12" y2="12" />
-                  </svg>
-                </div>
-                <div>
-                  <div className="text-xs md:text-sm font-extrabold text-brand-dark">طرد موحد 8 ₪</div>
-                  <div className="text-[11px] text-brand-muted mt-0.5">شحنة واحدة لكل مشترياتك</div>
-                </div>
-              </div>
-
-              {/* Metric 3: Door Inspection */}
-              <div className="p-3 rounded-xl bg-brand-card flex items-center gap-3 border border-brand-border/40">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--brand-trust-soft)] text-brand-trust">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    <polyline points="9 12 11 14 15 10" />
-                  </svg>
-                </div>
-                <div>
-                  <div className="text-xs md:text-sm font-extrabold text-brand-dark">المعاينة عند الباب</div>
-                  <div className="text-[11px] text-brand-muted mt-0.5">افحص طلبك قبل الدفع</div>
-                </div>
-              </div>
-
-              {/* Metric 4: Prep Time */}
-              <div className="p-3 rounded-xl bg-brand-card flex items-center gap-3 border border-brand-border/40">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--brand-primary-soft)] text-brand-primary">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                </div>
-                <div>
-                  <div className="text-xs md:text-sm font-extrabold text-brand-dark">تجهيز سريع</div>
-                  <div className="text-[11px] text-brand-muted mt-0.5">جاهز للمندوب خلال ساعتين</div>
-                </div>
+                  <IconShare2 size={14} aria-hidden="true" />
+                  <span>مشاركة</span>
+                </Button>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 3. SERENE UNIFIED PARCEL STRIP */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 mb-5 flex flex-col sm:flex-row sm:items-center gap-3 shadow-xs" aria-label="الشحن الموحد">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--brand-trust-soft)] text-brand-trust text-xs font-bold shrink-0 border border-[var(--brand-trust-border)]">
-            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-            <span>طرد موحد 8 ₪</span>
-          </span>
-          <span className="text-xs md:text-sm text-brand-muted">
-            تُضم طلباتك من {currentStore.name} تلقائياً مع باقي مشترياتك من متاجر الوسطى في شحنة واحدة بتوصيل ثابت.
-          </span>
-        </div>
-
-        {/* 4. PRODUCTS CATALOG HEADER & HORIZONTAL CATEGORY BAR */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base md:text-lg font-extrabold text-brand-dark flex items-center gap-2">
-                <span className="w-1 h-4 rounded-full bg-brand-primary" />
-                <span>معروضات المتجر</span>
-              </h2>
-              <span className="bg-[var(--brand-primary-soft)] text-brand-primary text-xs font-extrabold px-2.5 py-0.5 rounded-full border border-[var(--brand-primary-border)]">
-                {filteredProducts.length} منتجات
-              </span>
-            </div>
-          </div>
-
-          {/* Clean Horizontal Filter Bar */}
-          {categories.length > 2 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4 scrollbar-none">
-              {categories.map((cat) => (
+        {/* Store Catalog Filter & Sort Bar */}
+        <div className="flex flex-col min-[760px]:flex-row min-[760px]:items-center justify-between gap-3 mb-4">
+          {/* Categories Horizontal Strip */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {categories.map((cat) => {
+              const isActive = activeCategory === cat;
+              return (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setActiveCategory(cat)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                    activeCategory === cat
-                      ? 'bg-brand-dark text-white shadow-xs'
-                      : 'bg-brand-surface text-brand-dark border border-brand-border hover:border-brand-dark/40'
+                  className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
                   }`}
                 >
-                  {cat === 'all' ? 'جميع المنتجات' : cat}
+                  {cat === 'all' ? `كل المنتجات (${storeProducts.length})` : cat}
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
+
+          {/* Local Search (only when catalog has > 8 items) + Sort */}
+          <div className="flex items-center gap-2 shrink-0">
+            {storeProducts.length > 8 && (
+              <div className="relative flex-1 min-[760px]:w-52">
+                <IconSearch
+                  size={14}
+                  aria-hidden="true"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--brand-muted)] pointer-events-none"
+                />
+                <input
+                  type="search"
+                  value={localQuery}
+                  onChange={(e) => setLocalQuery(e.target.value)}
+                  placeholder="ابحث داخل المتجر..."
+                  className="w-full min-h-[38px] ps-8 pe-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[12.5px] font-medium text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)]"
+                />
+              </div>
+            )}
+
+            <select
+              aria-label="ترتيب منتجات المتجر"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as StoreSortOption)}
+              className="min-h-[38px] px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[12.5px] font-bold text-[var(--brand-dark)] cursor-pointer focus:outline-none focus:border-[var(--brand-primary)]"
+            >
+              <option value="featured">الترتيب: المميزة</option>
+              <option value="low">السعر: الأقل أولاً</option>
+              <option value="high">السعر: الأعلى أولاً</option>
+            </select>
+          </div>
         </div>
 
-        {/* 5. PRODUCTS GRID */}
-        {filteredProducts.length === 0 ? (
-          <div className="py-16 text-center text-xs text-brand-muted bg-brand-surface rounded-2xl border border-brand-border">
-            لا توجد منتجات مسجلة لهذا المتجر حالياً.
+        {/* Store Products Grid */}
+        {isProductsLoading ? (
+          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[4/4.3] bg-[var(--brand-surface-alt)]" />
+                <div className="p-3 space-y-2">
+                  <div className="h-4 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
+                  <div className="h-4 w-1/3 bg-[var(--brand-surface-alt)] rounded" />
+                </div>
+              </div>
+            ))}
           </div>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
+        ) : filteredProducts.length > 0 ? (
+          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
             {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
+        ) : (
+          <div className="max-w-md mx-auto text-center py-12 px-5 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)]">
+            <div className="w-11 h-11 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto mb-3">
+              <IconPackage size={20} aria-hidden="true" />
+            </div>
+            <h2 className="font-alexandria text-[15px] font-bold text-[var(--brand-dark)] mb-1">
+              لا توجد منتجات مطابقة حالياً
+            </h2>
+            <p className="text-[12.5px] text-[var(--brand-muted)] mb-4">
+              {storeProducts.length === 0
+                ? 'لم يضف هذا المتجر منتجات منشورة بعد.'
+                : 'جرّب اختيار تصنيف آخر أو مسح نص البحث داخل المتجر.'}
+            </p>
+            {(activeCategory !== 'all' || localQuery.trim()) && (
+              <Button
+                variant="soft"
+                size="sm"
+                onClick={() => {
+                  setActiveCategory('all');
+                  setLocalQuery('');
+                }}
+              >
+                عرض كل منتجات المتجر
+              </Button>
+            )}
+          </div>
         )}
-
-        {/* 6. BOTTOM EXPLORE PROMPT */}
-        <div className="mt-10 p-6 md:p-8 bg-brand-surface border border-brand-border rounded-2xl text-center shadow-xs">
-          <h3 className="text-base md:text-lg font-extrabold text-brand-dark mb-2">
-            هل تود استكشاف المزيد من تجار ومتاجر المحافظة الوسطى؟
-          </h3>
-          <p className="text-xs md:text-sm text-brand-muted mb-5 max-w-lg mx-auto leading-relaxed">
-            اطلب من مختلف المتاجر المعتمدة في دير البلح والنصيرات والمغازي والبريج والزوايدة معاً، وتصلك جميعها في طرد سَدِيم الموحد بأجر توصيل ثابت (8 ₪).
-          </p>
-          <Link
-            href="/explore"
-            className="inline-flex items-center gap-2 bg-brand-primary text-white hover:brightness-110 px-5 py-2.5 rounded-lg text-xs md:text-sm font-extrabold shadow-sm transition-all"
-          >
-            <span>تصفح دليل كافة المتاجر المعتمدة</span>
-            <span className="text-base">←</span>
-          </Link>
-        </div>
       </main>
 
-      {/* ADAPTIVE STORE CHARTER & POLICIES */}
+      {/* Store Charter BottomSheet */}
       <BottomSheet
         isOpen={storeDrawerOpen}
         onClose={() => setStoreDrawerOpen(false)}
-        title={`ميثاق متجر ${currentStore.name}`}
+        title={`ميثاق وضمانات ${store.name}`}
+        description={`الالتزامات التشغيلية داخل شبكة ${SITE_BRAND.name} للتوصيل الموحد`}
+        size="md"
       >
-        <div className="flex flex-col gap-5">
-          {/* Store Identification Card */}
-          <div className="flex items-center gap-3.5 p-3 bg-brand-card border border-brand-border/60 rounded-xl">
-            <div className="w-13 h-13 rounded-xl overflow-hidden shrink-0 border border-brand-border flex items-center justify-center font-bold bg-white text-brand-primary">
-              {Boolean(currentStore.image && currentStore.image.trim()) ? (
-                <img src={currentStore.image.trim()} alt={currentStore.name} className="w-full h-full object-cover" />
-              ) : (
-                currentStore.name.slice(0, 2)
-              )}
+        <div className="space-y-3">
+          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+            <div className="w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0 mt-0.5">
+              <IconTruck size={16} aria-hidden="true" />
             </div>
             <div>
-              <div className="text-sm md:text-base font-extrabold text-brand-dark">{currentStore.name}</div>
-              <div className="text-xs text-brand-muted mt-0.5">
-                المحافظة الوسطى · {currentStore.city} {currentStore.address ? `— ${currentStore.address}` : ''}
+              <div className="text-[13px] font-bold text-[var(--brand-dark)]">
+                التوصيل الموحد لكل المحافظة الوسطى
               </div>
+              <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
+                رسوم التوصيل الموحدة هي {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط
+                لطلباتك حتى عند دمج منتجات من عدة متاجر مختلفة في طرد واحد.
+              </p>
             </div>
           </div>
 
-          {/* Editorial Bio */}
-          <div>
-            <span className="text-xs font-extrabold text-brand-muted block mb-1.5">
-              نبذة عن المتجر والحرفة:
-            </span>
-            <p className="text-xs md:text-sm text-brand-dark leading-relaxed">
-              {currentStore.description || 'متجر معتمد وموثق في سَدِيم للمحافظة الوسطى.'}
-            </p>
-          </div>
-
-          {/* 4 Pillars Operational Reassurance in Central Gaza */}
-          <div className="flex flex-col gap-2.5">
-            <span className="text-xs font-extrabold text-brand-muted">
-              التزامات المتجر ضمن ميثاق سَدِيم:
-            </span>
-
-            <div className="flex items-start gap-2.5 p-2.5 bg-brand-surface border border-brand-border/60 rounded-xl">
-              <div className="w-7 h-7 rounded-full bg-[var(--brand-primary-soft)] text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                </svg>
-              </div>
-              <div>
-                <div className="text-xs font-extrabold text-brand-dark">طرد سَدِيم الموحد (8 ₪ ثابت)</div>
-                <div className="text-[11px] text-brand-muted mt-0.5">
-                  مشترياتك من هذا المتجر تُجمع مع باقي طلبياتك من الوسطى في شحنة واحدة وأجر توصيل 8 ₪ فقط.
-                </div>
-              </div>
+          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+            <div className="w-8 h-8 rounded-full bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] flex items-center justify-center shrink-0 mt-0.5">
+              <IconShieldCheck size={16} aria-hidden="true" />
             </div>
-
-            <div className="flex items-start gap-2.5 p-2.5 bg-brand-surface border border-brand-border/60 rounded-xl">
-              <div className="w-7 h-7 rounded-full bg-[var(--brand-trust-soft)] text-brand-trust flex items-center justify-center shrink-0 mt-0.5">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <polyline points="9 12 11 14 15 10" />
-                </svg>
+            <div>
+              <div className="text-[13px] font-bold text-[var(--brand-dark)]">
+                المعاينة والفحص عند الباب
               </div>
-              <div>
-                <div className="text-xs font-extrabold text-brand-dark">المعاينة والفحص عند الباب</div>
-                <div className="text-[11px] text-brand-muted mt-0.5">
-                  حق فحص ومطابقة المنتج عند باب بيتك قبل دفع أي شيكل نقداً أو عبر جوال باي.
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-2.5 p-2.5 bg-brand-surface border border-brand-border/60 rounded-xl">
-              <div className="w-7 h-7 rounded-full bg-brand-card text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <circle cx="12" cy="12" r="10" />
-                  <polyline points="12 6 12 12 16 14" />
-                </svg>
-              </div>
-              <div>
-                <div className="text-xs font-extrabold text-brand-dark">تجهيز سريع خلال ساعتين</div>
-                <div className="text-[11px] text-brand-muted mt-0.5">
-                  يتم تغليف وتسليم طلبيتك لمستودع سَدِيم المركزي فوراً لضمان وصولها في اليوم نفسه.
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-2.5 p-2.5 bg-brand-surface border border-brand-border/60 rounded-xl">
-              <div className="w-7 h-7 rounded-full bg-[var(--brand-trust-soft)] text-brand-trust flex items-center justify-center shrink-0 mt-0.5">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
-              <div>
-                <div className="text-xs font-extrabold text-brand-dark">استبدال فوري أو استرداد للمحفظة</div>
-                <div className="text-[11px] text-brand-muted mt-0.5">
-                  إمكانية استبدال المقاس أو المنتج مجاناً خلال 3 أيام مع استرداد فوري إلى محفظتك.
-                </div>
-              </div>
+              <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
+                يحق لك فحص ومطابقة المنتج عند الاستلام قبل الدفع نقداً أو عبر المحفظة.
+              </p>
             </div>
           </div>
 
-          {/* Action Row */}
+          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+            <div className="w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0 mt-0.5">
+              <IconClock size={16} aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-[13px] font-bold text-[var(--brand-dark)]">
+                تجهيز سريع للطلبات
+              </div>
+              <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
+                يتم تغليف وتسليم طلبيتك لمستودع {SITE_BRAND.name} المركزي فوراً
+                لضمان الوصول في أسرع وقت ممكن.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+            <div className="w-8 h-8 rounded-full bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] flex items-center justify-center shrink-0 mt-0.5">
+              <IconRotateCcw size={16} aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-[13px] font-bold text-[var(--brand-dark)]">
+                استبدال فوري أو استرداد للمحفظة
+              </div>
+              <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
+                إمكانية استبدال المقاس أو المنتج بمرونة مع استرداد مباشر إلى
+                محفظتك داخل المنصة عند الحاجة.
+              </p>
+            </div>
+          </div>
+
           <div className="pt-2">
             <a
-              href={`https://wa.me/970590000000?text=${encodeURIComponent(`مرحباً ${currentStore.name}، استفسار عبر منصة سَدِيم بخصوص المنتجات والتجهيز`)}`}
+              href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${whatsappText}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2 bg-brand-dark text-white hover:bg-black p-3 rounded-lg text-xs md:text-sm font-bold transition-all"
+              className="w-full flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-dark)] text-white hover:bg-black text-[13px] font-bold transition-colors no-underline"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-              </svg>
-              <span>محادثة إدارة المتجر عبر واتساب</span>
+              <IconPhone size={15} aria-hidden="true" />
+              <span>محادثة الدعم بخصوص هذا المتجر عبر واتساب</span>
             </a>
           </div>
         </div>
       </BottomSheet>
     </>
   );
+}
+
+export default function StoreDetailPage() {
+  const params = useParams();
+  const id = String(params?.id || '');
+
+  return <StoreDetailInner key={id} id={id} />;
 }

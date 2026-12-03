@@ -2,6 +2,13 @@
 
 import React from 'react';
 import Link from 'next/link';
+import {
+  IconChevronLeft,
+  IconMapPin,
+  IconPackage,
+  IconStar,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
 import type { CatalogStore } from '@/features/catalog/catalog.service';
 
 interface CuratedStoresProps {
@@ -21,7 +28,6 @@ const FALLBACK_STORES: CatalogStore[] = [
     verified: true,
     rating: 5.0,
     ordersCount: 64,
-    deliveryBadge: 'طرد موحد 8 ₪',
   } as CatalogStore,
   {
     id: 'oasis-energy',
@@ -34,7 +40,6 @@ const FALLBACK_STORES: CatalogStore[] = [
     verified: true,
     rating: 4.9,
     ordersCount: 82,
-    deliveryBadge: 'طرد موحد 8 ₪',
   } as CatalogStore,
   {
     id: 'canaan-pottery',
@@ -47,7 +52,6 @@ const FALLBACK_STORES: CatalogStore[] = [
     verified: true,
     rating: 4.8,
     ordersCount: 44,
-    deliveryBadge: 'طرد موحد 8 ₪',
   } as CatalogStore,
 ];
 
@@ -57,93 +61,97 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
   return (
     <section
       id="stores"
-      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-6 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 py-6 w-full font-almarai"
       aria-labelledby="stores-head"
     >
       <div className="flex items-center justify-between gap-3 mb-3.5">
         <h2
           id="stores-head"
-          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-brand-dark leading-[1.6] m-0"
+          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-[var(--brand-dark)] leading-[1.5] m-0"
         >
           من متاجر الوسطى
         </h2>
         <Link
-          href="/explore"
-          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-brand-primary hover:underline underline-offset-4 whitespace-nowrap no-underline"
+          href="/explore?tab=stores"
+          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 whitespace-nowrap no-underline"
         >
           <span>جميع المتاجر</span>
-          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M19 12H5m7-7-7 7 7 7" />
-          </svg>
+          <IconChevronLeft size={16} aria-hidden="true" />
         </Link>
       </div>
 
       {isLoading && stores.length === 0 ? (
-        <div className="grid grid-cols-2 min-[801px]:grid-cols-3 min-[1101px]:grid-cols-4 gap-3 min-[801px]:gap-4">
+        <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
           {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="rounded-[12px] border border-brand-border bg-white overflow-hidden animate-pulse"
+              className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
               aria-hidden="true"
             >
-              <div className="aspect-video bg-[#E9ECF2]" />
+              <div className="aspect-video bg-[var(--brand-surface-alt)]" />
               <div className="p-3 space-y-2">
-                <div className="h-4 w-3/4 bg-[#E9ECF2] rounded" />
-                <div className="h-3 w-1/2 bg-[#E9ECF2] rounded" />
+                <div className="h-4 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
+                <div className="h-3 w-1/2 bg-[var(--brand-surface-alt)] rounded" />
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 min-[801px]:grid-cols-3 min-[1101px]:grid-cols-4 gap-3 min-[801px]:gap-4">
+        <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
           {displayStores.map((store) => (
             <Link
               key={store.id}
               href={`/store/${store.id}`}
-              className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-brand-border hover:border-brand-primary rounded-[12px] bg-white hover:bg-brand-primary-soft transition-colors no-underline text-brand-dark"
+              className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-[var(--brand-border)] hover:border-[var(--brand-primary)] rounded-[var(--radius-card)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-hover)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
             >
-              {/* 16:9 Cover (STORE-17) */}
-              <div className="relative aspect-video bg-brand-primary-soft overflow-hidden">
+              {/* 16:9 Cover */}
+              <div className="relative aspect-video bg-[var(--brand-primary-soft)] overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                   src={(store.image && store.image.trim()) || '/canaan_store_fashion_cover.jpg'}
                   alt={store.name}
                   loading="lazy"
                 />
               </div>
 
-              {/* Store Info (STORE-15) */}
-              <div className="p-2.5 min-[801px]:p-3 flex-1 flex flex-col gap-1 min-w-0">
-                <strong className="text-[14px] min-[801px]:text-[15px] font-extrabold leading-[1.5] text-brand-dark line-clamp-2 overflow-hidden">
+              {/* Store Info */}
+              <div className="p-3 min-[801px]:p-3.5 flex-1 flex flex-col gap-1.5 min-w-0">
+                <strong className="text-[13.5px] min-[801px]:text-[15px] font-extrabold leading-[1.45] text-[var(--brand-dark)] group-hover:text-[var(--brand-primary-hover)] transition-colors line-clamp-2 overflow-hidden">
                   {store.name}
                 </strong>
 
-                <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-auto pt-1 text-[11px] min-[801px]:text-[12px] text-brand-muted">
+                <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1 mt-auto pt-1 text-xs text-[var(--brand-muted)]">
                   <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z" />
-                      <circle cx="12" cy="10" r="2" />
-                    </svg>
-                    <span className="truncate">{store.city || 'المحافظة الوسطى'}</span>
+                    <IconMapPin size={13} className="shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
+                    <span className="truncate">{store.city || SITE_BRAND.defaultRegionLabel}</span>
                   </span>
 
                   {typeof store.rating === 'number' && store.rating > 0 && (
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <span className="text-brand-primary-hover" aria-hidden="true">★</span>
-                      <bdi className="font-extrabold text-brand-dark">{store.rating.toFixed(1)}</bdi>
+                      <IconStar size={12} className="text-[var(--brand-primary)] shrink-0" aria-hidden="true" />
+                      <bdi className="font-extrabold text-[var(--brand-dark)] tabular-nums">
+                        {store.rating.toFixed(1)}
+                      </bdi>
                     </span>
                   )}
                 </div>
 
                 {/* Card Footer */}
-                <div className="flex items-center justify-between gap-2 pt-2 mt-1.5 border-t border-brand-border">
-                  <span className="text-[11px] min-[801px]:text-[12px] text-brand-muted font-medium truncate">
-                    {store.deliveryBadge || 'طرد موحد 8 ₪'}
+                <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[var(--brand-border-subtle)]">
+                  <span className="inline-flex items-center gap-1 text-[11px] min-[801px]:text-xs text-[var(--brand-muted)] font-semibold truncate">
+                    <IconPackage size={13} className="shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
+                    <span className="truncate">
+                      {typeof store.productsCount === 'number' && store.productsCount > 0
+                        ? `${store.productsCount} منتج`
+                        : 'تصفح المتجر'}
+                    </span>
                   </span>
-                  <span className="grid place-items-center text-brand-primary-hover shrink-0" aria-hidden="true">
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M19 12H5m7-7-7 7 7 7" />
-                    </svg>
+                  <span
+                    className="grid place-items-center text-[var(--brand-primary-hover)] group-hover:-translate-x-0.5 transition-transform shrink-0"
+                    aria-hidden="true"
+                  >
+                    <IconChevronLeft size={16} />
                   </span>
                 </div>
               </div>

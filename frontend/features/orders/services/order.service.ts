@@ -1,9 +1,46 @@
 import { getRequest, postRequest, patchRequest } from '@/shared/lib/coreApi';
+import { GAZA_REGIONS_CLIENT } from '@/shared/lib/geolocation';
 import type {
   BackendOrder,
   BackendOrderGroup,
+  DeliveryAddressObject,
   OrderPagination,
 } from '../types/order.types';
+
+/**
+ * Formats a backend deliveryAddress (plain string or structured Mongoose address subdoc)
+ * into a single readable Arabic string so React components never render raw objects.
+ */
+export function formatDeliveryAddress(
+  rawAddress: string | DeliveryAddressObject | null | undefined
+): string {
+  if (!rawAddress) return '';
+  if (typeof rawAddress === 'string') return rawAddress;
+
+  const regionKey = rawAddress.region as keyof typeof GAZA_REGIONS_CLIENT | undefined;
+  const gov = regionKey ? GAZA_REGIONS_CLIENT[regionKey] : undefined;
+  const regionLabel = gov?.name || rawAddress.region || '';
+  const cityLabel =
+    gov?.cities?.find((c) => c.id === rawAddress.city)?.name || rawAddress.city || '';
+  const detailed = (rawAddress.detailedAddress || '').trim();
+
+  const prefixParts = [regionLabel, cityLabel].filter(
+    (part) => Boolean(part) && !detailed.includes(part)
+  );
+  return [prefixParts.join(' · '), detailed].filter(Boolean).join(' — ');
+}
+
+function normalizeOrder(order: any): BackendOrder {
+  if (!order || typeof order !== 'object') return order;
+  const rawAddr = order.deliveryAddress;
+  return {
+    ...order,
+    deliveryAddressDetails:
+      rawAddr && typeof rawAddr === 'object' ? (rawAddr as DeliveryAddressObject) : null,
+    deliveryAddress: formatDeliveryAddress(rawAddr),
+  };
+}
+
 
 export interface CreateOrderPayload {
   ownerId: string;
@@ -53,7 +90,7 @@ function normalizeOrdersResponse(raw: any): ListOrdersResponse {
   // الحالة 1: استجابة مصفوفة مباشرة [...]
   if (Array.isArray(raw)) {
     return {
-      orders: raw,
+      orders: raw.map(normalizeOrder),
       pagination: {
         page: 1,
         limit: raw.length,
@@ -68,7 +105,7 @@ function normalizeOrdersResponse(raw: any): ListOrdersResponse {
   // الحالة 2: غلاف الباك إند المزدوج { orders: { orders: [...], pagination } }
   if (raw.orders && typeof raw.orders === 'object' && Array.isArray(raw.orders.orders)) {
     return {
-      orders: raw.orders.orders,
+      orders: raw.orders.orders.map(normalizeOrder),
       pagination: raw.orders.pagination || {
         page: 1,
         limit: raw.orders.orders.length,
@@ -83,7 +120,7 @@ function normalizeOrdersResponse(raw: any): ListOrdersResponse {
   // الحالة 3: الهيكل المعياري { orders: [...], pagination: {...} }
   if (Array.isArray(raw.orders)) {
     return {
-      orders: raw.orders,
+      orders: raw.orders.map(normalizeOrder),
       pagination: raw.pagination || {
         page: 1,
         limit: raw.orders.length,
@@ -212,7 +249,7 @@ export const orderService = {
     try {
       const res = await getRequest<{ order: BackendOrder }>(`/api/orders/${id}`);
       if (res.success && res.data?.order) {
-        return { success: true, data: res.data.order };
+        return { success: true, data: normalizeOrder(res.data.order) };
       }
       return { success: false, message: res.message || 'الطلب غير موجود' };
     } catch (err: unknown) {

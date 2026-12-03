@@ -167,7 +167,9 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
           عنوان الاستلام
         </span>
         <p className="text-[var(--brand-dark)] m-0">
-          {order.destination.town}، {order.destination.detailedAddress}
+          {(order.destination.detailedAddress || '').includes(order.destination.town)
+            ? order.destination.detailedAddress
+            : `${order.destination.town}${order.destination.detailedAddress ? `، ${order.destination.detailedAddress}` : ''}`}
           {order.destination.landmark && (
             <span className="text-[var(--brand-muted)]"> ({order.destination.landmark})</span>
           )}

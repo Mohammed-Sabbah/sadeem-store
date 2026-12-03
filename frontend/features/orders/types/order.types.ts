@@ -26,6 +26,14 @@ export interface BackendUserRef {
   phoneNumber?: string;
 }
 
+export interface DeliveryAddressObject {
+  region?: string;
+  city?: string;
+  detailedAddress?: string;
+  coordinates?: { lat?: number; lng?: number };
+  isDefault?: boolean;
+}
+
 export interface BackendOrder {
   _id: string;
   orderGroupId: string;
@@ -33,6 +41,7 @@ export interface BackendOrder {
   userId: BackendUserRef;
   items: BackendOrderItem[];
   deliveryAddress: string;
+  deliveryAddressDetails?: DeliveryAddressObject | null;
   deliveryPhone: string;
   subtotal: number;
   paymentStatus: 'paid' | 'refunded';

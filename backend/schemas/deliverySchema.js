@@ -165,6 +165,23 @@ const validateCancelUnavailableOrderItem = [
     validateRequest,
 ];
 
+const validateConfirmOrderPickup = [
+    param('id').isMongoId().withMessage('Delivery task ID must be a valid Mongo ID'),
+    param('orderId').isMongoId().withMessage('Order ID must be a valid Mongo ID'),
+    body().custom((value) => {
+        if (value !== undefined && (
+            value === null ||
+            typeof value !== 'object' ||
+            Array.isArray(value) ||
+            Object.keys(value).length !== 0
+        )) {
+            throw new Error('Pickup confirmation does not accept request fields');
+        }
+        return true;
+    }),
+    validateRequest,
+];
+
 const validateListDeliveryTasks = [
     query().custom((value) => {
         const allowed = ['status', 'type', 'driverId', 'page', 'limit'];
@@ -244,6 +261,7 @@ module.exports = {
     validateCreateDeliveryTask,
     validateCompleteDeliveryTask,
     validateCancelUnavailableOrderItem,
+    validateConfirmOrderPickup,
     validateListDeliveryTasks,
     validateDriverId,
     validateCreateDriverPayout,

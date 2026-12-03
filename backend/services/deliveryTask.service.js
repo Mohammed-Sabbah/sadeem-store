@@ -88,6 +88,15 @@ function getDriverItemCancellationState(task) {
             legStatus: DELIVERY_LEG_STATUS.READY,
         };
     }
+    if (
+        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+        task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
+    ) {
+        return {
+            orderStatus: ORDER_STATUS.IN_DELIVERY,
+            legStatus: DELIVERY_LEG_STATUS.IN_PROGRESS,
+        };
+    }
     return null;
 }
 
@@ -1271,6 +1280,113 @@ async function cancelDeliveryTask({ taskId, actor }) {
     }
 }
 
+async function confirmOrderPickup({
+    taskId,
+    orderId,
+    actor,
+}) {
+    requireDriver(actor);
+    const session = await mongoose.startSession();
+    try {
+        let pickupStatus;
+        await session.withTransaction(async () => {
+            const task = await findTaskOrThrow(taskId, session);
+            assertTaskActor(task, actor);
+            if (
+                task.type !== DELIVERY_LEG_TYPE.LOCAL_DELIVERY ||
+                task.status !== DELIVERY_TASK_STATUS.IN_PROGRESS
+            ) {
+                throw error("Pickup can be confirmed only for an in-progress local delivery task", 409);
+            }
+
+            const taskItem = task.items.find(
+                (item) => item.orderId.toString() === orderId.toString()
+            );
+            if (!taskItem) {
+                throw error("Order is not included in this delivery task", 404);
+            }
+            if (taskItem.outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
+                throw error("Order is not pending in this delivery task", 409);
+            }
+
+            const order = await Order.findById(orderId)
+                .select("_id storeId status deliveryAddress deliveryPlan")
+                .session(session);
+            if (!order) throw error("Order not found", 404);
+            if (order.status === ORDER_STATUS.CANCELLED) {
+                throw error("A cancelled Order cannot be picked up", 409);
+            }
+            if (order.status !== ORDER_STATUS.IN_DELIVERY) {
+                throw error("Order is not in local delivery", 409);
+            }
+            const leg = order.deliveryPlan?.legs?.find(
+                (candidate) => candidate._id?.toString() === taskItem.legId.toString()
+            );
+            if (!leg || leg.status !== DELIVERY_LEG_STATUS.IN_PROGRESS) {
+                throw error("Order local delivery leg is not IN_PROGRESS", 409);
+            }
+            if (leg.type !== DELIVERY_LEG_TYPE.LOCAL_DELIVERY) {
+                throw error("Order delivery leg is not LOCAL_DELIVERY", 409);
+            }
+            assertLegMatchesTask(leg, order, task);
+            if (
+                !leg.origin?.storeId ||
+                order.storeId?.toString() !== leg.origin.storeId.toString()
+            ) {
+                throw error("Order does not belong to the task store", 409);
+            }
+
+            if (taskItem.pickedUpAt) {
+                pickupStatus = {
+                    orderId: taskItem.orderId,
+                    pickedUpAt: taskItem.pickedUpAt,
+                };
+                return;
+            }
+
+            const pickedUpAt = new Date();
+            const result = await DeliveryTask.updateOne(
+                {
+                    _id: task._id,
+                    status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+                    driverId: actor._id,
+                    items: {
+                        $elemMatch: {
+                            orderId: taskItem.orderId,
+                            legId: taskItem.legId,
+                            outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                            pickedUpAt: { $in: [null] },
+                        },
+                    },
+                },
+                { $set: { "items.$.pickedUpAt": pickedUpAt } },
+                { session, runValidators: true }
+            );
+            if (result.matchedCount !== 1) {
+                const updated = await findTaskOrThrow(task._id, session);
+                const updatedItem = updated.items.find(
+                    (item) => item.orderId.toString() === orderId.toString()
+                );
+                if (!updatedItem?.pickedUpAt) {
+                    throw error("Order pickup confirmation changed before it could be saved", 409);
+                }
+                pickupStatus = {
+                    orderId: updatedItem.orderId,
+                    pickedUpAt: updatedItem.pickedUpAt,
+                };
+                return;
+            }
+            pickupStatus = {
+                orderId: taskItem.orderId,
+                pickedUpAt,
+            };
+        });
+        return pickupStatus;
+    } finally {
+        await session.endSession();
+    }
+}
+
 async function assertDriverCanCancelUnavailableItem({
     taskId,
     orderId,
@@ -1293,6 +1409,13 @@ async function assertDriverCanCancelUnavailableItem({
     );
     if (!taskItem || taskItem.outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
         throw error("Order is not pending in this delivery task", 409);
+    }
+    if (
+        task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+        taskItem.pickedUpAt
+    ) {
+        throw error("Order items cannot be cancelled after the driver confirms pickup", 409);
     }
     const order = await Order.findById(orderId)
         .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
@@ -1328,6 +1451,13 @@ async function markDriverTaskOrderCancelled({
     );
     if (!taskItem || taskItem.outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
         throw error("Order is not pending in this delivery task", 409);
+    }
+    if (
+        task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+        task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+        taskItem.pickedUpAt
+    ) {
+        throw error("Order items cannot be cancelled after the driver confirms pickup", 409);
     }
     const result = await DeliveryTask.updateOne(
         {
@@ -1446,6 +1576,7 @@ function taskItems(task) {
         orderId: item.orderId,
         legId: item.legId,
         outcome: item.outcome,
+        pickedUpAt: item.pickedUpAt,
         driverEarning: item.driverEarning,
     }));
 }
@@ -2319,6 +2450,9 @@ async function completeDeliveryTask({
                     task.items,
                     groupOrders.map(({ _id }) => _id)
                 );
+                targetTaskItems = targetTaskItems.filter(
+                    ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING
+                );
                 if (targetTaskItems.length === 0) {
                     throw error("OrderGroup is not part of this local delivery task", 400);
                 }
@@ -2421,6 +2555,12 @@ async function completeDeliveryTask({
                 if (!leg) throw error("Task delivery leg was not found in its Order", 404);
                 if (leg.status !== DELIVERY_LEG_STATUS.IN_PROGRESS) {
                     throw error("Task delivery leg is not IN_PROGRESS", 409);
+                }
+                if (
+                    task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+                    !item.pickedUpAt
+                ) {
+                    throw error("Local delivery Order must be picked up before completion", 409);
                 }
                 assertLegMatchesTask(leg, order, task);
                 return { ...item, order, leg, outcome: result.outcome };
@@ -2687,7 +2827,18 @@ async function cancelTasksForOrders({
             task.type !== DELIVERY_LEG_TYPE.COLLECTING
         )
     )) {
-        throw error("An Order cannot be cancelled while a related delivery task is in progress", 409);
+        const allowedLocalTask = relatedTasks.some((task) =>
+            task.status === DELIVERY_TASK_STATUS.IN_PROGRESS &&
+            task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+            task.items.some((item) =>
+                orderIdSet.has(item.orderId.toString()) &&
+                item.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING &&
+                !item.pickedUpAt
+            )
+        );
+        if (!allowedLocalTask) {
+            throw error("An Order cannot be cancelled while a related delivery task is in progress", 409);
+        }
     }
 
     if (!cancelRelatedTasks) return [];
@@ -2746,10 +2897,12 @@ module.exports = {
     cancelTasksForOrders,
     assertDriverCanCancelUnavailableItem,
     markDriverTaskOrderCancelled,
+    confirmOrderPickup,
     refreshWaitAllForOrderGroup,
     syncOrderGroupStatus,
     getOrderGroupStatus,
     recalculateTaskDriverEarningsForOrderGroups,
     selectTaskItemsForOrderGroup,
+    taskItems,
     getDriverItemCancellationState,
 };

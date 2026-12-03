@@ -9,6 +9,7 @@ const {
     completeDeliveryTask,
     cancelDeliveryTask,
     cancelUnavailableOrderItem,
+    confirmOrderPickup,
     createDriverPayout,
     getMyBalance,
     getDriverBalance,
@@ -21,6 +22,7 @@ const {
     validateCreateDeliveryTask,
     validateCompleteDeliveryTask,
     validateCancelUnavailableOrderItem,
+    validateConfirmOrderPickup,
     validateListDeliveryTasks,
     validateDriverId,
     validateCreateDriverPayout,
@@ -88,6 +90,12 @@ router.patch(
     authorize(ROLE.DRIVER),
     validateCancelUnavailableOrderItem,
     cancelUnavailableOrderItem
+);
+router.patch(
+    "/:id/orders/:orderId/pickup-confirm",
+    authorize(ROLE.DRIVER),
+    validateConfirmOrderPickup,
+    confirmOrderPickup
 );
 router.post(
     "/driver/:id/payouts",

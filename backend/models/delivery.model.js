@@ -63,6 +63,10 @@ const deliveryTaskItemSchema = new mongoose.Schema(
             default: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
             required: true,
         },
+        pickedUpAt: {
+            type: Date,
+            default: null,
+        },
         driverEarning: {
             type: Number,
             required: true,

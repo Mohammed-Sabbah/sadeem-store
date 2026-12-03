@@ -648,9 +648,6 @@ const cancelOrderItem = async ({
             // Find Order
             const orderFilter = {
                 _id: orderId,
-                status: driverTaskId
-                    ? { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING] }
-                    : { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING] },
             };
             if (!driverTaskId) orderFilter.storeId = storeId;
             const order = await Order.findOne(orderFilter).session(session)
@@ -666,6 +663,26 @@ const cancelOrderItem = async ({
                     actor: driver,
                     session,
                 });
+            } else {
+                const localOrder = order.deliveryPlan?.mode === DELIVERY_MODE.LOCAL_ONLY;
+                if (localOrder) {
+                    if (![ORDER_STATUS.PENDING, ORDER_STATUS.IN_DELIVERY].includes(order.status)) {
+                        throw error("Order items cannot be cancelled in the current local delivery state", 409);
+                    }
+                    const localLeg = order.deliveryPlan?.legs?.find(
+                        (leg) => leg.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
+                    );
+                    if (
+                        (order.status === ORDER_STATUS.PENDING &&
+                            localLeg?.status !== DELIVERY_LEG_STATUS.READY) ||
+                        (order.status === ORDER_STATUS.IN_DELIVERY &&
+                            localLeg?.status !== DELIVERY_LEG_STATUS.IN_PROGRESS)
+                    ) {
+                        throw error("Order local delivery leg is not in an eligible cancellation state", 409);
+                    }
+                } else if (![ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING].includes(order.status)) {
+                    throw error("Order items cannot be cancelled in the current delivery state", 409);
+                }
             }
 
             // cancel item

@@ -120,6 +120,19 @@ const cancelUnavailableOrderItem = async (req, res, next) => {
     }
 };
 
+const confirmOrderPickup = async (req, res, next) => {
+    try {
+        const result = await deliveryTaskService.confirmOrderPickup({
+            taskId: req.params.id,
+            orderId: req.params.orderId,
+            actor: req.user,
+        });
+        return success(res, 200, result);
+    } catch (err) {
+        return next(err);
+    }
+};
+
 const createDriverPayout = async (req, res, next) => {
     try {
         const transaction = await deliveryService.createDeliveryDriverPayout({
@@ -162,6 +175,7 @@ module.exports = {
     completeDeliveryTask,
     cancelDeliveryTask,
     cancelUnavailableOrderItem,
+    confirmOrderPickup,
     createDriverPayout,
     getMyBalance,
     getDriverBalance,

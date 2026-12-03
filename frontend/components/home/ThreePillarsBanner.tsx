@@ -3,7 +3,7 @@ import React from 'react';
 export function ThreePillarsBanner() {
   return (
     <section
-      className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-4 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-4 w-full font-almarai"
       aria-label="الشحن الموحد لكافة المحافظة الوسطى"
     >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 p-4 sm:p-5 rounded-[12px] bg-white border border-brand-border">

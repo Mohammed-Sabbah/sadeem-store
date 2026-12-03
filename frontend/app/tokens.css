@@ -189,7 +189,10 @@
   --sd-backdrop: rgba(23, 23, 42, 0.50);
 
   /* مقاسات الهيكل العام (Single Source of Truth) */
+--container-max: 1380px;
   --bottom-nav-height: 64px;
+  --header-bg: linear-gradient(115deg, rgba(242, 238, 255, 0.96) 0%, rgba(255, 255, 255, 0.95) 50%, rgba(244, 240, 255, 0.96) 100%);
+  --header-subnav-bg: rgba(255, 255, 255, 0.72);
 
   /* طبقات العرض (Z-Index Scale — Single Source of Truth) */
   --z-header: 60;

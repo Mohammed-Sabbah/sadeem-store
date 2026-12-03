@@ -400,7 +400,7 @@ export default function ProductDetailPage() {
 
   if (isLoading && !product) {
     return (
-      <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-10 font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-10 font-almarai">
         <div className="grid grid-cols-1 min-[801px]:grid-cols-[1.2fr_1fr] gap-6 animate-pulse">
           <div className="aspect-square max-h-[460px] rounded-[14px] bg-[#E9ECF2]" />
           <div className="rounded-[14px] border border-brand-border bg-white p-6 space-y-4">
@@ -417,7 +417,7 @@ export default function ProductDetailPage() {
 
   if (!product) {
     return (
-      <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-16 text-center font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-16 text-center font-almarai">
         <div className="max-w-md mx-auto bg-white border border-brand-border rounded-[14px] p-8">
           <h1 className="font-alexandria text-lg font-bold text-brand-dark mb-2 m-0">
             عذراً، المنتج غير متوفر حالياً
@@ -447,7 +447,7 @@ export default function ProductDetailPage() {
   const isLongDescription = descriptionText.length > 150;
 
   return (
-    <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 pt-2 pb-20 min-[801px]:pb-12 font-almarai">
+    <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-2 pb-20 min-[801px]:pb-12 font-almarai">
       {/* Top Back Navigation */}
       <div className="mb-2">
         <Link

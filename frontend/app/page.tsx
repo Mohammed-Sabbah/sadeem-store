@@ -88,7 +88,7 @@ export default function HomePage() {
       {/* 3. CURATED PRODUCTS GRID (HOME-33 / CARD-03) */}
       <section
         id="catalog"
-        className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 pt-6 w-full"
+        className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-6 w-full"
         aria-labelledby="curated-head"
       >
         <div className="flex items-center justify-between gap-3 mb-3.5">

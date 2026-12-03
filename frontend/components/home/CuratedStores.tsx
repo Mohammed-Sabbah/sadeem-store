@@ -57,7 +57,7 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
   return (
     <section
       id="stores"
-      className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-6 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-6 w-full font-almarai"
       aria-labelledby="stores-head"
     >
       <div className="flex items-center justify-between gap-3 mb-3.5">

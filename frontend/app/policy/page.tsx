@@ -62,7 +62,7 @@ export default function PolicyPage() {
 
   return (
     <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
-      <main className="max-w-[1240px] mx-auto px-4 pt-6 pb-24 md:pb-16 text-right space-y-6">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 pt-6 pb-24 md:pb-16 text-right space-y-6">
         <header className="flex items-center justify-between gap-4 pb-4 border-b border-brand-border">
           <div>
             <h1 className="font-alexandria text-xl md:text-2xl font-bold text-brand-dark m-0">

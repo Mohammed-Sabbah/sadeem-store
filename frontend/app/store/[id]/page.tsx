@@ -86,7 +86,7 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
 
   if (isLoading && !store) {
     return (
-      <main className="max-w-[1240px] mx-auto px-4 py-20 text-center font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 py-20 text-center font-almarai">
         <div className="w-10 h-10 border-3 border-brand-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
         <p className="text-xs font-bold text-brand-muted">جارٍ جلب تفاصيل المتجر المعتمد...</p>
       </main>
@@ -96,7 +96,7 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
 
   if (!currentStore) {
     return (
-      <main className="max-w-[1240px] mx-auto px-4 py-16 text-center font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 py-16 text-center font-almarai">
         <div className="p-8 rounded-2xl bg-white border border-brand-border max-w-md mx-auto flex flex-col items-center gap-4">
           <div className="w-14 h-14 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center text-2xl text-brand-muted">
             🏪
@@ -118,7 +118,7 @@ const categories = ['all', ...Array.from(new Set(storeProducts.map((p) => p.cate
 
   return (
     <>
-      <main className="max-w-[1240px] mx-auto px-4 pt-4 pb-24 md:pb-16 font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 pt-4 pb-24 md:pb-16 font-almarai">
         <div className="flex items-center justify-between gap-4 pb-4 mb-4 border-b border-brand-border">
           <Link
             href="/"

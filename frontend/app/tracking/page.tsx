@@ -115,7 +115,7 @@ function TrackingContent() {
 
   if (isLoading) {
     return (
-      <main className="max-w-[1240px] mx-auto px-4 py-20 text-center font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 py-20 text-center font-almarai">
         <div className="w-10 h-10 rounded-full border-2 border-brand-primary border-t-transparent animate-spin mx-auto mb-4" />
         <p className="text-xs sm:text-sm text-brand-muted">جاري تحميل تفاصيل تتبع الشحنة الموحدة...</p>
       </main>
@@ -158,7 +158,7 @@ function TrackingContent() {
 
   return (
     <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
-      <main className="max-w-[1240px] mx-auto px-4 py-5 sm:py-7 pb-24 text-right space-y-5">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 py-5 sm:py-7 pb-24 text-right space-y-5">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-brand-border">
           <div>

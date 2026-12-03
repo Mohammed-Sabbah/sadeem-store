@@ -296,7 +296,7 @@ export default function CheckoutPage() {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <main className="max-w-[1180px] mx-auto px-4 py-24 text-center font-almarai">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 py-24 text-center font-almarai">
         <div className="w-10 h-10 rounded-full border-2 border-brand-primary border-t-transparent animate-spin mx-auto mb-4" />
         <p className="text-xs sm:text-sm text-brand-muted">
           جارٍ التحقق من الحساب ونقلك لمتابعة إتمام الطلب...
@@ -308,7 +308,7 @@ export default function CheckoutPage() {
   const totalPieces = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right font-almarai w-full">
+    <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right font-almarai w-full">
       {/* Page Heading */}
       <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 mb-5">
         <div>

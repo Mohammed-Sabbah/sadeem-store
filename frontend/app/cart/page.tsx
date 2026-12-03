@@ -91,7 +91,7 @@ export default function CartPage() {
 
   return (
     <>
-      <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right font-almarai w-full">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right font-almarai w-full">
         {/* Heading Row (CART-DEMO-02) */}
         <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 mb-4 min-[801px]:mb-5">
           <div>

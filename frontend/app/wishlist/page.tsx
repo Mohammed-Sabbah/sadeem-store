@@ -44,7 +44,7 @@ export default function WishlistPage() {
 
   return (
     <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
-      <main className="max-w-[1240px] mx-auto px-4 pt-[18px] md:pt-[30px] pb-24 text-right space-y-5">
+      <main className="max-w-[var(--container-max)] mx-auto px-4 pt-[18px] md:pt-[30px] pb-24 text-right space-y-5">
         {/* Heading */}
         <header className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-brand-border">
           <div>

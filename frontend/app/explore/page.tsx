@@ -99,7 +99,7 @@ function ExploreContent() {
     });
 
   return (
-    <main className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 pt-5 pb-24 min-[801px]:pb-12 font-almarai w-full">
+    <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-5 pb-24 min-[801px]:pb-12 font-almarai w-full">
       {/* Page Heading */}
       <div className="flex items-center justify-between flex-wrap gap-3 pb-4 mb-4 border-b border-brand-border">
         <div>
@@ -417,7 +417,7 @@ export default function ExplorePage() {
   return (
     <Suspense
       fallback={
-        <main className="max-w-[1180px] mx-auto px-4 py-12 text-center text-xs text-brand-muted font-almarai">
+        <main className="max-w-[var(--container-max)] mx-auto px-4 py-12 text-center text-xs text-brand-muted font-almarai">
           جارٍ تحميل الدليل...
         </main>
       }

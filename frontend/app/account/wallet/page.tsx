@@ -247,7 +247,7 @@ export default function CustomerWalletPage() {
   }
 
   return (
-    <main className="w-full max-w-[1240px] mx-auto px-4 py-5 sm:py-7 font-almarai text-right space-y-6">
+    <main className="w-full max-w-[var(--container-max)] mx-auto px-4 py-5 sm:py-7 font-almarai text-right space-y-6">
       {/* Top Navigation & Breadcrumb */}
       <div className="flex items-center justify-between gap-3 border-b border-brand-border/60 pb-3.5">
         <div className="space-y-0.5">

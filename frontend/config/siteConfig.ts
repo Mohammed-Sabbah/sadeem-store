@@ -7,9 +7,9 @@
 export const SITE_BRAND = {
   name: 'سَدِيم',
   copyrightYear: 2026,
+  tagline: 'منصة تسوّق محلية موثوقة تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
   deliveryBadgeLabel: 'التوصيل الموحد',
   defaultRegionLabel: 'المحافظة الوسطى',
-  trustTagline: 'دفع آمن بمحفظة سَدِيم • معاينة قبل الاستلام',
   supportWhatsappNumber: '972590000000',
   supportWhatsappUrl: 'https://wa.me/972590000000',
 } as const;
@@ -44,20 +44,22 @@ export const DESKTOP_NAV_ITEMS: readonly DesktopNavItem[] = [
   { href: '/#home-footer', label: 'خدمة الزبائن' },
 ] as const;
 
-export type MobileNavIconKey = 'home' | 'explore' | 'wishlist' | 'orders' | 'account';
+export type MobileNavIconKey = 'home' | 'explore' | 'orders' | 'wishlist' | 'account';
 
 export interface MobileBottomNavItem {
   href: string;
   label: string;
   icon: MobileNavIconKey;
   matchPrefix?: boolean;
+  elevated?: boolean;
 }
 
+// Center-elevated Orders dock (RTL: Browse right -> Orders center -> Personal left)
 export const MOBILE_BOTTOM_NAV_ITEMS: readonly MobileBottomNavItem[] = [
   { href: '/', label: 'الرئيسية', icon: 'home' },
   { href: '/explore', label: 'تسوّق', icon: 'explore' },
+  { href: '/orders', label: 'طلباتي', icon: 'orders', elevated: true },
   { href: '/wishlist', label: 'المفضلة', icon: 'wishlist' },
-  { href: '/orders', label: 'طلباتي', icon: 'orders' },
   { href: '/account', label: 'حسابي', icon: 'account', matchPrefix: true },
 ] as const;
 
@@ -66,6 +68,13 @@ export interface FooterLinkItem {
   label: string;
   external?: boolean;
 }
+
+export const FOOTER_SHOPPING_LINKS: readonly FooterLinkItem[] = [
+  { href: '/explore', label: 'تسوّق المنتجات' },
+  { href: '/#stores', label: 'متاجر الوسطى' },
+  { href: '/orders', label: 'طلباتي والشحنات' },
+  { href: '/account/wallet', label: 'محفظة سَدِيم الرقمية' },
+] as const;
 
 export const FOOTER_SERVICE_LINKS: readonly FooterLinkItem[] = [
   { href: '/policy', label: 'سياسة المعاينة والاستلام' },
@@ -76,4 +85,12 @@ export const FOOTER_SERVICE_LINKS: readonly FooterLinkItem[] = [
     label: 'تواصل معنا (واتساب)',
     external: true,
   },
+] as const;
+
+export const FOOTER_TRUST_BADGES: readonly string[] = [
+  'محفظة سَدِيم',
+  'بنك فلسطين',
+  'جوال باي',
+  'PalPay',
+  'معاينة قبل الدفع',
 ] as const;

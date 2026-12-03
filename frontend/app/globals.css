@@ -127,10 +127,12 @@ button, a, [role="button"], input[type="button"], input[type="submit"] {
   -webkit-user-select: none;
 }
 
-/* Accessible focus ring matching DES-04 */
-:is(button, a, input, select, textarea):focus-visible {
-  outline: 2px solid var(--brand-primary);
-  outline-offset: 2px;
+/* Accessible focus ring matching DES-04 (layered so utility overrides like rounded-pill inputs work cleanly) */
+@layer base {
+  :is(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
 }
 
 /* Respect user motion preferences */

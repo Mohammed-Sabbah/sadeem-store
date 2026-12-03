@@ -113,7 +113,7 @@ export function HeroSlider() {
 
   return (
     <section
-      className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 pt-4 min-[801px]:pt-6 w-full"
+      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-4 min-[801px]:pt-6 w-full"
       aria-label="حملات سَدِيم"
       aria-roledescription="carousel"
       onMouseEnter={() => setIsPaused(true)}

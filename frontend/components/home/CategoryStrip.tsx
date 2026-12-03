@@ -106,7 +106,7 @@ export function CategoryStrip({
 
   return (
     <section
-      className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 pt-2 min-[801px]:pt-4 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 pt-2 min-[801px]:pt-4 w-full font-almarai"
       aria-labelledby="cat-head"
     >
       <div className="flex items-center justify-between gap-3 mb-3.5">

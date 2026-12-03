@@ -1,81 +1,129 @@
 import React from 'react';
 import Link from 'next/link';
-import { FOOTER_SERVICE_LINKS, SITE_BRAND } from '@/config/siteConfig';
-import { IconChevronLeft, IconShieldCheck } from '@/components/ui/icons';
+import {
+  FOOTER_SERVICE_LINKS,
+  FOOTER_SHOPPING_LINKS,
+  FOOTER_TRUST_BADGES,
+  SITE_BRAND,
+} from '@/config/siteConfig';
+import { IconChevronLeft, IconMapPin, IconShieldCheck } from '@/components/ui/icons';
 
 export function Footer() {
   return (
     <footer
       id="home-footer"
-      className="w-full bg-[var(--brand-surface)] border-t border-[var(--brand-border)] py-6 mt-10 text-right"
+      className="w-full bg-[var(--brand-surface)] border-t border-[var(--brand-border)] mt-12 text-right"
     >
-      <div className="max-w-[1180px] mx-auto px-4 min-[801px]:px-7 flex flex-col min-[801px]:flex-row min-[801px]:items-end justify-between gap-4 min-[801px]:gap-6">
-        <nav
-          id="footer-service"
-          aria-labelledby="footer-help-heading"
-          className="flex flex-col min-[801px]:flex-row min-[801px]:flex-wrap gap-0 min-[801px]:gap-x-7 min-[801px]:gap-y-1 scroll-mt-24"
-        >
-          <h2
-            id="footer-help-heading"
-            className="w-full font-almarai text-sm font-bold text-[var(--brand-dark)] mb-2 m-0"
-          >
-            المساعدة والمعلومات
-          </h2>
-
-          {FOOTER_SERVICE_LINKS.map((link, idx) => {
-            const sharedClass = `flex items-center justify-between min-[801px]:justify-start gap-4 min-h-[48px] min-[801px]:min-h-[44px] text-sm min-[801px]:text-[13px] text-[var(--brand-dark)] min-[801px]:text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] min-[801px]:hover:underline underline-offset-4 no-underline transition-colors ${
-              idx > 0 ? 'border-t border-[var(--brand-border-subtle)] min-[801px]:border-t-0' : ''
-            }`;
-
-            if (link.external) {
-              return (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={sharedClass}
-                >
-                  <span>{link.label}</span>
-                  <IconChevronLeft
-                    size={16}
-                    className="text-[var(--brand-muted)] shrink-0 min-[801px]:hidden"
-                    aria-hidden="true"
-                  />
-                </a>
-              );
-            }
-
-            return (
-              <Link key={link.href} href={link.href} className={sharedClass}>
-                <span>{link.label}</span>
-                <IconChevronLeft
-                  size={16}
-                  className="text-[var(--brand-muted)] shrink-0 min-[801px]:hidden"
-                  aria-hidden="true"
-                />
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="shrink-0 border-t border-[var(--brand-border)] pt-3.5 mt-1 min-[801px]:border-t-0 min-[801px]:border-s min-[801px]:border-[var(--brand-border)] min-[801px]:ps-6 min-[801px]:pt-0 min-[801px]:mt-0 flex flex-col gap-2 min-[801px]:items-end">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--brand-trust)]">
-            <IconShieldCheck size={14} aria-hidden="true" />
-            <span>{SITE_BRAND.trustTagline}</span>
-          </div>
-
-          <div className="flex items-center justify-between min-[801px]:flex-col min-[801px]:items-end gap-1.5 w-full">
-            <Link
-              href="/merchant/join"
-              className="inline-flex items-center min-h-[44px] min-[801px]:min-h-0 text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] underline underline-offset-4 transition-colors"
-            >
-              انضم كتاجر في {SITE_BRAND.name}
+      <div className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-8 py-7 min-[801px]:py-10 space-y-6">
+        <div className="grid grid-cols-1 min-[801px]:grid-cols-[1.35fr_1fr_1fr] gap-6 min-[801px]:gap-10">
+          <div className="space-y-3">
+            <Link href="/" className="inline-block no-underline" aria-label={SITE_BRAND.name}>
+              <img
+                src="/images/logo/beside-light.png"
+                alt={SITE_BRAND.name}
+                width={116}
+                height={44}
+                className="h-9 w-auto object-contain"
+              />
             </Link>
-            <span className="text-[11px] text-[var(--brand-subtle)]">
-              {SITE_BRAND.name} © {SITE_BRAND.copyrightYear}
-            </span>
+            <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0 max-w-sm">
+              {SITE_BRAND.tagline}
+            </p>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)]/70 text-xs font-bold text-[var(--brand-primary-hover)]">
+              <IconMapPin size={13} aria-hidden="true" />
+              <span>{SITE_BRAND.deliveryBadgeLabel}: {SITE_BRAND.defaultRegionLabel}</span>
+            </div>
           </div>
+
+          <div className="grid grid-cols-2 min-[801px]:contents gap-5">
+            <nav aria-labelledby="footer-shop-heading" className="space-y-2.5">
+              <h2
+                id="footer-shop-heading"
+                className="font-almarai text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] m-0"
+              >
+                التسوّق والحساب
+              </h2>
+              <ul className="list-none p-0 m-0 space-y-1">
+                {FOOTER_SHOPPING_LINKS.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="inline-flex items-center gap-1 min-h-[36px] text-xs text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] font-medium transition-colors no-underline"
+                    >
+                      <span>{link.label}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+
+            <nav
+              id="footer-service"
+              aria-labelledby="footer-help-heading"
+              className="space-y-2.5 scroll-mt-24"
+            >
+              <h2
+                id="footer-help-heading"
+                className="font-almarai text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] m-0"
+              >
+                خدمة الزبائن
+              </h2>
+              <ul className="list-none p-0 m-0 space-y-1">
+                {FOOTER_SERVICE_LINKS.map((link) => {
+                  const linkClass =
+                    'inline-flex items-center justify-between gap-1 min-h-[36px] text-xs text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] font-medium transition-colors no-underline';
+                  return (
+                    <li key={link.href}>
+                      {link.external ? (
+                        <a
+                          href={link.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={linkClass}
+                        >
+                          <span>{link.label}</span>
+                        </a>
+                      ) : (
+                        <Link href={link.href} className={linkClass}>
+                          <span>{link.label}</span>
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+                <li>
+                  <Link
+                    href="/merchant/join"
+                    className="inline-flex items-center gap-1 min-h-[36px] text-xs font-extrabold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 transition-colors no-underline"
+                  >
+                    <span>انضم كتاجر في {SITE_BRAND.name}</span>
+                    <IconChevronLeft size={13} aria-hidden="true" />
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+          </div>
+        </div>
+
+        <div className="pt-5 border-t border-[var(--brand-border-subtle)] flex flex-col min-[801px]:flex-row items-start min-[801px]:items-center justify-between gap-3.5">
+          <div className="flex items-center flex-wrap gap-1.5">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--brand-trust)] me-1">
+              <IconShieldCheck size={14} aria-hidden="true" />
+              <span>موثوق ومعتمد:</span>
+            </span>
+            {FOOTER_TRUST_BADGES.map((badge) => (
+              <span
+                key={badge}
+                className="px-2.5 py-1 rounded-[var(--radius-chip)] bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[11px] font-bold text-[var(--brand-muted)]"
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+
+          <span className="text-xs text-[var(--brand-muted)] font-medium shrink-0">
+            {SITE_BRAND.name} © {SITE_BRAND.copyrightYear} • جميع الحقوق محفوظة
+          </span>
         </div>
       </div>
     </footer>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { IconCheck, IconCrosshair } from '@/components/ui/icons';
 import {
   GAZA_REGIONS_CLIENT,
   getCurrentGpsPosition,
@@ -101,8 +102,9 @@ export function HybridAddressPicker({
         coordinates: match.coordinates,
         isGpsVerified: true,
       });
-    } catch (err: any) {
-      setGpsError(err.message || 'تعذر تحديد الموقع الجغرافي');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      setGpsError(msg || 'تعذر تحديد الموقع الجغرافي');
       setIsGpsVerified(false);
     } finally {
       setIsLocating(false);
@@ -127,7 +129,7 @@ export function HybridAddressPicker({
           </label>
           <input
             type="text"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary transition-colors"
+            className="w-full min-h-[44px] px-3 py-2 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors"
             value={recipientName}
             onChange={(e) => {
               setRecipientName(e.target.value);
@@ -146,7 +148,7 @@ export function HybridAddressPicker({
           <input
             type="tel"
             dir="ltr"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary text-right transition-colors"
+            className="w-full min-h-[44px] px-3 py-2 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] text-right tabular-nums transition-colors"
             value={phone}
             onChange={(e) => {
               setPhone(e.target.value);
@@ -173,16 +175,16 @@ export function HybridAddressPicker({
             type="button"
             onClick={handleGpsDetect}
             disabled={isLocating || isSubmitting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold transition-all shadow-xs active:scale-95 border-0 cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold transition-all shadow-[var(--shadow-subtle)] active:scale-95 border-0 cursor-pointer disabled:opacity-60"
           >
             {isLocating ? (
               <>
-                <span className="animate-spin text-xs">⏳</span>
+                <span className="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
                 <span>جاري التقاط الإحداثيات...</span>
               </>
             ) : (
               <>
-                <span>📍</span>
+                <IconCrosshair size={14} />
                 <span>تحديد موقعي الحالي (GPS)</span>
               </>
             )}
@@ -191,9 +193,9 @@ export function HybridAddressPicker({
 
         {/* GPS Success Feedback Banner */}
         {isGpsVerified && matchedInfo && (
-          <div className="p-2.5 rounded-lg bg-brand-trust-soft border border-brand-trust/30 flex items-center justify-between text-xs text-brand-trust font-bold">
-            <div className="flex items-center gap-1.5">
-              <span>✓</span>
+          <div className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] flex items-center justify-between flex-wrap gap-2 text-xs text-[var(--brand-trust)] font-bold">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <IconCheck size={14} className="shrink-0" />
               <span>
                 تم التقاط موقعك بدقة ({matchedInfo.cityName} · دقة الإشارة ~{matchedInfo.accuracyMeters}م)
               </span>
@@ -210,7 +212,7 @@ export function HybridAddressPicker({
 
         {/* GPS Error Feedback Banner */}
         {gpsError && (
-          <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
+          <div role="alert" className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-xs font-bold text-[var(--brand-rose)] leading-relaxed">
             {gpsError}
           </div>
         )}
@@ -222,7 +224,7 @@ export function HybridAddressPicker({
               المحافظة <span className="text-brand-primary">*</span>
             </label>
             <select
-              className="w-full h-10 px-3 text-xs sm:text-sm rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary transition-colors cursor-pointer"
+              className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
               value={governorateId}
               onChange={(e) => {
                 const newGovId = e.target.value;
@@ -264,7 +266,7 @@ export function HybridAddressPicker({
               المدينة أو المخيم <span className="text-brand-primary">*</span>
             </label>
             <select
-              className="w-full h-10 px-3 text-xs sm:text-sm rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary transition-colors cursor-pointer"
+              className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
               value={cityId}
               onChange={(e) => {
                 const newCityId = e.target.value;
@@ -302,7 +304,7 @@ export function HybridAddressPicker({
         </div>
         <textarea
           rows={2}
-          className="w-full p-3 text-xs sm:text-sm rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary transition-colors resize-none leading-relaxed"
+          className="w-full p-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors resize-none leading-relaxed"
           value={detailedAddress}
           onChange={(e) => {
             setDetailedAddress(e.target.value);
@@ -315,7 +317,7 @@ export function HybridAddressPicker({
       </div>
 
       {/* 4. Tag Selector */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs font-bold text-brand-muted">حفظ باسم:</span>
         {['المنزل', 'العمل', 'بيت العائلة'].map((t) => (
           <button
@@ -325,10 +327,10 @@ export function HybridAddressPicker({
               setTag(t);
               notifyChange({ tag: t });
             }}
-            className={`px-3 py-1 rounded-md text-xs font-bold border transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-[var(--radius-chip)] text-xs font-bold border transition-colors cursor-pointer ${
               tag === t
-                ? 'bg-brand-primary text-white border-brand-primary'
-                : 'bg-white text-brand-muted border-brand-border hover:border-brand-primary/40'
+                ? 'bg-[var(--brand-primary)] text-white border-[var(--brand-primary)]'
+                : 'bg-[var(--brand-surface)] text-[var(--brand-muted)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]/40'
             }`}
           >
             {t}

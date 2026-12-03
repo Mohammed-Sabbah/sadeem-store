@@ -186,6 +186,12 @@
   --shadow-hover: 0 8px 24px -4px rgba(23, 23, 42, 0.10);
   --shadow-cta: 0 4px 14px var(--sd-primary-glow);
   --shadow-sheet: 0 -12px 32px rgba(23, 23, 42, 0.16);
+  --sd-backdrop: rgba(23, 23, 42, 0.50);
+
+  /* طبقات العرض (Z-Index Scale — Single Source of Truth) */
+  --z-drawer: 80;
+  --z-modal: 90;
+  --z-toast: 120;
 
   /* الانتقالات والحركة */
   --header-motion: 200ms;

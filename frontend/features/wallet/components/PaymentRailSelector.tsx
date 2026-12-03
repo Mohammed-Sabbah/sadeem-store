@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { IconCheck } from '@/components/ui/icons';
 import { PAYMENT_RAILS_LIST, PaymentRailId } from '../constants/paymentRails';
 
 interface PaymentRailSelectorProps {
@@ -17,7 +18,7 @@ export const PaymentRailSelector: React.FC<PaymentRailSelectorProps> = ({
   return (
     <div className="space-y-2.5 font-almarai text-right">
       {label && (
-        <label className="block text-xs font-black text-brand-dark">
+        <label className="block text-xs font-black text-[var(--brand-dark)]">
           {label}
         </label>
       )}
@@ -31,6 +32,7 @@ export const PaymentRailSelector: React.FC<PaymentRailSelectorProps> = ({
             <button
               key={rail.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onSelect(rail.id)}
               style={
                 isSelected
@@ -41,10 +43,10 @@ export const PaymentRailSelector: React.FC<PaymentRailSelectorProps> = ({
                     }
                   : undefined
               }
-              className={`p-2.5 rounded-[10px] border text-right transition-all cursor-pointer active:scale-[0.98] relative flex flex-col justify-between min-h-[68px] group ${
+              className={`p-2.5 rounded-[var(--radius-field)] border text-right transition-all cursor-pointer active:scale-[0.98] relative flex flex-col justify-between min-h-[68px] group ${
                 isSelected
-                  ? 'border-2 text-brand-dark'
-                  : 'border-brand-border bg-brand-surface text-brand-muted hover:border-brand-border/80 hover:bg-brand-card hover:text-brand-dark shadow-2xs'
+                  ? 'border-2 text-[var(--brand-dark)]'
+                  : 'border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-muted)] hover:border-[var(--brand-border)]/80 hover:bg-[var(--brand-card-inset)] hover:text-[var(--brand-dark)] shadow-[var(--shadow-subtle)]'
               }`}
             >
               {/* Top: Brand Monogram Badge & Selection Indicator */}
@@ -55,24 +57,20 @@ export const PaymentRailSelector: React.FC<PaymentRailSelectorProps> = ({
                     color: isSelected ? '#FFFFFF' : theme.badgeText,
                     borderColor: isSelected ? theme.primary : theme.borderSoft,
                   }}
-                  className="text-[10px] font-black px-1.5 py-0.2 rounded-[5px] border tracking-wider font-mono transition-colors shadow-2xs"
+                  className="text-[10px] font-black px-1.5 py-0.5 rounded-[var(--radius-xs)] border tracking-wider transition-colors shadow-[var(--shadow-subtle)]"
                 >
                   {theme.monogram}
                 </span>
 
                 <span
                   style={isSelected ? { backgroundColor: theme.primary, borderColor: theme.primary } : undefined}
-                  className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
+                  className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
                     isSelected
-                      ? 'border-transparent text-white shadow-2xs'
-                      : 'border-brand-border bg-brand-surface group-hover:border-brand-primary'
+                      ? 'border-transparent text-white shadow-[var(--shadow-subtle)]'
+                      : 'border-[var(--brand-border)] bg-[var(--brand-surface)] group-hover:border-[var(--brand-primary)]'
                   }`}
                 >
-                  {isSelected && (
-                    <svg className="w-2 h-2 stroke-[3]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                  )}
+                  {isSelected && <IconCheck size={10} />}
                 </span>
               </div>
 
@@ -80,7 +78,7 @@ export const PaymentRailSelector: React.FC<PaymentRailSelectorProps> = ({
               <strong
                 style={isSelected ? { color: theme.primary } : undefined}
                 className={`block text-xs font-black leading-tight transition-colors ${
-                  isSelected ? '' : 'text-brand-dark'
+                  isSelected ? '' : 'text-[var(--brand-dark)]'
                 }`}
               >
                 {rail.shortName}

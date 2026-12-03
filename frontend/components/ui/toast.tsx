@@ -169,7 +169,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {/* Floating Stacked Toasts Container — fixed RTL centering & high z-index above drawers/modals */}
       <div
         aria-live="polite"
-        className="fixed bottom-20 md:bottom-6 inset-x-0 mx-auto md:inset-x-auto md:end-6 z-[120] flex flex-col gap-2 pointer-events-none w-[min(92vw,26rem)] font-almarai"
+        className="fixed bottom-20 md:bottom-6 inset-x-0 mx-auto md:inset-x-auto md:end-6 z-[var(--z-toast)] flex flex-col gap-2 pointer-events-none w-[min(92vw,26rem)] font-almarai"
       >
         {toasts.map((t) => {
           const variant = t.variant || 'default';

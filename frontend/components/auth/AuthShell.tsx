@@ -1,69 +1,159 @@
 import React from 'react';
 import Link from 'next/link';
+import { IconChevronLeft } from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
 
 interface AuthShellProps {
   backHref: string;
   backLabel: string;
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  mode?: 'login' | 'register' | 'recovery';
+  redirectQuery?: string;
   children: React.ReactNode;
 }
 
-export function AuthShell({ backHref, backLabel, title, subtitle, children }: AuthShellProps) {
+export function AuthShell({
+  backHref,
+  backLabel,
+  title,
+  subtitle,
+  mode,
+  redirectQuery = '',
+  children,
+}: AuthShellProps) {
+  const qs = redirectQuery ? `?redirect=${encodeURIComponent(redirectQuery)}` : '';
+
   return (
-    <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai px-4 py-4 min-[800px]:py-[clamp(40px,10vh,96px)] flex flex-col justify-between">
-      <main className="w-full max-w-[31rem] min-[800px]:max-w-[58rem] mx-auto my-auto">
-        <div className="rounded-[20px] border border-brand-border bg-white shadow-[0_12px_36px_rgba(23,23,42,0.06)] overflow-hidden min-[800px]:grid min-[800px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          {/* Masthead Column (Soft Purple Brand Stage per AUTH-DEMO-01) */}
-          <div className="flex min-[800px]:grid min-[800px]:grid-rows-[1fr_auto_auto_1fr] items-center min-[800px]:justify-items-center justify-between gap-2 px-4 py-2.5 min-[800px]:px-7 min-[800px]:py-6 bg-brand-primary-soft border-b min-[800px]:border-b-0 min-[800px]:border-e border-brand-border min-[800px]:bg-[radial-gradient(circle_at_bottom_right,transparent_71px,rgba(90,63,208,0.10)_72px_73px,transparent_74px_103px,rgba(90,63,208,0.10)_104px_105px,transparent_106px_135px,rgba(90,63,208,0.10)_136px_137px,transparent_138px),#F0EDFF]">
-            <Link
-              href={backHref}
-              className="inline-flex items-center gap-1.5 min-h-[44px] text-xs sm:text-[13px] font-bold text-brand-primary-hover hover:underline underline-offset-4 no-underline min-[800px]:justify-self-start min-[800px]:self-start"
-            >
-              <span aria-hidden="true">→</span>
-              <span>{backLabel}</span>
-            </Link>
+    <div className="min-h-screen relative overflow-hidden bg-[#FAF9FE] text-[var(--brand-dark)] flex flex-col justify-between px-4 py-5 sm:px-6 min-[900px]:py-[clamp(24px,5vh,56px)]">
+      {/* Subtle Ambient Pearl Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,#EDE7FD_0%,#FAF9FE_60%,#FFFFFF_100%)]"
+      />
 
-            <Link
-              href="/"
-              aria-label="سَدِيم — الرئيسية"
-              className="inline-flex items-center min-h-[44px] no-underline"
-            >
-              <img
-                src="/images/logo/beside-light.png"
-                alt="سَدِيم"
-                width={200}
-                height={72}
-                className="w-[116px] h-[42px] min-[800px]:w-[210px] min-[800px]:h-[76px] object-contain"
-              />
-            </Link>
+      {/* Mobile Top Bar */}
+      <div className="relative z-10 w-full max-w-[460px] mx-auto flex items-center justify-between gap-3 min-[900px]:hidden">
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-white border border-[#E6E1F4] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] transition-colors no-underline shadow-2xs"
+        >
+          <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </Link>
 
-            <p className="hidden min-[800px]:block m-0 mt-3 text-center font-alexandria text-lg font-semibold leading-[1.7] text-brand-dark">
-              متاجر المحافظة الوسطى
-              <strong className="block text-2xl font-bold text-brand-primary-hover">
-                بسلة واحدة
-              </strong>
-            </p>
-          </div>
+        <Link href="/" aria-label={`${SITE_BRAND.name} — الرئيسية`} className="no-underline">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo/beside-light.png"
+            alt={SITE_BRAND.name}
+            width={126}
+            height={44}
+            className="h-9 w-auto object-contain"
+          />
+        </Link>
+      </div>
 
-          {/* Form Card Column */}
-          <div className="min-w-0 px-4 py-6 sm:px-8 min-[800px]:px-10 min-[800px]:py-9">
-            <header className="mb-5">
-              <h1 className="font-alexandria text-2xl min-[800px]:text-[28px] font-bold leading-[1.4] text-brand-dark m-0">
+      {/* Balanced Desktop Studio Container (Wide on Desktop, Focused on Mobile) */}
+      <main className="relative z-10 w-full max-w-[460px] min-[900px]:max-w-[960px] mx-auto my-auto py-6">
+        <div className="rounded-[24px] border border-[#E6E1F4] bg-white shadow-[0_24px_60px_-18px_rgba(32,26,68,0.08)] overflow-hidden min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
+          {/* Form Column (Start / RTL Right) */}
+          <div className="px-5 py-7 sm:px-9 sm:py-9 min-[900px]:px-11 min-[900px]:py-10 flex flex-col justify-center">
+            <div className="hidden min-[900px]:flex items-center justify-between mb-6">
+              <Link
+                href={backHref}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] transition-colors no-underline"
+              >
+                <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
+                <span>{backLabel}</span>
+              </Link>
+            </div>
+
+            {(mode === 'login' || mode === 'register') && (
+              <div
+                role="tablist"
+                aria-label="التنقل بين الدخول والتسجيل"
+                className="grid grid-cols-2 p-1 mb-6 rounded-xl bg-[#F5F3FB] border border-[#EBE7F6]"
+              >
+                <Link
+                  href={`/auth/login${qs}`}
+                  role="tab"
+                  aria-selected={mode === 'login'}
+                  className={`min-h-[40px] rounded-[9px] flex items-center justify-center text-[13px] font-bold transition-all no-underline ${
+                    mode === 'login'
+                      ? 'bg-white text-[var(--brand-dark)] shadow-[0_2px_8px_rgba(32,26,68,0.07)]'
+                      : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                  }`}
+                >
+                  تسجيل الدخول
+                </Link>
+                <Link
+                  href={`/auth/register${qs}`}
+                  role="tab"
+                  aria-selected={mode === 'register'}
+                  className={`min-h-[40px] rounded-[9px] flex items-center justify-center text-[13px] font-bold transition-all no-underline ${
+                    mode === 'register'
+                      ? 'bg-white text-[var(--brand-dark)] shadow-[0_2px_8px_rgba(32,26,68,0.07)]'
+                      : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                  }`}
+                >
+                  حساب جديد
+                </Link>
+              </div>
+            )}
+
+            <header className="mb-6">
+              <h1 className="font-alexandria text-[22px] sm:text-[26px] font-bold leading-[1.3] text-[var(--brand-dark)] m-0">
                 {title}
               </h1>
-              <p className="mt-1.5 mb-0 text-sm text-brand-muted leading-[1.6] text-pretty">
-                {subtitle}
-              </p>
+              {subtitle && (
+                <p className="mt-1.5 mb-0 text-[13px] sm:text-sm text-[var(--brand-muted)] leading-[1.6]">
+                  {subtitle}
+                </p>
+              )}
             </header>
 
             {children}
           </div>
+
+          {/* Pure Minimalist Visual Brand Stage (Zero marketing lecture text) */}
+          <div
+            aria-hidden="true"
+            className="hidden min-[900px]:flex flex-col items-center justify-center relative overflow-hidden p-10 border-s border-[#ECE8F7] bg-[linear-gradient(155deg,#FAF8FF_0%,#F1ECFE_55%,#E9E1FC_100%)]"
+          >
+            {/* Geometric Concentric Brand Rings */}
+            <div className="pointer-events-none absolute w-[360px] h-[360px] rounded-full border border-[#7253E8]/12" />
+            <div className="pointer-events-none absolute w-[260px] h-[260px] rounded-full border border-[#7253E8]/18 bg-white/35 backdrop-blur-xs" />
+            <div className="pointer-events-none absolute -bottom-16 -end-16 w-56 h-56 rounded-full bg-white/50 blur-2xl" />
+
+            {/* Crisp Centered Brand Emblem + Short Tagline */}
+            <div className="relative z-10 flex flex-col items-center text-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo/below-light.png"
+                alt=""
+                width={150}
+                height={150}
+                className="w-36 h-auto object-contain drop-shadow-xs"
+              />
+
+            </div>
+          </div>
         </div>
       </main>
 
-      <footer className="w-full max-w-[58rem] mx-auto text-center text-xs text-brand-muted py-3">
-        سَدِيم © {new Date().getFullYear()} · سوق محلي موثوق للمحافظة الوسطى
+      {/* Subtle Footer */}
+      <footer className="relative z-10 w-full max-w-[960px] mx-auto text-center text-xs text-[var(--brand-muted)] pt-4 flex items-center justify-center gap-3 flex-wrap">
+        <span>
+          {SITE_BRAND.name} © {SITE_BRAND.copyrightYear}
+        </span>
+        <span aria-hidden="true">·</span>
+        <Link
+          href="/policy"
+          className="text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] font-bold no-underline"
+        >
+          السياسة والضمان
+        </Link>
       </footer>
     </div>
   );

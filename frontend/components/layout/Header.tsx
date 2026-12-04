@@ -276,10 +276,6 @@ export function Header() {
           <div className="flex items-center gap-2 sm:gap-3">
             {isCheckout && (
               <>
-                <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[var(--brand-trust)] text-xs font-bold">
-                  <IconShieldCheck size={14} aria-hidden="true" />
-                  <span>دفع آمن ومعاينة مكفولة</span>
-                </div>
                 <Link
                   href="/cart"
                   className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary-hover)] text-xs font-bold transition-colors no-underline"
@@ -292,10 +288,6 @@ export function Header() {
 
             {isOrderSuccess && (
               <>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[var(--brand-trust)] text-xs font-bold">
-                  <IconCheck size={14} aria-hidden="true" />
-                  <span>طلب معتمد وموثق</span>
-                </div>
                 <Link
                   href="/"
                   className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary-hover)] text-xs font-bold transition-colors no-underline"
@@ -308,10 +300,6 @@ export function Header() {
 
             {isTracking && (
               <>
-                <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)] text-[var(--brand-primary-hover)] text-xs font-bold">
-                  <IconZap size={14} aria-hidden="true" />
-                  <span>تتبع ميداني مباشر</span>
-                </div>
                 <Link
                   href="/orders"
                   className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary-hover)] text-xs font-bold transition-colors no-underline"

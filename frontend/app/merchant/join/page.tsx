@@ -5,6 +5,19 @@ import Link from 'next/link';
 import { useMerchantJoin } from '@/features/auth/hooks/useMerchantJoin';
 import { useStoreTaxonomy } from '@/features/store/hooks/useStoreTaxonomy';
 import StoreMapPicker from '@/features/store/components/StoreMapPicker';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconChevronLeft,
+  IconEye,
+  IconEyeOff,
+  IconMapPin,
+  IconStore,
+  IconUser,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
 
 export default function MerchantJoinPage() {
   const {
@@ -36,9 +49,10 @@ export default function MerchantJoinPage() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
-  const allowedHubIds = hubGovernorates.length > 0
-    ? hubGovernorates.map((g) => g.code)
-    : ['central'];
+  const allowedHubIds =
+    hubGovernorates.length > 0
+      ? hubGovernorates.map((g) => g.code)
+      : ['central'];
 
   const currentCities = getCitiesForGovernorate(selectedGovernorate || 'central');
 
@@ -54,9 +68,12 @@ export default function MerchantJoinPage() {
   const categoryLabel =
     categories.find((c) => c._id === categoryIdValue)?.title || 'غير محددة';
   const governorateLabel =
-    allGovernorates.find((g) => g.code === governorateValue)?.name || 'المحافظة الوسطى';
+    allGovernorates.find((g) => g.code === governorateValue)?.name ||
+    SITE_BRAND.defaultRegionLabel;
   const cityLabel =
-    currentCities.find((c) => c.id === cityIdValue)?.name || cityIdValue || 'غير محدد';
+    currentCities.find((c) => c.id === cityIdValue)?.name ||
+    cityIdValue ||
+    'غير محدد';
 
   const hasStep1Error = Boolean(
     errors.storeName ||
@@ -68,95 +85,210 @@ export default function MerchantJoinPage() {
       errors.storeAddress
   );
   const hasStep2Error = Boolean(
-    errors.name || errors.phone || errors.email || errors.password || errors.confirmPassword
+    errors.name ||
+      errors.phone ||
+      errors.email ||
+      errors.password ||
+      errors.confirmPassword
   );
 
-  return (
-    <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
-      <main className="max-w-[68rem] mx-auto px-4 pt-6 sm:pt-10 lg:pt-[clamp(40px,7vh,76px)] pb-24 text-right">
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] gap-6 md:gap-10 items-start">
-          {/* Masthead Column (Demo MERCHANT-JOIN-01) */}
-          <header className="space-y-5 md:sticky md:top-8">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-[8px] bg-brand-surface border border-brand-border text-xs sm:text-sm font-bold text-brand-muted hover:text-brand-primary hover:border-brand-primary transition-colors no-underline"
-            >
-              <span>العودة للرئيسية</span>
-            </Link>
+  const stepItems = [
+    {
+      num: 1 as const,
+      title: 'بيانات المتجر والموقع',
+      desc: 'اسم المتجر، الفئة، وتحديد نقطة الاستلام على الخريطة',
+      hasErr: hasStep1Error,
+    },
+    {
+      num: 2 as const,
+      title: 'بيانات التاجر والحساب',
+      desc: 'بيانات التواصل وكلمة مرور لوحة التحكم',
+      hasErr: hasStep2Error,
+    },
+    {
+      num: 3 as const,
+      title: 'المراجعة وتقديم الطلب',
+      desc: 'التأكد من دقة التفاصيل قبل إرسال الطلب للإدارة',
+      hasErr: false,
+    },
+  ];
 
-            <Link href="/" className="block w-fit" aria-label="سَدِيم، الرئيسية">
+  const inputBaseClass =
+    'w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60';
+
+  return (
+    <div className="min-h-screen bg-[#FAF9FE] bg-[radial-gradient(ellipse_at_top,#F0EBFF_0%,#FAF9FE_55%,#FFFFFF_100%)] text-[var(--brand-dark)] flex flex-col justify-between">
+      {/* Clean SaaS Partner Top Bar */}
+      <header className="w-full border-b border-[#ECE8F7] bg-white/85 backdrop-blur-md sticky top-0 z-30">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Link href="/" aria-label={`${SITE_BRAND.name} — الرئيسية`} className="no-underline">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/logo/beside-light.png"
-                alt="سَدِيم"
-                className="h-12 w-auto object-contain"
+                alt={SITE_BRAND.name}
+                width={132}
+                height={46}
+                className="h-9 w-auto object-contain"
               />
             </Link>
+            <span className="hidden sm:inline-block h-5 w-px bg-[var(--brand-border)]" />
+            <span className="hidden sm:inline-block text-xs font-bold text-[var(--brand-muted)]">
+              بوابة تسجيل المتاجر الشريكة
+            </span>
+          </div>
 
-            <div className="hidden md:block max-w-[18rem]">
-              <p className="text-base text-brand-dark leading-relaxed m-0">
-                انضم لمتاجر سَدِيم <strong className="font-extrabold">في المحافظة الوسطى</strong>
-              </p>
-              <dl className="mt-5 pt-4 border-t border-brand-border space-y-3 text-sm">
-                <div>
-                  <dt className="font-bold text-brand-dark">من وين بنستلم الطرود؟</dt>
-                  <dd className="m-0 mt-1 text-brand-muted leading-relaxed">
-                    من نقطة الاستلام اللي بتثبّتها عبر الـ GPS عند مدخل متجرك.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-bold text-brand-dark">متى بتقدر تدخل حساب التاجر؟</dt>
-                  <dd className="m-0 mt-1 text-brand-muted leading-relaxed">
-                    بعد مراجعة طلبك واعتماد المتجر من الإدارة والتحقق الميداني.
-                  </dd>
-                </div>
-              </dl>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/auth/login"
+              className="inline-flex items-center min-h-[40px] px-3 rounded-xl text-xs sm:text-[13px] font-bold text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] transition-colors no-underline"
+            >
+              لديك متجر؟ تسجيل الدخول
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-[var(--brand-border)] bg-white hover:border-[var(--brand-primary)] text-xs font-bold text-[var(--brand-dark)] transition-colors no-underline"
+            >
+              <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
+              <span className="hidden sm:inline">الرئيسية</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Partner Onboarding Workspace */}
+      <main className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 py-7 sm:py-10 pb-20 flex-1 text-right">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-7 lg:gap-10 items-start">
+          {/* START COLUMN: Clean Title + Vertical Stepper Only */}
+          <aside className="space-y-6 lg:sticky lg:top-24">
+            <div className="space-y-2">
+              <Badge variant="primary" size="md">
+                {SITE_BRAND.defaultRegionLabel}
+              </Badge>
+              <h1 className="font-alexandria text-2xl sm:text-[28px] font-bold text-[var(--brand-dark)] m-0 leading-snug">
+                افتح متجرك على {SITE_BRAND.name}
+              </h1>
             </div>
-          </header>
 
-          {/* Wizard Card */}
+            {/* Vertical Stepper on Desktop */}
+            {!submitted && (
+              <ol
+                className="hidden lg:block m-0 p-0 list-none space-y-1"
+                aria-label="خطوات تسجيل المتجر"
+              >
+                {stepItems.map((item, idx) => {
+                  const isCurrent = step === item.num;
+                  const isComplete = step > item.num && !item.hasErr;
+                  const isLast = idx === stepItems.length - 1;
+                  return (
+                    <li key={item.num} className="relative pb-5 last:pb-0">
+                      {!isLast && (
+                        <span
+                          aria-hidden="true"
+                          className={`absolute top-9 bottom-0 start-[17px] w-[2px] ${
+                            isComplete ? 'bg-[var(--brand-primary)]' : 'bg-[#E6E1F4]'
+                          }`}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setStep(item.num)}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        className="w-full text-right flex items-start gap-3.5 bg-transparent border-0 p-1 rounded-xl cursor-pointer group"
+                      >
+                        <span
+                          className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 transition-all ${
+                            item.hasErr
+                              ? 'bg-[var(--brand-rose)] text-white'
+                              : isCurrent
+                              ? 'bg-[var(--brand-primary)] text-white ring-4 ring-[var(--brand-primary-soft)]'
+                              : isComplete
+                              ? 'bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] border border-[var(--brand-trust-border)]'
+                              : 'bg-white border border-[#DFD8F5] text-[var(--brand-muted)] group-hover:border-[var(--brand-primary)]'
+                          }`}
+                        >
+                          {item.hasErr ? '!' : isComplete ? <IconCheck size={15} aria-hidden="true" /> : item.num}
+                        </span>
+                        <div className="pt-0.5">
+                          <strong
+                            className={`block text-[13.5px] font-bold transition-colors ${
+                              isCurrent
+                                ? 'text-[var(--brand-primary-hover)]'
+                                : item.hasErr
+                                ? 'text-[var(--brand-rose)]'
+                                : 'text-[var(--brand-dark)]'
+                            }`}
+                          >
+                            {item.title}
+                          </strong>
+                          <span className="block text-xs text-[var(--brand-muted)] mt-0.5 leading-relaxed">
+                            {item.desc}
+                          </span>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </aside>
+
+          {/* END COLUMN: Luminous Onboarding Studio Card */}
           <section
-            className="bg-brand-surface border border-brand-border rounded-[16px] p-5 sm:p-8 shadow-card"
+            className="bg-white border border-[#E6E1F4] rounded-[24px] p-5 sm:p-8 shadow-[0_24px_60px_-18px_rgba(32,26,68,0.08)]"
             aria-labelledby="merchant-join-title"
           >
             {submitted ? (
-              <div className="space-y-5 py-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-brand-trust-soft border border-brand-trust-border flex items-center justify-center text-brand-trust shrink-0">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
+              <div className="space-y-6 py-4 text-right">
+                <div className="flex items-start gap-4">
+                  <div className="w-14 h-14 rounded-2xl bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] flex items-center justify-center text-[var(--brand-trust)] shrink-0">
+                    <IconCheck size={28} aria-hidden="true" />
                   </div>
                   <div>
-                    <h1 id="merchant-join-title" className="font-alexandria text-lg sm:text-xl font-bold text-brand-dark m-0">
+                    <h2
+                      id="merchant-join-title"
+                      className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0"
+                    >
                       تم استلام طلب الانضمام بنجاح
-                    </h1>
-                    <p className="text-xs sm:text-sm text-brand-muted m-0 mt-0.5">
-                      حسابك مسجل حالياً بحالة قيد المراجعة والاعتماد.
+                    </h2>
+                    <p className="text-[13px] sm:text-sm text-[var(--brand-muted)] m-0 mt-1">
+                      حسابك مسجل حالياً بحالة قيد المراجعة والاعتماد من فريق {SITE_BRAND.name}.
                     </p>
                   </div>
                 </div>
 
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 p-4 rounded-[12px] bg-brand-primary-soft border border-brand-primary-border text-sm m-0">
-                  <dt className="font-bold text-brand-dark">المتجر</dt>
-                  <dd className="m-0 text-brand-dark break-words">{registeredStoreName || 'متجرك'}</dd>
-                  <dt className="font-bold text-brand-dark">حالة الطلب</dt>
-                  <dd className="m-0 text-brand-primary-hover font-bold">قيد مراجعة الإدارة</dd>
-                  <dt className="font-bold text-brand-dark">جوال التواصل</dt>
-                  <dd className="m-0 font-mono text-brand-dark">
-                    <bdi dir="ltr">{registeredPhone}</bdi>
-                  </dd>
+                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-[#FAF9FE] border border-[#EBE7F6] text-sm m-0">
+                  <div className="p-3 rounded-xl bg-white border border-[#EBE7F6]">
+                    <dt className="text-xs text-[var(--brand-muted)] mb-1">اسم المتجر</dt>
+                    <dd className="m-0 font-bold text-[var(--brand-dark)] break-words">
+                      {registeredStoreName || 'متجرك'}
+                    </dd>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white border border-[#EBE7F6]">
+                    <dt className="text-xs text-[var(--brand-muted)] mb-1">حالة الطلب</dt>
+                    <dd className="m-0 font-bold text-[var(--brand-primary-hover)]">
+                      قيد مراجعة الإدارة
+                    </dd>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white border border-[#EBE7F6]">
+                    <dt className="text-xs text-[var(--brand-muted)] mb-1">جوال التواصل</dt>
+                    <dd className="m-0 font-mono font-bold text-[var(--brand-dark)]">
+                      <bdi dir="ltr">{registeredPhone}</bdi>
+                    </dd>
+                  </div>
                 </dl>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Link
                     href="/auth/login"
-                    className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold no-underline transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-6 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold no-underline transition-colors shadow-[var(--shadow-cta)]"
                   >
-                    تسجيل الدخول لحساب التاجر
+                    <span>الانتقال لتسجيل الدخول</span>
+                    <IconChevronLeft size={15} aria-hidden="true" />
                   </Link>
                   <Link
                     href="/"
-                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[8px] border border-brand-border bg-brand-surface hover:bg-brand-bg text-brand-dark text-sm font-bold no-underline transition-colors"
+                    className="inline-flex items-center justify-center min-h-[46px] px-5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-white hover:bg-[#FAF9FE] text-[var(--brand-dark)] text-sm font-bold no-underline transition-colors"
                   >
                     العودة للرئيسية
                   </Link>
@@ -164,18 +296,12 @@ export default function MerchantJoinPage() {
               </div>
             ) : (
               <div>
-                {/* 3-Step Indicator */}
+                {/* Mobile / Tablet Compact 3-Step Switcher */}
                 <ol
-                  className="grid grid-cols-3 gap-1.5 sm:gap-2 p-0 m-0 mb-5 list-none text-[13px]"
+                  className="lg:hidden grid grid-cols-3 gap-1.5 sm:gap-2 p-1 m-0 mb-6 list-none rounded-xl bg-[#F5F3FB] border border-[#EBE7F6] text-xs"
                   aria-label="مراحل طلب الانضمام"
                 >
-                  {(
-                    [
-                      { num: 1, arNum: '١', label: 'بيانات المتجر', hasErr: hasStep1Error },
-                      { num: 2, arNum: '٢', label: 'بيانات الحساب', hasErr: hasStep2Error },
-                      { num: 3, arNum: '٣', label: 'مراجعة الطلب', hasErr: false },
-                    ] as const
-                  ).map((item) => {
+                  {stepItems.map((item) => {
                     const isCurrent = step === item.num;
                     const isComplete = step > item.num && !item.hasErr;
                     return (
@@ -184,97 +310,93 @@ export default function MerchantJoinPage() {
                           type="button"
                           onClick={() => setStep(item.num)}
                           aria-current={isCurrent ? 'step' : undefined}
-                          className={`w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-[60px] sm:min-h-[44px] px-1.5 py-1.5 rounded-[10px] border text-center leading-tight cursor-pointer transition-colors ${
+                          className={`w-full min-h-[44px] px-2 py-1.5 rounded-[9px] font-bold flex items-center justify-center gap-1.5 cursor-pointer border-0 transition-all ${
                             item.hasErr
-                              ? 'border-brand-rose bg-brand-rose-soft text-brand-rose font-bold'
+                              ? 'bg-[var(--brand-rose-soft)] text-[var(--brand-rose)]'
                               : isCurrent
-                              ? 'border-brand-primary-hover bg-brand-primary-soft text-brand-primary-hover font-bold'
+                              ? 'bg-white text-[var(--brand-dark)] shadow-2xs'
                               : isComplete
-                              ? 'border-brand-border bg-brand-surface text-brand-primary-hover font-bold'
-                              : 'border-brand-border bg-brand-surface text-brand-muted'
+                              ? 'bg-transparent text-[var(--brand-trust-deep)]'
+                              : 'bg-transparent text-[var(--brand-muted)]'
                           }`}
                         >
-                          <span
-                            aria-hidden="true"
-                            className={`grid place-items-center w-[22px] h-[22px] rounded-full text-xs font-bold shrink-0 ${
-                              item.hasErr
-                                ? 'bg-brand-rose text-white'
-                                : isCurrent
-                                ? 'bg-brand-primary-hover text-white'
-                                : isComplete
-                                ? 'bg-brand-primary-soft text-brand-primary-hover'
-                                : 'bg-brand-bg text-inherit'
-                            }`}
-                          >
-                            {isComplete ? '✓' : item.arNum}
+                          <span>{item.num}.</span>
+                          <span className="truncate">
+                            {item.num === 1 ? 'المتجر' : item.num === 2 ? 'الحساب' : 'المراجعة'}
                           </span>
-                          <span>{item.label}</span>
                         </button>
                       </li>
                     );
                   })}
                 </ol>
 
-                <header className="mb-5">
-                  <h1 id="merchant-join-title" className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark m-0">
-                    انضم كتاجر
-                  </h1>
-                  <p className="text-xs sm:text-sm text-brand-muted m-0 mt-1">
-                    {step === 1
-                      ? 'أدخل اسم المتجر، التصنيف، وحدد نقطة استلام الطرود عبر الخريطة.'
-                      : step === 2
-                      ? 'أدخل بيانات صاحب المتجر وبيانات الدخول الخاصة بلوحة التحكم.'
-                      : 'راجع تفاصيل المتجر والحساب قبل تقديم طلب الانضمام.'}
+                <header className="mb-6 pb-4 border-b border-[var(--brand-border)]/70">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h2
+                      id="merchant-join-title"
+                      className="font-alexandria text-lg sm:text-xl font-bold text-[var(--brand-dark)] m-0"
+                    >
+                      {stepItems[step - 1].title}
+                    </h2>
+                    <span className="text-xs font-bold text-[var(--brand-muted)]">
+                      الخطوة {step} من 3
+                    </span>
+                  </div>
+                  <p className="text-[13px] text-[var(--brand-muted)] m-0 mt-1">
+                    {stepItems[step - 1].desc}
                   </p>
                 </header>
 
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-5">
                   {errors.root && (
-                    <div className="p-3.5 rounded-[10px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs sm:text-sm flex items-center gap-2.5 font-bold">
-                      <span className="w-5 h-5 rounded-full bg-brand-rose text-white flex items-center justify-center text-[11px] shrink-0">
-                        !
-                      </span>
+                    <div
+                      role="alert"
+                      className="p-3.5 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-[13px] flex items-center gap-2.5 font-bold"
+                    >
+                      <IconAlertTriangle size={17} className="shrink-0" aria-hidden="true" />
                       <span>{errors.root.message}</span>
                     </div>
                   )}
 
-                  {/* Step 1: Store & Location */}
-                  <div className={step === 1 ? 'space-y-4' : 'hidden'}>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* STEP 1: Store & Location */}
+                  <div className={step === 1 ? 'space-y-5' : 'hidden'}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          اسم المتجر <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          اسم المتجر <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <input
                           type="text"
-                          placeholder="مثال: خيوط سَدِيم للأزياء"
+                          placeholder={`مثال: خيوط ${SITE_BRAND.name} للأزياء`}
                           {...register('storeName')}
-                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none transition-colors ${
+                          className={`${inputBaseClass} ${
                             errors.storeName
-                              ? 'border-brand-rose focus:border-brand-rose'
-                              : 'border-brand-border focus:border-brand-primary-hover'
+                              ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                              : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                           }`}
                         />
                         {errors.storeName && (
-                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.storeName.message}</p>
+                          <p className="text-xs text-[var(--brand-rose)] mt-1.5 font-bold m-0">
+                            {errors.storeName.message}
+                          </p>
                         )}
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          فئة المتجر <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          فئة المتجر <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <select
                           {...register('category')}
                           disabled={isLoadingTaxonomy}
-                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none transition-colors ${
+                          className={`${inputBaseClass} ${
                             errors.category
-                              ? 'border-brand-rose focus:border-brand-rose'
-                              : 'border-brand-border focus:border-brand-primary-hover'
+                              ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                              : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                           }`}
                         >
                           <option value="">
-                            {isLoadingTaxonomy ? 'جاري تحميل التصنيفات...' : '-- اختر الفئة --'}
+                            {isLoadingTaxonomy ? 'جارٍ تحميل التصنيفات...' : '-- اختر الفئة --'}
                           </option>
                           {categories.map((cat) => (
                             <option key={cat._id} value={cat._id}>
@@ -283,20 +405,33 @@ export default function MerchantJoinPage() {
                           ))}
                         </select>
                         {errors.category && (
-                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.category.message}</p>
+                          <p className="text-xs text-[var(--brand-rose)] mt-1.5 font-bold m-0">
+                            {errors.category.message}
+                          </p>
                         )}
                       </div>
                     </div>
 
-                    {/* Location & Pickup Block */}
-                    <section className="p-3 sm:p-4 rounded-[14px] border border-brand-border space-y-3" aria-labelledby="merchant-pickup-title">
-                      <div>
-                        <h2 id="merchant-pickup-title" className="text-base font-bold text-brand-dark m-0">
-                          نقطة استلام الطرود
-                        </h2>
-                        <p className="text-xs text-brand-muted m-0 mt-0.5">
-                          حدّد مدخل المتجر حتى يعرف المندوب من وين يستلم الطرود.
-                        </p>
+                    {/* Map & Address Picker Frame */}
+                    <section
+                      className="p-4 sm:p-5 rounded-2xl border border-[#EBE7F6] bg-[#FAF9FE] space-y-4"
+                      aria-labelledby="merchant-pickup-title"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className="w-8 h-8 rounded-lg bg-white border border-[#E6E1F4] text-[var(--brand-primary-hover)] flex items-center justify-center shrink-0">
+                          <IconMapPin size={16} aria-hidden="true" />
+                        </span>
+                        <div>
+                          <h3
+                            id="merchant-pickup-title"
+                            className="font-alexandria text-sm sm:text-base font-bold text-[var(--brand-dark)] m-0"
+                          >
+                            نقطة استلام الطرود
+                          </h3>
+                          <p className="text-xs text-[var(--brand-muted)] m-0 mt-0.5">
+                            ثبّت موقع متجرك على الخريطة ليسهل على المندوب الوصول لاستلام الطلبات.
+                          </p>
+                        </div>
                       </div>
 
                       <StoreMapPicker
@@ -305,7 +440,12 @@ export default function MerchantJoinPage() {
                         allowedHubIds={allowedHubIds}
                         onLocationSelect={(payload) => {
                           if (payload) {
-                            setLocation(payload.lat, payload.lng, payload.suggestedCityId, payload.suggestedGovernorateId);
+                            setLocation(
+                              payload.lat,
+                              payload.lng,
+                              payload.suggestedCityId,
+                              payload.suggestedGovernorateId
+                            );
                           } else {
                             setLocation(undefined, undefined);
                           }
@@ -313,22 +453,22 @@ export default function MerchantJoinPage() {
                         error={errors.lat?.message || errors.lng?.message}
                       />
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                          <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                            المحافظة <span className="text-brand-primary">*</span>
+                          <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                            المحافظة <span className="text-[var(--brand-rose)]">*</span>
                           </label>
                           <select
                             {...register('governorate')}
-                            className="w-full min-h-[48px] px-3 rounded-[12px] border border-brand-border bg-brand-bg/55 text-sm text-brand-dark outline-none font-bold"
+                            className={`${inputBaseClass} bg-white border-[#E2E0EC] focus:border-[var(--brand-primary)] font-bold`}
                           >
                             {allGovernorates.length > 0 ? (
                               allGovernorates.map((gov) => {
                                 const isHub = gov.status === 'hub';
                                 const isDeliveryOnly = gov.status === 'delivery_only';
                                 let labelSuffix = '(قريباً)';
-                                if (isHub) labelSuffix = '(مركز معتمد - متاحة حالياً)';
-                                else if (isDeliveryOnly) labelSuffix = '(توصيل طلبات فقط حالياً)';
+                                if (isHub) labelSuffix = '(متاحة حالياً)';
+                                else if (isDeliveryOnly) labelSuffix = '(توصيل فقط حالياً)';
 
                                 return (
                                   <option key={gov.code} value={gov.code} disabled={!isHub}>
@@ -338,8 +478,8 @@ export default function MerchantJoinPage() {
                               })
                             ) : (
                               <>
-                                <option value="central">المحافظة الوسطى (مركز معتمد - متاحة حالياً)</option>
-                                <option value="khan_younis" disabled>خان يونس (توصيل طلبات فقط حالياً)</option>
+                                <option value="central">المحافظة الوسطى (متاحة حالياً)</option>
+                                <option value="khan_younis" disabled>خان يونس (توصيل فقط حالياً)</option>
                                 <option value="gaza" disabled>مدينة غزة (قريباً)</option>
                                 <option value="north" disabled>شمال غزة (قريباً)</option>
                                 <option value="rafah" disabled>رفح (قريباً)</option>
@@ -347,18 +487,22 @@ export default function MerchantJoinPage() {
                             )}
                           </select>
                           {errors.governorate && (
-                            <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.governorate.message}</p>
+                            <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                              {errors.governorate.message}
+                            </p>
                           )}
                         </div>
 
                         <div>
-                          <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                            المدينة أو المخيم <span className="text-brand-primary">*</span>
+                          <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                            المدينة أو المخيم <span className="text-[var(--brand-rose)]">*</span>
                           </label>
                           <select
                             {...register('city')}
-                            className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
-                              errors.city ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                            className={`${inputBaseClass} bg-white ${
+                              errors.city
+                                ? 'border-[var(--brand-rose)]'
+                                : 'border-[#E2E0EC] focus:border-[var(--brand-primary)]'
                             }`}
                           >
                             {currentCities.length > 0 ? (
@@ -378,93 +522,120 @@ export default function MerchantJoinPage() {
                             )}
                           </select>
                           {errors.city && (
-                            <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.city.message}</p>
+                            <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                              {errors.city.message}
+                            </p>
                           )}
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          العنوان التفصيلي <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          العنوان التفصيلي <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <input
                           type="text"
-                          placeholder="الشارع أو أقرب معلم"
+                          placeholder="الشارع الرئيسي، بجوار معلم بارز"
                           {...register('storeAddress')}
-                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
-                            errors.storeAddress ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                          className={`${inputBaseClass} bg-white ${
+                            errors.storeAddress
+                              ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                              : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                           }`}
                         />
                         {errors.storeAddress && (
-                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.storeAddress.message}</p>
+                          <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                            {errors.storeAddress.message}
+                          </p>
                         )}
                       </div>
                     </section>
 
-                    <button
+                    <Button
                       type="button"
+                      variant="glow"
+                      size="lg"
                       onClick={() => setStep(2)}
-                      className="w-full min-h-[48px] rounded-[10px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold cursor-pointer border-0 transition-colors"
+                      className="w-full"
                     >
-                      تابع إلى بيانات الحساب
-                    </button>
+                      <span>المتابعة إلى بيانات الحساب</span>
+                      <IconChevronLeft size={16} aria-hidden="true" />
+                    </Button>
                   </div>
 
-                  {/* Step 2: Owner & Account */}
+                  {/* STEP 2: Owner & Account */}
                   <div className={step === 2 ? 'space-y-4' : 'hidden'}>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          اسم صاحب الحساب <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          اسم صاحب المتجر <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <input
                           type="text"
                           placeholder="الاسم الثلاثي"
                           {...register('name')}
-                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
-                            errors.name ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                          className={`${inputBaseClass} ${
+                            errors.name
+                              ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                              : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                           }`}
                         />
-                        {errors.name && <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.name.message}</p>}
+                        {errors.name && (
+                          <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                            {errors.name.message}
+                          </p>
+                        )}
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          جوال التواصل <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          رقم الجوال للتواصل <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <input
                           type="tel"
                           dir="ltr"
                           placeholder="059XXXXXXXX"
                           {...register('phone')}
-                          className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none font-mono ${
-                            errors.phone ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                          className={`${inputBaseClass} font-mono ${
+                            errors.phone
+                              ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                              : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                           }`}
                         />
-                        {errors.phone && <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.phone.message}</p>}
+                        {errors.phone && (
+                          <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                            {errors.phone.message}
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                        البريد الإلكتروني <span className="text-brand-primary">*</span>
+                      <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                        البريد الإلكتروني للدخول <span className="text-[var(--brand-rose)]">*</span>
                       </label>
                       <input
                         type="email"
                         dir="ltr"
                         placeholder="store@example.com"
                         {...register('email')}
-                        className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
-                          errors.email ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                        className={`${inputBaseClass} ${
+                          errors.email
+                            ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                            : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                         }`}
                       />
-                      {errors.email && <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.email.message}</p>}
+                      {errors.email && (
+                        <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                          {errors.email.message}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          كلمة المرور <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          كلمة المرور <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <div className="relative">
                           <input
@@ -472,170 +643,228 @@ export default function MerchantJoinPage() {
                             dir="ltr"
                             placeholder="8 خانات على الأقل"
                             {...register('password')}
-                            className={`w-full min-h-[48px] pl-16 pr-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
-                              errors.password ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                            className={`${inputBaseClass} ps-11 ${
+                              errors.password
+                                ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                                : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                             }`}
                           />
                           <button
                             type="button"
                             onClick={() => setShowPassword(!showPassword)}
-                            className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[40px] px-2 text-xs font-bold text-brand-primary-hover hover:underline cursor-pointer bg-transparent border-0"
                             aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                            className="absolute inset-y-0 start-0.5 w-10 flex items-center justify-center bg-transparent border-0 text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
                           >
-                            {showPassword ? 'إخفاء' : 'إظهار'}
+                            {showPassword ? (
+                              <IconEyeOff size={18} aria-hidden="true" />
+                            ) : (
+                              <IconEye size={18} aria-hidden="true" />
+                            )}
                           </button>
                         </div>
-                        <small className="block text-[11px] text-brand-muted mt-1">٨ خانات على الأقل.</small>
                         {errors.password && (
-                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.password.message}</p>
+                          <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                            {errors.password.message}
+                          </p>
                         )}
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
-                          تأكيد كلمة المرور <span className="text-brand-primary">*</span>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                          تأكيد كلمة المرور <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <div className="relative">
                           <input
                             type={showConfirmPassword ? 'text' : 'password'}
                             dir="ltr"
-                            placeholder="أعد إدخال كلمة المرور"
+                            placeholder="أعد كتابتها"
                             {...register('confirmPassword')}
-                            className={`w-full min-h-[48px] pl-16 pr-3 rounded-[12px] border bg-brand-bg/55 text-sm text-brand-dark outline-none ${
-                              errors.confirmPassword ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary-hover'
+                            className={`${inputBaseClass} ps-11 ${
+                              errors.confirmPassword
+                                ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                                : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
                             }`}
                           />
                           <button
                             type="button"
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                            className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[40px] px-2 text-xs font-bold text-brand-primary-hover hover:underline cursor-pointer bg-transparent border-0"
-                            aria-label={showConfirmPassword ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'}
+                            aria-label={
+                              showConfirmPassword ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'
+                            }
+                            className="absolute inset-y-0 start-0.5 w-10 flex items-center justify-center bg-transparent border-0 text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
                           >
-                            {showConfirmPassword ? 'إخفاء' : 'إظهار'}
+                            {showConfirmPassword ? (
+                              <IconEyeOff size={18} aria-hidden="true" />
+                            ) : (
+                              <IconEye size={18} aria-hidden="true" />
+                            )}
                           </button>
                         </div>
                         {errors.confirmPassword && (
-                          <p className="text-xs text-brand-rose mt-1 font-bold m-0">{errors.confirmPassword.message}</p>
+                          <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                            {errors.confirmPassword.message}
+                          </p>
                         )}
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setStep(3)}
-                      className="w-full min-h-[48px] rounded-[10px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold cursor-pointer border-0 transition-colors"
-                    >
-                      راجع طلب الانضمام
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="min-h-[44px] bg-transparent border-0 p-0 text-sm font-bold text-brand-primary-hover underline underline-offset-4 cursor-pointer"
-                    >
-                      الرجوع إلى بيانات المتجر
-                    </button>
+                    <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        onClick={() => setStep(1)}
+                        className="sm:w-40"
+                      >
+                        السابق
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="glow"
+                        size="lg"
+                        onClick={() => setStep(3)}
+                        className="flex-1"
+                      >
+                        <span>مراجعة طلب الانضمام</span>
+                        <IconChevronLeft size={16} aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
 
-                  {/* Step 3: Review & Submit */}
-                  <div className={step === 3 ? 'space-y-4' : 'hidden'}>
+                  {/* STEP 3: Review & Submit */}
+                  <div className={step === 3 ? 'space-y-5' : 'hidden'}>
                     {(hasStep1Error || hasStep2Error) && (
-                      <div className="p-3.5 rounded-[10px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs sm:text-sm space-y-2 font-bold">
-                        <p className="m-0">توجد بيانات ناقصة أو غير صالحة في الخطوات السابقة، يرجى مراجعتها قبل الإرسال:</p>
+                      <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-xs sm:text-[13px] space-y-2.5 font-bold"
+                      >
+                        <div className="flex items-center gap-2">
+                          <IconAlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+                          <span>توجد بيانات ناقصة أو غير صالحة، يرجى مراجعتها قبل الإرسال:</span>
+                        </div>
                         <div className="flex flex-wrap gap-2">
                           {hasStep1Error && (
-                            <button
-                              type="button"
-                              onClick={() => setStep(1)}
-                              className="min-h-[36px] px-3 rounded-[6px] bg-brand-surface border border-brand-rose-border text-brand-rose text-xs font-bold cursor-pointer"
-                            >
+                            <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
                               تصحيح بيانات المتجر
-                            </button>
+                            </Button>
                           )}
                           {hasStep2Error && (
-                            <button
-                              type="button"
-                              onClick={() => setStep(2)}
-                              className="min-h-[36px] px-3 rounded-[6px] bg-brand-surface border border-brand-rose-border text-brand-rose text-xs font-bold cursor-pointer"
-                            >
+                            <Button type="button" variant="outline" size="sm" onClick={() => setStep(2)}>
                               تصحيح بيانات الحساب
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
                     )}
 
-                    <section className="pb-3 border-b border-brand-border space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-base font-bold text-brand-dark m-0">المتجر ونقطة الاستلام</h2>
-                        <button
-                          type="button"
-                          onClick={() => setStep(1)}
-                          className="min-h-[44px] bg-transparent border-0 p-0 text-sm font-bold text-brand-primary-hover underline underline-offset-4 cursor-pointer"
-                        >
-                          تعديل
-                        </button>
-                      </div>
-                      <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-sm m-0">
-                        <dt className="text-brand-muted">اسم المتجر</dt>
-                        <dd className="m-0 break-words">{storeNameValue || 'غير مدخل'}</dd>
-                        <dt className="text-brand-muted">الفئة</dt>
-                        <dd className="m-0 break-words">{categoryLabel}</dd>
-                        <dt className="text-brand-muted">عنوان المتجر</dt>
-                        <dd className="m-0 break-words">
-                          {governorateLabel} · {cityLabel}
-                          {storeAddressValue ? ` — ${storeAddressValue}` : ''}
-                        </dd>
-                        <dt className="text-brand-muted">نقطة الاستلام</dt>
-                        <dd className="m-0 font-mono text-xs">
-                          {selectedLat && selectedLng
-                            ? `${selectedLat.toFixed(4)}, ${selectedLng.toFixed(4)}`
-                            : 'غير محددة على الخريطة'}
-                        </dd>
-                      </dl>
-                    </section>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* Store Review Box */}
+                      <section className="p-4 rounded-2xl border border-[#EBE7F6] bg-[#FAF9FE] space-y-3">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6E1F4]">
+                          <h3 className="font-alexandria text-sm font-bold text-[var(--brand-dark)] m-0 inline-flex items-center gap-1.5">
+                            <IconStore size={15} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                            <span>بيانات المتجر</span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setStep(1)}
+                            className="text-xs font-bold text-[var(--brand-primary-hover)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                          >
+                            تعديل
+                          </button>
+                        </div>
 
-                    <section className="pb-3 border-b border-brand-border space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-base font-bold text-brand-dark m-0">صاحب الحساب</h2>
-                        <button
-                          type="button"
-                          onClick={() => setStep(2)}
-                          className="min-h-[44px] bg-transparent border-0 p-0 text-sm font-bold text-brand-primary-hover underline underline-offset-4 cursor-pointer"
-                        >
-                          تعديل
-                        </button>
-                      </div>
-                      <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-sm m-0">
-                        <dt className="text-brand-muted">الاسم</dt>
-                        <dd className="m-0 break-words">{ownerNameValue || 'غير مدخل'}</dd>
-                        <dt className="text-brand-muted">جوال التواصل</dt>
-                        <dd className="m-0 font-mono">
-                          <bdi dir="ltr">{ownerPhoneValue || 'غير مدخل'}</bdi>
-                        </dd>
-                        <dt className="text-brand-muted">البريد للدخول</dt>
-                        <dd className="m-0 break-words">
-                          <bdi dir="ltr">{ownerEmailValue || 'غير مدخل'}</bdi>
-                        </dd>
-                      </dl>
-                    </section>
+                        <dl className="space-y-2 text-xs m-0">
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">اسم المتجر</dt>
+                            <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
+                              {storeNameValue || 'غير مدخل'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">التصنيف</dt>
+                            <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
+                              {categoryLabel}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">العنوان</dt>
+                            <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
+                              {governorateLabel} · {cityLabel}
+                              {storeAddressValue ? ` — ${storeAddressValue}` : ''}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">إحداثيات الاستلام</dt>
+                            <dd className="m-0 font-mono font-bold text-[var(--brand-dark)] mt-0.5" dir="ltr">
+                              {selectedLat && selectedLng
+                                ? `${selectedLat.toFixed(4)}, ${selectedLng.toFixed(4)}`
+                                : 'غير محددة'}
+                            </dd>
+                          </div>
+                        </dl>
+                      </section>
 
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="w-full min-h-[48px] bg-brand-primary hover:bg-brand-primary-hover text-white rounded-[10px] text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer border-0 disabled:opacity-60"
-                    >
-                      {isSubmitting ? (
-                        <span className="flex items-center gap-2">
-                          <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          <span>جاري إرسال طلب الانضمام...</span>
-                        </span>
-                      ) : (
-                        <>
-                          <span>تقديم طلب الانضمام لشبكة سَدِيم</span>
-                          <span>←</span>
-                        </>
-                      )}
-                    </button>
+                      {/* Owner Review Box */}
+                      <section className="p-4 rounded-2xl border border-[#EBE7F6] bg-[#FAF9FE] space-y-3">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6E1F4]">
+                          <h3 className="font-alexandria text-sm font-bold text-[var(--brand-dark)] m-0 inline-flex items-center gap-1.5">
+                            <IconUser size={15} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                            <span>بيانات الحساب</span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setStep(2)}
+                            className="text-xs font-bold text-[var(--brand-primary-hover)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                          >
+                            تعديل
+                          </button>
+                        </div>
+
+                        <dl className="space-y-2 text-xs m-0">
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">اسم التاجر</dt>
+                            <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
+                              {ownerNameValue || 'غير مدخل'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">جوال التواصل</dt>
+                            <dd className="m-0 font-mono font-bold text-[var(--brand-dark)] mt-0.5">
+                              <bdi dir="ltr">{ownerPhoneValue || 'غير مدخل'}</bdi>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">البريد للدخول</dt>
+                            <dd className="m-0 font-mono font-bold text-[var(--brand-dark)] mt-0.5 break-all">
+                              <bdi dir="ltr">{ownerEmailValue || 'غير مدخل'}</bdi>
+                            </dd>
+                          </div>
+                        </dl>
+                      </section>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        onClick={() => setStep(2)}
+                        className="sm:w-40"
+                      >
+                        السابق
+                      </Button>
+                      <Button
+                        type="submit"
+                        variant="glow"
+                        size="lg"
+                        isLoading={isSubmitting}
+                        className="flex-1"
+                      >
+                        <span>تقديم طلب الانضمام لشبكة {SITE_BRAND.name}</span>
+                        <IconChevronLeft size={16} aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
                 </form>
               </div>

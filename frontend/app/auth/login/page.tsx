@@ -5,6 +5,14 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useLogin } from '@/features/auth/hooks/useLogin';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
+import {
+  IconAlertTriangle,
+  IconChevronLeft,
+  IconEye,
+  IconEyeOff,
+  IconStore,
+} from '@/components/ui/icons';
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -23,27 +31,28 @@ function LoginForm() {
   return (
     <AuthShell
       backHref={isFromCheckout ? '/cart' : '/'}
-      backLabel={isFromCheckout ? 'العودة للسلة' : 'العودة للرئيسية'}
+      backLabel={isFromCheckout ? 'السلة' : 'الرئيسية'}
       title="تسجيل الدخول"
-      subtitle={
-        isFromCheckout
-          ? 'سجّل دخولك للعودة مباشرة إلى إتمام طلبك مع حفظ محتويات سلتك.'
-          : 'أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى طلباتك ومحفظتك.'
-      }
+      subtitle={isFromCheckout ? 'سجّل دخولك لمتابعة إتمام الطلب.' : undefined}
+      mode="login"
+      redirectQuery={redirectUrl !== '/' ? redirectUrl : ''}
     >
       {errors.root && (
         <div
           role="alert"
-          className="mb-4 px-3 py-2.5 rounded-[8px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs sm:text-sm font-bold flex items-center gap-2"
+          className="mb-4 px-3.5 py-3 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-[13px] font-bold flex items-center gap-2"
         >
-          <span aria-hidden="true">!</span>
+          <IconAlertTriangle size={16} className="shrink-0" aria-hidden="true" />
           <span>{errors.root.message}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid gap-3">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="login-email" className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+          <label
+            htmlFor="login-email"
+            className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+          >
             البريد الإلكتروني
           </label>
           <input
@@ -54,23 +63,30 @@ function LoginForm() {
             autoComplete="email"
             aria-invalid={Boolean(errors.email)}
             {...register('email')}
-            className={`w-full min-h-[48px] px-3.5 rounded-[12px] border text-base sm:text-sm text-brand-dark bg-brand-bg/60 focus:bg-white outline-none transition-colors placeholder:text-brand-muted ${
-              errors.email ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary'
+            className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+              errors.email
+                ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
             }`}
           />
           {errors.email && (
-            <p className="text-xs font-bold text-brand-rose mt-1 m-0">{errors.email.message}</p>
+            <p className="text-xs font-bold text-[var(--brand-rose)] mt-1.5 m-0">
+              {errors.email.message}
+            </p>
           )}
         </div>
 
         <div>
-          <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
-            <label htmlFor="login-password" className="text-xs sm:text-sm font-bold text-brand-dark m-0">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <label
+              htmlFor="login-password"
+              className="text-[13px] font-bold text-[var(--brand-dark)] m-0"
+            >
               كلمة المرور
             </label>
             <Link
               href={`/auth/forgot-password?redirect=${encodeURIComponent(redirectUrl)}`}
-              className="inline-flex items-center min-h-[44px] text-xs sm:text-sm font-bold text-brand-primary-hover underline underline-offset-3"
+              className="text-xs font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 no-underline"
             >
               نسيت كلمة المرور؟
             </Link>
@@ -80,53 +96,59 @@ function LoginForm() {
             <input
               id="login-password"
               type={showPassword ? 'text' : 'password'}
+              dir="ltr"
               placeholder="••••••••"
               autoComplete="current-password"
               aria-invalid={Boolean(errors.password)}
               {...register('password')}
-              className={`w-full min-h-[48px] ps-3.5 pe-16 rounded-[12px] border text-base sm:text-sm text-brand-dark bg-brand-bg/60 focus:bg-white outline-none transition-colors placeholder:text-brand-muted ${
-                errors.password ? 'border-brand-rose' : 'border-brand-border focus:border-brand-primary'
+              className={`w-full min-h-[48px] ps-11 pe-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+                errors.password
+                  ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                  : 'border-[#E2E0EC] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12'
               }`}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-              className="absolute inset-y-0 end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 rounded-[8px] text-xs sm:text-sm font-bold text-brand-primary-hover hover:text-brand-dark cursor-pointer"
+              className="absolute inset-y-0 start-0.5 w-10 flex items-center justify-center bg-transparent border-0 text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
             >
-              {showPassword ? 'إخفاء' : 'إظهار'}
+              {showPassword ? <IconEyeOff size={18} aria-hidden="true" /> : <IconEye size={18} aria-hidden="true" />}
             </button>
           </div>
           {errors.password && (
-            <p className="text-xs font-bold text-brand-rose mt-1 m-0">{errors.password.message}</p>
+            <p className="text-xs font-bold text-[var(--brand-rose)] mt-1.5 m-0">
+              {errors.password.message}
+            </p>
           )}
         </div>
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="w-full min-h-[48px] mt-2 rounded-[12px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-60 text-white text-sm sm:text-base font-bold border-0 cursor-pointer transition-colors"
+          variant="glow"
+          size="lg"
+          isLoading={isSubmitting}
+          className="w-full"
         >
-          {isSubmitting ? 'جارٍ التحقق...' : 'تسجيل الدخول'}
-        </button>
+          تسجيل الدخول
+        </Button>
       </form>
 
-      <div className="mt-5 pt-4 border-t border-brand-border flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-1.5 text-xs sm:text-sm text-brand-muted">
-          <span>ليس لديك حساب؟</span>
-          <Link
-            href={`/auth/register?redirect=${encodeURIComponent(redirectUrl)}`}
-            className="inline-flex items-center min-h-[44px] font-bold text-brand-primary-hover underline underline-offset-3"
-          >
-            إنشاء حساب جديد
-          </Link>
-        </div>
-
+      <div className="mt-5 pt-4 border-t border-[#EFEBF8] flex items-center justify-between gap-2 text-xs">
         <Link
           href="/merchant/join"
-          className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-[9px] border border-brand-border bg-brand-primary-soft hover:border-brand-primary-hover text-xs sm:text-sm font-bold text-brand-primary-hover no-underline transition-colors"
+          className="inline-flex items-center gap-1.5 font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] transition-colors no-underline"
         >
-          انضم كتاجر
+          <IconStore size={14} aria-hidden="true" />
+          <span>التسجيل كتاجر</span>
+          <IconChevronLeft size={13} aria-hidden="true" />
+        </Link>
+
+        <Link
+          href={`/auth/register?redirect=${encodeURIComponent(redirectUrl)}`}
+          className="font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 no-underline"
+        >
+          إنشاء حساب
         </Link>
       </div>
     </AuthShell>
@@ -137,7 +159,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-brand-bg flex items-center justify-center text-xs text-brand-muted font-almarai">
+        <div className="min-h-screen bg-[#FAF9FE] flex items-center justify-center text-xs text-[var(--brand-muted)]">
           جارٍ التحميل...
         </div>
       }

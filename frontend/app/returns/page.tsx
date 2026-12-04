@@ -2,122 +2,148 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { SITE_BRAND } from '@/config/siteConfig';
 
 export default function ReturnsPage() {
-  const steps = [
-    {
-      num: '1',
-      title: 'المعاينة الفورية عند الباب',
-      desc: 'يحق لك فحص وتجربة أي منتج أمام المندوب مباشرة قبل الاستلام النهائي. في حال عدم ملائمة المقاس أو وجود أي ملاحظة، يُعاد المنتج فوراً مع المندوب.',
-      icon: (
-        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          <path d="M11 8v6" />
-          <path d="M8 11h6" />
-        </svg>
-      ),
-    },
-    {
-      num: '2',
-      title: 'طلب الاستبدال خلال 3 أيام',
-      desc: 'إذا استلمت المنتج ورغبت لاحقاً في تغيير المقاس أو استبداله بمنتج آخر، تواصل مع فريق سَدِيم عبر واتساب وسيرسل لك المندوب القطعة البديلة حتى باب بيتك.',
-      icon: (
-        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="12" cy="12" r="10" />
-          <polyline points="12 6 12 12 16 14" />
-        </svg>
-      ),
-    },
-    {
-      num: '3',
-      title: 'استرداد الأموال الفوري للمحفظة',
-      desc: 'عند سداد قيمة الطلب عبر محفظة سَدِيم أو القنوات المعتمدة، تُعاد قيمة أي صنف مرتجع فوراً ودون أي خصم إلى محفظتك الإلكترونية في التطبيق.',
-      icon: (
-        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <line x1="2" y1="10" x2="22" y2="10" />
-        </svg>
-      ),
-    },
-  ];
+  const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
+    `مرحباً ${SITE_BRAND.name}، أود طلب استبدال أو إرجاع للطلب رقم #`
+  )}`;
 
   return (
-    <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
-      <main className="max-w-[var(--container-max)] mx-auto px-4 pt-6 pb-24 md:pb-16 text-right space-y-6">
-        <header className="flex items-center justify-between gap-4 pb-4 border-b border-brand-border">
-          <div>
-            <h1 className="font-alexandria text-xl md:text-2xl font-bold text-brand-dark m-0">
-              سياسة الاستبدال والمعاينة
-            </h1>
-            <span className="text-xs md:text-sm text-brand-muted mt-1 block">
-              حقوقك محفوظة ومكفولة في كل شحنة تصلك من منصة سَدِيم
-            </span>
-          </div>
+    <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-6 sm:py-10 pb-24 text-right">
+        <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-8 items-start">
+          {/* Quiet Help Navigation Sidebar */}
+          <aside className="lg:sticky lg:top-24 space-y-6">
+            <div>
+              <h2 className="text-xs font-bold text-[var(--brand-muted)] mb-3 px-2 m-0">
+                مركز المساعدة
+              </h2>
+              <nav aria-label="صفحات السياسات" className="flex flex-row lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
+                <Link
+                  href="/policy"
+                  className="px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-white/60 no-underline whitespace-nowrap transition-colors"
+                >
+                  سياسات الاستخدام والشحن
+                </Link>
+                <Link
+                  href="/returns"
+                  className="px-3 py-2 rounded-lg text-[13px] font-bold bg-white border border-[var(--brand-border)] text-[var(--brand-dark)] no-underline whitespace-nowrap"
+                >
+                  الاستبدال والاسترجاع
+                </Link>
+              </nav>
+            </div>
 
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[8px] border border-brand-border bg-brand-surface text-xs md:text-sm font-bold text-brand-dark hover:text-brand-primary hover:border-brand-primary transition-colors no-underline shrink-0"
-          >
-            <span>←</span>
-            <span>الرئيسية</span>
-          </Link>
-        </header>
+            <div className="hidden lg:block border-t border-[var(--brand-border)] pt-5 px-2 space-y-2.5 text-xs">
+              <span className="font-bold text-[var(--brand-muted)] block">روابط سريعة</span>
+              <ul className="m-0 p-0 list-none space-y-2 text-[var(--brand-muted)]">
+                <li>
+                  <Link href="/orders" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
+                    عرض طلباتي
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/account/wallet" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
+                    رصيد المحفظة
+                  </Link>
+                </li>
+              </ul>
+            </div>
 
-        <section className="bg-brand-surface border border-brand-border rounded-[16px] p-6 sm:p-8 shadow-card">
-          <h2 className="font-alexandria text-base sm:text-xl font-bold text-brand-dark mb-2.5 mt-0">
-            تسوق بثقة تامة: كيف تضمن سَدِيم حقك في المعاينة والاستبدال؟
-          </h2>
-          <p className="text-xs md:text-sm text-brand-muted leading-relaxed mb-6 max-w-3xl">
-            ندرك في قطاع غزة أهمية التأكد من السلعة ومطابقتها للمواصفات الحقيقية. لذلك وضعنا سياسة استبدال مرنة تُراعي راحتك وتضمن عدم هدر أي شيكل.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {steps.map((st) => (
-              <div
-                key={st.num}
-                className="bg-brand-bg border border-brand-border rounded-[14px] p-5 flex flex-col justify-between"
+            <div className="hidden lg:block border-t border-[var(--brand-border)] pt-5 px-2 space-y-1.5 text-xs">
+              <span className="text-[var(--brand-muted)] block">هل تريد طلب استبدال؟</span>
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline inline-block"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-3.5">
-                    <div className="w-10 h-10 rounded-full bg-brand-primary-soft text-brand-primary-hover font-black text-base flex items-center justify-center border border-brand-primary-border">
-                      {st.num}
-                    </div>
-                    <div className="text-brand-primary-hover">{st.icon}</div>
-                  </div>
-                  <h3 className="text-sm md:text-base font-extrabold text-brand-dark mb-2 mt-0">
-                    {st.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-brand-muted leading-relaxed m-0">
-                    {st.desc}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+                طلب عبر واتساب
+              </a>
+            </div>
+          </aside>
 
-        <div className="bg-brand-surface border border-brand-border rounded-[16px] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-card">
-          <div>
-            <h3 className="font-alexandria text-sm md:text-base font-bold text-brand-dark mb-1 mt-0">
-              هل تود استبدال قطعة أو الاستفسار عن مقاس مختلف؟
-            </h3>
-            <p className="text-xs md:text-sm text-brand-muted m-0">
-              منسق خدمة الزبائن متاح لمساعدتك فورياً وإرسال المندوب البديل.
-            </p>
-          </div>
+          {/* Single Clean Document Surface */}
+          <article className="bg-white border border-[var(--brand-border)] rounded-xl p-6 sm:p-10 space-y-8">
+            <header className="border-b border-[var(--brand-border)] pb-6 space-y-1.5">
+              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
+                سياسة الاستبدال والاسترجاع
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--brand-muted)] m-0">
+                شروط الإرجاع والاستبدال وآلية استرداد المبالغ إلى محفظتك.
+              </p>
+            </header>
 
-          <a
-            href="https://wa.me/970590000000"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] bg-brand-trust text-white hover:opacity-90 px-5 rounded-[8px] text-xs md:text-sm font-bold transition-opacity shrink-0 no-underline"
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-            </svg>
-            <span>طلب استبدال عبر واتساب</span>
-          </a>
+            <section className="space-y-2.5">
+              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                المعاينة عند الباب
+              </h2>
+              <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
+                يمكنك فحص المنتج وتجربة المقاس أمام المندوب قبل إتمام الاستلام. إذا لم يطابق المنتج المواصفات أو لم يناسبك المقاس، أعده مع المندوب مباشرة دون أي التزام.
+              </p>
+            </section>
+
+            <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                الاستبدال خلال 3 أيام
+              </h2>
+              <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
+                بعد استلام الطلب، يمكنك طلب الاستبدال خلال 3 أيام من تاريخ التسليم عبر إرسال رقم الطلب لخدمة العملاء على واتساب، بشرط توفر الشروط التالية:
+              </p>
+              <ul className="m-0 pr-5 pt-1 space-y-1.5 text-sm text-[var(--brand-dark)]/85 leading-[1.8]">
+                <li>أن يكون المنتج غير مستخدم وبحالته وتغليفه الأصلي.</li>
+                <li>إرفاق رقم الطلب كما يظهر في صفحة{' '}
+                  <Link href="/orders" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
+                    طلباتي
+                  </Link>
+                  .
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                الحالات التي لا يشملها الإرجاع
+              </h2>
+              <ul className="m-0 pr-5 space-y-1.5 text-sm text-[var(--brand-dark)]/85 leading-[1.8]">
+                <li>المنتجات الاستهلاكية أو المفتوحة أو التي تم استخدامها بعد الاستلام.</li>
+                <li>الأضرار الناتجة عن سوء الاستخدام أو التلف بعد التسليم.</li>
+                <li>الطلبات التي مرّ على تسليمها أكثر من 3 أيام.</li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                استرداد المبلغ للمحفظة
+              </h2>
+              <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
+                عند إلغاء طلب قيد التجهيز من صفحة طلباتي أو اعتماد إرجاع منتج، يُعاد المبلغ المدفوع كاملاً فوراً إلى رصيدك في{' '}
+                <Link href="/account/wallet" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
+                  المحفظة
+                </Link>
+                ، ويمكنك استخدامه في طلبات جديدة أو طلب سحبه نقداً.
+              </p>
+            </section>
+
+            <footer className="border-t border-[var(--brand-border)] pt-6 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+              <Link
+                href="/orders"
+                className="font-bold text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] no-underline"
+              >
+                الانتقال إلى طلباتي ←
+              </Link>
+
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline"
+              >
+                طلب استبدال عبر واتساب
+              </a>
+            </footer>
+          </article>
         </div>
       </main>
     </div>

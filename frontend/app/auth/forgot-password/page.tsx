@@ -5,6 +5,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePasswordRecovery } from '@/features/auth/hooks/usePasswordRecovery';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconEye,
+  IconEyeOff,
+} from '@/components/ui/icons';
 
 function ForgotPasswordContent() {
   const searchParams = useSearchParams();
@@ -48,44 +55,63 @@ function ForgotPasswordContent() {
     await resetPassword(password);
   };
 
+  const activeIdx = step === 'request' ? 0 : step === 'verify' ? 1 : 2;
+
   return (
     <AuthShell
       backHref={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
-      backLabel="العودة للدخول"
+      backLabel="العودة لتسجيل الدخول"
       title="استعادة كلمة المرور"
       subtitle={
         step === 'request'
-          ? 'أدخل بريدك الإلكتروني المسجل لاستلام رمز التحقق'
+          ? 'أدخل بريدك الإلكتروني المسجل وسنرسل لك رمز تحقق من 6 أرقام.'
           : step === 'verify'
-          ? `أدخل رمز التحقق (OTP) المكوّن من 6 أرقام المُرسل إلى ${email}`
+          ? `أدخل رمز التحقق (OTP) المُرسل إلى ${email}`
           : step === 'reset'
-          ? 'عيّن كلمة مرور جديدة وقوية لحسابك'
-          : 'تم تحديث كلمة المرور بنجاح'
+          ? 'عيّن كلمة مرور جديدة وآمنة لحسابك.'
+          : 'تم تحديث كلمة المرور بنجاح.'
       }
+      mode="recovery"
     >
-      {/* Progress Steps */}
-      <ol className="flex items-center flex-wrap gap-x-2.5 gap-y-1 list-none p-0 m-0 mb-4 text-xs text-brand-muted">
-        <li className={step === 'request' ? 'text-brand-primary-hover font-bold' : ''}>1. البريد</li>
-        <li aria-hidden="true">·</li>
-        <li className={step === 'verify' ? 'text-brand-primary-hover font-bold' : ''}>2. رمز التحقق</li>
-        <li aria-hidden="true">·</li>
-        <li className={step === 'reset' || step === 'success' ? 'text-brand-primary-hover font-bold' : ''}>3. كلمة المرور</li>
+      {/* Clean 3-Step Indicator Pills */}
+      <ol className="grid grid-cols-3 gap-2 list-none p-0 m-0 mb-5" aria-label="خطوات الاستعادة">
+        {['1. البريد', '2. الرمز', '3. كلمة المرور'].map((label, idx) => {
+          const isCurrent = idx === activeIdx && step !== 'success';
+          const isDone = idx < activeIdx || step === 'success';
+          return (
+            <li
+              key={label}
+              className={`text-center py-2 px-2 rounded-xl border text-[12px] font-bold transition-colors ${
+                isCurrent
+                  ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
+                  : isDone
+                  ? 'bg-[var(--brand-trust-soft)] border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]'
+                  : 'bg-[#FAF9FE] border-[#EBE7F6] text-[var(--brand-muted)]'
+              }`}
+            >
+              {label}
+            </li>
+          );
+        })}
       </ol>
 
       {errorMsg && (
         <div
           role="alert"
-          className="mb-4 px-3 py-2.5 rounded-[8px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose text-xs sm:text-sm font-bold flex items-center gap-2"
+          className="mb-4 px-3.5 py-3 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-[13px] font-bold flex items-center gap-2"
         >
-          <span aria-hidden="true">!</span>
+          <IconAlertTriangle size={16} className="shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {step === 'request' && (
-        <form onSubmit={handleRequestSubmit} className="grid gap-3">
+        <form onSubmit={handleRequestSubmit} className="space-y-4">
           <div>
-            <label htmlFor="forgot-email" className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+            <label
+              htmlFor="forgot-email"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
               البريد الإلكتروني
             </label>
             <input
@@ -95,29 +121,31 @@ function ForgotPasswordContent() {
               placeholder="name@example.com"
               value={inputEmail}
               onChange={(e) => setInputEmail(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-[12px] border border-brand-border bg-brand-bg/60 focus:bg-white focus:border-brand-primary text-base sm:text-sm text-brand-dark outline-none transition-colors placeholder:text-brand-muted"
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#E2E0EC] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
               required
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full min-h-[48px] mt-1 rounded-[12px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-60 text-white text-sm sm:text-base font-bold border-0 cursor-pointer transition-colors"
-          >
-            {loading ? 'جارٍ الإرسال...' : 'إرسال رمز التحقق'}
-          </button>
+          <Button type="submit" variant="glow" size="lg" isLoading={loading} className="w-full">
+            إرسال رمز التحقق
+          </Button>
         </form>
       )}
 
       {step === 'verify' && (
-        <form onSubmit={handleVerifySubmit} className="grid gap-3">
-          <div className="px-3 py-2 rounded-[8px] bg-brand-bg text-xs sm:text-sm text-brand-muted">
-            أُرسل الرمز إلى <strong className="text-brand-dark" dir="ltr">{email}</strong>
+        <form onSubmit={handleVerifySubmit} className="space-y-4">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF9FE] border border-[#EBE7F6] text-[13px] text-[var(--brand-muted)]">
+            أُرسل الرمز إلى{' '}
+            <strong className="text-[var(--brand-dark)] font-mono" dir="ltr">
+              {email}
+            </strong>
           </div>
 
           <div>
-            <label htmlFor="forgot-otp" className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+            <label
+              htmlFor="forgot-otp"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
               رمز التحقق (6 أرقام)
             </label>
             <input
@@ -129,20 +157,23 @@ function ForgotPasswordContent() {
               placeholder="123456"
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-              className="w-full min-h-[48px] px-3.5 rounded-[12px] border border-brand-border bg-brand-bg/60 focus:bg-white focus:border-brand-primary text-center text-lg font-extrabold tracking-widest text-brand-dark outline-none font-mono"
+              className="w-full min-h-[52px] px-4 rounded-xl border border-[#E2E0EC] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12 text-center text-xl font-extrabold tracking-[0.35em] text-[var(--brand-dark)] outline-none font-mono"
               required
             />
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={loading || otpCode.length !== 6}
-            className="w-full min-h-[48px] rounded-[12px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-60 text-white text-sm sm:text-base font-bold border-0 cursor-pointer transition-colors"
+            variant="glow"
+            size="lg"
+            disabled={otpCode.length !== 6}
+            isLoading={loading}
+            className="w-full"
           >
-            {loading ? 'جارٍ التحقق...' : 'تأكيد الرمز والمتابعة'}
-          </button>
+            تأكيد الرمز والمتابعة
+          </Button>
 
-          <div className="text-center text-xs text-brand-muted">
+          <div className="text-center text-xs text-[var(--brand-muted)]">
             {resendCooldown > 0 ? (
               <span>إعادة إرسال الرمز خلال {resendCooldown} ثانية</span>
             ) : (
@@ -150,7 +181,7 @@ function ForgotPasswordContent() {
                 type="button"
                 onClick={resendOtp}
                 disabled={loading}
-                className="min-h-[44px] font-bold text-brand-primary-hover underline cursor-pointer bg-transparent border-0"
+                className="min-h-[40px] font-bold text-[var(--brand-primary-hover)] hover:underline cursor-pointer bg-transparent border-0"
               >
                 إعادة إرسال رمز التحقق
               </button>
@@ -160,67 +191,79 @@ function ForgotPasswordContent() {
       )}
 
       {step === 'reset' && (
-        <form onSubmit={handleResetSubmit} className="grid gap-3">
+        <form onSubmit={handleResetSubmit} className="space-y-4">
           <div>
-            <label htmlFor="forgot-new-pw" className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+            <label
+              htmlFor="forgot-new-pw"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
               كلمة المرور الجديدة
             </label>
             <div className="relative">
               <input
                 id="forgot-new-pw"
                 type={showPassword ? 'text' : 'password'}
+                dir="ltr"
                 placeholder="8 خانات على الأقل"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full min-h-[48px] ps-3.5 pe-16 rounded-[12px] border border-brand-border bg-brand-bg/60 focus:bg-white focus:border-brand-primary text-base sm:text-sm text-brand-dark outline-none placeholder:text-brand-muted"
+                className="w-full min-h-[48px] ps-12 pe-3.5 rounded-xl border border-[#E2E0EC] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 end-1 min-w-[60px] min-h-[44px] bg-transparent border-0 text-xs font-bold text-brand-primary-hover cursor-pointer"
+                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                className="absolute inset-y-0 start-1 w-10 flex items-center justify-center bg-transparent border-0 text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
               >
-                {showPassword ? 'إخفاء' : 'إظهار'}
+                {showPassword ? <IconEyeOff size={18} aria-hidden="true" /> : <IconEye size={18} aria-hidden="true" />}
               </button>
             </div>
           </div>
 
           <div>
-            <label htmlFor="forgot-confirm-pw" className="block text-xs sm:text-sm font-bold text-brand-dark mb-1.5">
+            <label
+              htmlFor="forgot-confirm-pw"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
               تأكيد كلمة المرور الجديدة
             </label>
             <input
               id="forgot-confirm-pw"
               type={showPassword ? 'text' : 'password'}
+              dir="ltr"
               placeholder="أعد إدخال كلمة المرور"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-[12px] border border-brand-border bg-brand-bg/60 focus:bg-white focus:border-brand-primary text-base sm:text-sm text-brand-dark outline-none placeholder:text-brand-muted"
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#E2E0EC] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[#7253E8]/12 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
               required
             />
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={loading || password.length < 8}
-            className="w-full min-h-[48px] mt-1 rounded-[12px] bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-60 text-white text-sm sm:text-base font-bold border-0 cursor-pointer transition-colors"
+            variant="glow"
+            size="lg"
+            disabled={password.length < 8}
+            isLoading={loading}
+            className="w-full"
           >
-            {loading ? 'جارٍ الحفظ...' : 'حفظ كلمة المرور الجديدة'}
-          </button>
+            حفظ كلمة المرور الجديدة
+          </Button>
         </form>
       )}
 
       {step === 'success' && (
-        <div className="text-center py-4 space-y-4">
-          <div className="w-12 h-12 rounded-full bg-brand-trust-soft text-brand-trust border border-[#BDE5D1] flex items-center justify-center mx-auto text-lg font-extrabold">
-            ✓
+        <div className="text-center py-6 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] border border-[var(--brand-trust-border)] flex items-center justify-center mx-auto">
+            <IconCheck size={28} aria-hidden="true" />
           </div>
-          <p className="text-sm text-brand-muted leading-relaxed m-0">
+          <p className="text-sm text-[var(--brand-muted)] leading-relaxed m-0">
             تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول بحسابك.
           </p>
           <Link
             href={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
-            className="w-full min-h-[48px] rounded-[12px] bg-brand-primary hover:bg-brand-primary-hover text-white text-sm font-bold flex items-center justify-center no-underline transition-colors"
+            className="w-full min-h-[48px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold flex items-center justify-center no-underline transition-colors shadow-[var(--shadow-cta)]"
           >
             الانتقال لتسجيل الدخول
           </Link>
@@ -234,7 +277,7 @@ export default function ForgotPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-brand-bg flex items-center justify-center text-xs text-brand-muted font-almarai">
+        <div className="min-h-screen bg-[#FAF9FE] flex items-center justify-center text-xs text-[var(--brand-muted)]">
           جارٍ التحميل...
         </div>
       }

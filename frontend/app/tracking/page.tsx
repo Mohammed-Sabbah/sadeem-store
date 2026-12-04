@@ -2,146 +2,282 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
+import type { BackendOrder } from '@/features/orders/types/order.types';
+import { Badge } from '@/components/ui/badge';
+import {
+  IconCheck,
+  IconChevronLeft,
+  IconClock,
+  IconCopy,
+  IconMapPin,
+  IconPackage,
+  IconPhone,
+  IconShieldCheck,
+  IconTruck,
+  IconUser,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
 
 interface TrackingItem {
   id: string;
+  productId?: string;
   title: string;
   price: number;
   quantity: number;
   image: string;
   storeName: string;
-  storeCity: string;
 }
+
+type BackendParcelStage = BackendOrder['status'];
 
 interface TrackingData {
   orderId: string;
-  status: 'pending' | 'delivered' | 'cancelled';
+  stage: BackendParcelStage;
   createdAt: string;
+  deliveredAt?: string | null;
   customerName: string;
   phone: string;
   address: string;
-  paymentMethod: string;
   items: TrackingItem[];
   subtotal: number;
   deliveryFee: number;
   total: number;
 }
 
+function resolveGroupStage(orders: BackendOrder[]): BackendParcelStage {
+  if (orders.every((o) => o.status === 'cancelled')) return 'cancelled';
+  if (orders.every((o) => o.status === 'delivered')) return 'delivered';
+  if (orders.some((o) => o.status === 'in_delivery')) return 'in_delivery';
+  if (orders.some((o) => o.status === 'collected')) return 'collected';
+  if (orders.some((o) => o.status === 'collecting')) return 'collecting';
+  return 'pending';
+}
+
+function getStageMeta(stage: BackendParcelStage): {
+  stepIndex: number;
+  progressPct: number;
+  badgeText: string;
+  headline: string;
+} {
+  switch (stage) {
+    case 'delivered':
+      return {
+        stepIndex: 3,
+        progressPct: 100,
+        badgeText: 'تم التسليم',
+        headline: 'تم تسليم الشحنة بنجاح',
+      };
+    case 'in_delivery':
+      return {
+        stepIndex: 2,
+        progressPct: 75,
+        badgeText: 'في الطريق إليك',
+        headline: 'الشحنة مع المندوب الآن',
+      };
+    case 'collected':
+    case 'collecting':
+      return {
+        stepIndex: 1,
+        progressPct: 50,
+        badgeText: 'قيد التجميع',
+        headline: 'يجري تجميع الأصناف من المتاجر',
+      };
+    case 'cancelled':
+      return {
+        stepIndex: -1,
+        progressPct: 0,
+        badgeText: 'ملغي ومسترد',
+        headline: 'تم إلغاء الطلب واسترداد المبلغ للمحفظة',
+      };
+    default:
+      return {
+        stepIndex: 0,
+        progressPct: 25,
+        badgeText: 'قيد التجهيز',
+        headline: 'تم تأكيد الطلب وجارٍ تجهيزه',
+      };
+  }
+}
+
+function buildTrackingData(
+  groupOrders: BackendOrder[],
+  gid: string,
+  fallbackUserName?: string,
+  fallbackUserPhone?: string
+): TrackingData {
+  const first = groupOrders[0];
+  const groupItems: TrackingItem[] = [];
+
+  for (const ord of groupOrders) {
+    const sName = typeof ord.storeId === 'object' ? ord.storeId.name : 'متجر مشارك';
+    for (const it of ord.items) {
+      groupItems.push({
+        id: `${ord._id}-${it._id || it.variantId}`,
+        productId: it.productId ? String(it.productId) : undefined,
+        title: it.productTitle,
+        price: it.unitPrice,
+        quantity: it.quantity,
+        image: it.image || '/placeholder_product.svg',
+        storeName: sName,
+      });
+    }
+  }
+
+  const subtotal = groupOrders.reduce((sum, o) => sum + o.subtotal, 0);
+  const fee = subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
+
+  return {
+    orderId: gid,
+    stage: resolveGroupStage(groupOrders),
+    createdAt: first.createdAt,
+    deliveredAt: groupOrders.find((o) => o.deliveredAt)?.deliveredAt,
+    customerName: fallbackUserName || 'عميلنا الكريم',
+    phone: first.deliveryPhone || fallbackUserPhone || '',
+    address: first.deliveryAddress || SITE_BRAND.defaultRegionLabel,
+    items: groupItems,
+    subtotal,
+    deliveryFee: fee,
+    total: subtotal + fee,
+  };
+}
+
 function TrackingContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const paramOrderId = searchParams.get('orderId');
-  const { user } = useAuth();
+  const paramOrderId = searchParams.get('orderId')?.trim() || '';
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [tracking, setTracking] = useState<TrackingData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const targetKey = isAuthenticated && paramOrderId ? `${user?.id || 'auth'}:${paramOrderId}` : null;
 
   useEffect(() => {
+    if (!paramOrderId) {
+      router.replace('/orders');
+      return;
+    }
+
+    if (authLoading || !isAuthenticated || !targetKey) return;
     let active = true;
 
-    orderService
-      .getCustomerOrders({ limit: 100 })
-      .then((res) => {
+    const loadTracking = async () => {
+      try {
+        const res = await orderService.getCustomerOrders({ limit: 100 });
         if (!active) return;
-        if (res.success && res.data && Array.isArray(res.data.orders)) {
-          const ordersList = res.data.orders;
-          let matchedOrders = ordersList;
 
-          if (paramOrderId) {
-            matchedOrders = ordersList.filter(
-              (o) => o.orderGroupId === paramOrderId || o._id === paramOrderId
-            );
-          }
+        const ordersList =
+          res.success && res.data && Array.isArray(res.data.orders) ? res.data.orders : [];
 
-          if (matchedOrders.length > 0) {
-            const first = matchedOrders[0];
-            const gid = first.orderGroupId || first._id;
-            const groupOrders = ordersList.filter((o) => (o.orderGroupId || o._id) === gid);
+        const cleanedQuery = paramOrderId.replace(/^#/, '').trim();
+        const normalizedUpper = cleanedQuery.toUpperCase();
 
-            const groupItems: TrackingItem[] = [];
-            for (const ord of groupOrders) {
-              const sName = typeof ord.storeId === 'object' ? ord.storeId.name : 'متجر معتمد';
-              for (const it of ord.items) {
-                groupItems.push({
-                  id: it._id || it.variantId,
-                  title: it.productTitle,
-                  price: it.unitPrice,
-                  quantity: it.quantity,
-                  image: it.image || '/placeholder_product.svg',
-                  storeName: sName,
-                  storeCity: 'المحافظة الوسطى',
-                });
-              }
-            }
+        const exactMatches = ordersList.filter(
+          (o) => String(o.orderGroupId) === cleanedQuery || String(o._id) === cleanedQuery
+        );
 
-            const subtotal = groupOrders.reduce((sum, o) => sum + o.subtotal, 0);
-            const allDelivered = groupOrders.every((o) => o.status === 'delivered');
-            const allCancelled = groupOrders.every((o) => o.status === 'cancelled');
-            const status = allCancelled ? 'cancelled' : allDelivered ? 'delivered' : 'pending';
+        const matchedOrders =
+          exactMatches.length > 0
+            ? exactMatches
+            : ordersList.filter((o) => {
+                const gid = String(o.orderGroupId || o._id).toUpperCase();
+                return gid.slice(-8) === normalizedUpper;
+              });
 
-            setTracking({
-              orderId: gid,
-              status,
-              createdAt: first.createdAt,
-              customerName: user?.name || 'الزبون الكريم',
-              phone: first.deliveryPhone || user?.phone || '',
-              address: first.deliveryAddress || 'المحافظة الوسطى',
-              paymentMethod: 'wallet',
-              items: groupItems,
-              subtotal,
-              deliveryFee: 10,
-              total: subtotal + 10,
-            });
-          } else {
-            setTracking(null);
-          }
-        } else {
-          setTracking(null);
+        if (matchedOrders.length > 0) {
+          const first = matchedOrders[0];
+          const gid = String(first.orderGroupId || first._id);
+          const groupOrders = ordersList.filter((o) => String(o.orderGroupId || o._id) === gid);
+          setTracking(buildTrackingData(groupOrders, gid, user?.name, user?.phone));
+          return;
         }
-      })
-      .catch(() => {
-        if (active && !paramOrderId) setTracking(null);
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+
+        // Fallback direct lookup if paramOrderId is an individual order ID beyond the first 100
+        const singleRes = await orderService.getOrderById(cleanedQuery);
+        if (!active) return;
+        if (singleRes.success && singleRes.data) {
+          const ord = singleRes.data;
+          const gid = String(ord.orderGroupId || ord._id);
+          setTracking(buildTrackingData([ord], gid, user?.name, user?.phone));
+          return;
+        }
+
+        setTracking(null);
+      } catch {
+        if (active) setTracking(null);
+      } finally {
+        if (active) setLoadedKey(targetKey);
+      }
+    };
+
+    void loadTracking();
 
     return () => {
       active = false;
     };
-  }, [paramOrderId, user]);
+  }, [authLoading, isAuthenticated, paramOrderId, router, targetKey, user]);
+
+  const isLoading = !paramOrderId || authLoading || (isAuthenticated && loadedKey !== targetKey);
 
   if (isLoading) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-4 py-20 text-center font-almarai">
-        <div className="w-10 h-10 rounded-full border-2 border-brand-primary border-t-transparent animate-spin mx-auto mb-4" />
-        <p className="text-xs sm:text-sm text-brand-muted">جاري تحميل تفاصيل تتبع الشحنة الموحدة...</p>
+      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
+          <div className="lg:col-span-8 h-72 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)]" />
+          <div className="lg:col-span-4 h-72 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)]" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
+    const redirectTarget = `/tracking?orderId=${encodeURIComponent(paramOrderId)}`;
+
+    return (
+      <main className="max-w-lg mx-auto px-3.5 min-[801px]:px-6 py-16 text-center">
+        <div className="p-8 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto">
+            <IconUser size={26} aria-hidden="true" />
+          </div>
+          <h1 className="font-alexandria text-xl font-bold text-[var(--brand-dark)] m-0">
+            سجّل دخولك لتتبع الشحنة
+          </h1>
+          <Link
+            href={`/auth/login?redirect=${encodeURIComponent(redirectTarget)}`}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold no-underline transition-colors"
+          >
+            <span>تسجيل الدخول</span>
+            <IconChevronLeft size={15} aria-hidden="true" />
+          </Link>
+        </div>
       </main>
     );
   }
 
   if (!tracking) {
     return (
-      <main className="max-w-[52rem] mx-auto px-4 py-16 text-center font-almarai">
-        <div className="p-8 rounded-[16px] bg-brand-surface border border-brand-border shadow-card space-y-4">
-          <div className="w-12 h-12 rounded-full bg-brand-primary-soft text-brand-primary flex items-center justify-center mx-auto">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-            </svg>
+      <main className="max-w-lg mx-auto px-3.5 min-[801px]:px-6 py-16 text-center">
+        <div className="p-8 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto">
+            <IconPackage size={26} aria-hidden="true" />
           </div>
-          <h1 className="font-alexandria text-lg sm:text-xl font-bold text-brand-dark m-0">لم يتم العثور على شحنة</h1>
-          <p className="text-xs sm:text-sm text-brand-muted max-w-md mx-auto leading-relaxed">
-            لم نعثر على تفاصيل شحنة مسجلة برقم المعرف الحالي. يمكنك استعراض سجل طلباتك المسجلة لمتابعتها.
+          <h1 className="font-alexandria text-xl font-bold text-[var(--brand-dark)] m-0">
+            لم يتم العثور على الشحنة
+          </h1>
+          <p className="text-[13px] sm:text-sm text-[var(--brand-muted)] m-0">
+            لم نعثر على طلب بهذا المعرف في حسابك.
           </p>
           <div className="pt-1">
             <Link
               href="/orders"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs sm:text-sm font-bold no-underline transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold no-underline transition-colors"
             >
-              <span>انتقل إلى قائمة طلباتي</span>
-              <span>←</span>
+              <span>العودة إلى طلباتي</span>
+              <IconChevronLeft size={15} aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -149,268 +285,280 @@ function TrackingContent() {
     );
   }
 
-  const cleanDisplayId = tracking.orderId.length > 8
-    ? tracking.orderId.slice(-8).toUpperCase()
-    : tracking.orderId;
+  const cleanDisplayId =
+    tracking.orderId.length > 8
+      ? tracking.orderId.slice(-8).toUpperCase()
+      : tracking.orderId;
 
-  const isDelivered = tracking.status === 'delivered';
-  const isCancelled = tracking.status === 'cancelled';
+  const isDelivered = tracking.stage === 'delivered';
+  const isCancelled = tracking.stage === 'cancelled';
+  const stageMeta = getStageMeta(tracking.stage);
+  const formattedCreated = new Date(tracking.createdAt).toLocaleDateString('ar-EG', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(cleanDisplayId);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
+    `مرحباً ${SITE_BRAND.name}، بخصوص الشحنة رقم #${cleanDisplayId}`
+  )}`;
+
+  const steps = [
+    { key: 'confirmed', label: 'تم التأكيد' },
+    { key: 'collecting', label: 'تجميع الشحنة' },
+    { key: 'delivery', label: 'مع المندوب' },
+    { key: 'delivered', label: 'تم التسليم' },
+  ];
 
   return (
-    <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai">
-      <main className="max-w-[var(--container-max)] mx-auto px-4 py-5 sm:py-7 pb-24 text-right space-y-5">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-brand-border">
-          <div>
-            <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark m-0">تتبع الشحنة الموحدة</h1>
-            <p className="text-xs sm:text-sm text-brand-muted m-0 mt-1">
-              رقم الطلب: <strong className="text-brand-dark font-mono">#{cleanDisplayId}</strong> · وجهة التسليم: {tracking.address}
-            </p>
+    <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-5">
+        {/* Clean Header Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--brand-border)]">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
+              تتبع الشحنة
+            </h1>
+
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              aria-label="نسخ رقم الطلب"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--brand-surface)] border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-xs font-bold text-[var(--brand-dark)] cursor-pointer transition-colors"
+            >
+              <span className="font-mono" dir="ltr">
+                #{cleanDisplayId}
+              </span>
+              {copiedCode ? (
+                <IconCheck size={12} className="text-[var(--brand-trust)]" aria-hidden="true" />
+              ) : (
+                <IconCopy size={12} className="text-[var(--brand-muted)]" aria-hidden="true" />
+              )}
+            </button>
+
+            <span className="text-xs text-[var(--brand-muted)]">{formattedCreated}</span>
           </div>
 
           <Link
             href="/orders"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[8px] bg-brand-surface border border-brand-border text-xs sm:text-sm font-bold text-brand-dark hover:text-brand-primary hover:border-brand-primary transition-colors no-underline"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[13px] font-bold text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] hover:border-[var(--brand-primary)] transition-colors no-underline"
           >
-            <span>←</span>
+            <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
             <span>العودة للطلبات</span>
           </Link>
         </header>
 
-        {/* Three-step flow indicator */}
-        <nav className="flex items-center justify-center gap-2 sm:gap-3 select-none text-xs font-bold" aria-label="مراحل إتمام الطلب">
-          <Link href="/cart" className="inline-flex items-center gap-1.5 text-brand-trust no-underline">
-            <span className="w-5 h-5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust flex items-center justify-center text-[10px]">
-              ✓
-            </span>
-            <span>السلة</span>
-          </Link>
-
-          <div className="w-6 sm:w-8 h-[1px] bg-brand-border" />
-
-          <Link href="/checkout" className="inline-flex items-center gap-1.5 text-brand-trust no-underline">
-            <span className="w-5 h-5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust flex items-center justify-center text-[10px]">
-              ✓
-            </span>
-            <span>الشحن والسداد</span>
-          </Link>
-
-          <div className="w-6 sm:w-8 h-[1px] bg-brand-border" />
-
-          <div className="inline-flex items-center gap-1.5 text-brand-primary font-extrabold">
-            <span className="w-5 h-5 rounded-full bg-brand-primary text-white flex items-center justify-center text-[10px]">
-              3
-            </span>
-            <span>التتبع والاستلام</span>
-          </div>
-        </nav>
-
-        {/* Responsive Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Main Column */}
+        {/* Clean 12-Col Bento Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* START COLUMN (7/8 cols): Concise Status + Progress Track + Integrated Destination */}
           <div className="lg:col-span-7 xl:col-span-8 space-y-5">
-            {/* Timeline Hero */}
-            <section className="p-5 sm:p-6 rounded-[16px] bg-brand-surface border border-brand-border shadow-card flex flex-col gap-4">
-              <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-brand-border">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-brand-dark">
-                  <span className="font-mono">طلب #{cleanDisplayId}</span>
-                  <span>·</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust-border text-[11px]">
-                    سداد محفظة معتمد ✓
-                  </span>
+            <section className="p-5 sm:p-7 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] space-y-6">
+              {/* Status Title + Progress */}
+              <div className="flex items-start justify-between flex-wrap gap-3">
+                <div className="space-y-2">
+                  <Badge
+                    variant={isDelivered ? 'trust' : isCancelled ? 'discount' : 'primary'}
+                    size="sm"
+                  >
+                    {!isDelivered && !isCancelled && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+                    )}
+                    <span>{stageMeta.badgeText}</span>
+                  </Badge>
+                  <h2 className="font-alexandria text-lg sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
+                    {stageMeta.headline}
+                  </h2>
                 </div>
-                <span className="text-[11px] font-bold text-brand-primary bg-brand-primary-soft px-2.5 py-0.5 rounded-full border border-brand-primary-border">
-                  توصيل {tracking.deliveryFee} ₪ موحد
-                </span>
+
+                {!isCancelled && (
+                  <div className="text-end shrink-0">
+                    <span className="text-[11px] text-[var(--brand-muted)] font-bold block">
+                      نسبة الإنجاز
+                    </span>
+                    <strong className="text-2xl font-black text-[var(--brand-primary-hover)] tabular-nums">
+                      {stageMeta.progressPct}%
+                    </strong>
+                  </div>
+                )}
               </div>
 
-              {isCancelled ? (
-                <div className="p-4 rounded-[12px] bg-brand-rose-soft border border-brand-rose-border text-brand-rose space-y-1">
-                  <strong className="text-sm font-bold block">هذا الطلب ملغي ومسترد</strong>
-                  <p className="text-xs m-0 opacity-90">
-                    تم إلغاء الشحنة الموحدة وأعيد كامل المبلغ تلقائياً إلى رصيد محفظتك الرقمية في سَدِيم.
-                  </p>
-                </div>
-              ) : isDelivered ? (
-                <div className="p-4 rounded-[12px] bg-brand-trust-soft border border-brand-trust-border text-brand-trust space-y-1">
-                  <strong className="text-sm font-bold block">تم تسليم الشحنة بنجاح ✓</strong>
-                  <p className="text-xs m-0 opacity-90">
-                    سُلم الطرد الموحد بالكامل للمستلم وجرى فحص محتويات المتاجر بنجاح.
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <h2 className="font-alexandria text-base sm:text-xl font-bold text-brand-primary-hover m-0">
-                    طردك قيد التجهيز بالمستودع المركزي
-                  </h2>
-                  <p className="text-xs sm:text-sm text-brand-muted mt-1 m-0 leading-relaxed">
-                    يجري فرز المنتجات من المتاجر المحلية تمهيداً للتسليم الميداني المباشر.
-                  </p>
-                </div>
-              )}
-
-              {/* 4-Stage Stepper */}
+              {/* Clean Progress Track */}
               {!isCancelled && (
-                <div className="relative py-4">
-                  <div className="relative z-10 grid grid-cols-4 text-center">
-                    {[
-                      { num: '1', label: 'تم التأكيد', complete: true, current: false },
-                      { num: '2', label: 'تجميع الطرد', complete: isDelivered, current: !isDelivered },
-                      { num: '3', label: 'مع المندوب', complete: isDelivered, current: false },
-                      { num: '4', label: 'الاستلام', complete: isDelivered, current: isDelivered },
-                    ].map((st, idx) => (
-                      <div key={st.num} className="relative flex flex-col items-center gap-2">
-                        {idx < 3 && (
-                          <span
-                            aria-hidden="true"
-                            className={`absolute top-[14px] right-1/2 w-full h-[2px] ${
-                              st.complete ? 'bg-brand-primary-hover' : 'bg-brand-border'
-                            }`}
-                          />
-                        )}
-                        <div
-                          className={`relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-bold ${
-                            st.complete
-                              ? 'bg-brand-primary-hover text-white'
-                              : st.current
-                              ? 'bg-brand-primary-soft border-[3px] border-brand-primary-hover text-brand-primary-hover'
-                              : 'bg-brand-surface border-2 border-brand-border text-brand-muted'
-                          }`}
-                        >
-                          {st.complete ? '✓' : st.num}
-                        </div>
-                        <span
-                          className={`text-[11px] sm:text-xs ${
-                            st.current
-                              ? 'font-extrabold text-brand-primary-hover'
-                              : st.complete
-                              ? 'font-bold text-brand-dark'
-                              : 'text-brand-muted'
-                          }`}
-                        >
-                          {st.label}
-                        </span>
-                      </div>
-                    ))}
+                <div className="space-y-4">
+                  <div className="h-2.5 rounded-full bg-[var(--brand-surface-alt)] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isDelivered ? 'bg-[var(--brand-trust)]' : 'bg-[var(--brand-primary)]'
+                      }`}
+                      style={{ width: `${stageMeta.progressPct}%` }}
+                    />
                   </div>
+
+                  <ol className="grid grid-cols-4 gap-2 m-0 p-0 list-none text-center">
+                    {steps.map((step, idx) => {
+                      const complete = idx < stageMeta.stepIndex || isDelivered;
+                      const current = idx === stageMeta.stepIndex && !isDelivered;
+                      return (
+                        <li
+                          key={step.key}
+                          aria-current={current ? 'step' : undefined}
+                          className="flex flex-col items-center gap-2 pt-1"
+                        >
+                          <span
+                            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold transition-colors ${
+                              complete
+                                ? 'bg-[var(--brand-primary)] text-white'
+                                : current
+                                ? 'bg-[var(--brand-primary-soft)] border-2 border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
+                                : 'bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-muted)]'
+                            }`}
+                          >
+                            {complete ? (
+                              <IconCheck size={15} aria-hidden="true" />
+                            ) : current ? (
+                              <IconClock size={14} aria-hidden="true" />
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          <span
+                            className={`text-[11px] sm:text-xs leading-tight ${
+                              current
+                                ? 'font-extrabold text-[var(--brand-primary-hover)]'
+                                : complete
+                                ? 'font-bold text-[var(--brand-dark)]'
+                                : 'text-[var(--brand-muted)]'
+                            }`}
+                          >
+                            {step.label}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
                 </div>
               )}
-            </section>
 
-            {/* Courier & Destination */}
-            <section className="p-5 sm:p-6 rounded-[16px] bg-brand-surface border border-brand-border shadow-card flex flex-col gap-4">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="relative w-11 h-11 rounded-full bg-brand-primary-soft border border-brand-primary-border flex items-center justify-center text-brand-primary">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                    <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-brand-trust text-white text-[9px] font-black flex items-center justify-center ring-2 ring-brand-surface">✓</span>
-                  </div>
-                  <div>
-                    <span className="text-xs sm:text-sm font-extrabold text-brand-dark block">مندوب سَدِيم المعتمد</span>
-                    <span className="text-xs text-brand-muted block mt-0.5">التوصيل الميداني للمحافظة الوسطى</span>
+              {/* Integrated Delivery & WhatsApp Bar (Shown ONCE — no duplicated boxes) */}
+              <div className="pt-5 border-t border-[var(--brand-border)] grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary)] flex items-center justify-center shrink-0">
+                    <IconMapPin size={18} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-[var(--brand-dark)]">
+                      {tracking.address}
+                    </div>
+                    <div className="text-xs text-[var(--brand-muted)] mt-0.5">
+                      {tracking.customerName}
+                      {tracking.phone && (
+                        <>
+                          {' · '}
+                          <bdi dir="ltr">{tracking.phone}</bdi>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <a
-                  href={`https://wa.me/970599123456?text=${encodeURIComponent(`مرحباً سَدِيم، بخصوص طرد رقم #${cleanDisplayId}`)}`}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[8px] bg-brand-trust hover:opacity-90 text-white text-xs sm:text-sm font-bold transition-opacity no-underline"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-trust)] hover:bg-[var(--brand-trust-deep)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline shrink-0"
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                  </svg>
-                  <span>واتساب التنسيق</span>
+                  <IconPhone size={15} aria-hidden="true" />
+                  <span>واتساب التوصيل</span>
                 </a>
-              </div>
-
-              <div className="border-t border-brand-border pt-3 flex items-center gap-2.5 text-xs sm:text-sm">
-                <div className="w-8 h-8 rounded-[8px] bg-brand-bg text-brand-primary flex items-center justify-center shrink-0">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <circle cx="12" cy="10" r="3" />
-                  </svg>
-                </div>
-                <div className="text-brand-dark">
-                  <span className="font-extrabold">عنوان التسليم:</span>
-                  <span className="text-brand-muted"> {tracking.address}</span>
-                </div>
               </div>
             </section>
           </div>
 
-          {/* Sidebar */}
-          <aside className="lg:col-span-5 xl:col-span-4 space-y-4" aria-label="تفاصيل الطلب والضمان">
-            <div className="p-3.5 rounded-[12px] bg-brand-trust-soft border border-brand-trust-border flex items-start gap-2.5 text-xs text-brand-dark leading-relaxed">
-              <span className="text-brand-trust shrink-0 mt-0.5">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </span>
-              <span>
-                حق المعاينة والفحص عند الباب مكفول بالكامل، مع إمكانية استبدال فوري أو استرداد للمحفظة.
-              </span>
-            </div>
-
-            <div className="p-5 rounded-[16px] bg-brand-surface border border-brand-border shadow-card flex flex-col gap-3">
-              <div className="flex items-center justify-between pb-2.5 border-b border-brand-border">
-                <span className="text-xs sm:text-sm font-extrabold text-brand-dark">
-                  محتويات الطرد ({tracking.items.length} أصناف)
+          {/* END COLUMN (5/4 cols): Itemized Receipt Card */}
+          <aside className="lg:col-span-5 xl:col-span-4 space-y-4" aria-label="تفاصيل الطلب">
+            <div className="p-5 sm:p-6 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--brand-border)]">
+                <span className="text-sm font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-2">
+                  <IconTruck size={16} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                  <span>المنتجات ({tracking.items.length})</span>
                 </span>
-                <span className="text-sm font-extrabold text-brand-primary tabular-nums">{tracking.total} ₪</span>
+                <strong className="text-base font-extrabold text-[var(--brand-primary-hover)] tabular-nums">
+                  {tracking.total.toLocaleString('en-US')} ₪
+                </strong>
               </div>
 
               <div className="space-y-2.5">
-                {tracking.items.map((item, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-2.5 p-2 rounded-[10px] bg-brand-bg border border-brand-border">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={item.image || '/placeholder_product.svg'}
-                        alt={item.title}
-                        className="w-10 h-10 rounded-[8px] object-contain bg-brand-card border border-brand-border p-0.5 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-brand-dark block truncate" title={item.title}>
-                          {item.title}
-                        </span>
-                        <span className="text-[11px] text-brand-muted block">
-                          {item.storeName} · الكمية: {item.quantity}
-                        </span>
+                {tracking.items.map((item) => {
+                  const rowContent = (
+                    <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]/70 hover:border-[var(--brand-primary)]/60 transition-colors">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.image || '/placeholder_product.svg'}
+                          alt={item.title}
+                          className="w-11 h-11 rounded-lg object-contain bg-white border border-[var(--brand-border)] p-0.5 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-[var(--brand-dark)] block truncate">
+                            {item.title}
+                          </span>
+                          <span className="text-[11px] text-[var(--brand-muted)] block">
+                            {item.storeName} · ×{item.quantity}
+                          </span>
+                        </div>
                       </div>
+                      <span className="text-xs font-extrabold text-[var(--brand-dark)] whitespace-nowrap tabular-nums">
+                        {(item.price * item.quantity).toLocaleString('en-US')} ₪
+                      </span>
                     </div>
-                    <span className="text-xs font-extrabold text-brand-dark whitespace-nowrap tabular-nums">
-                      {item.price * item.quantity} ₪
-                    </span>
-                  </div>
-                ))}
+                  );
+
+                  return item.productId ? (
+                    <Link key={item.id} href={`/product/${item.productId}`} className="block no-underline">
+                      {rowContent}
+                    </Link>
+                  ) : (
+                    <div key={item.id}>{rowContent}</div>
+                  );
+                })}
               </div>
 
-              <div className="border-t border-brand-border pt-3 space-y-1.5 text-xs">
-                <div className="flex justify-between text-brand-muted">
-                  <span>مجموع المنتجات:</span>
-                  <span className="tabular-nums text-brand-dark">{tracking.subtotal} ₪</span>
+              <dl className="m-0 border-t border-[var(--brand-border)] pt-3 space-y-2 text-xs">
+                <div className="flex justify-between text-[var(--brand-muted)]">
+                  <dt>مجموع المنتجات</dt>
+                  <dd className="m-0 font-bold tabular-nums text-[var(--brand-dark)]">
+                    {tracking.subtotal.toLocaleString('en-US')} ₪
+                  </dd>
                 </div>
-                <div className="flex justify-between text-brand-muted">
-                  <span>أجر طرد سَدِيم الموحد:</span>
-                  <span className="tabular-nums text-brand-dark">{tracking.deliveryFee} ₪</span>
+                <div className="flex justify-between text-[var(--brand-muted)]">
+                  <dt>أجرة التوصيل</dt>
+                  <dd className="m-0 font-bold tabular-nums text-[var(--brand-dark)]">
+                    {tracking.deliveryFee.toLocaleString('en-US')} ₪
+                  </dd>
                 </div>
-                <div className="flex justify-between font-extrabold text-brand-dark pt-2 border-t border-brand-border text-sm">
-                  <span>المبلغ الإجمالي:</span>
-                  <span className="text-brand-primary tabular-nums">{tracking.total} ₪</span>
+                <div className="flex justify-between font-extrabold text-[var(--brand-dark)] pt-2.5 border-t border-[var(--brand-border)] text-sm">
+                  <dt>الإجمالي</dt>
+                  <dd className="m-0 text-base text-[var(--brand-primary-hover)] tabular-nums">
+                    {tracking.total.toLocaleString('en-US')} ₪
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <div className="pt-1 text-center">
-                <Link
-                  href="/orders"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full rounded-[8px] bg-brand-surface border border-brand-border text-xs font-bold text-brand-dark hover:border-brand-primary hover:text-brand-primary transition-colors no-underline"
-                >
-                  <span>الاطلاع على جميع طلباتي</span>
-                  <span>←</span>
-                </Link>
+              <div className="pt-2 border-t border-[var(--brand-border)]/70 flex items-center gap-2 text-xs font-bold text-[var(--brand-trust-deep)]">
+                <IconShieldCheck size={15} aria-hidden="true" />
+                <span>المعاينة متاحة أمام المندوب عند الاستلام</span>
               </div>
             </div>
           </aside>
@@ -424,8 +572,8 @@ export default function TrackingPage() {
   return (
     <Suspense
       fallback={
-        <div className="text-center py-16 text-xs text-brand-muted font-almarai">
-          جاري تحميل تفاصيل الشحنة الموحدة...
+        <div className="text-center py-16 text-xs text-[var(--brand-muted)]">
+          جارٍ تحميل التتبع...
         </div>
       }
     >

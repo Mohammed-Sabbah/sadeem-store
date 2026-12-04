@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
 import { ProductCard } from '@/components/ui/ProductCard';
-import { ThreePillarsBanner } from '@/components/home/ThreePillarsBanner';
 import { CuratedStores } from '@/components/home/CuratedStores';
 import { IconChevronLeft } from '@/components/ui/icons';
 import {
@@ -177,10 +176,8 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 4. UNIFIED DELIVERY & INSPECTION PILLARS (HOME-03) */}
-      <ThreePillarsBanner />
 
-      {/* 5. CURATED VERIFIED LOCAL STORES (HOME-03) */}
+      {/* 4. CURATED VERIFIED LOCAL STORES (HOME-03) */}
       <CuratedStores stores={stores} isLoading={isStoresLoading} />
     </main>
   );

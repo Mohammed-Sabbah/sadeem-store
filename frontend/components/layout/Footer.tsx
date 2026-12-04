@@ -29,10 +29,7 @@ export function Footer() {
             <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0 max-w-sm">
               {SITE_BRAND.tagline}
             </p>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)]/70 text-xs font-bold text-[var(--brand-primary-hover)]">
-              <IconMapPin size={13} aria-hidden="true" />
-              <span>{SITE_BRAND.deliveryBadgeLabel}: {SITE_BRAND.defaultRegionLabel}</span>
-            </div>
+
           </div>
 
           <div className="grid grid-cols-2 min-[801px]:contents gap-5">
@@ -107,10 +104,7 @@ export function Footer() {
 
         <div className="pt-5 border-t border-[var(--brand-border-subtle)] flex flex-col min-[801px]:flex-row items-start min-[801px]:items-center justify-between gap-3.5">
           <div className="flex items-center flex-wrap gap-1.5">
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--brand-trust)] me-1">
-              <IconShieldCheck size={14} aria-hidden="true" />
-              <span>موثوق ومعتمد:</span>
-            </span>
+
             {FOOTER_TRUST_BADGES.map((badge) => (
               <span
                 key={badge}

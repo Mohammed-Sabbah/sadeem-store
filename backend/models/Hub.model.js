@@ -22,5 +22,6 @@ const hubSchema = new mongoose.Schema(
         versionKey: false,
     }
 );
+hubSchema.index({ "address.region": 1 }, { unique: true });
 
 module.exports = mongoose.model('Hub', hubSchema);

@@ -4,6 +4,7 @@ const {
     DELIVERY_LOCATION_KIND,
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_ITEM_OUTCOME_VALUES,
+    DELIVERY_TASK_STATUS,
     DELIVERY_TASK_STATUS_VALUES,
 } = require("../constants/enums");
 const { addressSchema } = require("./address");
@@ -154,7 +155,7 @@ const deliveryTaskSchema = new mongoose.Schema(
         driverId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
-            required: true,
+            default: null,
         },
         status: {
             type: String,
@@ -163,7 +164,7 @@ const deliveryTaskSchema = new mongoose.Schema(
         },
         assignedAt: {
             type: Date,
-            required: true,
+            default: null,
         },
         startedAt: {
             type: Date,
@@ -175,6 +176,15 @@ const deliveryTaskSchema = new mongoose.Schema(
         },
         cancelledAt: {
             type: Date,
+            default: null,
+        },
+        failedAt: {
+            type: Date,
+            default: null,
+        },
+        failureReason: {
+            type: String,
+            trim: true,
             default: null,
         },
         cancelledBy: {
@@ -208,5 +218,35 @@ const deliveryTaskSchema = new mongoose.Schema(
 deliveryTaskSchema.index({ status: 1, createdAt: -1 });
 deliveryTaskSchema.index({ driverId: 1, createdAt: -1 });
 deliveryTaskSchema.index({ "items.orderId": 1, status: 1 });
+deliveryTaskSchema.index(
+    { "items.orderId": 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: {
+                $in: [
+                    DELIVERY_TASK_STATUS.PENDING,
+                    DELIVERY_TASK_STATUS.ASSIGNED,
+                    DELIVERY_TASK_STATUS.IN_PROGRESS,
+                ],
+            },
+        },
+    }
+);
+deliveryTaskSchema.index(
+    { "items.legId": 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: {
+                $in: [
+                    DELIVERY_TASK_STATUS.PENDING,
+                    DELIVERY_TASK_STATUS.ASSIGNED,
+                    DELIVERY_TASK_STATUS.IN_PROGRESS,
+                ],
+            },
+        },
+    }
+);
 
 module.exports = mongoose.model("DeliveryTask", deliveryTaskSchema);

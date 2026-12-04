@@ -5,8 +5,10 @@ const {
     getDeliveryTasks,
     getDeliveryTask,
     createDeliveryTask,
+    assignDeliveryTask,
     startDeliveryTask,
     completeDeliveryTask,
+    retryFailedDeliveryTask,
     cancelDeliveryTask,
     cancelUnavailableOrderItem,
     confirmOrderPickup,
@@ -20,7 +22,9 @@ const {
     validateUpdateDeliveryEarningsConfig,
     validateDeliveryTaskId,
     validateCreateDeliveryTask,
+    validateAssignDeliveryTask,
     validateCompleteDeliveryTask,
+    validateRetryFailedDeliveryTask,
     validateCancelUnavailableOrderItem,
     validateConfirmOrderPickup,
     validateListDeliveryTasks,
@@ -67,6 +71,13 @@ router.post(
     createDeliveryTask
 );
 router.patch(
+    "/:id/assign",
+    authorize(ROLE.ADMIN),
+    validateDeliveryTaskId,
+    validateAssignDeliveryTask,
+    assignDeliveryTask
+);
+router.patch(
     "/:id/start",
     authorize(ROLE.DRIVER),
     validateDeliveryTaskId,
@@ -79,6 +90,13 @@ router.patch(
     validateCompleteDeliveryTask,
     completeDeliveryTask
 );
+router.post(
+    "/:id/retry",
+    authorize(ROLE.ADMIN),
+    validateDeliveryTaskId,
+    validateRetryFailedDeliveryTask,
+    retryFailedDeliveryTask
+);
 router.patch(
     "/:id/cancel",
     authorize(ROLE.ADMIN),
@@ -88,12 +106,14 @@ router.patch(
 router.patch(
     "/:id/orders/:orderId/items/:variantId/cancel-unavailable",
     authorize(ROLE.DRIVER),
+    validateDeliveryTaskId,
     validateCancelUnavailableOrderItem,
     cancelUnavailableOrderItem
 );
 router.patch(
     "/:id/orders/:orderId/pickup-confirm",
     authorize(ROLE.DRIVER),
+    validateDeliveryTaskId,
     validateConfirmOrderPickup,
     confirmOrderPickup
 );

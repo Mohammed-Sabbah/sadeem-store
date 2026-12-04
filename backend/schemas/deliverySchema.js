@@ -8,6 +8,32 @@ const {
 } = require('../constants/enums');
 const { DELIVERY_EARNINGS_STAGE_KEYS } = require('../constants/delivery-earnings');
 
+function validateBodyFields(allowedFields, label) {
+    return body().custom((value) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error(`${label} data must be an object`);
+        }
+        if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
+            throw new Error(`${label} contains unsupported fields`);
+        }
+        return true;
+    });
+}
+
+function validateEmptyBody(label) {
+    return body().custom((value) => {
+        if (value !== undefined && (
+            value === null ||
+            typeof value !== 'object' ||
+            Array.isArray(value) ||
+            Object.keys(value).length !== 0
+        )) {
+            throw new Error(`${label} does not accept request fields`);
+        }
+        return true;
+    });
+}
+
 const validateUpdateDeliveryEarningsConfig = [
     param('deliveryType')
         .isIn(Object.keys(DELIVERY_EARNINGS_STAGE_KEYS))
@@ -55,17 +81,7 @@ const validateUpdateDeliveryEarningsConfig = [
 ];
 
 const validateCreateDeliveryTask = [
-    body().custom((value) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-            throw new Error('Delivery task data must be an object');
-        }
-
-        if (Object.keys(value).some((field) => !['orderIds', 'driverId'].includes(field))) {
-            throw new Error('Delivery task contains unsupported fields');
-        }
-
-        return true;
-    }),
+    validateBodyFields(['orderIds'], 'Delivery task'),
     body('orderIds')
         .exists()
         .withMessage('At least one Order ID is required')
@@ -81,24 +97,22 @@ const validateCreateDeliveryTask = [
     body('orderIds.*')
         .isMongoId()
         .withMessage('Each Order ID must be a valid Mongo ID'),
+    validateRequest,
+];
+
+const validateAssignDeliveryTask = [
+    validateBodyFields(['driverId'], 'Assignment'),
     body('driverId')
         .isMongoId()
-        .withMessage('driverId is required and must be a valid Mongo ID'),
+        .withMessage('driverId must be a valid Mongo ID'),
     validateRequest,
 ];
 
 const validateCompleteDeliveryTask = [
-    body().custom((value) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-            throw new Error('Task completion data must be an object');
-        }
-        if (Object.keys(value).some((field) =>
-            !['items', 'verificationCode', 'orderGroupId'].includes(field)
-        )) {
-            throw new Error('Task completion contains unsupported fields');
-        }
-        return true;
-    }),
+    validateBodyFields(
+        ['items', 'verificationCode', 'orderGroupId'],
+        'Task completion'
+    ),
     body('items')
         .optional()
         .isArray({ min: 1 })
@@ -123,8 +137,11 @@ const validateCompleteDeliveryTask = [
         .isMongoId()
         .withMessage('Each orderId must be a valid Mongo ID'),
     body('items.*.outcome')
-        .isIn([DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED, DELIVERY_TASK_ITEM_OUTCOME.CANCELLED])
-        .withMessage('Outcome must be succeeded or cancelled'),
+        .isIn([
+            DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+            DELIVERY_TASK_ITEM_OUTCOME.FAILED,
+        ])
+        .withMessage('Outcome must be succeeded or failed'),
     body('verificationCode')
         .optional()
         .matches(/^\d{6}$/)
@@ -136,17 +153,15 @@ const validateCompleteDeliveryTask = [
     validateRequest,
 ];
 
+const validateRetryFailedDeliveryTask = [
+    validateEmptyBody('Task retry'),
+    validateRequest,
+];
+
 const validateCancelUnavailableOrderItem = [
-    param('id').isMongoId().withMessage('Delivery task ID must be a valid Mongo ID'),
     param('orderId').isMongoId().withMessage('Order ID must be a valid Mongo ID'),
     param('variantId').isMongoId().withMessage('Variant ID must be a valid Mongo ID'),
-    body().custom((value) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value) ||
-            Object.keys(value).some((field) => field !== 'cancellationReason')) {
-            throw new Error('Cancellation data must contain only cancellationReason');
-        }
-        return true;
-    }),
+    validateBodyFields(['cancellationReason'], 'Cancellation'),
     body('cancellationReason')
         .isString()
         .withMessage('cancellationReason is required')
@@ -166,19 +181,8 @@ const validateCancelUnavailableOrderItem = [
 ];
 
 const validateConfirmOrderPickup = [
-    param('id').isMongoId().withMessage('Delivery task ID must be a valid Mongo ID'),
     param('orderId').isMongoId().withMessage('Order ID must be a valid Mongo ID'),
-    body().custom((value) => {
-        if (value !== undefined && (
-            value === null ||
-            typeof value !== 'object' ||
-            Array.isArray(value) ||
-            Object.keys(value).length !== 0
-        )) {
-            throw new Error('Pickup confirmation does not accept request fields');
-        }
-        return true;
-    }),
+    validateEmptyBody('Pickup confirmation'),
     validateRequest,
 ];
 
@@ -233,15 +237,7 @@ const validateCreateDriverPayout = [
     param("id")
         .isMongoId()
         .withMessage("Driver ID must be a valid Mongo ID"),
-    body().custom((value) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-            throw new Error('Payout data must be an object');
-        }
-        if (Object.keys(value).some((field) => field !== 'amount')) {
-            throw new Error('Payout contains unsupported fields');
-        }
-        return true;
-    }),
+    validateBodyFields(['amount'], 'Payout'),
     body('amount')
         .exists()
         .withMessage('Payout amount is required')
@@ -259,8 +255,10 @@ module.exports = {
     validateUpdateDeliveryEarningsConfig,
     validateDeliveryTaskId,
     validateCreateDeliveryTask,
+    validateAssignDeliveryTask,
     validateCompleteDeliveryTask,
     validateCancelUnavailableOrderItem,
+    validateRetryFailedDeliveryTask,
     validateConfirmOrderPickup,
     validateListDeliveryTasks,
     validateDriverId,

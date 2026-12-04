@@ -5,6 +5,7 @@ const Variant = require("../models/Variant")
 const Store = require("../models/Store")
 const Hub = require("../models/Hub.model")
 const OrderGroup = require("../models/OrderGroup.model")
+const DeliveryTask = require("../models/delivery.model")
 const error = require("../utils/error");
 const {
     ORDER_STATUS_VALUES,
@@ -18,6 +19,7 @@ const {
     DELIVERY_MODE,
     DELIVERY_LEG_TYPE,
     DELIVERY_LEG_STATUS,
+    DELIVERY_TASK_STATUS,
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
 const { escapeRegex } = require("../utils")
@@ -680,6 +682,28 @@ const cancelOrderItem = async ({
                     ) {
                         throw error("Order local delivery leg is not in an eligible cancellation state", 409);
                     }
+                    if (order.status === ORDER_STATUS.IN_DELIVERY) {
+                        const activePickupTask = await DeliveryTask.findOne({
+                            type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                            status: {
+                                $in: [
+                                    DELIVERY_TASK_STATUS.PENDING,
+                                    DELIVERY_TASK_STATUS.ASSIGNED,
+                                    DELIVERY_TASK_STATUS.IN_PROGRESS,
+                                ],
+                            },
+                            "items.orderId": order._id,
+                        }).session(session);
+                        const pickupItem = activePickupTask?.items?.find(
+                            (item) => item.orderId.toString() === order._id.toString()
+                        );
+                        if (pickupItem?.pickedUpAt) {
+                            throw error(
+                                "Order items cannot be cancelled after the driver confirms pickup",
+                                409
+                            );
+                        }
+                    }
                 } else if (![ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING].includes(order.status)) {
                     throw error("Order items cannot be cancelled in the current delivery state", 409);
                 }
@@ -884,6 +908,34 @@ const cancelOrder = async ({ user, orderGroupId }) => {
 
             if (!existingOrderGroup || !subOrders) {
                 throw error("Order Not Found")
+            }
+            const subOrderIds = subOrders.map(({ _id }) => _id);
+            const sharedTasks = await DeliveryTask.find({
+                "items.orderId": { $in: subOrderIds },
+                status: {
+                    $in: [
+                        DELIVERY_TASK_STATUS.PENDING,
+                        DELIVERY_TASK_STATUS.ASSIGNED,
+                        DELIVERY_TASK_STATUS.IN_PROGRESS,
+                    ],
+                },
+            }).session(session);
+            for (const task of sharedTasks) {
+                const taskOrders = await Order.find({
+                    _id: { $in: task.items.map(({ orderId }) => orderId) },
+                })
+                    .select("orderGroupId")
+                    .session(session)
+                    .lean();
+                if (taskOrders.some(
+                    ({ orderGroupId }) =>
+                        orderGroupId.toString() !== existingOrderGroup._id.toString()
+                )) {
+                    throw error(
+                        "An OrderGroup cannot be cancelled while it is in a shared DeliveryTask",
+                        409
+                    );
+                }
             }
             if (
                 existingOrderGroup.status !== ORDER_GROUP_STATUS.PENDING ||

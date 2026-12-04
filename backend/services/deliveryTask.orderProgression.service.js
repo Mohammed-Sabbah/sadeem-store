@@ -115,6 +115,7 @@ async function assertFinalDeliveryOrderGroups(taskItems, session, currentTaskId 
             status: {
                 $in: [
                     DELIVERY_TASK_STATUS.PENDING,
+                    DELIVERY_TASK_STATUS.ASSIGNED,
                     DELIVERY_TASK_STATUS.IN_PROGRESS,
                     DELIVERY_TASK_STATUS.COMPLETED,
                 ],

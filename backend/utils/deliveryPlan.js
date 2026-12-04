@@ -31,7 +31,7 @@ function buildDeliveryPlans(
         const routeRegionIds = deliveryMode === DELIVERY_MODE.LOCAL_ONLY
             ? getRegionRoute(storeRegionId, destinationRegionId)
             : getRegionRoute(storeRegionId, finalCollectionRegionId)
-                .filter((regionId) => activeHubRegionIds.has(regionId));
+                ;
         const legs = [];
 
         if (
@@ -42,6 +42,17 @@ function buildDeliveryPlans(
             )
         ) {
             throw new TypeError("No active Hub is available along the delivery route");
+        }
+
+        if (deliveryMode === DELIVERY_MODE.MIXED_EXTERNAL) {
+            const missingHubRegionIds = routeRegionIds.filter(
+                (regionId) => !activeHubRegionIds.has(regionId)
+            );
+            if (missingHubRegionIds.length > 0) {
+                throw new TypeError(
+                    `No active Hub is available in required route regions: ${missingHubRegionIds.join(", ")}`
+                );
+            }
         }
 
         const addLeg = (type, origin, destination, status) => {

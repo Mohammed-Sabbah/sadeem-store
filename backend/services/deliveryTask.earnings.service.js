@@ -255,24 +255,54 @@ async function calculateTaskDriverEarnings({
             const transferPool = transferOrders.length > 0
                 ? stagePools[DELIVERY_LEG_TYPE.HUB_TRANSFER]
                 : 0;
-            const transferOrderPools = divideCentsEvenly(
-                transferPool,
-                transferOrders.length
-            );
-            transferOrders.forEach((order, orderIndex) => {
+            const segments = new Map();
+            for (const order of transferOrders) {
                 const transferLegs = order.deliveryPlan.legs
                     .filter((leg) => leg.type === DELIVERY_LEG_TYPE.HUB_TRANSFER)
                     .sort((a, b) => a.sequence - b.sequence);
-                const legPools = divideCentsEvenly(
-                    transferOrderPools[orderIndex],
-                    transferLegs.length
+                for (const leg of transferLegs) {
+                    const segmentKey =
+                        `${leg.origin.regionId}->${leg.destination.regionId}`;
+                    if (!segments.has(segmentKey)) {
+                        segments.set(segmentKey, {
+                            key: segmentKey,
+                            legs: [],
+                            orders: new Map(),
+                        });
+                    }
+                    const segment = segments.get(segmentKey);
+                    segment.legs.push({ order, leg });
+                    segment.orders.set(order._id.toString(), order);
+                }
+            }
+
+            const orderedSegments = [...segments.entries()]
+                .sort(([left], [right]) => left.localeCompare(right))
+                .map(([, segment]) => segment);
+            const segmentPools = divideCentsEvenly(
+                transferPool,
+                orderedSegments.length
+            );
+            orderedSegments.forEach((segment, segmentIndex) => {
+                const segmentOrders = [...segment.orders.values()]
+                    .sort((a, b) => a._id.toString().localeCompare(
+                        b._id.toString()
+                    ));
+                const orderPools = divideCentsEvenly(
+                    segmentPools[segmentIndex],
+                    segmentOrders.length
                 );
-                transferLegs.forEach((leg, legIndex) => {
-                    allocationByLeg.set(
-                        allocationKey(order._id, leg._id),
-                        legPools[legIndex]
+                for (const order of segmentOrders) {
+                    const orderLeg = segment.legs.find(
+                        ({ order: candidate }) =>
+                            candidate._id.toString() === order._id.toString()
                     );
-                });
+                    if (!orderLeg) continue;
+                    allocationByLeg.set(
+                        allocationKey(order._id, orderLeg.leg._id),
+                        orderPools[segmentOrders.indexOf(order)]
+                    );
+                }
             });
 
             const finalOrders = externalOrders.filter((order) =>

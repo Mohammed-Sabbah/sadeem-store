@@ -57,10 +57,22 @@ const createDeliveryTask = async (req, res, next) => {
     try {
         const result = await deliveryTaskService.createDeliveryTask({
             orderIds: req.body.orderIds,
-            driverId: req.body.driverId,
             authenticatedUser: req.user,
         });
         return success(res, 201, result);
+    } catch (err) {
+        return next(err);
+    }
+};
+
+const assignDeliveryTask = async (req, res, next) => {
+    try {
+        const deliveryTask = await deliveryTaskService.assignDeliveryTask({
+            taskId: req.params.id,
+            driverId: req.body.driverId,
+            actor: req.user,
+        });
+        return success(res, 200, { deliveryTask });
     } catch (err) {
         return next(err);
     }
@@ -88,6 +100,18 @@ const completeDeliveryTask = async (req, res, next) => {
             actor: req.user,
         });
         return success(res, 200, { deliveryTask });
+    } catch (err) {
+        return next(err);
+    }
+};
+
+const retryFailedDeliveryTask = async (req, res, next) => {
+    try {
+        const result = await deliveryTaskService.retryFailedDeliveryTask({
+            taskId: req.params.id,
+            actor: req.user,
+        });
+        return success(res, 201, result);
     } catch (err) {
         return next(err);
     }
@@ -171,8 +195,10 @@ module.exports = {
     getDeliveryTasks,
     getDeliveryTask,
     createDeliveryTask,
+    assignDeliveryTask,
     startDeliveryTask,
     completeDeliveryTask,
+    retryFailedDeliveryTask,
     cancelDeliveryTask,
     cancelUnavailableOrderItem,
     confirmOrderPickup,

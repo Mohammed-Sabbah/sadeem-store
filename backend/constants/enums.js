@@ -123,14 +123,17 @@ const DELIVERY_STATUS = {
 
 const DELIVERY_TASK_STATUS = {
     PENDING: "pending",
+    ASSIGNED: "assigned",
     IN_PROGRESS: DELIVERY_STATUS.INPROGRESS,
     COMPLETED: DELIVERY_STATUS.COMPLETED,
+    FAILED: "failed",
     CANCELLED: DELIVERY_STATUS.CANCELLED,
 }
 
 const DELIVERY_TASK_ITEM_OUTCOME = {
     PENDING: "pending",
     SUCCEEDED: "succeeded",
+    FAILED: "failed",
     CANCELLED: "cancelled",
 }
 

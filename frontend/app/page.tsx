@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
@@ -18,32 +18,60 @@ export default function HomePage() {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [stores, setStores] = useState<CatalogStore[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isStoresLoading, setIsStoresLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const loadHomeData = useCallback(async () => {
+    try {
+      const [cats, liveStores, items] = await Promise.all([
+        catalogService.getCategories().catch(() => [] as ApiCategory[]),
+        catalogService.getStores().catch(() => [] as CatalogStore[]),
+        catalogService.getProducts(),
+      ]);
+
+      if (cats.length > 0) setCategories(cats);
+      if (liveStores.length > 0) setStores(liveStores);
+
+      const sorted = [...items].sort(
+        (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
+      );
+      setProducts(sorted);
+      setLoadError(null);
+    } catch {
+      setLoadError('تعذر تحميل المنتجات حالياً، يرجى المحاولة مجدداً.');
+    } finally {
+      setIsLoading(false);
+      setIsStoresLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    catalogService
-      .getCategories()
-      .then((items) => {
-        if (active && items.length > 0) setCategories(items);
-      })
-      .catch(() => {
-        // Fallback gracefully to predefined categories
-      });
 
-    catalogService
-      .getStores()
-      .then((items) => {
-        if (active && items.length > 0) setStores(items);
+    Promise.all([
+      catalogService.getCategories().catch(() => [] as ApiCategory[]),
+      catalogService.getStores().catch(() => [] as CatalogStore[]),
+      catalogService.getProducts(),
+    ])
+      .then(([cats, liveStores, items]) => {
+        if (!active) return;
+        if (cats.length > 0) setCategories(cats);
+        if (liveStores.length > 0) setStores(liveStores);
+        const sorted = [...items].sort(
+          (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
+        );
+        setProducts(sorted);
+        setLoadError(null);
       })
       .catch(() => {
-        // Fallback gracefully to curated stores
+        if (active) setLoadError('تعذر تحميل المنتجات حالياً، يرجى المحاولة مجدداً.');
       })
       .finally(() => {
-        if (active) setIsStoresLoading(false);
+        if (active) {
+          setIsLoading(false);
+          setIsStoresLoading(false);
+        }
       });
 
     return () => {
@@ -51,44 +79,15 @@ export default function HomePage() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    setIsLoading(true);
-    setLoadError(null);
-    catalogService
-      .getProducts({ categoryId: selectedCategoryId || undefined })
-      .then((items) => {
-        if (active) {
-          const sorted = [...items].sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
-          setProducts(sorted);
-        }
-      })
-      .catch(() => {
-        if (active) setLoadError('تعذر تحميل المنتجات حالياً، يرجى المحاولة مجدداً.');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedCategoryId]);
-
-  const selectedCategoryTitle = categories.find((c) => c._id === selectedCategoryId)?.title;
-
   return (
     <main className="pb-16 md:pb-8 font-almarai">
-      {/* 1. HERO INTERACTIVE PRODUCT & CAMPAIGN SLIDER (HOME-03) */}
+      {/* 1. HERO INTERACTIVE PRODUCT & CAMPAIGN SLIDER */}
       <HeroSlider />
 
-      {/* 2. QUICK CATEGORIES WITH REAL BACKEND DATA & TABLER ICONS (CAT-02) */}
-      <CategoryStrip
-        categories={categories}
-        selectedCategoryId={selectedCategoryId}
-        onSelect={setSelectedCategoryId}
-      />
+      {/* 2. QUICK CATEGORIES -> NAVIGATES DIRECTLY TO /explore?category=<id> */}
+      <CategoryStrip categories={categories} />
 
-      {/* 3. CURATED PRODUCTS GRID (HOME-33 / CARD-03) */}
+      {/* 3. CURATED PRODUCTS GRID */}
       <section
         id="catalog"
         className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-6 w-full"
@@ -99,7 +98,7 @@ export default function HomePage() {
             id="curated-head"
             className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-brand-dark leading-[1.6] m-0"
           >
-            {selectedCategoryTitle ? `منتجات قسم: ${selectedCategoryTitle}` : 'اختيارات من السوق'}
+            اختيارات من السوق
           </h2>
           <Link
             href="/explore"
@@ -136,7 +135,11 @@ export default function HomePage() {
             <p className="text-sm font-bold text-brand-dark m-0 mb-2">{loadError}</p>
             <button
               type="button"
-              onClick={() => setSelectedCategoryId((prev) => prev)}
+              onClick={() => {
+                setIsLoading(true);
+                setLoadError(null);
+                void loadHomeData();
+              }}
               className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold border-0 cursor-pointer"
             >
               إعادة المحاولة
@@ -145,27 +148,17 @@ export default function HomePage() {
         ) : products.length === 0 ? (
           <div className="py-12 px-5 text-center bg-white rounded-[12px] border border-brand-border">
             <h3 className="font-alexandria text-base font-bold text-brand-dark m-0">
-              لا توجد منتجات متوفرة حالياً في هذا القسم
+              لا توجد منتجات متوفرة حالياً
             </h3>
             <p className="text-xs text-brand-muted mt-1.5 mb-4">
-              جرّب تصفح قسم آخر أو استعراض كافة المنتجات المتوفرة في السوق.
+              جرّب استعراض كافة المتاجر والمنتجات المتوفرة في السوق.
             </p>
-            {selectedCategoryId !== null ? (
-              <button
-                type="button"
-                onClick={() => setSelectedCategoryId(null)}
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold border-0 cursor-pointer"
-              >
-                عرض كل المنتجات
-              </button>
-            ) : (
-              <Link
-                href="/explore"
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold no-underline"
-              >
-                استكشف السوق
-              </Link>
-            )}
+            <Link
+              href="/explore"
+              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold no-underline"
+            >
+              استكشف السوق
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5">
@@ -176,8 +169,7 @@ export default function HomePage() {
         )}
       </section>
 
-
-      {/* 4. CURATED VERIFIED LOCAL STORES (HOME-03) */}
+      {/* 4. CURATED LOCAL STORES */}
       <CuratedStores stores={stores} isLoading={isStoresLoading} />
     </main>
   );

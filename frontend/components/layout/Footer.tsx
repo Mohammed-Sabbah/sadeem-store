@@ -6,7 +6,7 @@ import {
   FOOTER_TRUST_BADGES,
   SITE_BRAND,
 } from '@/config/siteConfig';
-import { IconChevronLeft, IconMapPin, IconShieldCheck } from '@/components/ui/icons';
+import { IconChevronLeft } from '@/components/ui/icons';
 
 export function Footer() {
   return (

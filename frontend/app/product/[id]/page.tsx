@@ -4,7 +4,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { ProductCard } from '@/components/ui/ProductCard';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -121,6 +123,7 @@ function resolveColorHex(val: string): string {
 
 function ProductDetailInner({ id }: { id: string }) {
   const { addToCart } = useCart();
+  const { isWished: checkIsWished, toggleWishlist } = useWishlist();
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [product, setProduct] = useState<CatalogProduct | Product | null>(null);
@@ -130,7 +133,7 @@ function ProductDetailInner({ id }: { id: string }) {
   const [selectedImage, setSelectedImage] = useState<string>('');
   const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState(1);
-  const [isWished, setIsWished] = useState(false);
+  const isWished = product ? checkIsWished(product.id) : false;
   const [isAnonymousVendor, setIsAnonymousVendor] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
@@ -475,9 +478,9 @@ function ProductDetailInner({ id }: { id: string }) {
   };
 
   const handleWishlistToggle = () => {
-    const next = !isWished;
-    setIsWished(next);
-    toastSuccess(next ? 'تم حفظ المنتج في المفضلة' : 'تمت الإزالة من المفضلة');
+    if (!product) return;
+    const added = toggleWishlist(product);
+    toastSuccess(added ? 'تم حفظ المنتج في المفضلة' : 'تمت الإزالة من المفضلة');
   };
 
   if (isLoading && !product) {
@@ -536,25 +539,25 @@ function ProductDetailInner({ id }: { id: string }) {
       : 0;
   const descriptionText =
     product.description ||
-    `منتج أصلي معتمد خاضع لميثاق ${SITE_BRAND.name} للمعاينة عند الاستلام، متاح للتوصيل في طرد موحد لجميع مناطق ${SITE_BRAND.defaultRegionLabel}.`;
+    `متوفر للتوصيل داخل ${SITE_BRAND.defaultRegionLabel} (${SITE_BRAND.unifiedDeliveryFeeIls} ₪) مع إمكانية المعاينة عند الاستلام.`;
   const isLongDescription = descriptionText.length > 150;
 
   return (
     <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-2.5 pb-16 min-[801px]:pb-12">
-      {/* Top Back Navigation */}
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <Link
-          href="/explore"
-          className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 no-underline"
-        >
-          <IconChevronLeft
-            size={15}
-            className="rotate-180"
-            aria-hidden="true"
-          />
-          <span>العودة للمنتجات</span>
-        </Link>
-      </div>
+      <Breadcrumbs
+        items={[
+          { label: 'الرئيسية', href: '/' },
+          { label: 'المنتجات', href: '/explore' },
+          ...(('categoryTitle' in product && product.categoryTitle) || product.category
+            ? [{
+                label: ('categoryTitle' in product && product.categoryTitle) || product.category || '',
+                href: 'categoryId' in product && product.categoryId ? `/explore?category=${encodeURIComponent(product.categoryId)}` : '/explore',
+              }]
+            : []),
+          { label: product.title },
+        ]}
+        className="mb-3"
+      />
 
       {/* Main Product Detail Layout (Classic airy split + start-side gallery) */}
       <article className="bg-[var(--brand-surface)] min-[801px]:bg-transparent border border-[var(--brand-border)] min-[801px]:border-0 rounded-[16px] px-3.5 pb-4 pt-3.5 min-[801px]:p-0 grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1.22fr)_minmax(320px,1fr)] min-[801px]:grid-rows-[auto_1fr] min-[801px]:gap-x-7 items-start">
@@ -589,7 +592,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     className="inline-flex items-center gap-1.5 min-h-[32px] font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
                   >
                     <IconStore size={13} aria-hidden="true" />
-                    <span>{product.vendor?.name || 'متجر معتمد'}</span>
+                    <span>{product.vendor?.name || 'متجر محلي'}</span>
                   </Link>
                   <span>· {product.vendor?.city || SITE_BRAND.defaultRegionLabel}</span>
                 </>
@@ -1146,7 +1149,7 @@ function ProductDetailInner({ id }: { id: string }) {
       <BottomSheet
         isOpen={specsDrawerOpen}
         onClose={() => setSpecsDrawerOpen(false)}
-        title="المواصفات وميثاق المعاينة"
+        title="المواصفات والتوصيل"
       >
         <div className="flex flex-col gap-2.5 mb-4 text-xs">
           <div className="flex justify-between items-center p-2.5 bg-[var(--brand-surface-alt)] rounded-[8px]">
@@ -1186,14 +1189,14 @@ function ProductDetailInner({ id }: { id: string }) {
               className="text-[var(--brand-primary)]"
               aria-hidden="true"
             />
-            <span>ميثاق المعاينة والاستبدال</span>
+            <span>المعاينة والاستبدال</span>
           </h4>
           <p className="m-0">1. فحص الخامة وتجربة القياس والتشغيل مكفول عند الاستلام.</p>
           <p className="m-0">2. استبدال مجاني للمقاس خلال 3 أيام عبر مندوب {SITE_BRAND.name}.</p>
           <p className="m-0 flex items-center gap-1">
             <IconTruck size={13} aria-hidden="true" />
             <span>
-              3. شحنة موحدة تجمع طلباتك من متاجر الوسطى بسعر توصيل موحد ({SITE_BRAND.unifiedDeliveryFeeIls} ₪).
+              3. أجرة التوصيل {SITE_BRAND.unifiedDeliveryFeeIls} ₪ داخل {SITE_BRAND.defaultRegionLabel}.
             </span>
           </p>
         </div>

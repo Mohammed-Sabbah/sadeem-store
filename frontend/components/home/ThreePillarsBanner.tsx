@@ -1,5 +1,4 @@
 import React from 'react';
-import { Badge } from '@/components/ui/badge';
 import { IconClock, IconPackage, IconShieldCheck } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
 
@@ -7,7 +6,7 @@ export function ThreePillarsBanner() {
   return (
     <section
       className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 py-4 w-full font-almarai"
-      aria-label="الشحن الموحد لكافة المحافظة الوسطى"
+      aria-label="مميزات الطلب عبر سَدِيم"
     >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 md:gap-5 p-4 sm:p-5 rounded-[var(--radius-lg)] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)]">
         {/* Pillar 1 */}
@@ -17,7 +16,7 @@ export function ThreePillarsBanner() {
           </div>
           <div>
             <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0">
-              طرد {SITE_BRAND.name} الموحد
+              طلب واحد من عدة متاجر
             </h3>
             <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
               اطلب من عدة تجار ومتاجر في الوسطى معاً وتصلك في شحنة واحدة.
@@ -31,16 +30,11 @@ export function ThreePillarsBanner() {
             <IconClock size={21} aria-hidden="true" />
           </div>
           <div>
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] m-0 tabular-nums">
-                توصيل {SITE_BRAND.unifiedDeliveryFeeIls} ₪ ثابت
-              </h3>
-              <Badge variant="primary" size="sm" shape="chip">
-                موحد
-              </Badge>
-            </div>
+            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0 tabular-nums">
+              توصيل {SITE_BRAND.unifiedDeliveryFeeIls} ₪ ثابت
+            </h3>
             <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
-              أجر شحن موحد ومندوب واحد لباب بيتك مهما زادت مشترياتك وتعددت المتاجر.
+              أجرة توصيل ثابتة لطلبك داخل المحافظة الوسطى مهما تعددت المتاجر.
             </p>
           </div>
         </div>

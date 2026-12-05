@@ -8,6 +8,7 @@ import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/typ
 import { OrderDetailsDrawer } from '@/features/orders/components/OrderDetailsDrawer';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/button';
 import {
   IconAlertTriangle,
@@ -413,6 +414,7 @@ export default function OrdersPage() {
   return (
     <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
       <div className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-5 md:pt-8 pb-24 space-y-5">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي', href: '/account' }, { label: 'طلباتي' }]} />
         {cancelFeedback && (
           <div
             role="status"

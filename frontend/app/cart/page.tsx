@@ -6,6 +6,7 @@ import { useCart } from '@/context/CartContext';
 import { cartOptions } from '@/features/cart/cart.types';
 import { useAuth } from '@/context/AuthContext';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
@@ -109,6 +110,7 @@ export default function CartPage() {
   return (
     <>
       <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right w-full">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'السلة' }]} className="mb-3" />
         {/* Header Row */}
         <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2 mb-5">
           <div>
@@ -127,13 +129,6 @@ export default function CartPage() {
             </p>
           </div>
 
-          <Link
-            href="/explore"
-            className="inline-flex items-center gap-1.5 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 no-underline"
-          >
-            <span>متابعة التسوّق</span>
-            <IconChevronLeft size={15} aria-hidden="true" />
-          </Link>
         </div>
 
         {/* Loading State */}

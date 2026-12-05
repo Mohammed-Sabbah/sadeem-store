@@ -260,7 +260,7 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     gallery,
     vendor: {
       id: store?._id || (typeof product.storeId === 'string' ? product.storeId : ''),
-      name: product.isAnonymousVendor ? 'توريد مباشر وموثق عبر سَدِيم' : (store?.name || 'متجر معتمد في سَدِيم'),
+      name: product.isAnonymousVendor ? 'توريد مباشر عبر سَدِيم' : (store?.name || 'متجر محلي'),
       city: product.isAnonymousVendor ? 'المحافظة الوسطى' : formatCity(store?.address?.city),
       verified: true,
     },
@@ -298,7 +298,7 @@ function mapCatalogStore(store: ApiStore): CatalogStore {
     ordersCount: Number(store.ordersCount) || 0,
     categories: Array.isArray(store.categories) ? store.categories : [],
     createdAt: store.createdAt,
-    deliveryBadge: 'طرد موحد 8 ₪',
+    deliveryBadge: 'توصيل 8 ₪',
   };
 }
 

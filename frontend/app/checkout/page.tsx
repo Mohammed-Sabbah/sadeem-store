@@ -7,6 +7,7 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { cartOptions } from '@/features/cart/cart.types';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { HybridAddressPicker, type AddressFormData } from '@/features/checkout/components/HybridAddressPicker';
@@ -361,18 +362,14 @@ export default function CheckoutPage() {
 
   return (
     <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right w-full">
-      {/* Compact Checkout Stepper */}
-      <nav aria-label="مراحل إتمام الطلب" className="flex items-center gap-2 text-[12px] font-bold mb-3.5 flex-wrap">
-        <Link href="/cart" className="inline-flex items-center gap-1 text-[var(--brand-trust-deep)] hover:underline no-underline">
-          <IconCheck size={13} aria-hidden="true" />
-          <span>1. السلة</span>
-        </Link>
-        <IconChevronLeft size={13} className="text-[var(--brand-muted)]" aria-hidden="true" />
-        <span className="text-[var(--brand-primary-hover)]">2. العنوان والدفع</span>
-        <IconChevronLeft size={13} className="text-[var(--brand-muted)]" aria-hidden="true" />
-        <span className="text-[var(--brand-muted)]">3. تأكيد الطلب</span>
-      </nav>
-
+      <Breadcrumbs
+        items={[
+          { label: 'الرئيسية', href: '/' },
+          { label: 'السلة', href: '/cart' },
+          { label: 'إتمام الطلب' },
+        ]}
+        className="mb-3"
+      />
       {/* Page Heading */}
       <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2 mb-5">
         <div>
@@ -380,7 +377,7 @@ export default function CheckoutPage() {
             إتمام الطلب
           </h1>
           <p className="text-[13px] text-[var(--brand-muted)] m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
-            <span>شحنة موحدة لجميع مناطق الوسطى</span>
+            <span>التوصيل إلى مناطق {SITE_BRAND.defaultRegionLabel}</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1 text-[var(--brand-trust-deep)] font-bold">
               <IconShieldCheck size={14} aria-hidden="true" />
@@ -388,13 +385,6 @@ export default function CheckoutPage() {
             </span>
           </p>
         </div>
-        <Link
-          href="/cart"
-          className="inline-flex items-center gap-1.5 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 no-underline"
-        >
-          <span>تعديل السلة</span>
-          <IconChevronLeft size={15} aria-hidden="true" />
-        </Link>
       </div>
 
       {/* Main Checkout Grid */}
@@ -800,7 +790,7 @@ export default function CheckoutPage() {
         {drawerMode === 'list' ? (
           <div className="flex flex-col gap-3.5 text-right">
             <p className="m-0 text-[13px] text-[var(--brand-muted)] leading-relaxed">
-              اختر عنوان التوصيل المعتمد لطلبك الحالي:
+              اختر عنوان التوصيل لطلبك الحالي:
             </p>
 
             <div className="space-y-2.5">

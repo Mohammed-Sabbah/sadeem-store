@@ -14,6 +14,7 @@ import {
   IconUser,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
 type OrderStage = BackendOrder['status'];
 
@@ -325,6 +326,7 @@ function OrderSuccessContent() {
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] py-6 sm:py-10 pb-24 px-3.5 min-[801px]:px-6 print:bg-white print:py-0">
       <main className="max-w-[var(--container-max)] mx-auto text-right space-y-6">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'طلباتي', href: '/orders' }, { label: 'تأكيد الطلب' }]} />
         {/* Clean Editorial Order Header */}
         <header className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[var(--brand-border)]">
           <div className="flex items-start gap-3.5">
@@ -374,12 +376,6 @@ function OrderSuccessContent() {
             >
               طباعة الفاتورة
             </button>
-            <Link
-              href="/explore"
-              className="inline-flex items-center justify-center min-h-[40px] px-3.5 rounded-[var(--radius-btn)] text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-dark)] no-underline transition-colors"
-            >
-              متابعة التسوّق
-            </Link>
           </div>
         </header>
 

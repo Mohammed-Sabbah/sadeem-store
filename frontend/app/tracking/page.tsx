@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import {
   IconCheck,
   IconChevronLeft,
@@ -325,6 +326,7 @@ function TrackingContent() {
   return (
     <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
       <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-5">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'طلباتي', href: '/orders' }, { label: 'تتبع الشحنة' }]} />
         {/* Clean Header Bar */}
         <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--brand-border)]">
           <div className="flex items-center gap-3 flex-wrap">
@@ -351,13 +353,6 @@ function TrackingContent() {
             <span className="text-xs text-[var(--brand-muted)]">{formattedCreated}</span>
           </div>
 
-          <Link
-            href="/orders"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[13px] font-bold text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] hover:border-[var(--brand-primary)] transition-colors no-underline"
-          >
-            <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
-            <span>العودة للطلبات</span>
-          </Link>
         </header>
 
         {/* Clean 12-Col Bento Layout */}

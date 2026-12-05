@@ -1,16 +1,14 @@
 /**
  * سَدِيم (SADEEM) — مصدر البيانات والروابط الموحد للهيكل والملاحة (Single Source of Truth)
- * أي تعديل على الروابط، مسارات البوابات المعزولة، رقم الدعم، أو نصوص العلامة
- * ينعكس تلقائياً على AppShell و Header و BottomNav و Footer.
  */
 
 export const SITE_BRAND = {
   name: 'سَدِيم',
   copyrightYear: 2026,
-  tagline: 'منصة تسوّق محلية موثوقة تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
-  deliveryBadgeLabel: 'التوصيل الموحد',
+  tagline: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
+  deliveryBadgeLabel: 'أجرة التوصيل',
   unifiedDeliveryFeeIls: 8,
-  unifiedDeliveryBadge: 'طرد موحد 8 ₪',
+  unifiedDeliveryBadge: 'توصيل 8 ₪',
   defaultRegionLabel: 'المحافظة الوسطى',
   supportWhatsappNumber: '972590000000',
   supportWhatsappUrl: 'https://wa.me/972590000000',
@@ -56,11 +54,11 @@ export interface MobileBottomNavItem {
   elevated?: boolean;
 }
 
-// Center-elevated Orders dock (RTL: Browse right -> Orders center -> Personal left)
+// Center-elevated Explore/Shop dock (RTL: Home, Orders -> Shop center -> Wishlist, Account)
 export const MOBILE_BOTTOM_NAV_ITEMS: readonly MobileBottomNavItem[] = [
   { href: '/', label: 'الرئيسية', icon: 'home' },
-  { href: '/explore', label: 'تسوّق', icon: 'explore' },
-  { href: '/orders', label: 'طلباتي', icon: 'orders', elevated: true },
+  { href: '/orders', label: 'طلباتي', icon: 'orders' },
+  { href: '/explore', label: 'تسوّق', icon: 'explore', elevated: true },
   { href: '/wishlist', label: 'المفضلة', icon: 'wishlist' },
   { href: '/account', label: 'حسابي', icon: 'account', matchPrefix: true },
 ] as const;
@@ -80,8 +78,8 @@ export const FOOTER_SHOPPING_LINKS: readonly FooterLinkItem[] = [
 
 export const FOOTER_SERVICE_LINKS: readonly FooterLinkItem[] = [
   { href: '/policy', label: 'سياسة المعاينة والاستلام' },
-  { href: '/returns', label: 'شروط الاستبدال خلال 7 أيام' },
-  { href: '/tracking', label: 'تتبع الشحنة الموحدة' },
+  { href: '/returns', label: 'الاستبدال والاسترجاع' },
+  { href: '/tracking', label: 'تتبع الطلب' },
   {
     href: SITE_BRAND.supportWhatsappUrl,
     label: 'تواصل معنا (واتساب)',
@@ -94,7 +92,6 @@ export const FOOTER_TRUST_BADGES: readonly string[] = [
   'بنك فلسطين',
   'جوال باي',
   'PalPay',
-  'معاينة قبل الدفع',
 ] as const;
 
 export interface HeroSlideItem {
@@ -131,7 +128,7 @@ export const HOME_HERO_SLIDES: readonly HeroSlideItem[] = [
     layout: 'banner',
     kicker: 'مجموعة منتجات',
     title: 'تشكيلة كل يوم',
-    description: 'راحة وألوان على ذوقك بتوصيل موحد لكل المحافظة الوسطى.',
+    description: 'راحة وألوان على ذوقك بتوصيل لكل المحافظة الوسطى.',
     cta: 'تصفّح التشكيلة',
     href: '/explore',
     artwork: {
@@ -143,9 +140,9 @@ export const HOME_HERO_SLIDES: readonly HeroSlideItem[] = [
   {
     id: 'stores',
     layout: 'structured',
-    kicker: 'متاجر معتمدة',
+    kicker: 'متاجر الوسطى',
     title: 'خيرات الوسطى.',
-    description: 'اطلب من عدة متاجر محلية في طرد واحد موحد وبأجرة توصيل 8 ₪ ثابتة.',
+    description: 'اطلب من عدة متاجر محلية في طلب واحد بأجرة توصيل 8 ₪ ثابتة.',
     cta: 'تعرّف على المتاجر',
     href: '/#stores',
     image: '/images/carousel/food-640.webp',

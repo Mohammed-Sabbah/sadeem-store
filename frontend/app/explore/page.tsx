@@ -10,6 +10,7 @@ import {
   type ApiCategory,
 } from '@/features/catalog/catalog.service';
 import { ProductCard } from '@/components/ui/ProductCard';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -247,11 +248,25 @@ function ExploreContent() {
   const resultCount =
     activeTab === 'products' ? filteredProducts.length : filteredStores.length;
 
+  const selectedCategoryTitle =
+    categories.find((c) => c._id === selectedCategory)?.title || null;
+
   return (
     <main className="min-h-[75vh] bg-[var(--brand-surface)]">
       {/* Compact Editorial Top Header */}
       <section className="border-b border-[var(--brand-border)] bg-[linear-gradient(180deg,var(--brand-surface)_0%,var(--brand-surface-alt)_100%)]">
         <div className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-5">
+          <Breadcrumbs
+            items={[
+              { label: 'الرئيسية', href: '/' },
+              {
+                label: activeTab === 'stores' ? 'المتاجر' : 'المنتجات',
+                href: selectedCategoryTitle ? '/explore' : undefined,
+              },
+              ...(selectedCategoryTitle ? [{ label: selectedCategoryTitle }] : []),
+            ]}
+            className="mb-2.5"
+          />
           <div className="flex flex-col min-[760px]:flex-row min-[760px]:items-center justify-between gap-3.5">
             <div>
               <div className="flex items-center gap-2 flex-wrap">

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import {
@@ -161,16 +162,16 @@ function StoreDetailInner({ id }: { id: string }) {
             <IconStore size={26} aria-hidden="true" />
           </div>
           <h1 className="font-alexandria text-[18px] font-bold text-[var(--brand-dark)] m-0">
-            المتجر غير متاح أو قيد الاعتماد
+            المتجر غير متاح حالياً
           </h1>
           <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-[1.6]">
-            تعذر العثور على المتجر المطلوب في شبكة متاجر {SITE_BRAND.name} المعتمدة.
+            تعذر العثور على المتجر المطلوب في {SITE_BRAND.name}.
           </p>
           <Link
             href="/explore?tab=stores"
             className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] text-white text-[13px] font-bold hover:bg-[var(--brand-primary-hover)] transition-colors no-underline"
           >
-            <span>استكشاف المتاجر المعتمدة</span>
+            <span>استكشاف المتاجر</span>
             <IconChevronLeft size={15} aria-hidden="true" />
           </Link>
         </div>
@@ -193,29 +194,14 @@ function StoreDetailInner({ id }: { id: string }) {
   return (
     <>
       <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6">
-        {/* Compact Breadcrumb */}
-        <nav
-          aria-label="مسار التنقل"
-          className="flex items-center gap-1.5 text-[12px] text-[var(--brand-muted)] mb-3.5 overflow-x-auto whitespace-nowrap no-scrollbar"
-        >
-          <Link
-            href="/"
-            className="hover:text-[var(--brand-primary-hover)] font-bold text-[var(--brand-muted)] no-underline"
-          >
-            الرئيسية
-          </Link>
-          <IconChevronLeft size={13} aria-hidden="true" />
-          <Link
-            href="/explore?tab=stores"
-            className="hover:text-[var(--brand-primary-hover)] font-bold text-[var(--brand-muted)] no-underline"
-          >
-            المتاجر
-          </Link>
-          <IconChevronLeft size={13} aria-hidden="true" />
-          <span className="font-bold text-[var(--brand-dark)] truncate">
-            {store.name}
-          </span>
-        </nav>
+        <Breadcrumbs
+          items={[
+            { label: 'الرئيسية', href: '/' },
+            { label: 'المتاجر', href: '/explore?tab=stores' },
+            { label: store.name },
+          ]}
+          className="mb-3.5"
+        />
 
         {/* Uncluttered Compact Store Hero Card */}
         <section
@@ -304,7 +290,7 @@ function StoreDetailInner({ id }: { id: string }) {
                   onClick={() => setStoreDrawerOpen(true)}
                 >
                   <IconShieldCheck size={15} aria-hidden="true" />
-                  <span>ميثاق المتجر</span>
+                  <span>تفاصيل المتجر</span>
                 </Button>
 
                 <a
@@ -442,8 +428,8 @@ function StoreDetailInner({ id }: { id: string }) {
       <BottomSheet
         isOpen={storeDrawerOpen}
         onClose={() => setStoreDrawerOpen(false)}
-        title={`ميثاق وضمانات ${store.name}`}
-        description={`الالتزامات التشغيلية داخل شبكة ${SITE_BRAND.name} للتوصيل الموحد`}
+        title={`عن ${store.name}`}
+        description={`تفاصيل التوصيل والاستلام عبر ${SITE_BRAND.name}`}
         size="md"
       >
         <div className="space-y-3">
@@ -453,11 +439,11 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
             <div>
               <div className="text-[13px] font-bold text-[var(--brand-dark)]">
-                التوصيل الموحد لكل المحافظة الوسطى
+                التوصيل لجميع مناطق المحافظة الوسطى
               </div>
               <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
-                رسوم التوصيل الموحدة هي {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط
-                لطلباتك حتى عند دمج منتجات من عدة متاجر مختلفة في طرد واحد.
+                رسوم التوصيل هي {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط
+                لطلباتك من متاجر الوسطى.
               </p>
             </div>
           </div>

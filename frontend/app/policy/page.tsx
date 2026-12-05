@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { SITE_BRAND } from '@/config/siteConfig';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
 export default function PolicyPage() {
   const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
@@ -12,6 +13,7 @@ export default function PolicyPage() {
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
       <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-6 sm:py-10 pb-24 text-right">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'السياسات' }]} className="mb-5" />
         <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-8 items-start">
           {/* Quiet Help Navigation Sidebar */}
           <aside className="lg:sticky lg:top-24 space-y-6">
@@ -40,7 +42,7 @@ export default function PolicyPage() {
               <ul className="m-0 p-0 list-none space-y-2 text-[var(--brand-muted)]">
                 <li>
                   <a href="#shipping" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
-                    التوصيل الموحد
+                    التوصيل والرسوم
                   </a>
                 </li>
                 <li>
@@ -78,16 +80,16 @@ export default function PolicyPage() {
           <article className="bg-white border border-[var(--brand-border)] rounded-xl p-6 sm:p-10 space-y-8">
             <header className="border-b border-[var(--brand-border)] pb-6 space-y-1.5">
               <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
-                سياسات الاستخدام وضمان الخدمة
+                سياسات الاستخدام والشحن
               </h1>
               <p className="text-xs sm:text-sm text-[var(--brand-muted)] m-0">
-                توضح هذه الصفحة آلية الشحن الموحد، حقوق المعاينة، والدفع عبر محفظة {SITE_BRAND.name}.
+                توضح هذه الصفحة آلية التوصيل، حقوق المعاينة، والدفع عبر محفظة {SITE_BRAND.name}.
               </p>
             </header>
 
             <section id="shipping" className="scroll-mt-24 space-y-2.5">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                1. التوصيل الموحد
+                1. التوصيل والرسوم
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
                 عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُجمع الطلبات في شحنة واحدة وتُحسب أجرة التوصيل مرة واحدة بقيمة {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط، مهما كان عدد المتاجر المشاركة.

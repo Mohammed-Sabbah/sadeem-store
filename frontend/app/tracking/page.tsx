@@ -226,7 +226,7 @@ function TrackingContent() {
 
   if (isLoading) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
           <div className="lg:col-span-8 h-72 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)]" />
           <div className="lg:col-span-4 h-72 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)]" />
@@ -325,7 +325,7 @@ function TrackingContent() {
 
   return (
     <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-5">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-5">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'طلباتي', href: '/orders' }, { label: 'تتبع الشحنة' }]} />
         {/* Clean Header Bar */}
         <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--brand-border)]">

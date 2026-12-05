@@ -325,7 +325,7 @@ export default function CheckoutPage() {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-4 py-24 text-center">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-4 py-24 text-center">
         <div className="w-10 h-10 rounded-full border-2 border-[var(--brand-primary)] border-t-transparent animate-spin mx-auto mb-4" />
         <p className="text-[13px] text-[var(--brand-muted)] font-bold">
           جارٍ التحقق من الحساب ونقلك لمتابعة إتمام الطلب...
@@ -336,7 +336,7 @@ export default function CheckoutPage() {
 
   if (status === 'ready' && items.length === 0) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-16 text-center">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-16 text-center">
         <div className="max-w-md mx-auto p-8 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
             <IconShoppingBag size={24} aria-hidden="true" />
@@ -361,7 +361,7 @@ export default function CheckoutPage() {
   const totalPieces = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right w-full">
+    <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right w-full">
       <Breadcrumbs
         items={[
           { label: 'الرئيسية', href: '/' },

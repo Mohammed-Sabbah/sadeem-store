@@ -16,7 +16,7 @@ export function Breadcrumbs({ items, className = '' }: BreadcrumbsProps) {
   return (
     <nav
       aria-label="مسار التنقل"
-      className={`flex items-center py-1 text-[13px] sm:text-sm text-[var(--brand-muted)] overflow-x-auto whitespace-nowrap no-scrollbar ${className}`}
+      className={`flex w-full max-w-full min-w-0 items-center py-1 text-[13px] sm:text-sm text-[var(--brand-muted)] overflow-x-auto whitespace-nowrap no-scrollbar ${className}`}
     >
       <ol className="flex items-center gap-2 sm:gap-2.5 m-0 p-0 list-none">
         {items.map((item, idx) => {

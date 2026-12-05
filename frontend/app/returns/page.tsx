@@ -12,7 +12,7 @@ export default function ReturnsPage() {
 
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-6 sm:py-10 pb-24 text-right">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-6 sm:py-10 pb-24 text-right">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'الاستبدال والاسترجاع' }]} className="mb-5" />
         <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-8 items-start">
           {/* Quiet Help Navigation Sidebar */}

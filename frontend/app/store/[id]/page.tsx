@@ -121,7 +121,7 @@ function StoreDetailInner({ id }: { id: string }) {
 
   if (isLoading && !store) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 space-y-5">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 space-y-5">
         <div
           aria-hidden="true"
           className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
@@ -156,7 +156,7 @@ function StoreDetailInner({ id }: { id: string }) {
 
   if (!store) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-14">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-14">
         <div className="max-w-md mx-auto p-7 rounded-[var(--radius-card)] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] text-center flex flex-col items-center gap-3.5">
           <div className="w-14 h-14 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
             <IconStore size={26} aria-hidden="true" />
@@ -193,7 +193,7 @@ function StoreDetailInner({ id }: { id: string }) {
 
   return (
     <>
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6">
         <Breadcrumbs
           items={[
             { label: 'الرئيسية', href: '/' },

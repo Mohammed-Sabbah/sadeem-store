@@ -325,7 +325,7 @@ function OrderSuccessContent() {
 
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] py-6 sm:py-10 pb-24 px-3.5 min-[801px]:px-6 print:bg-white print:py-0">
-      <main className="max-w-[var(--container-max)] mx-auto text-right space-y-6">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto text-right space-y-6">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'طلباتي', href: '/orders' }, { label: 'تأكيد الطلب' }]} />
         {/* Clean Editorial Order Header */}
         <header className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[var(--brand-border)]">

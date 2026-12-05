@@ -44,7 +44,7 @@ export default function WishlistPage() {
 
   return (
     <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
-      <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 md:py-7 pb-24 text-right space-y-5">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 md:py-7 pb-24 text-right space-y-5">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'المفضلة' }]} />
 
         {/* Heading */}

@@ -31,8 +31,12 @@ const TRANSACTION_TYPE = {
     REFUND: 'refund',
     DRIVER_EARNING: "driver_earning",
     DRIVER_PAYOUT: "driver_payout",
+    STORE_ORDER_AMOUNT: "store_order_amount",
     STORE_EARNING: "store_earning",
+    PLATFORM_COMMISSION: "platform_commission",
+    PLATFORM_COMMISSION_REFUND: "platform_commission_refund",
     STORE_EARNING_REFUND: "store_earning_refund",
+    STORE_ORDER_REFUND: "store_order_refund",
     STORE_PAYOUT: "store_payout"
 };
 

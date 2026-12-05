@@ -139,6 +139,30 @@ const transactionSchema = new mongoose.Schema(
             default: '',
             trim: true,
             maxlength: 200,
+        },
+        commissionPercentage: {
+            type: Number,
+            min: 0,
+            max: 100,
+            immutable: true,
+        },
+        grossEligibleAmount: {
+            type: Number,
+            min: 0,
+            immutable: true,
+            validate: isMoneyAmount,
+        },
+        commissionAmount: {
+            type: Number,
+            min: 0,
+            immutable: true,
+            validate: isMoneyAmount,
+        },
+        storeNetEarnings: {
+            type: Number,
+            min: 0,
+            immutable: true,
+            validate: isMoneyAmount,
         }
     },
     {
@@ -156,7 +180,6 @@ transactionSchema.index(
     {
         unique: true,
         partialFilterExpression: {
-            type: TRANSACTION_TYPE.DRIVER_EARNING,
             idempotencyKey: { $type: 'string', $ne: '' },
         },
     }

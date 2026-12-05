@@ -22,6 +22,17 @@ const normalizeMoneyFields = (values) => {
         }
     }
 
+    for (const field of [
+        "commissionPercentage",
+        "grossEligibleAmount",
+        "commissionAmount",
+        "storeNetEarnings",
+    ]) {
+        if (normalized[field] !== undefined && normalized[field] !== null) {
+            normalized[field] = roundMoney(normalized[field]);
+        }
+    }
+
     return normalized;
 };
 

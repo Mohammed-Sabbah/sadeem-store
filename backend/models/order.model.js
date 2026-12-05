@@ -220,6 +220,38 @@ const orderSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    financialSnapshot: {
+        grossEligibleAmount: {
+            type: Number,
+            default: null,
+            min: 0,
+        },
+        commissionPercentage: {
+            type: Number,
+            default: null,
+            min: 0,
+            max: 100,
+        },
+        commissionAmount: {
+            type: Number,
+            default: null,
+            min: 0,
+        },
+        storeNetEarnings: {
+            type: Number,
+            default: null,
+            min: 0,
+        },
+        financiallyProcessedAt: {
+            type: Date,
+            default: null,
+        },
+        refundedEligibleAmount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+    },
 }, { timestamps: true })
 
 const Order = new mongoose.model("Order", orderSchema)

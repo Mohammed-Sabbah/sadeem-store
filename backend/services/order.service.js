@@ -46,6 +46,7 @@ const {
     createStoreEarning,
     updatePendingStoreEarning,
     cancelPendingStoreEarning,
+    reverseProcessedStoreEarning,
 } = require("./storeBalance.service");
 
 // Helpers
@@ -767,9 +768,18 @@ const cancelOrderItem = async ({
             }
 
             // calculate the new subtotal and amount and refund the user
+            const previousSubtotal = roundMoney(order.subtotal);
             const newSubtotal = calculateOrderSubtotal(order)
             order.subtotal = newSubtotal;
-            await updatePendingStoreEarning({ order, session });
+            if (order.financialSnapshot?.financiallyProcessedAt) {
+                await reverseProcessedStoreEarning({
+                    order,
+                    refundedEligibleAmount: roundMoney(previousSubtotal - newSubtotal),
+                    session,
+                });
+            } else {
+                await updatePendingStoreEarning({ order, session });
+            }
 
             // save the order
             await order.save({ session })
@@ -998,7 +1008,18 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                         leg.status = DELIVERY_LEG_STATUS.CANCELLED
                     }
                 }
-                await cancelPendingStoreEarning({ order, session });
+                if (order.financialSnapshot?.financiallyProcessedAt) {
+                    await reverseProcessedStoreEarning({
+                        order,
+                        refundedEligibleAmount: roundMoney(
+                            order.financialSnapshot.grossEligibleAmount -
+                            (order.financialSnapshot.refundedEligibleAmount || 0)
+                        ),
+                        session,
+                    });
+                } else {
+                    await cancelPendingStoreEarning({ order, session });
+                }
                 await order.save({ session })
             }
 

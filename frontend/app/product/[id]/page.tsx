@@ -485,7 +485,7 @@ function ProductDetailInner({ id }: { id: string }) {
 
   if (isLoading && !product) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-6 py-8">
+      <main className="w-full max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-6 py-8">
         <div className="grid grid-cols-1 min-[801px]:grid-cols-[1.2fr_1fr] gap-6 animate-pulse">
           <div className="aspect-square max-h-[460px] rounded-[14px] bg-[var(--brand-surface-alt)]" />
           <div className="rounded-[14px] border border-[var(--brand-border)] bg-[var(--brand-surface)] p-6 space-y-4">
@@ -502,7 +502,7 @@ function ProductDetailInner({ id }: { id: string }) {
 
   if (!product) {
     return (
-      <main className="max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-6 py-16 text-center">
+      <main className="w-full max-w-[var(--container-max)] mx-auto px-4 min-[801px]:px-6 py-16 text-center">
         <div className="max-w-md mx-auto bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[14px] p-8 flex flex-col items-center gap-3.5">
           <div className="w-12 h-12 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
             <IconPackage size={22} aria-hidden="true" />
@@ -543,7 +543,7 @@ function ProductDetailInner({ id }: { id: string }) {
   const isLongDescription = descriptionText.length > 150;
 
   return (
-    <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-2.5 pb-16 min-[801px]:pb-12">
+    <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-2.5 pb-24 min-[801px]:pb-12 overflow-x-clip min-[801px]:overflow-visible">
       <Breadcrumbs
         items={[
           { label: 'الرئيسية', href: '/' },
@@ -560,9 +560,9 @@ function ProductDetailInner({ id }: { id: string }) {
       />
 
       {/* Main Product Detail Layout (Classic airy split + start-side gallery) */}
-      <article className="bg-[var(--brand-surface)] min-[801px]:bg-transparent border border-[var(--brand-border)] min-[801px]:border-0 rounded-[16px] px-3.5 pb-4 pt-3.5 min-[801px]:p-0 grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1.22fr)_minmax(320px,1fr)] min-[801px]:grid-rows-[auto_1fr] min-[801px]:gap-x-7 items-start">
+      <article className="bg-[var(--brand-surface)] min-[801px]:bg-transparent border border-[var(--brand-border)] min-[801px]:border-0 rounded-[16px] p-3.5 min-[801px]:p-0 grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1.22fr)_minmax(320px,1fr)] min-[801px]:grid-rows-[auto_1fr] gap-y-3 min-[801px]:gap-y-0 min-[801px]:gap-x-7 items-start">
         {/* 1. IDENTITY & PRICE (Mobile top, Desktop top-end connected card top) */}
-        <div className="min-[801px]:col-start-2 min-[801px]:row-start-1 pb-3 min-[801px]:px-6 min-[801px]:pt-5 min-[801px]:pb-4 min-[801px]:bg-[var(--brand-surface)] min-[801px]:border min-[801px]:border-b-0 min-[801px]:border-[var(--brand-border)] min-[801px]:rounded-t-[14px]">
+        <div className="order-2 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-1 min-[801px]:px-6 min-[801px]:pt-5 min-[801px]:pb-4 min-[801px]:bg-[var(--brand-surface)] min-[801px]:border min-[801px]:border-b-0 min-[801px]:border-[var(--brand-border)] min-[801px]:rounded-t-[14px]">
           <div className="flex items-start justify-between gap-2 mb-1.5">
             <h1 className="font-alexandria text-[19px] min-[801px]:text-[23px] font-bold leading-[1.4] text-[var(--brand-dark)] m-0">
               {product.title}
@@ -675,10 +675,10 @@ function ProductDetailInner({ id }: { id: string }) {
           </div>
         </div>
 
-        {/* 2. MEDIA GALLERY (Compact start-side thumbnails + clean photo + click-to-zoom) */}
-        <div className="min-[801px]:col-start-1 min-[801px]:row-start-1 min-[801px]:row-span-2 grid grid-cols-[auto_minmax(0,1fr)] gap-2 min-[801px]:gap-3 items-start my-1.5 min-[801px]:my-0 min-[801px]:sticky min-[801px]:top-24">
+        {/* 2. MEDIA GALLERY (Mobile top hero + bottom horizontal strip; Desktop sticky start rail) */}
+        <div className="order-1 min-[801px]:order-none min-w-0 min-[801px]:col-start-1 min-[801px]:row-start-1 min-[801px]:row-span-2 flex flex-col-reverse min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)] gap-2.5 min-[801px]:gap-3 items-stretch min-[801px]:items-start min-[801px]:sticky min-[801px]:top-24">
           {gallery.length > 1 && (
-            <div className="flex flex-col gap-1.5 min-[801px]:gap-2 max-h-[280px] min-[801px]:max-h-[480px] overflow-y-auto p-0.5 no-scrollbar">
+            <div className="flex flex-row min-[801px]:flex-col gap-2 max-w-full overflow-x-auto min-[801px]:overflow-x-visible min-[801px]:overflow-y-auto min-[801px]:max-h-[480px] p-0.5 no-scrollbar">
               {gallery.map((img, idx) => {
                 const active = activePhoto === img;
                 return (
@@ -688,7 +688,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     aria-pressed={active}
                     aria-label={`عرض الصورة ${idx + 1}`}
                     onClick={() => handleSelectImage(img)}
-                    className={`w-[44px] h-[44px] min-[801px]:w-[58px] min-[801px]:h-[58px] rounded-[8px] p-0.5 bg-white border overflow-hidden cursor-pointer transition-colors ${
+                    className={`w-[52px] h-[52px] min-[801px]:w-[58px] min-[801px]:h-[58px] shrink-0 rounded-[8px] p-0.5 bg-white border overflow-hidden cursor-pointer transition-colors ${
                       active
                         ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] ring-1 ring-[var(--brand-primary)]'
                         : 'border-[var(--brand-border)] hover:border-[var(--brand-primary)]/50'
@@ -703,8 +703,8 @@ function ProductDetailInner({ id }: { id: string }) {
           )}
 
           <div
-            className={`relative rounded-[12px] min-[801px]:rounded-[14px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] overflow-hidden grid place-items-center h-[clamp(210px,58vw,300px)] min-[801px]:h-[clamp(340px,42vw,520px)] ${
-              gallery.length <= 1 ? 'col-span-2' : ''
+            className={`relative w-full rounded-[12px] min-[801px]:rounded-[14px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] overflow-hidden h-[320px] sm:h-[380px] min-[801px]:h-[480px] ${
+              gallery.length <= 1 ? 'min-[801px]:col-span-2' : ''
             }`}
           >
             {currentDiscountPercent > 0 && (
@@ -728,7 +728,7 @@ function ProductDetailInner({ id }: { id: string }) {
               type="button"
               onClick={() => setZoomOpen(true)}
               aria-label={`معاينة صورة ${product.title}`}
-              className="w-full h-full flex items-center justify-center bg-transparent border-0 p-2 cursor-zoom-in"
+              className="absolute inset-0 w-full h-full flex items-center justify-center bg-transparent border-0 p-3 cursor-zoom-in"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -741,7 +741,7 @@ function ProductDetailInner({ id }: { id: string }) {
         </div>
 
         {/* 3. OPTIONS & PURCHASE CARD (Connected bottom card on desktop) */}
-        <div className="min-[801px]:col-start-2 min-[801px]:row-start-2 mt-3 min-[801px]:mt-0 pt-2 min-[801px]:pt-0 min-[801px]:px-6 min-[801px]:pb-6 border-t min-[801px]:border min-[801px]:border-t-0 border-[var(--brand-border)] min-[801px]:bg-[var(--brand-surface)] min-[801px]:rounded-b-[14px]">
+        <div className="order-3 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-2 pt-3 min-[801px]:pt-0 min-[801px]:px-6 min-[801px]:pb-6 border-t min-[801px]:border min-[801px]:border-t-0 border-[var(--brand-border)] min-[801px]:bg-[var(--brand-surface)] min-[801px]:rounded-b-[14px]">
           {/* Dynamic Variant Options (Classic 2-column label + swatch/chip rows) */}
           {!isSimpleProduct && variantDefinitions && variantDefinitions.length > 0 && (
             <div className="divide-y divide-[var(--brand-border)]">
@@ -764,9 +764,9 @@ function ProductDetailInner({ id }: { id: string }) {
                 return (
                   <div
                     key={attrKey}
-                    className="grid grid-cols-[5.5rem_minmax(0,1fr)] min-[801px]:grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 py-3 min-[801px]:border-t min-[801px]:border-[var(--brand-border)]"
+                    className="flex flex-col items-start min-[801px]:grid min-[801px]:grid-cols-[6.5rem_minmax(0,1fr)] min-[801px]:items-center gap-2.5 py-3 min-[801px]:border-t min-[801px]:border-[var(--brand-border)]"
                   >
-                    <div>
+                    <div className="flex min-[801px]:block items-center justify-between w-full min-[801px]:w-auto gap-2">
                       <h2 className="m-0 text-[13px] min-[801px]:text-sm font-extrabold text-[var(--brand-dark)]">
                         {displayName}
                       </h2>
@@ -774,7 +774,7 @@ function ProductDetailInner({ id }: { id: string }) {
                         <button
                           type="button"
                           onClick={() => setSizeDrawerOpen(true)}
-                          className="min-h-[32px] p-0 border-0 bg-transparent text-[11px] font-bold text-[var(--brand-primary-hover)] underline underline-offset-3 cursor-pointer"
+                          className="min-h-[32px] p-0 border-0 bg-transparent text-xs font-bold text-[var(--brand-primary-hover)] underline underline-offset-3 cursor-pointer"
                         >
                           دليل المقاسات
                         </button>
@@ -858,9 +858,9 @@ function ProductDetailInner({ id }: { id: string }) {
               </p>
             )}
 
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-2">
+            <div className="flex flex-wrap min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-2.5 min-[801px]:gap-2">
               {!isOutOfStock && (
-                <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[var(--brand-border)] rounded-[8px] bg-white text-center font-bold">
+                <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[var(--brand-border)] rounded-[8px] bg-white text-center font-bold order-1 min-[801px]:order-none">
                   <button
                     type="button"
                     aria-label="تقليل الكمية"
@@ -891,7 +891,11 @@ function ProductDetailInner({ id }: { id: string }) {
                 disabled={isOutOfStock}
                 isLoading={isAdding}
                 onClick={handleAddToCart}
-                className={isOutOfStock ? 'col-span-2 min-h-[50px]' : 'min-h-[50px]'}
+                className={
+                  isOutOfStock
+                    ? 'min-[801px]:col-span-2 flex-1 order-1 min-[801px]:order-none min-h-[50px]'
+                    : 'order-3 min-[801px]:order-none w-full min-[801px]:w-auto min-h-[50px]'
+                }
               >
                 {!isOutOfStock
                   ? `أضف للسلة — ${(currentPrice * quantity).toLocaleString('en-US')} ₪`
@@ -903,7 +907,9 @@ function ProductDetailInner({ id }: { id: string }) {
                 aria-label={isWished ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
                 aria-pressed={isWished}
                 onClick={handleWishlistToggle}
-                className={`w-[50px] h-[50px] grid place-items-center rounded-[8px] border cursor-pointer transition-colors ${
+                className={`w-[50px] h-[50px] shrink-0 grid place-items-center rounded-[8px] border cursor-pointer transition-colors ${
+                  isOutOfStock ? 'order-2 min-[801px]:order-none' : 'order-2 min-[801px]:order-none ms-auto min-[801px]:ms-0'
+                } ${
                   isWished
                     ? 'bg-[var(--brand-rose-soft)] border-[var(--brand-rose)] text-[var(--brand-rose)]'
                     : 'bg-white border-[var(--brand-border)] text-[var(--brand-muted)] hover:text-[var(--brand-rose)] hover:border-[var(--brand-rose-border)]'
@@ -975,7 +981,7 @@ function ProductDetailInner({ id }: { id: string }) {
                       <IconStar size={14} />
                       <IconStar size={14} />
                     </div>
-                    <div>من {product.reviewsCount} مراجعة موثقة</div>
+                    <div>من {product.reviewsCount} تقييم</div>
                   </div>
                 </div>
               ) : (
@@ -989,7 +995,7 @@ function ProductDetailInner({ id }: { id: string }) {
               type="button"
               onClick={() =>
                 toastSuccess(
-                  'إضافة التقييمات متاحة للمشترين الموثقين من سجل الطلبات'
+                  'إضافة التقييمات متاحة بعد استلام الطلب من صفحة طلباتي'
                 )
               }
               className="min-h-[44px] px-3.5 py-2 rounded-[8px] border border-[var(--brand-border)] bg-white hover:border-[var(--brand-primary)] hover:bg-[var(--brand-primary-soft)] text-xs font-bold text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
@@ -1001,7 +1007,7 @@ function ProductDetailInner({ id }: { id: string }) {
           <div className="flex items-center">
             <p className="text-xs sm:text-sm text-[var(--brand-muted)] leading-relaxed m-0">
               {hasRating
-                ? `يستند التقييم الظاهر إلى ${product.reviewsCount} تجربة شراء حقيقية موثقة عبر ${SITE_BRAND.name}.`
+                ? `يستند التقييم الظاهر إلى ${product.reviewsCount} مراجعة من مشترين سابقين عبر ${SITE_BRAND.name}.`
                 : 'كن أول من يشارك تجربته بعد استلام ومعاينة هذا المنتج.'}
             </p>
           </div>
@@ -1054,12 +1060,14 @@ function ProductDetailInner({ id }: { id: string }) {
             onClick={(e) => e.stopPropagation()}
             className="max-w-3xl w-full max-h-[82vh] flex flex-col items-center gap-4"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={activePhoto}
-              alt={product.title}
-              className="max-w-full max-h-[70vh] object-contain rounded-[14px] bg-white p-2"
-            />
+            <div className="w-full h-[58vh] sm:h-[68vh] rounded-[14px] bg-white p-3 sm:p-5 flex items-center justify-center overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activePhoto}
+                alt={product.title}
+                className="w-full h-full object-contain"
+              />
+            </div>
 
             {gallery.length > 1 && (
               <div className="flex items-center gap-2 overflow-x-auto max-w-full p-1">
@@ -1163,7 +1171,7 @@ function ProductDetailInner({ id }: { id: string }) {
             <strong className="text-[var(--brand-dark)]">
               {isAnonymousVendor
                 ? `توريد مباشر عبر ${SITE_BRAND.name}`
-                : `${product.vendor?.name || 'متجر معتمد'} · ${
+                : `${product.vendor?.name || 'متجر محلي'} · ${
                     product.vendor?.city || SITE_BRAND.defaultRegionLabel
                   }`}
             </strong>

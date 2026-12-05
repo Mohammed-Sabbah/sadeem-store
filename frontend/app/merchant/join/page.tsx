@@ -32,6 +32,7 @@ export default function MerchantJoinPage() {
     setShowPassword,
     showConfirmPassword,
     setShowConfirmPassword,
+    trigger,
     watch,
     selectedLat,
     selectedLng,
@@ -555,7 +556,18 @@ export default function MerchantJoinPage() {
                       type="button"
                       variant="glow"
                       size="lg"
-                      onClick={() => setStep(2)}
+                      onClick={async () => {
+                        const valid = await trigger([
+                          'storeName',
+                          'category',
+                          'governorate',
+                          'city',
+                          'storeAddress',
+                          'lat',
+                          'lng',
+                        ]);
+                        if (valid) setStep(2);
+                      }}
                       className="w-full"
                     >
                       <span>المتابعة إلى بيانات الحساب</span>
@@ -722,7 +734,16 @@ export default function MerchantJoinPage() {
                         type="button"
                         variant="glow"
                         size="lg"
-                        onClick={() => setStep(3)}
+                        onClick={async () => {
+                          const valid = await trigger([
+                            'name',
+                            'phone',
+                            'email',
+                            'password',
+                            'confirmPassword',
+                          ]);
+                          if (valid) setStep(3);
+                        }}
                         className="flex-1"
                       >
                         <span>مراجعة طلب الانضمام</span>

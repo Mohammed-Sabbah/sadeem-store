@@ -116,10 +116,6 @@ async function login(req, res, next) {
             return error(res, 401, 'User account has been deleted');
         }
 
-        if (user.status !== STATUS.ACTIVE) {
-            return error(res, 401, 'User account is inactive');
-        }
-
         if (user.role === ROLE.SELLER) {
             const store = await Store.findOne({ ownerId: user._id });
             if (!store)
@@ -132,6 +128,10 @@ async function login(req, res, next) {
             if (store.approveStatus === APPROVE_STATUS.REJECTED) {
                 return error(res, 403, 'Your merchant store has been rejected by admin');
             }
+        }
+
+        if (user.status !== STATUS.ACTIVE) {
+            return error(res, 401, 'User account is inactive');
         }
 
         const isPasswordValid = await bcrypt.compare(password, user.password);

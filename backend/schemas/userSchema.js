@@ -34,7 +34,7 @@ const validateRegisterUser = [
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
 
-    ...createAddressesValidator('addresses'),
+    ...createAddressesValidator('addresses', 'array', { optional: true }),
 ];
 
 const validateSellerRegistration = [
@@ -68,7 +68,7 @@ const validateSellerRegistration = [
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
 
-    ...createAddressesValidator('user.addresses'),
+    ...createAddressesValidator('user.addresses', 'array', { optional: true }),
 ];
 
 const validateLoginUser = [

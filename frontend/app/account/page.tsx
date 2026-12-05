@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth, type UserAddress } from '@/context/AuthContext';
 import { authService } from '@/features/auth/services/auth.service';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
@@ -12,6 +13,7 @@ import { useToast } from '@/components/ui/toast';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import {
   IconCheck,
   IconChevronLeft,
@@ -29,7 +31,6 @@ import {
   IconShoppingCart,
   IconStore,
   IconTrash,
-  IconTruck,
   IconUser,
   IconWallet,
 } from '@/components/ui/icons';
@@ -66,6 +67,7 @@ function toProfileAddressPayload(list: AddressItem[]): UserAddress[] {
 export default function AccountPage() {
   const { user, isAuthenticated, isLoading: authLoading, logout, updateUser } = useAuth();
   const { totalItems } = useCart();
+  const { totalWished } = useWishlist();
   const { data: walletData, isLoading: isLoadingWallet } = useUserWalletQuery({
     enabled: Boolean(isAuthenticated),
   });
@@ -189,7 +191,6 @@ export default function AccountPage() {
 
   const totalOrdersCount = groupedOrders.length;
   const activeOrders = groupedOrders.filter((g) => g.status === 'pending');
-  const latestActiveOrder = activeOrders[0] || null;
 
   const withdrawableBalance = walletData?.withdrawableBalance ?? user?.walletBalance ?? 0;
   const storeCreditBalance = walletData?.storeCreditBalance ?? 0;
@@ -361,6 +362,7 @@ export default function AccountPage() {
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
       <main className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي' }]} className="mb-4" />
         {!isAuthenticated || !user ? (
           <div className="max-w-lg mx-auto py-8 space-y-4">
             <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] p-7 sm:p-10 text-center space-y-4">
@@ -450,7 +452,7 @@ export default function AccountPage() {
 
             {/* 2-Column Compact Account Layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* START COLUMN (5 cols): Light Lavender Wallet Card + Active Shipment */}
+              {/* START COLUMN (5 cols): Light Lavender Wallet Card */}
               <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
                 <section className="rounded-2xl bg-gradient-to-br from-white via-[#FCF9FF] to-[#EFE8FE] border border-[#DDD1FA] shadow-[var(--shadow-subtle)] p-5 sm:p-6 space-y-5">
                   <div className="flex items-center justify-between gap-2">
@@ -504,36 +506,6 @@ export default function AccountPage() {
                   </div>
                 </section>
 
-                {/* Active Shipment Summary if exists */}
-                {latestActiveOrder && (
-                  <section className="p-4 sm:p-5 rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[var(--brand-dark)]">
-                        <span className="w-2 h-2 rounded-full bg-[var(--brand-trust)] animate-pulse" />
-                        <span>شحنة نشطة</span>
-                      </span>
-                      <span
-                        className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-dark)]"
-                        dir="ltr"
-                      >
-                        #{latestActiveOrder.groupId.slice(-8).toUpperCase()}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--brand-muted)] m-0">
-                      {latestActiveOrder.totalItems} أصناف · {latestActiveOrder.stores.join('، ')} ·{' '}
-                      <strong className="text-[var(--brand-dark)] tabular-nums">
-                        {latestActiveOrder.total.toLocaleString('en-US')} ₪
-                      </strong>
-                    </p>
-                    <Link
-                      href={`/tracking?orderId=${encodeURIComponent(latestActiveOrder.groupId)}`}
-                      className="inline-flex items-center justify-center gap-1.5 w-full min-h-[40px] rounded-[var(--radius-btn)] bg-[var(--brand-trust-soft)] hover:bg-[var(--brand-trust)] text-[var(--brand-trust-deep)] hover:text-white border border-[var(--brand-trust-border)] text-xs font-bold no-underline transition-colors"
-                    >
-                      <IconTruck size={14} aria-hidden="true" />
-                      <span>متابعة الشحنة</span>
-                    </Link>
-                  </section>
-                )}
               </div>
 
               {/* END COLUMN (7 cols): Closed Settings-Style Menu List */}
@@ -595,7 +567,12 @@ export default function AccountPage() {
                         <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconHeart size={17} aria-hidden="true" />
                         </span>
-                        <strong className="text-[13px] sm:text-sm font-bold">المفضلة</strong>
+                        <span className="min-w-0">
+                          <strong className="text-[13px] sm:text-sm font-bold block">المفضلة</strong>
+                          <small className="text-xs text-[var(--brand-muted)] block tabular-nums">
+                            {totalWished} منتجات محفوظة
+                          </small>
+                        </span>
                       </span>
                       <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
                     </Link>

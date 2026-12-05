@@ -24,8 +24,8 @@ import {
 import { ReceiptPreviewModal } from '@/features/wallet/components/ReceiptPreviewModal';
 import { TransactionDetailDrawer } from '@/features/wallet/components/TransactionDetailDrawer';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   IconArrowDown,
   IconArrowUp,
@@ -126,7 +126,7 @@ function WalletContent() {
   const [txFilter, setTxFilter] = useState<'all' | 'pending' | 'deposit' | 'withdrawal'>('all');
   const [isLedgerExpanded, setIsLedgerExpanded] = useState(false);
 
-  // Deposit states
+  // Deposit state
   const [depositRail, setDepositRail] = useState<PaymentRailId>('JAWWAL_PAY');
   const [depositAmount, setDepositAmount] = useState('50');
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -136,7 +136,7 @@ function WalletContent() {
   const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Withdraw states
+  // Withdraw state
   const [withdrawRail, setWithdrawRail] = useState<PaymentRailId>('JAWWAL_PAY');
   const [withdrawAmount, setWithdrawAmount] = useState('50');
   const [withdrawFields, setWithdrawFields] = useState<WithdrawalFormFields>({
@@ -146,7 +146,7 @@ function WalletContent() {
     notes: '',
   });
 
-  // Drawer state
+  // Detail drawer state
   const [inspectedTransaction, setInspectedTransaction] = useState<WalletTransactionItem | null>(
     null
   );
@@ -170,9 +170,6 @@ function WalletContent() {
     () => groupTransactionsByPeriod(displayedTransactions),
     [displayedTransactions]
   );
-
-  const depositsCount = transactions.filter((t) => t.type === 'deposit').length;
-  const withdrawalsCount = transactions.filter((t) => t.type === 'withdrawal').length;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -263,8 +260,8 @@ function WalletContent() {
     return (
       <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] py-8 px-4">
         <div className="max-w-[var(--container-max)] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
-          <div className="lg:col-span-5 h-64 rounded-2xl bg-white border border-[var(--brand-border)]" />
-          <div className="lg:col-span-7 h-80 rounded-2xl bg-white border border-[var(--brand-border)]" />
+          <div className="lg:col-span-4 h-60 rounded-2xl bg-white border border-[var(--brand-border)]" />
+          <div className="lg:col-span-8 h-80 rounded-2xl bg-white border border-[var(--brand-border)]" />
         </div>
       </div>
     );
@@ -272,25 +269,35 @@ function WalletContent() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[70vh] bg-[var(--brand-surface-alt)] px-4 py-16">
-        <main className="max-w-md mx-auto p-8 rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto">
-            <IconUser size={26} aria-hidden="true" />
-          </div>
-          <h1 className="font-alexandria text-xl font-bold text-[var(--brand-dark)] m-0">
-            محفظة {SITE_BRAND.name}
-          </h1>
-          <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-relaxed">
-            سجّل دخولك لإدارة رصيدك المالي، شحن المحفظة، ومتابعة سجل المعاملات.
-          </p>
-          <Link
-            href="/auth/login?redirect=/account/wallet"
-            className="inline-flex items-center justify-center gap-1.5 w-full min-h-[44px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold transition-colors no-underline"
-          >
-            <span>تسجيل الدخول</span>
-            <IconChevronLeft size={15} aria-hidden="true" />
-          </Link>
-        </main>
+      <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] px-3.5 min-[801px]:px-6 py-8">
+        <div className="max-w-[var(--container-max)] mx-auto">
+          <Breadcrumbs
+            items={[
+              { label: 'الرئيسية', href: '/' },
+              { label: 'حسابي', href: '/account' },
+              { label: 'المحفظة' },
+            ]}
+            className="mb-6"
+          />
+          <main className="max-w-md mx-auto p-8 rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto">
+              <IconUser size={22} aria-hidden="true" />
+            </div>
+            <h1 className="font-alexandria text-xl font-bold text-[var(--brand-dark)] m-0">
+              محفظة {SITE_BRAND.name}
+            </h1>
+            <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-relaxed">
+              سجّل دخولك لمتابعة الرصيد المالي، شحن المحفظة، وإدارة طلبات السحب.
+            </p>
+            <Link
+              href="/auth/login?redirect=/account/wallet"
+              className="inline-flex items-center justify-center gap-1.5 w-full min-h-[44px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold transition-colors no-underline"
+            >
+              <span>تسجيل الدخول</span>
+              <IconChevronLeft size={15} aria-hidden="true" />
+            </Link>
+          </main>
+        </div>
       </div>
     );
   }
@@ -298,149 +305,146 @@ function WalletContent() {
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
       <main className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-6">
-        {/* Clean Header Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--brand-border)]">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--brand-muted)]">
-              <Link
-                href="/account"
-                className="hover:text-[var(--brand-primary-hover)] no-underline text-[var(--brand-muted)] font-bold"
-              >
-                حسابي
-              </Link>
-              <span>/</span>
-              <span className="text-[var(--brand-dark)] font-bold">المحفظة</span>
-            </div>
-            <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
-              محفظة {SITE_BRAND.name}
-            </h1>
-          </div>
+        <Breadcrumbs
+          items={[
+            { label: 'الرئيسية', href: '/' },
+            { label: 'حسابي', href: '/account' },
+            { label: 'المحفظة' },
+          ]}
+        />
 
-          <Link
-            href="/account"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-[13px] font-bold text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] transition-colors no-underline"
-          >
-            <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
-            <span>العودة لحسابي</span>
-          </Link>
+        {/* Quiet Editorial Header */}
+        <header>
+          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
+            المحفظة
+          </h1>
+          <p className="text-xs sm:text-[13px] text-[var(--brand-muted)] mt-0.5 m-0">
+            الرصيد المتاح وسجل الحركات المالية
+          </p>
         </header>
 
-        {/* Clean 2-Card Fintech Layout (5:7) */}
+        {/* Clean Senior Fintech Layout (4:8) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* START COLUMN (5 cols): Single Calm Wallet Balance Card */}
-          <aside className="lg:col-span-5 space-y-3 lg:sticky lg:top-24">
-            <section className="rounded-2xl bg-gradient-to-br from-white via-[#FCF9FF] to-[#EFE8FE] border border-[#DDD1FA] shadow-[var(--shadow-subtle)] p-6 space-y-6">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[var(--brand-primary-hover)]">
-                  <span className="w-8 h-8 rounded-xl bg-white border border-[#E2D6FC] flex items-center justify-center">
-                    <IconWallet size={16} aria-hidden="true" />
+          {/* START COLUMN (4 cols): Single Dignified Balance Surface */}
+          <aside className="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
+            <section className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] overflow-hidden">
+              <div className="h-1 w-full bg-[var(--brand-primary)]" aria-hidden="true" />
+
+              <div className="p-5 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[var(--brand-muted)]">
+                    <IconWallet size={15} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                    <span>الرصيد الإجمالي</span>
                   </span>
-                  <span>الرصيد المتاح</span>
-                </span>
 
-                {hasPending && (
-                  <Badge variant="warning" size="sm">
-                    <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-                    <span>{pendingTransactions.length} قيد المراجعة</span>
-                  </Badge>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-baseline gap-2">
-                  <strong className="font-alexandria text-4xl sm:text-[46px] font-black tracking-tight tabular-nums text-[var(--brand-dark)] leading-none">
-                    {isLoadingWallet ? '...' : totalBalance.toFixed(2)}
-                  </strong>
-                  <span className="text-lg font-extrabold text-[var(--brand-primary-hover)]">₪</span>
+                  {hasPending && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] animate-pulse" />
+                      <span>{pendingTransactions.length} قيد المراجعة</span>
+                    </span>
+                  )}
                 </div>
 
-                <p className="text-xs text-[var(--brand-muted)] m-0 tabular-nums">
-                  قابل للسحب النقدي: <strong className="text-[var(--brand-dark)]">{withdrawableBalance.toFixed(2)} ₪</strong>
-                  {storeCreditBalance > 0 && (
-                    <>
-                      {' · '}رصيد متاجر:{' '}
-                      <strong className="text-[var(--brand-primary-hover)]">
-                        {storeCreditBalance.toFixed(2)} ₪
-                      </strong>
-                    </>
-                  )}
-                </p>
-              </div>
+                <div className="flex items-baseline gap-1.5">
+                  <strong className="font-alexandria text-4xl font-black tracking-tight tabular-nums text-[var(--brand-dark)] leading-none">
+                    {isLoadingWallet ? '—' : totalBalance.toFixed(2)}
+                  </strong>
+                  <span className="text-base font-extrabold text-[var(--brand-muted)]">₪</span>
+                </div>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#E6DDFB]">
-                <Button size="md" onClick={() => setActiveForm('deposit')} className="w-full">
-                  <IconPlus size={15} aria-hidden="true" />
-                  <span>شحن الرصيد</span>
-                </Button>
+                {/* Clean hairline breakdown (no extra nested boxes) */}
+                <dl className="grid grid-cols-2 gap-4 py-3 border-y border-[var(--brand-border)] m-0">
+                  <div>
+                    <dt className="text-[11px] font-semibold text-[var(--brand-muted)]">قابل للسحب</dt>
+                    <dd className="m-0 mt-0.5 text-sm font-extrabold text-[var(--brand-dark)] tabular-nums">
+                      {withdrawableBalance.toFixed(2)} ₪
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-[var(--brand-muted)]">رصيد متاجر</dt>
+                    <dd className="m-0 mt-0.5 text-sm font-extrabold text-[var(--brand-primary-hover)] tabular-nums">
+                      {storeCreditBalance.toFixed(2)} ₪
+                    </dd>
+                  </div>
+                </dl>
 
-                <Button
-                  variant="secondary"
-                  size="md"
-                  onClick={() => setActiveForm('withdraw')}
-                  className="w-full bg-white"
-                >
-                  <IconArrowUp size={15} aria-hidden="true" />
-                  <span>سحب نقدي</span>
-                </Button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Button size="md" onClick={() => setActiveForm('deposit')} className="w-full">
+                    <IconPlus size={15} aria-hidden="true" />
+                    <span>شحن المحفظة</span>
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setActiveForm('withdraw')}
+                    className="w-full"
+                  >
+                    <IconArrowUp size={15} aria-hidden="true" />
+                    <span>سحب نقدي</span>
+                  </Button>
+                </div>
               </div>
             </section>
 
-            {/* Quiet Help Link */}
-            <div className="px-2 flex items-center justify-between text-xs text-[var(--brand-muted)]">
-              <span>تواجه مشكلة في التحويل أو السحب؟</span>
+            {/* Single quiet support link */}
+            <div className="px-1 flex items-center justify-between text-xs text-[var(--brand-muted)]">
+              <span>هل تحتاج مساعدة في الرصيد؟</span>
               <a
                 href={supportWhatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-bold text-[var(--brand-trust-deep)] hover:underline no-underline"
+                className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
               >
                 دعم واتساب ←
               </a>
             </div>
           </aside>
 
-          {/* END COLUMN (7 cols): Pending Callout + Calm Chronological Ledger */}
-          <div className="lg:col-span-7 space-y-4">
-            {hasPending && (
-              <div className="rounded-2xl p-4 bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-white border border-[#FCD34D] text-[#B45309] flex items-center justify-center shrink-0">
-                    <IconClock size={17} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-[13px] font-bold text-[#78350F]">
-                      طلب {pendingTransactions[0].type === 'deposit' ? 'شحن' : 'سحب'} بقيمة{' '}
-                      <strong className="tabular-nums">{pendingTransactions[0].amount} ₪</strong> قيد المراجعة
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setInspectedTransaction(pendingTransactions[0])}
-                >
-                  التفاصيل
-                </Button>
-              </div>
-            )}
-
+          {/* END COLUMN (8 cols): Clean Ledger Surface */}
+          <div className="lg:col-span-8">
             <section className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] overflow-hidden">
+              {/* Integrated understated pending row if exists */}
+              {hasPending && (
+                <div className="px-5 py-3 bg-[#FFFBEB]/80 border-b border-[#FDE68A] flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#78350F]">
+                    <IconClock size={14} className="text-[#D97706] shrink-0" aria-hidden="true" />
+                    <span>
+                      طلب {pendingTransactions[0].type === 'deposit' ? 'شحن' : 'سحب'} بقيمة{' '}
+                      <strong className="tabular-nums">{pendingTransactions[0].amount.toFixed(2)} ₪</strong>{' '}
+                      قيد المراجعة
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedTransaction(pendingTransactions[0])}
+                    className="text-xs font-bold text-[#92400E] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                  >
+                    عرض التفاصيل ←
+                  </button>
+                </div>
+              )}
+
+              {/* Toolbar: Title + Minimal Segmented Filter Control */}
               <div className="px-5 py-4 border-b border-[var(--brand-border)] flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-alexandria text-base font-bold text-[var(--brand-dark)] m-0">
-                  سجل المعاملات
+                <h2 className="font-alexandria text-[15px] font-bold text-[var(--brand-dark)] m-0">
+                  سجل الحركات
                 </h2>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div
+                  role="tablist"
+                  aria-label="تصفية سجل الحركات"
+                  className="inline-flex items-center p-1 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] gap-0.5 flex-wrap"
+                >
                   {(
                     [
-                      { id: 'all', label: `الكل (${transactions.length})` },
+                      { id: 'all', label: 'الكل' },
                       {
                         id: 'pending',
-                        label: `معلقة${pendingTransactions.length > 0 ? ` (${pendingTransactions.length})` : ''}`,
+                        label: pendingTransactions.length > 0 ? `معلقة (${pendingTransactions.length})` : 'معلقة',
                       },
-                      { id: 'deposit', label: `إيداع (${depositsCount})` },
-                      { id: 'withdrawal', label: `سحب (${withdrawalsCount})` },
+                      { id: 'deposit', label: 'إيداع' },
+                      { id: 'withdrawal', label: 'سحب' },
                     ] as const
                   ).map((tab) => {
                     const active = txFilter === tab.id;
@@ -448,11 +452,13 @@ function WalletContent() {
                       <button
                         key={tab.id}
                         type="button"
+                        role="tab"
+                        aria-selected={active}
                         onClick={() => setTxFilter(tab.id)}
-                        className={`min-h-[32px] px-3 rounded-full text-xs font-bold transition-colors cursor-pointer border ${
+                        className={`min-h-[30px] px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer border-0 ${
                           active
-                            ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                            : 'bg-[var(--brand-surface-alt)] text-[var(--brand-muted)] border-[var(--brand-border)] hover:text-[var(--brand-dark)]'
+                            ? 'bg-white text-[var(--brand-dark)] shadow-[var(--shadow-subtle)]'
+                            : 'bg-transparent text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
                         }`}
                       >
                         {tab.label}
@@ -462,6 +468,7 @@ function WalletContent() {
                 </div>
               </div>
 
+              {/* Ledger Content */}
               {isLoadingTx ? (
                 <div className="p-5 space-y-3 animate-pulse">
                   {[1, 2, 3, 4].map((i) => (
@@ -469,25 +476,28 @@ function WalletContent() {
                   ))}
                 </div>
               ) : groupedTransactions.length === 0 ? (
-                <div className="py-12 px-5 text-center space-y-2.5">
-                  <span className="w-12 h-12 rounded-2xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-muted)] inline-flex items-center justify-center">
-                    <IconReceipt size={22} aria-hidden="true" />
+                <div className="py-14 px-5 text-center space-y-2.5">
+                  <span className="w-11 h-11 rounded-2xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-muted)] inline-flex items-center justify-center">
+                    <IconReceipt size={20} aria-hidden="true" />
                   </span>
                   <p className="text-sm font-bold text-[var(--brand-dark)] m-0">
                     {txFilter === 'pending'
                       ? 'لا توجد طلبات معلقة حالياً'
                       : txFilter === 'deposit'
-                      ? 'لا توجد عمليات إيداع مسجلة'
+                      ? 'لا توجد عمليات شحن مسجلة'
                       : txFilter === 'withdrawal'
                       ? 'لا توجد عمليات سحب مسجلة'
-                      : 'لا توجد حركات مالية مسجلة بعد'}
+                      : 'لا توجد حركات مالية بعد'}
+                  </p>
+                  <p className="text-xs text-[var(--brand-muted)] m-0">
+                    ستظهر هنا كافة عمليات الشحن والسحب والمشتريات فور تسجيلها.
                   </p>
                 </div>
               ) : (
                 <div>
                   {groupedTransactions.map((group) => (
                     <div key={group.label}>
-                      <div className="px-5 py-2 bg-[var(--brand-surface-alt)] border-y border-[var(--brand-border)] first:border-t-0 text-[11px] font-extrabold text-[var(--brand-muted)]">
+                      <div className="px-5 py-2 bg-[var(--brand-surface-alt)]/70 border-y border-[var(--brand-border)] first:border-t-0 text-[11px] font-bold text-[var(--brand-muted)]">
                         {group.label}
                       </div>
 
@@ -505,12 +515,20 @@ function WalletContent() {
                             minute: '2-digit',
                           });
 
+                          const titleLabel = isDeposit
+                            ? 'شحن المحفظة'
+                            : isWithdrawal
+                            ? 'سحب نقدي'
+                            : isPurchase
+                            ? 'شراء من المتجر'
+                            : tx.type;
+
                           return (
                             <button
                               key={tx._id}
                               type="button"
                               onClick={() => setInspectedTransaction(tx)}
-                              className="w-full px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)]/70 border-0 flex items-center justify-between gap-3 text-start cursor-pointer transition-colors"
+                              className="w-full px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)]/60 border-0 flex items-center justify-between gap-4 text-start cursor-pointer transition-colors"
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <span
@@ -523,27 +541,21 @@ function WalletContent() {
                                   }`}
                                 >
                                   {isDeposit ? (
-                                    <IconArrowDown size={16} aria-hidden="true" />
+                                    <IconArrowDown size={15} aria-hidden="true" />
                                   ) : isWithdrawal ? (
-                                    <IconArrowUp size={16} aria-hidden="true" />
+                                    <IconArrowUp size={15} aria-hidden="true" />
                                   ) : (
-                                    <IconShoppingBag size={16} aria-hidden="true" />
+                                    <IconShoppingBag size={15} aria-hidden="true" />
                                   )}
                                 </span>
 
                                 <div className="min-w-0">
                                   <strong className="text-[13px] font-bold text-[var(--brand-dark)] block truncate">
-                                    {isDeposit
-                                      ? 'شحن محفظة'
-                                      : isWithdrawal
-                                      ? 'سحب نقدي'
-                                      : isPurchase
-                                      ? 'شراء من المتجر'
-                                      : tx.type}
+                                    {titleLabel}
                                   </strong>
 
                                   <div className="flex items-center gap-1.5 text-[11px] text-[var(--brand-muted)] mt-0.5">
-                                    <span>{timeStr}</span>
+                                    <span className="tabular-nums">{timeStr}</span>
                                     <span>·</span>
                                     <span
                                       className={`font-bold ${
@@ -557,7 +569,7 @@ function WalletContent() {
                                       }`}
                                     >
                                       {isApproved
-                                        ? 'معتمدة'
+                                        ? 'مكتملة'
                                         : isPending
                                         ? 'قيد المراجعة'
                                         : isRejected
@@ -572,9 +584,10 @@ function WalletContent() {
                                 <strong
                                   className={`text-sm font-extrabold tabular-nums ${
                                     isDeposit
-                                      ? 'text-[var(--brand-trust)]'
+                                      ? 'text-[var(--brand-trust-deep)]'
                                       : 'text-[var(--brand-dark)]'
                                   }`}
+                                  dir="ltr"
                                 >
                                   {isDeposit ? `+${tx.amount.toFixed(2)}` : `-${tx.amount.toFixed(2)}`} ₪
                                 </strong>

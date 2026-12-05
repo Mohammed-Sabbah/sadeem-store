@@ -4,23 +4,24 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useActiveOrdersCountQuery } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { MOBILE_BOTTOM_NAV_ITEMS, type MobileNavIconKey } from '@/config/siteConfig';
 import {
-  IconGrid,
   IconHeart,
   IconHome,
   IconReceipt,
+  IconShoppingBag,
   IconUser,
 } from '@/components/ui/icons';
 
 function renderTabIcon(icon: MobileNavIconKey, isActive: boolean, elevated?: boolean) {
-  const iconSize = elevated ? 21 : 20;
+  const iconSize = elevated ? 22 : 20;
   switch (icon) {
     case 'home':
       return <IconHome size={iconSize} filled={isActive} aria-hidden="true" />;
     case 'explore':
-      return <IconGrid size={iconSize} aria-hidden="true" />;
+      return <IconShoppingBag size={iconSize} aria-hidden="true" />;
     case 'orders':
       return <IconReceipt size={iconSize} aria-hidden="true" />;
     case 'wishlist':
@@ -33,6 +34,7 @@ function renderTabIcon(icon: MobileNavIconKey, isActive: boolean, elevated?: boo
 export function BottomNav() {
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
+  const { totalWished } = useWishlist();
   const { data: activeOrdersCount = 0 } = useActiveOrdersCountQuery({
     enabled: Boolean(isAuthenticated),
   });
@@ -47,6 +49,8 @@ export function BottomNav() {
           const isActive = item.matchPrefix
             ? Boolean(pathname?.startsWith(item.href))
             : pathname === item.href;
+          const showOrdersDot = item.icon === 'orders' && activeOrdersCount > 0;
+          const showWishlistBadge = item.icon === 'wishlist' && totalWished > 0;
 
           if (item.elevated) {
             return (
@@ -54,11 +58,7 @@ export function BottomNav() {
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
-                aria-label={
-                  activeOrdersCount > 0
-                    ? `${item.label} (${activeOrdersCount} طلب نشط)`
-                    : item.label
-                }
+                aria-label={item.label}
                 className={`relative flex flex-col items-center justify-end min-w-0 min-h-[54px] pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
                   isActive
                     ? 'text-[var(--brand-primary-hover)] font-extrabold'
@@ -73,14 +73,6 @@ export function BottomNav() {
                   }`}
                 >
                   {renderTabIcon(item.icon, isActive, true)}
-                  {activeOrdersCount > 0 && (
-                    <span aria-hidden="true" className="absolute -top-0.5 -start-0.5 flex items-center justify-center">
-                      <span className="animate-ping absolute inline-flex h-4 w-4 rounded-full bg-[var(--brand-trust)] opacity-75" />
-                      <span className="relative inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-trust)] text-white text-[10px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums">
-                        {activeOrdersCount > 9 ? '9+' : activeOrdersCount}
-                      </span>
-                    </span>
-                  )}
                 </span>
                 <span className="leading-tight">{item.label}</span>
               </Link>
@@ -92,20 +84,43 @@ export function BottomNav() {
               key={item.href}
               href={item.href}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center justify-end min-w-0 min-h-[54px] gap-0.5 pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
+              aria-label={
+                showOrdersDot
+                  ? `${item.label} (${activeOrdersCount} طلب نشط)`
+                  : showWishlistBadge
+                  ? `${item.label} (${totalWished})`
+                  : item.label
+              }
+              className={`relative flex flex-col items-center justify-end min-w-0 min-h-[54px] gap-0.5 pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
                 isActive
                   ? 'text-[var(--brand-primary-hover)] font-extrabold'
                   : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)] font-medium'
               }`}
             >
               <span
-                className={`inline-flex items-center justify-center w-11 h-7 rounded-full transition-all duration-200 ${
+                className={`relative inline-flex items-center justify-center w-11 h-7 rounded-full transition-all duration-200 ${
                   isActive
                     ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] scale-105'
                     : 'bg-transparent'
                 }`}
               >
                 {renderTabIcon(item.icon, isActive)}
+                {showOrdersDot && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 end-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-trust)] text-white text-[9px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums"
+                  >
+                    {activeOrdersCount > 9 ? '9+' : activeOrdersCount}
+                  </span>
+                )}
+                {showWishlistBadge && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 end-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-rose)] text-white text-[9px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums"
+                  >
+                    {totalWished > 99 ? '99+' : totalWished}
+                  </span>
+                )}
               </span>
               <span className="leading-tight">{item.label}</span>
             </Link>

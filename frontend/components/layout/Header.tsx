@@ -4,22 +4,23 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
 import { DESKTOP_NAV_ITEMS, SITE_BRAND, isTransactionalPath } from '@/config/siteConfig';
 import {
-  IconCheck,
+
   IconChevronRight,
   IconHeart,
   IconMapPin,
   IconSearch,
-  IconShieldCheck,
+
   IconShoppingCart,
   IconStore,
   IconUser,
   IconWallet,
   IconX,
-  IconZap,
+
 } from '@/components/ui/icons';
 
 function HeaderSearchInput({
@@ -115,6 +116,7 @@ function HeaderSearchSync({ isMobileCompact }: { isMobileCompact: boolean }) {
 
 export function Header() {
   const { totalItems } = useCart();
+  const { totalWished } = useWishlist();
   const { user, isAuthenticated } = useAuth();
   const { data: walletData } = useUserWalletQuery({ enabled: Boolean(isAuthenticated) });
   const displayWalletBalance = walletData?.balance ?? user?.walletBalance ?? 0;
@@ -407,18 +409,26 @@ export function Header() {
               </Link>
             )}
 
-            {/* Desktop Favorites (Borderless Airy Ghost Button) */}
+            {/* Desktop Favorites (Borderless Airy Ghost Button + Count Badge) */}
             <Link
               href="/wishlist"
-              className={`hidden min-[801px]:grid place-items-center w-[42px] h-[42px] rounded-full transition-all duration-200 hover:scale-105 active:scale-95 ${
+              className={`relative hidden min-[801px]:grid place-items-center w-[42px] h-[42px] rounded-full transition-all duration-200 hover:scale-105 active:scale-95 ${
                 pathname === '/wishlist'
                   ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)]'
                   : 'text-[var(--brand-dark)] hover:bg-[var(--brand-surface)]'
               }`}
-              aria-label="المفضلة"
+              aria-label={totalWished > 0 ? `المفضلة (${totalWished})` : 'المفضلة'}
               title="المفضلة"
             >
               <IconHeart size={20} filled={pathname === '/wishlist'} aria-hidden="true" />
+              {totalWished > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0.5 start-0.5 grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-rose)] text-white text-[10px] leading-none font-extrabold ring-2 ring-[var(--brand-surface)] tabular-nums"
+                >
+                  {totalWished > 99 ? '99+' : totalWished}
+                </span>
+              )}
             </Link>
 
             {/* Cart Button (Always Accessible, Clean Pill Badge) */}

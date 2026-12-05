@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import type { Product } from '@/types';
 import type { CatalogProduct } from '@/features/catalog/catalog.service';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -52,9 +53,10 @@ export function ProductCard({
   onRemoveFromWishlist,
 }: ProductCardProps) {
   const { addToCart } = useCart();
+  const { isWished: checkIsWished, toggleWishlist } = useWishlist();
   const { success, error } = useToast();
   const router = useRouter();
-  const [isWished, setIsWished] = useState(isWishlistPage);
+  const isWished = checkIsWished(product.id);
   const [imgFailed, setImgFailed] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -164,7 +166,8 @@ export function ProductCard({
     if (isWishlistPage && onRemoveFromWishlist) {
       onRemoveFromWishlist(product.id);
     } else {
-      setIsWished((prev) => !prev);
+      const added = toggleWishlist(product);
+      success(added ? 'أضيف إلى المفضلة' : 'أزيل من المفضلة', product.title);
     }
   };
 
@@ -281,17 +284,17 @@ export function ProductCard({
           className="m-0 text-[11px] leading-[1.6] text-brand-muted truncate"
           title={
             product.isAnonymousVendor
-              ? 'توريد مباشر وموثق عبر سَدِيم'
+              ? 'توريد مباشر عبر سَدِيم'
               : product.vendor?.name
           }
         >
           {product.isAnonymousVendor ? (
             <span className="text-brand-trust font-bold">
-              توريد مباشر وموثق عبر سَدِيم
+              توريد مباشر عبر سَدِيم
             </span>
           ) : (
             <span>
-              {product.vendor?.name || 'متجر معتمد'}
+              {product.vendor?.name || 'متجر محلي'}
               {product.vendor?.city ? ` · ${product.vendor.city}` : ''}
             </span>
           )}

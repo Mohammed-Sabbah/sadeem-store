@@ -1,30 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
-import type { Product } from '@/types';
+import { useWishlist } from '@/context/WishlistContext';
 import { ProductCard } from '@/components/ui/ProductCard';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import {
   IconChevronLeft,
   IconHeart,
-  IconShieldCheck,
   IconShoppingBag,
 } from '@/components/ui/icons';
 
-const INITIAL_WISHLIST: Product[] = [];
-
 export default function WishlistPage() {
   const { addToCart } = useCart();
+  const { items, removeFromWishlist, clearWishlist } = useWishlist();
   const { success: toastSuccess, warning: toastWarning } = useToast();
-  const [items, setItems] = useState<Product[]>(INITIAL_WISHLIST);
 
   const handleRemove = (productId: string) => {
     const item = items.find((p) => p.id === productId);
-    setItems((prev) => prev.filter((p) => p.id !== productId));
+    removeFromWishlist(productId);
     toastSuccess(`تمت إزالة "${item ? item.title.substring(0, 22) : ''}..." من المفضلة`);
   };
 
@@ -34,7 +32,9 @@ export default function WishlistPage() {
     for (const item of items) {
       const result = await addToCart(item, 1);
       if (!result.success) {
-        toastWarning(`تمت إضافة ${added} من ${items.length}. ${result.message || 'تعذر حفظ الصنف التالي'}`);
+        toastWarning(
+          `تمت إضافة ${added} من ${items.length}. ${result.message || 'تعذر حفظ الصنف التالي'}`
+        );
         return;
       }
       added += 1;
@@ -45,6 +45,8 @@ export default function WishlistPage() {
   return (
     <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
       <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 md:py-7 pb-24 text-right space-y-5">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'المفضلة' }]} />
+
         {/* Heading */}
         <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--brand-border)]">
           <div>
@@ -59,43 +61,30 @@ export default function WishlistPage() {
               )}
             </div>
             <p className="text-[13px] text-[var(--brand-muted)] m-0 mt-1">
-              المنتجات المحفوظة لتسوقها لاحقاً ضمن طلب واحد.
+              المنتجات المحفوظة لتسوقها لاحقاً.
             </p>
           </div>
 
-          {items.length > 0 ? (
-            <Link
-              href="/explore"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[13px] font-bold text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] hover:border-[var(--brand-primary)] transition-colors no-underline"
-            >
-              <span>متابعة التسوّق</span>
-              <IconChevronLeft size={14} aria-hidden="true" />
-            </Link>
-          ) : (
-            <Link
-              href="/account"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[13px] font-bold text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] hover:border-[var(--brand-primary)] transition-colors no-underline"
-            >
-              <IconChevronLeft size={14} className="rotate-180" aria-hidden="true" />
-              <span>العودة لحسابي</span>
-            </Link>
+          {items.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={clearWishlist}>
+              إفراغ المفضلة
+            </Button>
           )}
         </header>
 
         {items.length > 0 ? (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-4 rounded-[var(--radius-card)] bg-[var(--brand-surface)] border border-[var(--brand-border)] gap-3 shadow-[var(--shadow-subtle)]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--brand-trust-soft)] text-[var(--brand-trust-deep)] border border-[var(--brand-trust-border)] text-xs font-bold whitespace-nowrap shrink-0">
-                  <IconShieldCheck size={14} aria-hidden="true" />
-                  <span>فحص عند الباب</span>
-                </span>
-                <span className="text-xs sm:text-[13px] text-[var(--brand-muted)] font-medium">
-                  تُجمع اختياراتك في شحنة واحدة مع حق المعاينة قبل الاستلام.
-                </span>
-              </div>
+              <span className="text-xs sm:text-[13px] text-[var(--brand-muted)] font-medium">
+                تُضاف المنتجات المختارة مباشرة إلى سلة مشترياتك بضغطة واحدة.
+              </span>
 
-              <Button variant="primary" size="md" onClick={handleAddAllToCart} className="whitespace-nowrap">
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleAddAllToCart}
+                className="whitespace-nowrap"
+              >
                 <IconShoppingBag size={16} aria-hidden="true" />
                 <span>نقل الكل إلى السلة ({items.length})</span>
               </Button>
@@ -121,7 +110,10 @@ export default function WishlistPage() {
               <IconHeart size={24} aria-hidden="true" />
             </div>
 
-            <h2 id="favorites-empty-title" className="font-alexandria text-lg font-bold text-[var(--brand-dark)] m-0">
+            <h2
+              id="favorites-empty-title"
+              className="font-alexandria text-lg font-bold text-[var(--brand-dark)] m-0"
+            >
               المفضلة فارغة حالياً
             </h2>
 
@@ -139,9 +131,9 @@ export default function WishlistPage() {
               </Link>
               <Link
                 href="/"
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] hover:bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-dark)] text-[13px] font-bold transition-colors no-underline"
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-dark)] text-[13px] font-bold hover:border-[var(--brand-primary)] transition-colors no-underline"
               >
-                <span>الرئيسية</span>
+                الرئيسية
               </Link>
             </div>
           </section>

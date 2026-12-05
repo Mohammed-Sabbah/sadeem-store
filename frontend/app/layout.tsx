@@ -3,6 +3,7 @@ import './globals.css';
 import './tokens.css';
 import { CartProvider } from '@/context/CartContext';
 import { AuthProvider } from '@/context/AuthContext';
+import { WishlistProvider } from '@/context/WishlistContext';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { ToastProvider } from '@/components/ui/toast';
 import { AppShell } from '@/components/layout/AppShell';
@@ -14,8 +15,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'سَدِيم | سوق محلي موثوق',
-  description: 'سوق محلي موثوق متعدد التجار في قطاع غزة مع طرد موحد بتوصيل 8 شيكل وحق المعاينة قبل الدفع.',
+  title: 'سَدِيم | متاجر المحافظة الوسطى',
+  description: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
 };
 
 export default function RootLayout({
@@ -28,11 +29,13 @@ export default function RootLayout({
       <body suppressHydrationWarning>
         <QueryProvider>
           <AuthProvider>
-            <CartProvider>
-              <ToastProvider>
-                <AppShell>{children}</AppShell>
-              </ToastProvider>
-            </CartProvider>
+            <WishlistProvider>
+              <CartProvider>
+                <ToastProvider>
+                  <AppShell>{children}</AppShell>
+                </ToastProvider>
+              </CartProvider>
+            </WishlistProvider>
           </AuthProvider>
         </QueryProvider>
       </body>

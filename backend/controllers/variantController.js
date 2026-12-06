@@ -10,10 +10,13 @@ const {
     getVariantId,
     hasDuplicateIds,
     getRequestVariants,
-    validateDocuments
+    validateDocuments,
+    getVariantKey
 } = require('../utils/variant');
 const { deactivateProductWithNoActiveVariants } = require("../utils/product")
 const { findProduct } = require("../services/product.service")
+const { withMongoTransaction } = require("../config/db")
+const { deleteImages } = require("../services/cloudinary.service")
 
 function getUploadedImage(req, variants, index) {
     const uploadIndex = variants
@@ -24,6 +27,7 @@ function getUploadedImage(req, variants, index) {
 }
 
 async function createVariants(req, res, next) {
+    let variantsCreated = false;
     try {
         const product = await findProduct(req, { populateCategory: true });
         if (!product) return error(res, 404, 'Product not found');
@@ -52,21 +56,27 @@ async function createVariants(req, res, next) {
                 return error(res, 409, 'A variant with these attributes already exists');
             }
 
-            const image = submitted.image ?? getUploadedImage(req, submittedVariants, index) ?? product.images[0];
+            const image = getUploadedImage(req, submittedVariants, index) ?? product.images[0];
             if (!image) {
                 return error(res, 400, 'A variant must have an image or the product must have at least one image');
             }
-            variantsToCreate.push(new Variant({
+            const variant = new Variant({
                 productId: product._id,
                 attributes: new Map(Object.entries(attributes.attributes)),
                 price: submitted.price,
                 stock: submitted.stock,
                 image,
-            }));
+            });
+            variant.variantKey = getVariantKey(attributes.attributes);
+            variantsToCreate.push(variant);
         }
 
         await validateDocuments(variantsToCreate);
-        const createdVariants = await Variant.insertMany(variantsToCreate);
+        const createdVariants = await withMongoTransaction(async (session) => {
+            const options = session ? { session } : {};
+            return Variant.insertMany(variantsToCreate, options);
+        });
+        variantsCreated = true;
 
         return success(res, 201, {
             message: 'Variants added and submitted for approval',
@@ -74,6 +84,11 @@ async function createVariants(req, res, next) {
             product: await getProductResponse(product),
         });
     } catch (err) {
+        if (!variantsCreated && Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
+            await deleteImages(req.uploadedImages).catch((cleanupError) =>
+                console.error('Failed to clean uploaded variant images:', cleanupError)
+            );
+        }
         return next(err);
     }
 }
@@ -100,18 +115,23 @@ async function updateVariants(req, res, next) {
         }
 
         const updateById = new Map(updates.map((update) => [String(getVariantId(update)), update]));
+        const replacedImageUrls = [];
         for (const variant of targetVariants) {
             const update = updateById.get(String(variant._id));
             if (update.attributes !== undefined) {
                 const result = normalizeAttributes(update.attributes, product.categoryId.variantAttributes);
                 if (result.error) return error(res, 400, result.error);
                 variant.attributes = new Map(Object.entries(result.attributes));
+                variant.variantKey = getVariantKey(result.attributes);
             }
             if (update.price !== undefined) variant.price = update.price;
             if (update.stock !== undefined) variant.stock = update.stock;
             if (update.status !== undefined) variant.status = update.status;
-            const image = update.image ?? getUploadedImage(req, updates, updates.indexOf(update));
-            if (image !== undefined) variant.image = image;
+            const image = getUploadedImage(req, updates, updates.indexOf(update));
+            if (image !== undefined && image !== variant.image) {
+                replacedImageUrls.push(variant.image);
+                variant.image = image;
+            }
         }
 
         for (const variant of targetVariants) {
@@ -121,7 +141,51 @@ async function updateVariants(req, res, next) {
         }
 
         await validateDocuments(targetVariants);
-        await Promise.all(targetVariants.map((variant) => variant.save()));
+        await withMongoTransaction(async (session) => {
+            const options = session ? { session } : {};
+            for (const variant of targetVariants) {
+                const originalVariant = activeVariants.find((item) => String(item._id) === String(variant._id));
+                const setFields = {};
+                if (variant.isModified('price')) setFields.price = variant.price;
+                if (variant.isModified('attributes')) setFields.attributes = variant.attributes;
+                if (variant.isModified('variantKey')) setFields.variantKey = variant.variantKey;
+                if (variant.isModified('status')) setFields.status = variant.status;
+                if (variant.isModified('image')) setFields.image = variant.image;
+
+                const stockUpdate = variant.isModified('stock');
+                if (stockUpdate) {
+                    setFields.stock = variant.stock;
+                }
+
+                const filter = {
+                    _id: variant._id,
+                    productId: product._id,
+                    isDeleted: false,
+                    ...(stockUpdate && { stock: originalVariant.stock }),
+                };
+                const updated = await Variant.findOneAndUpdate(
+                    filter,
+                    { $set: setFields },
+                    { ...options, new: true, runValidators: true }
+                );
+                if (!updated) {
+                    throw error(stockUpdate
+                        ? 'Stock changed concurrently. Refresh and try again.'
+                        : 'Variant not found');
+                }
+                Object.assign(variant, updated.toObject());
+            }
+        });
+        const removedImages = [...new Set(replacedImageUrls.filter((url) =>
+            typeof url === 'string' &&
+            url &&
+            !targetVariants.some((variant) => variant.image === url)
+        ))];
+        if (removedImages.length) {
+            await deleteImages(removedImages).catch((cleanupError) =>
+                console.error('Failed to delete replaced variant images:', cleanupError)
+            );
+        }
         if (updates.some((update) => update.status === STATUS.IN_ACTIVE)) {
             await deactivateProductWithNoActiveVariants(product);
         }
@@ -132,6 +196,11 @@ async function updateVariants(req, res, next) {
             product: await getProductResponse(product),
         });
     } catch (err) {
+        if (Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
+            await deleteImages(req.uploadedImages).catch((cleanupError) =>
+                console.error('Failed to clean uploaded variant images:', cleanupError)
+            );
+        }
         return next(err);
     }
 }
@@ -206,19 +275,24 @@ async function deleteVariants(req, res, next) {
         const variantsToDelete = uniqueIds
             .map((id) => variantById.get(id))
             .filter((variant) => !variant.isDeleted);
+        const deletedImageUrls = variantsToDelete.map((variant) => variant.image).filter(Boolean);
         for (const variant of variantsToDelete) {
             variant.image = '';
             variant.isDeleted = true;
         }
         await validateDocuments(variantsToDelete);
-        await Promise.all(variantsToDelete.map((variant) => variant.save()));
+        await withMongoTransaction(async (session) => {
+            await Promise.all(variantsToDelete.map((variant) => variant.save({ session })));
+        });
         if (variantsToDelete.length > 0) {
             await deactivateProductWithNoActiveVariants(product);
         }
 
         await product.populate('categoryId', 'title slug variantAttributes');
         await product.populate({ path: 'storeId', select: 'name' });
-
+        if (variantsToDelete.length > 0) {
+            await deleteImages(deletedImageUrls);
+        }
         return success(res, 200, {
             message: variantsToDelete.length === 1
                 ? 'Variant deleted successfully'

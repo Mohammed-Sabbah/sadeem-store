@@ -36,16 +36,25 @@ const validateCreateOrder = [
         return true;
     }),
 
-    // body("ownerId")
-    //     .isMongoId()
-    //     .withMessage("Cart owner is required"),
-    // body("cartRevision")
-    //     .isInt({ min: 0 })
-    //     .custom(value => typeof value === "number")
-    //     .withMessage("Cart revision is required"),
-    // body("expectedSubtotal")
-    //     .custom(value => typeof value === "number" && Number.isFinite(value) && value >= 0)
-    //     .withMessage("Confirmed subtotal is required"),
+    body("ownerId")
+        .exists()
+        .withMessage("Cart owner is required")
+        .bail()
+        .isMongoId()
+        .withMessage("Cart owner is required"),
+    body("cartRevision")
+        .exists()
+        .withMessage("Cart revision is required")
+        .bail()
+        .isInt({ min: 0 })
+        .custom(value => typeof value === "number")
+        .withMessage("Cart revision is required"),
+    body("expectedSubtotal")
+        .exists()
+        .withMessage("Confirmed subtotal is required")
+        .bail()
+        .custom(value => typeof value === "number" && Number.isFinite(value) && value >= 0)
+        .withMessage("Confirmed subtotal must be a non-negative number"),
 
     body("items")
         .isArray({ min: 1, max: 50 })

@@ -72,8 +72,8 @@ async function getCategoryBySlug(req, res, next) {
 
 async function createCategory(req, res, next) {
     try {
-        const { title, slug: customSlug, icon, order, topCategoryId, allowedOptions, variantAttributes } = req.body;
-        const slug = customSlug ? slugify(customSlug) : slugify(title);
+        const { title, variantAttributes } = req.body;
+        const slug = slugify(title);
 
         const existingCategory = await Category.findOne({ slug });
         if (existingCategory) {
@@ -83,10 +83,6 @@ async function createCategory(req, res, next) {
         const category = await Category.create({
             title,
             slug,
-            icon: icon || '',
-            order: order || 0,
-            topCategoryId: topCategoryId || null,
-            allowedOptions: allowedOptions || [],
             variantAttributes: variantAttributes || [],
             isActive: true,
         });
@@ -103,15 +99,10 @@ async function createCategory(req, res, next) {
 async function updateCategory(req, res, next) {
     try {
         const { id } = req.params;
-        const { title, slug: customSlug, icon, order, topCategoryId, allowedOptions, variantAttributes, isActive } = req.body;
+        const { title, variantAttributes, isActive } = req.body;
         const updates = {};
 
         if (title !== undefined) updates.title = title;
-        if (customSlug !== undefined) updates.slug = slugify(customSlug);
-        if (icon !== undefined) updates.icon = icon;
-        if (order !== undefined) updates.order = order;
-        if (topCategoryId !== undefined) updates.topCategoryId = topCategoryId;
-        if (allowedOptions !== undefined) updates.allowedOptions = allowedOptions;
         if (isActive !== undefined) updates.isActive = isActive;
 
         if (variantAttributes !== undefined) {

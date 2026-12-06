@@ -53,6 +53,14 @@ const deleteImages = async (imageUrls) => {
             continue;
         }
 
+        const [productReference, variantReference] = await Promise.all([
+            Product.exists({ images: imageUrl, isDeleted: false }),
+            Variant.exists({ image: imageUrl, isDeleted: false }),
+        ]);
+        if (productReference || variantReference) {
+            continue;
+        }
+
         await deleteImage(publicId);
     }
 }

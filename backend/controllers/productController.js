@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Variant = require('../models/Variant');
 const { APPROVE_STATUS, ROLE, STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { deleteImages } = require('../services/cloudinary.service');
 
 const {
     getProductResponse,
@@ -31,6 +32,7 @@ const publicVariantFilter = {
     isDeleted: false,
     status: STATUS.ACTIVE,
     approveStatus: APPROVE_STATUS.APPROVED,
+    stock: { $gt: 0 },
 };
 
 async function getEligiblePublicStoreIds(requestedStoreId) {
@@ -55,6 +57,12 @@ async function getEligiblePublicStoreIds(requestedStoreId) {
 
 async function getPublicProducts(req, res, next) {
     try {
+        const page = Number.isSafeInteger(Number(req.query.page)) && Number(req.query.page) > 0
+            ? Number(req.query.page)
+            : 1;
+        const limit = Number.isSafeInteger(Number(req.query.limit)) && Number(req.query.limit) > 0
+            ? Math.min(Number(req.query.limit), 100)
+            : 20;
         const [activeProductIds, activeStoreIds, activeCategoryIds] = await Promise.all([
             Variant.distinct('productId', publicVariantFilter),
             getEligiblePublicStoreIds(req.query.storeId),
@@ -70,7 +78,8 @@ async function getPublicProducts(req, res, next) {
                 : { $in: activeCategoryIds },
         };
 
-        const products = await Product.find(filter)
+        const [products, total] = await Promise.all([
+            Product.find(filter)
             .populate({
                 path: 'categoryId',
                 select: 'title slug variantAttributes',
@@ -81,10 +90,22 @@ async function getPublicProducts(req, res, next) {
                 select: 'name logo address status approveStatus isDeleted',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             })
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit),
+            Product.countDocuments(filter),
+        ]);
         return success(res, 200, {
-            products: await getProductsWithVariants(products),
-            count: products.length,
+            products: await getProductsWithVariants(products, publicVariantFilter),
+            count: total,
+            pagination: {
+                page,
+                limit,
+                total,
+                pages: Math.ceil(total / limit),
+                hasNextPage: page * limit < total,
+                hasPrevPage: page > 1,
+            },
         });
     } catch (err) {
         return next(err);
@@ -126,7 +147,7 @@ async function getPublicProduct(req, res, next) {
             return error(res, 404, 'Product not found');
         }
 
-        const publicProduct = await getProductResponse(product);
+        const publicProduct = await getProductResponse(product, publicVariantFilter);
 
         return success(res, 200, { product: publicProduct });
     } catch (err) {
@@ -187,6 +208,7 @@ async function getAdminProductById(req, res, next) {
 
 
 async function createProduct(req, res, next) {
+    let productCreated = false;
     try {
         const { title, description, price, stock, variants } = req.body || {}
         const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
@@ -194,7 +216,12 @@ async function createProduct(req, res, next) {
             return error(res, 400, 'Select an active category');
         }
 
-        const images = req.body.images || [];
+        const images = Array.isArray(req.uploadedImages)
+            ? req.uploadedImages
+            : [];
+        if (!images.length) {
+            return error(res, 400, 'At least one product image is required');
+        }
 
         const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
 
@@ -217,17 +244,24 @@ async function createProduct(req, res, next) {
             categoryId: category._id,
             images,
         }, variantsToCreate);
+        productCreated = true;
 
         return success(res, 201, {
             message: 'Product created.',
             product: await getProductResponse(product),
         });
     } catch (err) {
+        if (!productCreated && Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
+            await deleteImages(req.uploadedImages).catch((cleanupError) =>
+                console.error('Failed to clean uploaded product images:', cleanupError)
+            );
+        }
         return next(err);
     }
 }
 
 async function updateProduct(req, res, next) {
+    let productUpdated = false;
     try {
         const product = await Product.findOne({
             _id: req.params.id,
@@ -246,13 +280,6 @@ async function updateProduct(req, res, next) {
         }
         if (req.body.status !== undefined) {
             product.status = req.body.status;
-        }
-        if (
-            req.body.status !== undefined &&
-            req.body.existingImages === undefined &&
-            req.body.images === undefined
-        ) {
-            req.body.existingImages = product.images;
         }
 
         // if Category has Changed.
@@ -276,12 +303,18 @@ async function updateProduct(req, res, next) {
         }
 
         const updatedProduct = await productService.updateProduct(product, req.body);
+        productUpdated = true;
 
         return success(res, 200, {
             message: 'Product updated successfully',
             product: await getProductResponse(updatedProduct),
         });
     } catch (err) {
+        if (!productUpdated && Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
+            await deleteImages(req.uploadedImages).catch((cleanupError) =>
+                console.error('Failed to clean uploaded product images:', cleanupError)
+            );
+        }
         return next(err);
     }
 }
@@ -301,7 +334,7 @@ async function updateProductApproval(req, res, next) {
                 $set: {
                     approveStatus: req.body.approveStatus,
                     rejectReason: req.body.approveStatus === APPROVE_STATUS.REJECTED
-                        ? req.body.rejectReason.trim()
+                        ? req.body.reason.trim()
                         : '',
                 },
             },

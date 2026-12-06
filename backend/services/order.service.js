@@ -4,6 +4,7 @@ const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Store = require("../models/Store")
 const User = require("../models/User")
+const Category = require("../models/Category")
 const OrderGroup = require("../models/OrderGroup.model")
 const error = require("../utils/error");
 const {
@@ -65,6 +66,14 @@ const validateOrderItems = async (items, session) => {
                 throw error("Invalid Order Items");
             }
 
+            const category = await Category.findOne({
+                _id: product.categoryId,
+                isActive: true,
+            }).session(session);
+            if (!category) {
+                throw error("Invalid Order Items");
+            }
+
             // 4. Validate stock
             if (variant.stock < quantity) {
                 throw error("Insufficient Stock");
@@ -74,6 +83,11 @@ const validateOrderItems = async (items, session) => {
                 productId: product._id,
                 variantId: variant._id,
                 productTitle: product.title,
+                variantDetails: JSON.stringify(
+                    variant.attributes instanceof Map
+                        ? Object.fromEntries(Array.from(variant.attributes.entries()))
+                        : (variant.attributes || {})
+                ),
                 storeId: product.storeId,
                 image: variant.image,
                 quantity,
@@ -525,15 +539,18 @@ const listOrder = async ({ orderId, actor, storeId }) => {
 };
 
 const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod }) => {
-    // assertOwner(userId, ownerId);
+    assertOwner(userId, ownerId);
     const session = await mongoose.startSession()
     try {
         let createdOrderGroup;
         let createdOrders;
         await session.withTransaction(async () => {
-            // await consumeCart(userId, items, cartRevision, session);
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
+            if (expectedSubtotal !== undefined &&
+                (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
+                throw error("Cart changed. Refresh and confirm your order again.", 409);
+            }
 
             // create the order group
             const [orderGroup] = await OrderGroup.create(
@@ -571,6 +588,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
 
             // decrease variants stock
             await decreaseVariantsStock(orderItems, session)
+            await consumeCart(userId, orderItems, cartRevision, session)
 
             createdOrderGroup = orderGroup
             createdOrders = subOrders

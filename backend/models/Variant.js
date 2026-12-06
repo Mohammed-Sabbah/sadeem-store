@@ -52,6 +52,11 @@ const variantSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        variantKey: {
+            type: String,
+            default: '',
+            trim: true,
+        },
     },
     {
         versionKey: false,
@@ -60,5 +65,24 @@ const variantSchema = new mongoose.Schema(
 );
 
 variantSchema.index({ productId: 1, isDeleted: 1 });
+variantSchema.index({ productId: 1, status: 1, approveStatus: 1, isDeleted: 1, stock: 1 });
+variantSchema.index(
+    { productId: 1, variantKey: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { isDeleted: false, variantKey: { $type: 'string', $ne: '' } },
+    }
+);
+
+variantSchema.pre('validate', function setVariantKey() {
+    const entries = this.attributes instanceof Map
+        ? Array.from(this.attributes.entries())
+        : Object.entries(this.attributes || {});
+    this.variantKey = entries
+        .map(([name, value]) => [String(name).trim().toLowerCase(), value])
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([name, value]) => JSON.stringify([name, value]))
+        .join('|');
+});
 
 module.exports = mongoose.model('Variant', variantSchema);

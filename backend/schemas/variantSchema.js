@@ -129,6 +129,9 @@ const validateCreateVariant = [
         if (files.length > withoutImageUrl) {
             throw new Error('Provide no more than one uploaded image per variant without an image URL');
         }
+        if (variants.some((variant) => variant.image !== undefined)) {
+            throw new Error('Variant images must be uploaded through the server');
+        }
         return true;
     }),
     body('*.image')

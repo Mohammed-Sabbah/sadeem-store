@@ -24,12 +24,12 @@ function toProductResponse(product, variants = product.variants || []) {
     };
 }
 
-async function getProductResponse(product) {
-    const variants = await Variant.find({ productId: product._id });
+async function getProductResponse(product, variantFilter = {}) {
+    const variants = await Variant.find({ productId: product._id, ...variantFilter });
     return toProductResponse(product, variants);
 }
 
-async function getProductsWithVariants(products) {
+async function getProductsWithVariants(products, variantFilter = {}) {
     if (products.length === 0) return [];
 
     const productsIdsThatHaveVariants =
@@ -37,6 +37,7 @@ async function getProductsWithVariants(products) {
 
     const variants = await Variant.find({
         productId: { $in: productsIdsThatHaveVariants },
+        ...variantFilter,
     }).sort({ createdAt: 1, _id: 1 });
 
     const variantsByProduct = new Map();

@@ -3,6 +3,7 @@ const Variant = require("../models/Variant")
 const { withMongoTransaction } = require("../config/db")
 const { deleteProductWithVariantsImages, deleteImages } = require("./cloudinary.service")
 const { validateNewProductImages } = require("../utils/images")
+const { getVariantKey } = require("../utils/variant")
 
 const findProduct = async (req, { populateCategory = false } = {}) => {
     const filter = { _id: req.params.id, storeId: req.store._id, isDeleted: false };
@@ -25,6 +26,7 @@ const createProductWithVariants = async (productData, variantsData) => {
             ...variant,
             attributes: new Map(Object.entries(variant.attributes || {})),
             productId: product._id,
+            variantKey: getVariantKey(variant.attributes || {}),
         }))
 
         await Variant.insertMany(variants, options)
@@ -49,8 +51,8 @@ const updateProduct = async (product, updates) => {
     if (description !== undefined) product.description = description;
     if (categoryId !== undefined) product.categoryId = categoryId;
 
-    if (Array.isArray(totalImages) && totalImages.length > 0) {
-        product.images = totalImages || [];
+    if (Array.isArray(totalImages)) {
+        product.images = totalImages;
     }
 
     await product.save();
@@ -91,7 +93,7 @@ const deleteProductWithVariants = async (productId, storeId) => {
             );
 
             await Variant.updateMany(
-                { productId, storeId },
+                { productId, isDeleted: { $ne: true } },
                 { $set: { isDeleted: true, image: "" } },
                 options
             );

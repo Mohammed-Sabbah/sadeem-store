@@ -63,4 +63,7 @@ const productSchema = new mongoose.Schema(
     }
 );
 
+productSchema.index({ isDeleted: 1, status: 1, approveStatus: 1, storeId: 1, categoryId: 1, createdAt: -1 });
+productSchema.index({ storeId: 1, isDeleted: 1, createdAt: -1 });
+
 module.exports = mongoose.model('Product', productSchema);

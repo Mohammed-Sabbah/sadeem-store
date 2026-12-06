@@ -341,6 +341,8 @@ const validateCancelOrderItemStatus = [
         .bail()
         .isMongoId()
         .withMessage("Invalid Variant ID"),
+
+    validateRequest,
 ];
 
 

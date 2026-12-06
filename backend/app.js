@@ -7,15 +7,96 @@ const notFound = require('./middleware/notFound');
 
 const app = express();
 
+if (process.env.TRUST_PROXY !== undefined) {
+  const rawTrustProxy = process.env.TRUST_PROXY.trim();
+  const trustProxy = rawTrustProxy === 'true'
+    ? 1
+    : rawTrustProxy === 'false'
+      ? false
+      : /^\d+$/.test(rawTrustProxy)
+        ? Number(rawTrustProxy)
+        : rawTrustProxy;
+  app.set('trust proxy', trustProxy);
+} else if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+const allowedOrigins = new Set(
+  [
+    process.env.WEBSITE_URL,
+    process.env.CORS_ALLOWED_ORIGINS,
+  ].filter(Boolean)
+   .flatMap((value) => value.split(','))
+   .map((value) => value.trim().replace(/\/$/, ''))
+   .filter(Boolean)
+);
+
+if (allowedOrigins.size === 0) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('WEBSITE_URL or CORS_ALLOWED_ORIGINS must be configured in production');
+  }
+  allowedOrigins.add('http://localhost:3000');
+}
+
 app.use(
   cors({
-    origin: true,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.has(origin.replace(/\/$/, ''))) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+app.use((req, res, next) => {
+  const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+  if (!mutatingMethods.has(req.method)) {
+    return next();
+  }
+
+  if (req.headers['sec-fetch-site'] === 'cross-site') {
+    return res.status(403).json({
+      status: 'fail',
+      msg: 'Origin is not allowed',
+    });
+  }
+
+  const origin = req.headers.origin;
+  if (origin) {
+    if (!allowedOrigins.has(origin.replace(/\/$/, ''))) {
+      return res.status(403).json({
+        status: 'fail',
+        msg: 'Origin is not allowed',
+      });
+    }
+    return next();
+  }
+
+  const referer = req.headers.referer;
+  if (referer) {
+    try {
+      const refererOrigin = new URL(referer).origin.replace(/\/$/, '');
+      if (!allowedOrigins.has(refererOrigin)) {
+        return res.status(403).json({
+          status: 'fail',
+          msg: 'Origin is not allowed',
+        });
+      }
+    } catch {
+      return res.status(403).json({
+        status: 'fail',
+        msg: 'Origin is not allowed',
+      });
+    }
+  }
+
+  return next();
+});
 
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require("./routes/user.route")

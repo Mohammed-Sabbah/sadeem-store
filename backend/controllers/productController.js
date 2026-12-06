@@ -1,7 +1,9 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
+const Store = require('../models/Store');
+const User = require('../models/User');
 const Variant = require('../models/Variant');
-const { APPROVE_STATUS, STATUS } = require('../constants/enums');
+const { APPROVE_STATUS, ROLE, STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 
 const {
@@ -31,16 +33,42 @@ const publicVariantFilter = {
     approveStatus: APPROVE_STATUS.APPROVED,
 };
 
+async function getEligiblePublicStoreIds(requestedStoreId) {
+    const storeQuery = {
+        status: STATUS.ACTIVE,
+        approveStatus: APPROVE_STATUS.APPROVED,
+        isDeleted: false,
+    };
+    if (requestedStoreId) {
+        storeQuery._id = requestedStoreId;
+    }
+
+    const activeSellers = await User.find({
+        role: ROLE.SELLER,
+        status: STATUS.ACTIVE,
+        isDeleted: false,
+    }).distinct('_id');
+
+    storeQuery.ownerId = { $in: activeSellers };
+    return Store.find(storeQuery).distinct('_id');
+}
+
 async function getPublicProducts(req, res, next) {
     try {
-        const activeProductIds = await Variant.distinct('productId', publicVariantFilter);
-        const filter = { ...publicProductFilter, _id: { $in: activeProductIds } };
-        if (req.query.categoryId) {
-            filter.categoryId = req.query.categoryId;
-        }
-        if (req.query.storeId) {
-            filter.storeId = req.query.storeId;
-        }
+        const [activeProductIds, activeStoreIds, activeCategoryIds] = await Promise.all([
+            Variant.distinct('productId', publicVariantFilter),
+            getEligiblePublicStoreIds(req.query.storeId),
+            Category.find({ isActive: true }).distinct('_id'),
+        ]);
+
+        const filter = {
+            ...publicProductFilter,
+            _id: { $in: activeProductIds },
+            storeId: { $in: activeStoreIds },
+            categoryId: req.query.categoryId
+                ? { $in: activeCategoryIds.filter((id) => String(id) === String(req.query.categoryId)) }
+                : { $in: activeCategoryIds },
+        };
 
         const products = await Product.find(filter)
             .populate({
@@ -80,11 +108,21 @@ async function getPublicProduct(req, res, next) {
             })
             .populate({
                 path: 'storeId',
-                select: 'name logo address status approveStatus isDeleted',
+                select: 'name logo address status approveStatus isDeleted ownerId',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             });
 
         if (!product || !product.storeId || !product.categoryId) {
+            return error(res, 404, 'Product not found');
+        }
+
+        const activeOwner = await User.exists({
+            _id: product.storeId.ownerId,
+            role: ROLE.SELLER,
+            status: STATUS.ACTIVE,
+            isDeleted: false,
+        });
+        if (!activeOwner) {
             return error(res, 404, 'Product not found');
         }
 

@@ -1,3 +1,4 @@
+const mongoose = require("mongoose")
 const { TRANSACTION_STATUS, TRANSACTION_TYPE } = require("../constants/enums")
 const Transaction = require("../models/Transaction.model")
 const error = require("../utils/error")
@@ -90,7 +91,8 @@ async function cancelTransaction({ userId, transactionId }) {
                 throw error("cant cancel this transaction")
 
             if (transaction.type === TRANSACTION_TYPE.WITHDRAWAL) {
-                // increase Wallet Balance
+                // Lazy-require to avoid circular dependency with walletService.
+                const { increaseWalletBalance } = require("./walletService");
                 await increaseWalletBalance({
                     userId,
                     walletId: transaction.walletId,

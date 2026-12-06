@@ -1,5 +1,29 @@
 const rateLimit = require('express-rate-limit');
 const { error } = require('../utils/responses');
+const { normalizePalestinianPhone } = require('../utils/phone');
+
+function getAuthIdentifier(req) {
+    const rawIdentifier = req.body?.identifier
+        ?? req.body?.email
+        ?? req.body?.phoneNumber
+        ?? req.body?.user?.phoneNumber
+        ?? req.body?.user?.email;
+
+    if (typeof rawIdentifier !== 'string') {
+        return '';
+    }
+
+    const trimmed = rawIdentifier.trim();
+    if (!trimmed) {
+        return '';
+    }
+
+    if (trimmed.includes('@')) {
+        return trimmed.toLowerCase();
+    }
+
+    return normalizePalestinianPhone(trimmed) || trimmed.toLowerCase();
+}
 
 /**
  * محدد معدل الطلبات العام للعمليات العادية
@@ -16,7 +40,25 @@ const apiLimiter = rateLimit({
 });
 
 /**
- * محدد معدل الطلبات لمسارات المصادقة والتسجيل
+ * محدد معدل الطلبات لتسجيل الحسابات الجديدة
+ * 10 طلبات لكل 15 دقيقة
+ */
+const registerLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+        const identifier = getAuthIdentifier(req);
+        return identifier ? `register:${req.ip}:${identifier}` : `register:${req.ip}`;
+    },
+    handler: (req, res) => {
+        return error(res, 429, 'محاولات تسجيل متكررة، يرجى الانتظار قليلاً والمحاولة مجدداً');
+    },
+});
+
+/**
+ * محدد معدل الطلبات لمسارات المصادقة وتغيير كلمة المرور
  * 25 طلب لكل 15 دقيقة
  */
 const authLimiter = rateLimit({
@@ -24,13 +66,36 @@ const authLimiter = rateLimit({
     max: 25,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: (req) => {
+        const identifier = getAuthIdentifier(req);
+        return identifier ? `auth:${req.ip}:${identifier}` : `auth:${req.ip}`;
+    },
     handler: (req, res) => {
-        return error(res, 429, 'محاولات دخول أو تسجيل متكررة، يرجى الانتظار بضع دقائق للحماية');
+        return error(res, 429, 'محاولات دخول متكررة، يرجى الانتظار بضع دقائق للحماية');
     },
 });
 
 /**
- * محدد صارم جداً لطلب كود التحقق واستعادة كلمة المرور
+ * محدد فشل تسجيل الدخول على مستوى الحساب (يمنع هجمات التوزيع عبر عدة عناوين IP)
+ * 10 محاولات فاشلة لكل 15 دقيقة لكل بريد/رقم هاتف
+ */
+const loginAccountLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+        const identifier = getAuthIdentifier(req);
+        return identifier ? `login-account:${identifier}` : `login-account:${req.ip}`;
+    },
+    handler: (req, res) => {
+        return error(res, 429, 'تم تجاوز عدد محاولات تسجيل الدخول الفاشلة، حاول مجدداً بعد 15 دقيقة');
+    },
+});
+
+/**
+ * محدد صارم جداً لطلب كود التحقق واستعادة كلمة المرور وتفعيل الهاتف
  * 5 طلبات لكل 15 دقيقة لمنع هجمات التخمين والـ Brute Force
  */
 const passwordResetLimiter = rateLimit({
@@ -38,13 +103,22 @@ const passwordResetLimiter = rateLimit({
     max: 5,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: (req) => {
+        const identifier = getAuthIdentifier(req);
+        const resetCookie = req.cookies?.passwordResetToken || req.cookies?.phoneVerificationToken;
+        if (identifier) return `otp:${req.ip}:${identifier}`;
+        if (resetCookie) return `otp:${req.ip}:${resetCookie.slice(0, 16)}`;
+        return `otp:${req.ip}`;
+    },
     handler: (req, res) => {
-        return error(res, 429, 'تم تجاوز الحد المسموح لطلب أكواد التحقق، حاول بعد 15 دقيقة');
+        return error(res, 429, 'تم تجاوز الحد المسموح لطلب أو التحقق من الأكواد، حاول بعد 15 دقيقة');
     },
 });
 
 module.exports = {
     apiLimiter,
+    registerLimiter,
     authLimiter,
+    loginAccountLimiter,
     passwordResetLimiter,
 };

@@ -3,43 +3,111 @@ const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Store = require('../models/Store');
-const Wallet = require('../models/Wallet');
 const Otp = require('../models/otp.model');
+const { OTP_PURPOSE } = Otp;
 const RefreshToken = require('../models/refreshToken.model');
 const { ROLE, STATUS, APPROVE_STATUS } = require('../constants/enums');
-const { setAuthCookies, clearAuthCookies, getCookieOptions, cookieOptions } = require('../config/cookies');
-const { issueAccessToken, issueRefreshToken, verifyToken, hashRefreshToken, createSession } = require('../utils/token');
-const { generateOtp, sendEmail } = require('../utils/email');
+const {
+    setAuthCookies,
+    clearAuthCookies,
+    getCookieOptions,
+    passwordResetCookieOptions,
+    phoneVerificationCookieOptions,
+} = require('../config/cookies');
+const {
+    issueAccessToken,
+    issueRefreshToken,
+    verifyToken,
+    hashRefreshToken,
+    createSession,
+    revokeRefreshFamiliesForUser,
+    revokeRefreshFamily,
+} = require('../utils/token');
+const { generateOtp, sendOtpSms } = require('../utils/sms');
 const { success, error } = require('../utils/responses');
-const { sanitizeUser } = require("../utils/user")
-const { withMongoTransaction } = require("../config/db")
-const { createUserWithWallet, checkRegistrationConflicts } = require("../services/user.service")
+const { sanitizeUser } = require('../utils/user');
+const { withMongoTransaction } = require('../config/db');
+const { createUserWithWallet, checkRegistrationConflicts } = require('../services/user.service');
+const { getSellerEligibility } = require('../middleware/auth');
 
+const OTP_TTL_MS = 10 * 60 * 1000;
+const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO6x6B5nQfX6hX0hM5q7N1J0i6K0k6R2a';
+
+async function upsertOtpAndSendSms({ user, purpose, phoneNumber, session = null }) {
+    const otp = generateOtp();
+    const hashedOtp = await bcrypt.hash(otp, 10);
+    const sessionToken = crypto.randomBytes(32).toString('hex');
+    const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
+    const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+
+    await Otp.findOneAndUpdate(
+        { userId: user._id, purpose },
+        {
+            $set: {
+                purpose,
+                sentTo: phoneNumber,
+                hashedOtp,
+                sessionTokenHash,
+                resetTokenHash: null,
+                attempts: 0,
+                verified: false,
+                expiresAt,
+            },
+        },
+        {
+            upsert: true,
+            new: true,
+            setDefaultsOnInsert: true,
+            runValidators: true,
+            ...(session ? { session } : {}),
+        }
+    );
+
+    await sendOtpSms(phoneNumber, otp, purpose);
+    return sessionToken;
+}
 
 async function register(req, res, next) {
     try {
         const { name, phoneNumber, email, password, addresses } = req.body;
 
         const conflict = await checkRegistrationConflicts(email, phoneNumber);
-
         if (conflict) {
             return error(res, 409, conflict);
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
-        const user = await withMongoTransaction((session) => createUserWithWallet({
-            name,
-            phoneNumber,
-            email,
-            password: hashedPassword,
-            addresses,
-            role: ROLE.USER,
-        }, session));
+        const { user, sessionToken } = await withMongoTransaction(async (session) => {
+            const createdUser = await createUserWithWallet({
+                name,
+                phoneNumber,
+                email,
+                password: hashedPassword,
+                addresses,
+                role: ROLE.USER,
+                status: STATUS.IN_ACTIVE,
+                isPhoneVerified: false,
+            }, session);
 
-        await createSession(user, res);
+            const otpSessionToken = await upsertOtpAndSendSms({
+                user: createdUser,
+                purpose: OTP_PURPOSE.PHONE_VERIFICATION,
+                phoneNumber: createdUser.phoneNumber,
+                session,
+            });
+
+            return { user: createdUser, sessionToken: otpSessionToken };
+        });
+
+        res.cookie(
+            'phoneVerificationToken',
+            sessionToken,
+            getCookieOptions(10 * 60, phoneVerificationCookieOptions)
+        );
 
         return success(res, 201, {
-            message: 'User registered successfully',
+            message: 'User registered successfully. Please verify your phone number with the OTP sent via SMS.',
+            requiresVerification: true,
             user: sanitizeUser(user),
         });
     } catch (err) {
@@ -52,13 +120,12 @@ async function registerSeller(req, res, next) {
         const { user: userInput, store: storeInput } = req.body;
 
         const conflict = await checkRegistrationConflicts(userInput.email, userInput.phoneNumber);
-
         if (conflict) {
             return error(res, 409, conflict);
         }
 
         const hashedPassword = await bcrypt.hash(userInput.password, 12);
-        const { user: createdUser, store: createdStore } = await withMongoTransaction(async (session) => {
+        const { user: createdUser, store: createdStore, sessionToken } = await withMongoTransaction(async (session) => {
             const options = session ? { session } : {};
             const user = await createUserWithWallet(
                 {
@@ -68,7 +135,8 @@ async function registerSeller(req, res, next) {
                     password: hashedPassword,
                     addresses: userInput.addresses,
                     role: ROLE.SELLER,
-                    status: STATUS.PENDING_APPROVAL,
+                    status: STATUS.IN_ACTIVE,
+                    isPhoneVerified: false,
                 },
                 session
             );
@@ -90,11 +158,25 @@ async function registerSeller(req, res, next) {
                 options
             );
 
-            return { user, store };
+            const otpSessionToken = await upsertOtpAndSendSms({
+                user,
+                purpose: OTP_PURPOSE.PHONE_VERIFICATION,
+                phoneNumber: user.phoneNumber,
+                session,
+            });
+
+            return { user, store, sessionToken: otpSessionToken };
         });
 
+        res.cookie(
+            'phoneVerificationToken',
+            sessionToken,
+            getCookieOptions(10 * 60, phoneVerificationCookieOptions)
+        );
+
         return success(res, 201, {
-            message: 'Seller registered successfully and is pending admin approval',
+            message: 'Seller registered successfully. Please verify your phone number with the OTP sent via SMS.',
+            requiresVerification: true,
             user: sanitizeUser(createdUser),
             store: createdStore.toObject ? createdStore.toObject() : createdStore,
         });
@@ -103,41 +185,132 @@ async function registerSeller(req, res, next) {
     }
 }
 
-async function login(req, res, next) {
+async function verifyPhone(req, res, next) {
     try {
-        const { email, password } = req.body;
-        const user = await User.findOne({ email }).select('+password');
-
-        if (!user) {
-            return error(res, 401, 'Invalid credentials');
+        const sessionToken = req.cookies && req.cookies.phoneVerificationToken;
+        if (!sessionToken) {
+            return error(res, 400, 'Phone verification session is required');
         }
 
-        if (user.isDeleted) {
-            return error(res, 401, 'User account has been deleted');
+        const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
+        const otpRecord = await Otp.findOne({
+            sessionTokenHash,
+            purpose: OTP_PURPOSE.PHONE_VERIFICATION,
+            expiresAt: { $gt: new Date() },
+            verified: false,
+            attempts: { $lt: 5 },
+        }).select('+hashedOtp +sessionTokenHash');
+
+        if (!otpRecord || !otpRecord.hashedOtp) {
+            return error(res, 400, 'Invalid or expired OTP');
         }
 
-        if (user.status !== STATUS.ACTIVE) {
-            return error(res, 401, 'User account is inactive');
+        const user = await User.findById(otpRecord.userId);
+        if (!user || user.isDeleted || user.isPhoneVerified || user.status !== STATUS.IN_ACTIVE) {
+            return error(res, 400, 'Invalid or expired OTP');
         }
+
+        const isOtpValid = await bcrypt.compare(req.body.otp, otpRecord.hashedOtp);
+        if (!isOtpValid) {
+            await Otp.updateOne(
+                { _id: otpRecord._id, verified: false, attempts: { $lt: 5 } },
+                { $inc: { attempts: 1 } }
+            );
+            return error(res, 400, 'Invalid or expired OTP');
+        }
+
+        const consumed = await Otp.findOneAndDelete({
+            _id: otpRecord._id,
+            sessionTokenHash,
+            purpose: OTP_PURPOSE.PHONE_VERIFICATION,
+            verified: false,
+            attempts: { $lt: 5 },
+        });
+        if (!consumed) {
+            return error(res, 400, 'Invalid or expired OTP');
+        }
+
+        user.isPhoneVerified = true;
+        user.status = user.role === ROLE.SELLER ? STATUS.PENDING_APPROVAL : STATUS.ACTIVE;
+        await user.save();
+
+        res.clearCookie('phoneVerificationToken', phoneVerificationCookieOptions);
 
         if (user.role === ROLE.SELLER) {
-            const store = await Store.findOne({ ownerId: user._id });
-            if (!store)
-                return error(res, 401, 'Store not found');
+            return success(res, 200, {
+                message: 'Phone verified successfully. Your merchant store is pending admin approval.',
+                user: sanitizeUser(user),
+            });
+        }
 
-            if (store.approveStatus === APPROVE_STATUS.PENDING) {
-                return error(res, 403, 'Your merchant store is pending admin approval');
-            }
+        await createSession(user, res);
+        return success(res, 200, {
+            message: 'Phone verified and account activated successfully',
+            user: sanitizeUser(user),
+        });
+    } catch (err) {
+        return next(err);
+    }
+}
 
-            if (store.approveStatus === APPROVE_STATUS.REJECTED) {
-                return error(res, 403, 'Your merchant store has been rejected by admin');
-            }
+async function resendVerification(req, res, next) {
+    try {
+        const { phoneNumber } = req.body;
+        const user = await User.findOne({ phoneNumber });
+        let sessionToken = crypto.randomBytes(32).toString('hex');
+
+        if (user && !user.isDeleted && !user.isPhoneVerified && user.status === STATUS.IN_ACTIVE) {
+            sessionToken = await upsertOtpAndSendSms({
+                user,
+                purpose: OTP_PURPOSE.PHONE_VERIFICATION,
+                phoneNumber: user.phoneNumber,
+            });
+        }
+
+        res.cookie(
+            'phoneVerificationToken',
+            sessionToken,
+            getCookieOptions(10 * 60, phoneVerificationCookieOptions)
+        );
+
+        return success(res, 200, {
+            message: 'If an unverified account exists with that phone number, a verification code has been sent.',
+        });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function login(req, res, next) {
+    try {
+        const { loginIdentifier, loginType, password } = req.body;
+        const user = await User.findOne({ [loginType]: loginIdentifier }).select('+password');
+
+        if (!user || user.isDeleted) {
+            await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+            return error(res, 401, 'Invalid credentials');
         }
 
         const isPasswordValid = await bcrypt.compare(password, user.password);
-
         if (!isPasswordValid) {
             return error(res, 401, 'Invalid credentials');
+        }
+
+        if (!user.isPhoneVerified && user.status === STATUS.IN_ACTIVE) {
+            return error(res, 403, 'Phone number is not verified. Please verify your OTP code.');
+        }
+
+        if (user.role === ROLE.SELLER) {
+            const eligibility = await getSellerEligibility(user._id);
+            if (!eligibility.eligible) {
+                return error(res, eligibility.statusCode, eligibility.message);
+            }
+
+            if (user.status !== STATUS.ACTIVE) {
+                return error(res, 403, 'User account is inactive');
+            }
+        } else if (user.status !== STATUS.ACTIVE) {
+            return error(res, 403, 'User account is inactive');
         }
 
         await createSession(user, res);
@@ -156,7 +329,6 @@ async function refresh(req, res, next) {
         const refreshToken = req.cookies && req.cookies.refreshToken;
 
         let payload;
-
         try {
             payload = verifyToken(refreshToken);
         } catch (err) {
@@ -200,56 +372,80 @@ async function refresh(req, res, next) {
         }
 
         const now = new Date();
-
         if (storedToken.expiresAt <= now) {
             return error(res, 401, 'Invalid or expired refresh token');
         }
 
         const user = await User.findById(payload.userId);
-
         if (!user || user.isDeleted || user.status !== STATUS.ACTIVE) {
             return error(res, 401, 'User is inactive or deleted');
         }
 
-        const accessToken = issueAccessToken(user);
+        if (user.role === ROLE.SELLER) {
+            const eligibility = await getSellerEligibility(user._id);
+            if (!eligibility.eligible) {
+                await revokeRefreshFamily(storedToken.familyId);
+                return error(res, eligibility.statusCode, eligibility.message);
+            }
+        }
+
+        const accessToken = issueAccessToken(user, storedToken.familyId);
         const nextRefresh = issueRefreshToken(user, storedToken.familyId);
         const nextPayload = verifyToken(nextRefresh.token);
-        const [replacement] = await RefreshToken.create([{
-            userId: user._id,
-            tokenHash: hashRefreshToken(nextRefresh.token),
-            jti: nextRefresh.jti,
-            familyId: nextRefresh.familyId,
-            expiresAt: new Date(nextPayload.exp * 1000),
-        }]);
+        let replacementId;
 
-        const rotation = await RefreshToken.updateOne(
-            {
-                _id: storedToken._id,
-                tokenHash,
-                revokedAt: null,
-                expiresAt: { $gt: now },
-            },
-            {
-                $set: {
-                    revokedAt: now,
-                },
-            }
-        );
+        try {
+            await withMongoTransaction(async (session) => {
+                const options = session ? { session } : {};
+                const [replacement] = await RefreshToken.create([{
+                    userId: user._id,
+                    tokenHash: hashRefreshToken(nextRefresh.token),
+                    jti: nextRefresh.jti,
+                    familyId: nextRefresh.familyId,
+                    expiresAt: new Date(nextPayload.exp * 1000),
+                }], options);
+                replacementId = replacement._id;
 
-        if (rotation.modifiedCount !== 1) {
-            await RefreshToken.deleteOne({ _id: replacement._id });
-
-            const currentToken = await RefreshToken.findById(storedToken._id);
-
-            if (currentToken && currentToken.revokedAt) {
-                await RefreshToken.updateMany(
-                    { familyId: currentToken.familyId, revokedAt: null },
-                    { $set: { revokedAt: new Date() } }
+                const rotation = await RefreshToken.updateOne(
+                    {
+                        _id: storedToken._id,
+                        tokenHash,
+                        revokedAt: null,
+                        expiresAt: { $gt: now },
+                    },
+                    { $set: { revokedAt: now } },
+                    options
                 );
+
+                if (rotation.modifiedCount !== 1) {
+                    await RefreshToken.deleteOne({ _id: replacement._id }, options);
+
+                    const currentToken = session
+                        ? await RefreshToken.findById(storedToken._id).session(session)
+                        : await RefreshToken.findById(storedToken._id);
+                    if (currentToken && currentToken.revokedAt) {
+                        const reuseError = new Error('Refresh token reuse detected');
+                        reuseError.code = 'REFRESH_TOKEN_REUSE';
+                        throw reuseError;
+                    }
+
+                    const invalidError = new Error('Invalid or expired refresh token');
+                    invalidError.code = 'REFRESH_TOKEN_INVALID';
+                    throw invalidError;
+                }
+            });
+        } catch (rotationError) {
+            if (replacementId) {
+                await RefreshToken.deleteOne({ _id: replacementId });
+            }
+            if (rotationError.code === 'REFRESH_TOKEN_REUSE') {
+                await revokeRefreshFamily(storedToken.familyId);
                 return error(res, 401, 'Refresh token reuse detected. Please log in again.');
             }
-
-            return error(res, 401, 'Invalid or expired refresh token');
+            if (rotationError.code === 'REFRESH_TOKEN_INVALID') {
+                return error(res, 401, 'Invalid or expired refresh token');
+            }
+            return next(rotationError);
         }
 
         setAuthCookies(res, accessToken, nextRefresh.token);
@@ -260,19 +456,38 @@ async function refresh(req, res, next) {
     }
 }
 
+async function revokeFamilyFromAccessToken(accessToken) {
+    if (!accessToken) {
+        return;
+    }
+
+    let payload;
+    try {
+        payload = verifyToken(accessToken);
+    } catch (verificationError) {
+        return;
+    }
+
+    if (payload.type === 'access') {
+        await revokeRefreshFamily(payload.familyId);
+    }
+}
+
 async function logout(req, res, next) {
     try {
         const refreshToken = req.cookies && req.cookies.refreshToken;
+        const accessToken = req.cookies && req.cookies.accessToken;
 
         if (refreshToken) {
             const storedToken = await RefreshToken.findOne({ tokenHash: hashRefreshToken(refreshToken) });
 
             if (storedToken) {
-                await RefreshToken.updateMany(
-                    { familyId: storedToken.familyId, revokedAt: null },
-                    { $set: { revokedAt: new Date() } }
-                );
+                await revokeRefreshFamily(storedToken.familyId);
+            } else {
+                await revokeFamilyFromAccessToken(accessToken);
             }
+        } else {
+            await revokeFamilyFromAccessToken(accessToken);
         }
 
         clearAuthCookies(res);
@@ -282,40 +497,53 @@ async function logout(req, res, next) {
     }
 }
 
-async function forgotPassword(req, res, next) {
+async function changePassword(req, res, next) {
     try {
-        const { email } = req.body;
-        const user = await User.findOne({ email });
-        const sessionToken = crypto.randomBytes(32).toString('hex');
+        const { oldPassword, newPassword } = req.body;
+        const user = await User.findById(req.user._id).select('+password');
 
-        if (user && !user.isDeleted && user.status === STATUS.ACTIVE) {
-            const otp = generateOtp();
-            const hashedOtp = await bcrypt.hash(otp, 10);
-            const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
-            const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-
-            await Otp.findOneAndUpdate(
-                { userId: user._id },
-                {
-                    $set: {
-                        sentTo: email,
-                        hashedOtp,
-                        sessionTokenHash,
-                        resetTokenHash: null,
-                        attempts: 0,
-                        verified: false,
-                        expiresAt,
-                    },
-                },
-                { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true }
-            );
-
-            await sendEmail(email, otp);
+        if (!user || user.isDeleted) {
+            return error(res, 404, 'User not found');
         }
 
-        res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60));
+        const isValid = await bcrypt.compare(oldPassword, user.password);
+        if (!isValid) {
+            return error(res, 400, 'Current password is incorrect');
+        }
+
+        user.password = await bcrypt.hash(newPassword, 12);
+        user.mustChangePassword = false;
+        await user.save();
+
+        await revokeRefreshFamiliesForUser(user._id);
+        await createSession(user, res);
+
         return success(res, 200, {
-            message: 'If an account exists with that email, a password reset code has been sent.',
+            message: 'Password changed successfully',
+            user: sanitizeUser(user),
+        });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function forgotPassword(req, res, next) {
+    try {
+        const { phoneNumber } = req.body;
+        const user = await User.findOne({ phoneNumber });
+        let sessionToken = crypto.randomBytes(32).toString('hex');
+
+        if (user && !user.isDeleted && user.status === STATUS.ACTIVE) {
+            sessionToken = await upsertOtpAndSendSms({
+                user,
+                purpose: OTP_PURPOSE.PASSWORD_RESET,
+                phoneNumber: user.phoneNumber,
+            });
+        }
+
+        res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
+        return success(res, 200, {
+            message: 'If an account exists with that phone number, a password reset code has been sent.',
         });
     } catch (err) {
         return next(err);
@@ -329,6 +557,7 @@ async function verifyOtp(req, res, next) {
         const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
         const otpRecord = await Otp.findOne({
             sessionTokenHash,
+            purpose: OTP_PURPOSE.PASSWORD_RESET,
             expiresAt: { $gt: new Date() },
             verified: false,
             attempts: { $lt: 5 },
@@ -339,13 +568,11 @@ async function verifyOtp(req, res, next) {
         }
 
         const user = await User.findById(otpRecord.userId);
-
         if (!user || user.isDeleted || user.status !== STATUS.ACTIVE) {
             return error(res, 400, 'Invalid or expired OTP');
         }
 
         const isOtpValid = await bcrypt.compare(req.body.otp, otpRecord.hashedOtp);
-
         if (!isOtpValid) {
             await Otp.updateOne(
                 { _id: otpRecord._id, verified: false, attempts: { $lt: 5 } },
@@ -360,6 +587,7 @@ async function verifyOtp(req, res, next) {
             {
                 _id: otpRecord._id,
                 sessionTokenHash,
+                purpose: OTP_PURPOSE.PASSWORD_RESET,
                 verified: false,
                 attempts: { $lt: 5 },
             },
@@ -367,7 +595,7 @@ async function verifyOtp(req, res, next) {
                 $set: {
                     verified: true,
                     resetTokenHash,
-                    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+                    expiresAt: new Date(Date.now() + OTP_TTL_MS),
                 },
                 $unset: {
                     hashedOtp: '',
@@ -381,7 +609,7 @@ async function verifyOtp(req, res, next) {
             return error(res, 400, 'Invalid or expired OTP');
         }
 
-        res.cookie('passwordResetToken', resetToken, getCookieOptions(10 * 60));
+        res.cookie('passwordResetToken', resetToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
         return success(res, 200, { message: 'OTP verified successfully' });
     } catch (err) {
         return next(err);
@@ -396,6 +624,7 @@ async function resetPassword(req, res, next) {
         const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
         const otpRecord = await Otp.findOne({
             resetTokenHash,
+            purpose: OTP_PURPOSE.PASSWORD_RESET,
             expiresAt: { $gt: new Date() },
             verified: true,
         });
@@ -405,7 +634,6 @@ async function resetPassword(req, res, next) {
         }
 
         const user = await User.findById(otpRecord.userId);
-
         if (!user || user.isDeleted || user.status !== STATUS.ACTIVE) {
             await Otp.deleteOne({ _id: otpRecord._id });
             return error(res, 400, 'Invalid or expired reset token');
@@ -414,6 +642,7 @@ async function resetPassword(req, res, next) {
         const consumedRecord = await Otp.findOneAndDelete({
             _id: otpRecord._id,
             resetTokenHash,
+            purpose: OTP_PURPOSE.PASSWORD_RESET,
             expiresAt: { $gt: new Date() },
             verified: true,
         });
@@ -423,8 +652,10 @@ async function resetPassword(req, res, next) {
         }
 
         user.password = await bcrypt.hash(password, 12);
+        user.mustChangePassword = false;
         await user.save();
-        res.clearCookie('passwordResetToken', cookieOptions);
+        await revokeRefreshFamiliesForUser(user._id);
+        res.clearCookie('passwordResetToken', passwordResetCookieOptions);
 
         return success(res, 200, { message: 'Password reset successful' });
     } catch (err) {
@@ -435,9 +666,12 @@ async function resetPassword(req, res, next) {
 module.exports = {
     register,
     registerSeller,
+    verifyPhone,
+    resendVerification,
     login,
     refresh,
     logout,
+    changePassword,
     forgotPassword,
     verifyOtp,
     resetPassword,

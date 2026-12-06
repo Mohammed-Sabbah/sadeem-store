@@ -9,7 +9,11 @@ function errorHandler(err, req, res, next) {
     if (err.code === 11000) {
         const keyPattern = err.keyPattern || {};
         let message = 'القيمة المدخلة مكررة وموجودة مسبقاً في النظام.';
-        if (keyPattern.sku) {
+        if (keyPattern.email) {
+            message = 'Email already exists';
+        } else if (keyPattern.phoneNumber) {
+            message = 'Phone number already exists';
+        } else if (keyPattern.sku) {
             message = 'رمز الصنف (SKU) مستخدم مسبقاً في متجرك. يرجى اختيار رمز آخر.';
         } else if (keyPattern.attrKey) {
             message = 'هذه التركيبة من المقاسات أو الخصائص مسجلة مسبقاً لهذا المنتج.';

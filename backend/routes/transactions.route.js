@@ -19,6 +19,7 @@ router.use(authenticate)
 
 // Get User Transactions
 router.get('/user',
+    authorize(ROLE.USER),
     validateHistory,
     getTransactions
 );

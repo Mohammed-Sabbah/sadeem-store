@@ -179,7 +179,7 @@ const getDeliveryPickupLocations = (orders) => {
 
 const validateDriver = async (driverId, session) => {
     const driver = await User.findOne(
-        { _id: driverId, role: ROLE.DRIVER, status: STATUS.ACTIVE },
+        { _id: driverId, role: ROLE.DRIVER, status: STATUS.ACTIVE, isDeleted: { $ne: true } },
         null,
         ...(session ? { session } : {})
     )

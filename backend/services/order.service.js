@@ -3,6 +3,7 @@ const Order = require("../models/order.model");
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Store = require("../models/Store")
+const User = require("../models/User")
 const OrderGroup = require("../models/OrderGroup.model")
 const error = require("../utils/error");
 const {
@@ -117,11 +118,22 @@ const divideByStore = async (items, session) => {
         isDeleted: false,
         approveStatus: APPROVE_STATUS.APPROVED,
     })
-        .select("_id address.region address.coordinates")
+        .select("_id ownerId address.region address.coordinates")
         .session(session)
         .lean();
 
     if (stores.length !== storeIds.length) {
+        throw error("One or more stores are invalid or inactive");
+    }
+
+    const ownerIds = [...new Set(stores.map(store => store.ownerId?.toString()).filter(Boolean))];
+    const activeOwnersCount = await User.countDocuments({
+        _id: { $in: ownerIds },
+        role: ROLE.SELLER,
+        status: STATUS.ACTIVE,
+        isDeleted: false,
+    }).session(session);
+    if (activeOwnersCount !== ownerIds.length) {
         throw error("One or more stores are invalid or inactive");
     }
 
@@ -502,7 +514,7 @@ const listOrder = async ({ orderId, actor, storeId }) => {
             break;
 
         default:
-            throw error("Unauthorized");
+            throw error("Forbidden", 403);
     }
 
     const order = await Order.findOne(filter);
@@ -684,7 +696,7 @@ const cancelOrder = async ({ user, orderGroupId, orderId, store = null }) => {
                     userId = user._id
                     break;
                 default:
-                    throw error("Invalid User Role", 400)
+                    throw error("Invalid User Role", 403)
             }
 
             // Update Order

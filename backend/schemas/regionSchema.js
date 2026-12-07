@@ -1,5 +1,6 @@
 const { body, param, query } = require('express-validator');
 const validateRequest = require('./validateRequest');
+const { GAZA_REGIONS } = require('../constants/gaza-regions');
 
 const regionIdPattern = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/;
 
@@ -102,6 +103,10 @@ const validateCreateRegion = [
         .trim()
         .notEmpty()
         .withMessage('Region name is required')
+        .bail()
+        .isIn(GAZA_REGIONS)
+        .withMessage('Region name is not allowed')
+        .bail()
         .isLength({ max: 100 })
         .withMessage('Region name must be at most 100 characters'),
     ...validateCenterFields(),

@@ -1,6 +1,9 @@
 const { body, cookie, param, query } = require('express-validator');
 const validateRequest = require('./validateRequest');
-const { createAddressesValidator } = require('./addressValidator');
+const {
+    createAddressesValidator,
+    propagateAddressRegionQueryError,
+} = require('./addressValidator');
 const { ROLE_VALUES, STATUS, STATUS_VALUES } = require('../constants/enums');
 const { normalizePalestinianPhone } = require('../utils/phone');
 
@@ -57,6 +60,7 @@ const validateRegisterUser = [
         .withMessage('Password must contain at least one letter and one number'),
 
     ...createAddressesValidator('addresses'),
+    propagateAddressRegionQueryError,
     validateRequest,
 ];
 
@@ -81,7 +85,7 @@ const validateSellerRegistration = [
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
 
-    ...createAddressesValidator('user.addresses'),
+    ...createAddressesValidator('user.addresses', 'array', { requireActiveRegion: true }),
 ];
 
 const validateLoginUser = [
@@ -209,7 +213,9 @@ const validateRefreshToken = [
     validateRequest,
 ];
 
-const addressValidators = createAddressesValidator('addresses');
+const addressValidators = createAddressesValidator('addresses', 'array', {
+    skipUnchangedLocation: true,
+});
 const conditionalAddressValidators = (req, res, next) => {
     if (!req.body || req.body.addresses === undefined) {
         return next();
@@ -251,6 +257,7 @@ const validateUpdateProfile = [
 
     conditionalAddressValidators,
 
+    propagateAddressRegionQueryError,
     validateRequest,
 ];
 

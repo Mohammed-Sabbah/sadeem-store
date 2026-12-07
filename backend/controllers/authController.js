@@ -86,7 +86,7 @@ async function register(req, res, next) {
                 addresses,
                 role: ROLE.USER,
                 status: STATUS.IN_ACTIVE,
-                isPhoneVerified: false,
+                isPhoneVerified: true,
             }, session);
 
             const otpSessionToken = await upsertOtpAndSendSms({
@@ -136,7 +136,7 @@ async function registerSeller(req, res, next) {
                     addresses: userInput.addresses,
                     role: ROLE.SELLER,
                     status: STATUS.IN_ACTIVE,
-                    isPhoneVerified: false,
+                    isPhoneVerified: true,
                 },
                 session
             );
@@ -150,7 +150,6 @@ async function registerSeller(req, res, next) {
                         description: storeInput.description,
                         address: storeInput.address,
                         phoneNumber: storeInput.phoneNumber,
-                        regionId: storeInput.regionId,
                         status: STATUS.ACTIVE,
                         approveStatus: APPROVE_STATUS.PENDING,
                     },

@@ -1,7 +1,10 @@
 const { body, param, query } = require("express-validator");
 const validateRequest = require("./validateRequest");
+const {
+    validateAddressRegions,
+    propagateAddressRegionQueryError,
+} = require("./addressValidator");
 const { ORDER_STATUS_VALUES, PAYMENT_METHODS_VALUES } = require("../constants/enums")
-const { GAZA_REGIONS } = require("../constants/gaza-regions");
 
 // Validate order ID
 const validateOrderId = [
@@ -123,17 +126,7 @@ const validateCreateOrder = [
             }
             return true;
         }),
-    body("deliveryAddress.region")
-        .notEmpty()
-        .isIn(GAZA_REGIONS.map(region => region.id))
-        .withMessage("Delivery address region is invalid"),
-    body("deliveryAddress.city")
-        .notEmpty()
-        .custom((city, { req }) => {
-            const region = GAZA_REGIONS.find(item => item.id === req.body.deliveryAddress.region);
-            return Boolean(region && region.cities.some(item => item.id === city));
-        })
-        .withMessage("Delivery address city must belong to its region"),
+    ...validateAddressRegions("deliveryAddress", "object"),
     body("deliveryAddress.detailedAddress")
         .isString()
         .withMessage("Detailed delivery address must be a string")
@@ -174,6 +167,7 @@ const validateCreateOrder = [
     body("paymentMethod")
         .isIn(PAYMENT_METHODS_VALUES)
         .withMessage(`Payment method must be one of: ${PAYMENT_METHODS_VALUES.join(", ")}`),
+    propagateAddressRegionQueryError,
     validateRequest,
 ];
 
@@ -201,17 +195,7 @@ const validateCalculateOrderTotal = [
     body("deliveryAddress")
         .isObject({ strict: true })
         .withMessage("Delivery address must be an address object"),
-    body("deliveryAddress.region")
-        .notEmpty()
-        .isIn(GAZA_REGIONS.map(region => region.id))
-        .withMessage("Delivery address region is invalid"),
-    body("deliveryAddress.city")
-        .notEmpty()
-        .custom((city, { req }) => {
-            const region = GAZA_REGIONS.find(item => item.id === req.body.deliveryAddress.region);
-            return Boolean(region && region.cities.some(item => item.id === city));
-        })
-        .withMessage("Delivery address city must belong to its region"),
+    ...validateAddressRegions("deliveryAddress", "object"),
     body("deliveryAddress.coordinates")
         .optional()
         .isObject({ strict: true })
@@ -226,6 +210,7 @@ const validateCalculateOrderTotal = [
         .isFloat({ min: -180, max: 180 })
         .withMessage("Delivery address longitude must be valid")
         .toFloat(),
+    propagateAddressRegionQueryError,
     validateRequest,
 ];
 

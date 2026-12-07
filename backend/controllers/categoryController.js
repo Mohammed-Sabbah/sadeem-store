@@ -2,15 +2,9 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Variant = require('../models/Variant');
 const { success, error } = require('../utils/responses');
-const { hasVariantAttributes, normalizeAttributes } = require('../utils/variant');
-const {
-    getAttributeEntries,
-    getNormalizedAttributeDefinitionKey,
-    normalizeAttributeKey,
-} = require('../utils/attributes');
+const { validateVariantsAgainstCategoryDefinitions } = require('../utils/variant');
 const {
     slugify,
-    hasBreakingVariantAttributeChanges,
     mergeVariantAttributes,
     removeVariantAttribute,
 } = require('../utils/category');
@@ -20,22 +14,10 @@ async function getVariantAttributeCompatibilityError(categoryId, definitions) {
     if (!products.length) return null;
 
     const productIds = products.map((p) => p._id);
-    const variants = await Variant.find({ productId: { $in: productIds }, isDeleted: false }).lean();
-
-    for (const variant of variants) {
-        if (!hasVariantAttributes(variant.attributes)) continue;
-
-        const attributeKeys = new Set(
-            getAttributeEntries(variant.attributes).map(([key]) => normalizeAttributeKey(key))
-        );
-        const applicableDefinitions = definitions.filter((definition) =>
-            attributeKeys.has(getNormalizedAttributeDefinitionKey(definition))
-        );
-        const result = normalizeAttributes(variant.attributes, applicableDefinitions);
-        if (result.error) return result.error;
-    }
-
-    return null;
+    const variants = await Variant.find({ productId: { $in: productIds }, isDeleted: false })
+        .select('_id attributes')
+        .lean();
+    return validateVariantsAgainstCategoryDefinitions(variants, definitions);
 }
 
 async function getAllCategories(req, res, next) {
@@ -101,16 +83,32 @@ async function updateCategory(req, res, next) {
         const { id } = req.params;
         const { title, variantAttributes, isActive } = req.body;
         const updates = {};
-
-        if (title !== undefined) updates.title = title;
         if (isActive !== undefined) updates.isActive = isActive;
 
-        if (variantAttributes !== undefined) {
-            const currentCategory = await Category.findById(id).select('variantAttributes').lean();
+        let currentCategory;
+        if (title !== undefined || variantAttributes !== undefined) {
+            currentCategory = await Category.findById(id)
+                .select('title variantAttributes')
+                .lean();
             if (!currentCategory) {
                 return error(res, 404, 'Category not found');
             }
+        }
 
+        if (title !== undefined && title !== currentCategory.title) {
+            const slug = slugify(title);
+            const existingCategory = await Category.exists({
+                _id: { $ne: id },
+                slug,
+            });
+            if (existingCategory) {
+                return error(res, 409, 'Category with this slug already exists');
+            }
+            updates.title = title;
+            updates.slug = slug;
+        }
+
+        if (variantAttributes !== undefined) {
             const mergedDefinitions = mergeVariantAttributes(
                 currentCategory.variantAttributes || [],
                 variantAttributes
@@ -122,29 +120,42 @@ async function updateCategory(req, res, next) {
 
             updates.variantAttributes = mergedDefinitions;
 
-            if (hasBreakingVariantAttributeChanges(currentCategory.variantAttributes || [], updates.variantAttributes)) {
-                const compatibilityError = await getVariantAttributeCompatibilityError(
-                    id,
-                    updates.variantAttributes
+            const compatibilityError = await getVariantAttributeCompatibilityError(
+                id,
+                updates.variantAttributes
+            );
+            if (compatibilityError) {
+                return error(
+                    res,
+                    409,
+                    `Category attributes cannot be changed because an existing product variant is incompatible: ${compatibilityError}`
                 );
-                if (compatibilityError) {
-                    return error(
-                        res,
-                        409,
-                        `Category attributes cannot be changed because an existing product variant is incompatible: ${compatibilityError}`
-                    );
-                }
             }
         }
 
-        const category = await Category.findByIdAndUpdate(
-            id,
+        const requiresNoAssignmentInProgress =
+            updates.variantAttributes !== undefined || isActive === false;
+        const categoryFilter = {
+            _id: id,
+            isDeleting: { $ne: true },
+        };
+        if (requiresNoAssignmentInProgress) {
+            categoryFilter.$or = [
+                { assignmentCount: 0 },
+                { assignmentCount: { $exists: false } },
+            ];
+        }
+
+        const category = await Category.findOneAndUpdate(
+            categoryFilter,
             { $set: updates },
             { new: true, runValidators: true }
         );
 
         if (!category) {
-            return error(res, 404, 'Category not found');
+            const categoryExists = await Category.exists({ _id: id });
+            if (!categoryExists) return error(res, 404, 'Category not found');
+            return error(res, 409, 'Category cannot be updated while assignments are in progress or deletion is underway');
         }
 
         return success(res, 200, {
@@ -152,6 +163,9 @@ async function updateCategory(req, res, next) {
             category,
         });
     } catch (err) {
+        if (err.code === 11000) {
+            return error(res, 409, 'Category with this slug already exists');
+        }
         return next(err);
     }
 }
@@ -172,23 +186,36 @@ async function deleteCategoryVariantAttribute(req, res, next) {
             return error(res, 404, 'Variant attribute not found');
         }
 
-        if (hasBreakingVariantAttributeChanges(currentCategory.variantAttributes || [], updatedDefinitions)) {
-            const compatibilityError = await getVariantAttributeCompatibilityError(id, updatedDefinitions);
-            if (compatibilityError) {
-                return error(
-                    res,
-                    409,
-                    `Category attributes cannot be changed because an existing product variant is incompatible: ${compatibilityError}`
-                );
-            }
+        const compatibilityError = await getVariantAttributeCompatibilityError(id, updatedDefinitions);
+        if (compatibilityError) {
+            return error(
+                res,
+                409,
+                `Category attributes cannot be changed because an existing product variant is incompatible: ${compatibilityError}`
+            );
         }
 
-        currentCategory.variantAttributes = updatedDefinitions;
-        await currentCategory.save();
+        const updatedCategory = await Category.findOneAndUpdate(
+            {
+                _id: id,
+                isDeleting: { $ne: true },
+                $or: [
+                    { assignmentCount: 0 },
+                    { assignmentCount: { $exists: false } },
+                ],
+            },
+            { $set: { variantAttributes: updatedDefinitions } },
+            { new: true, runValidators: true }
+        );
+        if (!updatedCategory) {
+            const categoryExists = await Category.exists({ _id: id });
+            if (!categoryExists) return error(res, 404, 'Category not found');
+            return error(res, 409, 'Category cannot be updated while assignments are in progress or deletion is underway');
+        }
 
         return success(res, 200, {
             message: 'Variant attribute deleted successfully',
-            category: currentCategory,
+            category: updatedCategory,
         });
     } catch (err) {
         return next(err);
@@ -196,22 +223,72 @@ async function deleteCategoryVariantAttribute(req, res, next) {
 }
 
 async function deleteCategory(req, res, next) {
+    let deletionLockAcquired = false;
+    const releaseDeletionLock = async (id) => {
+        if (!deletionLockAcquired) return;
+        const result = await Category.updateOne(
+            { _id: id, isDeleting: true },
+            { $set: { isDeleting: false } }
+        );
+        if (result.matchedCount !== 1) {
+            throw new Error('Failed to release the category deletion lock');
+        }
+        deletionLockAcquired = false;
+    };
+
     try {
         const { id } = req.params;
-        const hasProducts = await Product.exists({ categoryId: id, isDeleted: false });
+        const category = await Category.findOneAndUpdate(
+            {
+                _id: id,
+                isDeleting: { $ne: true },
+                $or: [
+                    { assignmentCount: 0 },
+                    { assignmentCount: { $exists: false } },
+                ],
+            },
+            { $set: { isDeleting: true } },
+            { new: true }
+        );
+        if (!category) {
+            const categoryExists = await Category.exists({ _id: id });
+            if (!categoryExists) return error(res, 404, 'Category not found');
+            return error(res, 409, 'Category cannot be deleted while assignments are in progress');
+        }
+        deletionLockAcquired = true;
+
+        const hasProducts = await Product.exists({ categoryId: id });
         if (hasProducts) {
+            await releaseDeletionLock(id);
             return error(res, 409, 'Category cannot be deleted while it has products');
         }
 
-        const category = await Category.findByIdAndDelete(id);
-        if (!category) {
-            return error(res, 404, 'Category not found');
+        const deletedCategory = await Category.findOneAndDelete({
+            _id: id,
+            isDeleting: true,
+            $or: [
+                { assignmentCount: 0 },
+                { assignmentCount: { $exists: false } },
+            ],
+        });
+        if (!deletedCategory) {
+            await releaseDeletionLock(id);
+            return error(res, 409, 'Category could not be deleted because its state changed');
         }
+        deletionLockAcquired = false;
 
         return success(res, 200, {
             message: 'Category deleted successfully',
         });
     } catch (err) {
+        if (deletionLockAcquired) {
+            try {
+                await releaseDeletionLock(req.params.id);
+            } catch (releaseError) {
+                releaseError.cause = err;
+                return next(releaseError);
+            }
+        }
         return next(err);
     }
 }

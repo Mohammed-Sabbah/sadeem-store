@@ -14,7 +14,7 @@ const {
 
 const {
     hasActiveVariants,
-    hasVariantAttributes,
+    validateVariantsAgainstCategoryDefinitions,
     prepareProductVariants,
     getDefaultVariant
 } = require('../utils/variant');
@@ -34,6 +34,13 @@ const publicVariantFilter = {
     approveStatus: APPROVE_STATUS.APPROVED,
     stock: { $gt: 0 },
 };
+
+async function cleanupUploadedProductImages(req) {
+    if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
+    await deleteImages(req.uploadedImages).catch((cleanupError) =>
+        console.error('Failed to clean uploaded product images:', cleanupError)
+    );
+}
 
 async function getEligiblePublicStoreIds(requestedStoreId) {
     const storeQuery = {
@@ -211,51 +218,51 @@ async function createProduct(req, res, next) {
     let productCreated = false;
     try {
         const { title, description, price, stock, variants } = req.body || {}
-        const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
+        const category = await productService.reserveActiveCategory(req.body.categoryId);
         if (!category) {
+            await cleanupUploadedProductImages(req);
             return error(res, 400, 'Select an active category');
         }
 
-        const images = Array.isArray(req.uploadedImages)
-            ? req.uploadedImages
-            : [];
-        if (!images.length) {
-            return error(res, 400, 'At least one product image is required');
-        }
+        try {
+            const images = Array.isArray(req.uploadedImages)
+                ? req.uploadedImages
+                : [];
+            if (!images.length) {
+                return error(res, 400, 'At least one product image is required');
+            }
 
-        const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
+            const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
+            const submittedVariants = hasCustomizedVariants
+                ? variants
+                : [getDefaultVariant(price, stock, images[0])];
 
-        const submittedVariants = hasCustomizedVariants
-            ? variants
-            : [getDefaultVariant(price, stock, images[0])];
-
-        const { variantsToCreate, err } = prepareProductVariants(
-            submittedVariants,
-            category,
-            hasCustomizedVariants,
-            images[0]
-        );
-        if (err) return error(res, err.code, err.msg);
-
-        const product = await productService.createProductWithVariants({
-            storeId: req.store._id,
-            title: title,
-            description: description || '',
-            categoryId: category._id,
-            images,
-        }, variantsToCreate);
-        productCreated = true;
-
-        return success(res, 201, {
-            message: 'Product created.',
-            product: await getProductResponse(product),
-        });
-    } catch (err) {
-        if (!productCreated && Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
-            await deleteImages(req.uploadedImages).catch((cleanupError) =>
-                console.error('Failed to clean uploaded product images:', cleanupError)
+            const { variantsToCreate, err } = prepareProductVariants(
+                submittedVariants,
+                category,
+                hasCustomizedVariants,
+                images[0]
             );
+            if (err) return error(res, err.code, err.msg);
+
+            const product = await productService.createProductWithVariants({
+                storeId: req.store._id,
+                title: title,
+                description: description || '',
+                categoryId: category._id,
+                images,
+            }, variantsToCreate);
+            productCreated = true;
+
+            return success(res, 201, {
+                message: 'Product created.',
+                product: await getProductResponse(product),
+            });
+        } finally {
+            await productService.releaseCategoryReservation(category._id);
         }
+    } catch (err) {
+        if (!productCreated) await cleanupUploadedProductImages(req);
         return next(err);
     }
 }
@@ -282,39 +289,47 @@ async function updateProduct(req, res, next) {
             product.status = req.body.status;
         }
 
-        // if Category has Changed.
+        let targetCategory;
         if (req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
-            const variants = await Variant.find({ productId: product._id, isDeleted: false });
-            const hasConfiguredVariants = variants.some((variant) =>
-                hasVariantAttributes(variant.attributes)
-            );
-            if (hasConfiguredVariants) {
-                return error(
-                    res,
-                    409,
-                    'Category cannot be changed while this product has variants. Create a new product in the new category.'
-                );
-            }
-
-            const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
-            if (!category) {
+            targetCategory = await productService.reserveActiveCategory(req.body.categoryId);
+            if (!targetCategory) {
+                await cleanupUploadedProductImages(req);
                 return error(res, 400, 'Select an active category');
             }
         }
 
-        const updatedProduct = await productService.updateProduct(product, req.body);
-        productUpdated = true;
+        try {
+            if (targetCategory) {
+                const variants = await Variant.find({ productId: product._id, isDeleted: false })
+                    .select('_id attributes')
+                    .lean();
+                const compatibilityError = validateVariantsAgainstCategoryDefinitions(
+                    variants,
+                    targetCategory.variantAttributes
+                );
+                if (compatibilityError) {
+                    return error(
+                        res,
+                        409,
+                        `Category cannot be changed because an existing product variant is incompatible: ${compatibilityError}`
+                    );
+                }
+            }
 
-        return success(res, 200, {
-            message: 'Product updated successfully',
-            product: await getProductResponse(updatedProduct),
-        });
-    } catch (err) {
-        if (!productUpdated && Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
-            await deleteImages(req.uploadedImages).catch((cleanupError) =>
-                console.error('Failed to clean uploaded product images:', cleanupError)
-            );
+            const updatedProduct = await productService.updateProduct(product, req.body);
+            productUpdated = true;
+
+            return success(res, 200, {
+                message: 'Product updated successfully',
+                product: await getProductResponse(updatedProduct),
+            });
+        } finally {
+            if (targetCategory) {
+                await productService.releaseCategoryReservation(targetCategory._id);
+            }
         }
+    } catch (err) {
+        if (!productUpdated) await cleanupUploadedProductImages(req);
         return next(err);
     }
 }

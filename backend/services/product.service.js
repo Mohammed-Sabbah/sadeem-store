@@ -1,5 +1,6 @@
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
+const Category = require("../models/Category")
 const { withMongoTransaction } = require("../config/db")
 const { deleteProductWithVariantsImages, deleteImages } = require("./cloudinary.service")
 const { validateNewProductImages } = require("../utils/images")
@@ -10,6 +11,25 @@ const findProduct = async (req, { populateCategory = false } = {}) => {
     let query = Product.findOne(filter);
     if (populateCategory) query = query.populate('categoryId', 'variantAttributes');
     return query;
+}
+
+const reserveActiveCategory = async (categoryId) => {
+    return Category.findOneAndUpdate(
+        {
+            _id: categoryId,
+            isActive: true,
+            isDeleting: { $ne: true },
+        },
+        { $inc: { assignmentCount: 1 } },
+        { new: true, runValidators: true }
+    ).select('title slug variantAttributes isActive');
+}
+
+const releaseCategoryReservation = async (categoryId) => {
+    await Category.updateOne(
+        { _id: categoryId, assignmentCount: { $gt: 0 } },
+        { $inc: { assignmentCount: -1 } }
+    );
 }
 
 const createProduct = async (productData, options) => {
@@ -29,7 +49,20 @@ const createProductWithVariants = async (productData, variantsData) => {
             variantKey: getVariantKey(variant.attributes || {}),
         }))
 
-        await Variant.insertMany(variants, options)
+        try {
+            await Variant.insertMany(variants, options)
+        } catch (error) {
+            if (!session) {
+                try {
+                    await Variant.deleteMany({ productId: product._id });
+                    await Product.deleteOne({ _id: product._id });
+                } catch (rollbackError) {
+                    rollbackError.cause = error;
+                    throw rollbackError;
+                }
+            }
+            throw error;
+        }
         return product
     })
 }
@@ -113,5 +146,7 @@ module.exports = {
     createProductWithVariants,
     deleteProductWithVariants,
     updateProduct,
-    findProduct
+    findProduct,
+    reserveActiveCategory,
+    releaseCategoryReservation
 };

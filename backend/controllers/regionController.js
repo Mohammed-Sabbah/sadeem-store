@@ -1,10 +1,5 @@
 const Region = require('../models/Region');
-const { GAZA_REGIONS } = require('../constants/gaza-regions');
 const { success, error } = require('../utils/responses');
-const { ensureRegionsSeeded } = require('../services/region.service');
-
-const regionIds = GAZA_REGIONS.map((region) => region.id);
-const regionOrder = new Map(regionIds.map((id, index) => [id, index]));
 
 function getRegionResponse(region) {
     return {
@@ -16,17 +11,10 @@ function getRegionResponse(region) {
 }
 
 async function getRegionsResponse(filter) {
-    await ensureRegionsSeeded();
-
     const regions = await Region.find({
         id: { $exists: true, $nin: [null, ''] },
         ...filter,
-    }).lean();
-    regions.sort((a, b) => {
-        const aOrder = regionOrder.has(a.id) ? regionOrder.get(a.id) : regionIds.length;
-        const bOrder = regionOrder.has(b.id) ? regionOrder.get(b.id) : regionIds.length;
-        return aOrder - bOrder || a.id.localeCompare(b.id);
-    });
+    }).sort({ id: 1 }).lean();
     const list = regions.map(getRegionResponse);
     const regionsMap = {};
     list.forEach((region) => {
@@ -58,7 +46,6 @@ async function getAllRegionsForAdmin(req, res, next) {
 
 async function getRegionById(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const region = await Region.findOne({ id: req.params.id, isActive: true }).lean();
 
         if (!region) return error(res, 404, 'Region not found');
@@ -73,7 +60,6 @@ async function getRegionById(req, res, next) {
 
 async function getRegionByIdForAdmin(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const region = await Region.findOne({ id: req.params.id }).lean();
 
         if (!region) return error(res, 404, 'Region not found');
@@ -88,7 +74,6 @@ async function getRegionByIdForAdmin(req, res, next) {
 
 async function createRegion(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const region = await Region.create({
             id: req.body.id,
             name: req.body.name,
@@ -107,7 +92,6 @@ async function createRegion(req, res, next) {
 
 async function addCity(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const city = {
             id: req.body.id,
             name: req.body.name,
@@ -136,7 +120,6 @@ async function addCity(req, res, next) {
 
 async function updateRegionStatus(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const region = await Region.findOneAndUpdate(
             { id: req.params.id },
             { $set: { isActive: req.body.isActive } },
@@ -156,7 +139,6 @@ async function updateRegionStatus(req, res, next) {
 
 async function updateRegionCenter(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const region = await Region.findOneAndUpdate(
             { id: req.params.id },
             { $set: { center: req.body.center } },
@@ -176,7 +158,6 @@ async function updateRegionCenter(req, res, next) {
 
 async function updateCityCenter(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const region = await Region.findOneAndUpdate(
             { id: req.params.id, 'cities.id': req.params.cityId },
             { $set: { 'cities.$.center': req.body.center } },
@@ -195,7 +176,6 @@ async function updateCityCenter(req, res, next) {
 }
 
 module.exports = {
-    ensureRegionsSeeded,
     getAllRegions,
     getAllRegionsForAdmin,
     getRegionById,

@@ -82,6 +82,18 @@ function hasVariantAttributes(attributes) {
     return getAttributeEntries(attributes).length > 0;
 }
 
+function validateVariantsAgainstCategoryDefinitions(variants, definitions) {
+    for (const variant of variants) {
+        const result = normalizeAttributes(variant.attributes, definitions);
+        if (result.error) {
+            const variantId = variant._id ? `Variant ${variant._id}: ` : '';
+            return `${variantId}${result.error}`;
+        }
+    }
+
+    return null;
+}
+
 async function hasActiveVariants(productId) {
     return await Variant.exists({
         productId,
@@ -173,6 +185,7 @@ module.exports = {
     getVariantKey,
     findDuplicateVariant,
     hasVariantAttributes,
+    validateVariantsAgainstCategoryDefinitions,
     hasActiveVariants,
     getVariantId,
     hasDuplicateIds,

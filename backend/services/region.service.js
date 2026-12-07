@@ -1,21 +1,15 @@
 const Region = require('../models/Region');
-const { GAZA_REGIONS } = require('../constants/gaza-regions');
 const error = require('../utils/error');
 
-async function ensureRegionsSeeded() {
-    await Promise.all(GAZA_REGIONS.map((region) => Region.updateOne(
-        { id: region.id },
-        {
-            $setOnInsert: {
-                id: region.id,
-                name: region.name,
-                isActive: region.isActive,
-                center: region.center,
-                cities: region.cities,
-            },
-        },
-        { upsert: true, runValidators: true }
-    )));
+async function findRegionsByIds(regionIds, { activeOnly = false, includeCities = false, session } = {}) {
+    const filter = {
+        id: { $in: [...new Set(regionIds)] },
+        ...(activeOnly ? { isActive: true } : {}),
+    };
+    const fields = includeCities ? 'id isActive cities.id' : 'id';
+    const query = Region.find(filter).select(fields);
+    if (session) query.session(session);
+    return query.lean();
 }
 
 async function assertStoresHaveActiveRegions(stores, session) {
@@ -24,15 +18,7 @@ async function assertStoresHaveActiveRegions(stores, session) {
         throw error('One or more stores do not have a valid region');
     }
 
-    await ensureRegionsSeeded();
-
-    const activeRegions = await Region.find({
-        id: { $in: [...new Set(regionIds)] },
-        isActive: true,
-    })
-        .select('id')
-        .session(session)
-        .lean();
+    const activeRegions = await findRegionsByIds(regionIds, { activeOnly: true, session });
     const activeRegionIds = new Set(activeRegions.map((region) => region.id));
 
     if (regionIds.some((id) => !activeRegionIds.has(id))) {
@@ -41,6 +27,6 @@ async function assertStoresHaveActiveRegions(stores, session) {
 }
 
 module.exports = {
-    ensureRegionsSeeded,
+    findRegionsByIds,
     assertStoresHaveActiveRegions,
 };

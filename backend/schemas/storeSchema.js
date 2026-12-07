@@ -1,6 +1,9 @@
 const { body, param } = require('express-validator');
 const validateRequest = require('./validateRequest');
-const { createAddressesValidator } = require('./addressValidator');
+const {
+    createAddressesValidator,
+    propagateAddressRegionQueryError,
+} = require('./addressValidator');
 
 const validateSellerStore = [
     body('store.name')
@@ -25,7 +28,8 @@ const validateSellerStore = [
         .trim()
         .matches(/^\+?[0-9\s()-]{8,20}$/)
         .withMessage('Store phone number is invalid'),
-    ...createAddressesValidator("store.address", "object"),
+    ...createAddressesValidator("store.address", "object", { requireActiveRegion: true }),
+    propagateAddressRegionQueryError,
     body('store').customSanitizer((store, { req }) => {
         const storeInput = store || {};
         const storeFields = { ...storeInput };

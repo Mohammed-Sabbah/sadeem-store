@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { ROLE, STATUS, ROLE_VALUES, STATUS_VALUES } = require('../constants/enums');
 const { addressSchema } = require('./address');
+const { normalizePalestinianPhone } = require('../utils/phone');
 
 const userSchema = new mongoose.Schema(
     {
@@ -13,14 +14,15 @@ const userSchema = new mongoose.Schema(
             type: String,
             required: true,
             trim: true,
+            unique: true,
         },
         email: {
             type: String,
-            required: true,
+            required: false,
             unique: true,
+            sparse: true,
             trim: true,
             lowercase: true,
-            index: true,
         },
         password: {
             type: String,
@@ -41,6 +43,14 @@ const userSchema = new mongoose.Schema(
             enum: STATUS_VALUES,
             default: STATUS.ACTIVE,
         },
+        isPhoneVerified: {
+            type: Boolean,
+            default: false,
+        },
+        mustChangePassword: {
+            type: Boolean,
+            default: false,
+        },
         isDeleted: {
             type: Boolean,
             default: false,
@@ -52,12 +62,21 @@ const userSchema = new mongoose.Schema(
     }
 );
 
-userSchema.methods.toSafeObject = function toSafeObject() {
-    const obj = this.toObject();
+userSchema.index({ isDeleted: 1, role: 1, status: 1, createdAt: -1 });
 
-    delete obj.password;
+userSchema.pre('validate', function normalizeIdentityFields(next) {
+    if (typeof this.email === 'string' && !this.email.trim()) {
+        this.email = undefined;
+    }
 
-    return obj;
-};
+    if (typeof this.phoneNumber === 'string') {
+        const normalized = normalizePalestinianPhone(this.phoneNumber);
+        if (normalized) {
+            this.phoneNumber = normalized;
+        }
+    }
+
+    next();
+});
 
 module.exports = mongoose.model('User', userSchema);

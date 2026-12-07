@@ -1,7 +1,43 @@
-const { body, cookie, query } = require('express-validator');
+const { body, cookie, param, query } = require('express-validator');
 const validateRequest = require('./validateRequest');
-const { createAddressesValidator } = require('./addressValidator');
-const { ROLE_VALUES, STATUS_VALUES } = require('../constants/enums');
+const {
+    createAddressesValidator,
+    propagateAddressRegionQueryError,
+} = require('./addressValidator');
+const { ROLE_VALUES, STATUS, STATUS_VALUES } = require('../constants/enums');
+const { normalizePalestinianPhone } = require('../utils/phone');
+
+function palestinianPhoneValidator(fieldPath, message = 'Phone number must be a valid Palestinian mobile number (059 or 056)') {
+    return body(fieldPath)
+        .trim()
+        .notEmpty()
+        .withMessage('Phone number is required')
+        .bail()
+        .customSanitizer((value) => normalizePalestinianPhone(value) || value)
+        .custom((value) => Boolean(normalizePalestinianPhone(value)))
+        .withMessage(message);
+}
+
+function optionalPalestinianPhoneValidator(fieldPath, message = 'Phone number must be a valid Palestinian mobile number (059 or 056)') {
+    return body(fieldPath)
+        .optional()
+        .trim()
+        .notEmpty()
+        .withMessage('Phone number cannot be empty')
+        .bail()
+        .customSanitizer((value) => normalizePalestinianPhone(value) || value)
+        .custom((value) => Boolean(normalizePalestinianPhone(value)))
+        .withMessage(message);
+}
+
+function optionalEmailValidator(fieldPath, invalidMessage = 'Email is invalid') {
+    return body(fieldPath)
+        .optional({ values: 'falsy' })
+        .trim()
+        .isEmail()
+        .withMessage(invalidMessage)
+        .normalizeEmail();
+}
 
 const validateRegisterUser = [
     body('name')
@@ -11,20 +47,9 @@ const validateRegisterUser = [
         .isLength({ min: 2, max: 100 })
         .withMessage('Name must be between 2 and 100 characters'),
 
-    body('phoneNumber')
-        .trim()
-        .notEmpty()
-        .withMessage('Phone number is required')
-        .matches(/^(\+?970|0)?5[96]\d{7}$/)
-        .withMessage('Phone number must be a valid Palestinian mobile number (059 or 056)'),
+    palestinianPhoneValidator('phoneNumber'),
 
-    body('email')
-        .trim()
-        .notEmpty()
-        .withMessage('Email is required')
-        .isEmail()
-        .withMessage('Email is invalid')
-        .normalizeEmail(),
+    optionalEmailValidator('email'),
 
     body('password')
         .notEmpty()
@@ -35,8 +60,11 @@ const validateRegisterUser = [
         .withMessage('Password must contain at least one letter and one number'),
 
     ...createAddressesValidator('addresses'),
+    propagateAddressRegionQueryError,
+    validateRequest,
 ];
 
+// validateRequest is intentionally omitted here because validateSellerStore appends it in authRoutes.
 const validateSellerRegistration = [
     body('user.name')
         .trim()
@@ -45,20 +73,9 @@ const validateSellerRegistration = [
         .isLength({ min: 2, max: 100 })
         .withMessage('Seller name must be between 2 and 100 characters'),
 
-    body('user.phoneNumber')
-        .trim()
-        .notEmpty()
-        .withMessage('Seller phone number is required')
-        .matches(/^\+?[0-9\s()-]{8,20}$/)
-        .withMessage('Seller phone number is invalid'),
+    palestinianPhoneValidator('user.phoneNumber', 'Seller phone number must be a valid Palestinian mobile number (059 or 056)'),
 
-    body('user.email')
-        .trim()
-        .notEmpty()
-        .withMessage('Seller email is required')
-        .isEmail()
-        .withMessage('Seller email is invalid')
-        .normalizeEmail(),
+    optionalEmailValidator('user.email', 'Seller email is invalid'),
 
     body('user.password')
         .notEmpty()
@@ -68,31 +85,71 @@ const validateSellerRegistration = [
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
 
-    ...createAddressesValidator('user.addresses'),
+    ...createAddressesValidator('user.addresses', 'array', { requireActiveRegion: true }),
 ];
 
 const validateLoginUser = [
-    body('email')
-        .trim()
-        .notEmpty()
-        .withMessage('Email is required')
-        .isEmail()
-        .withMessage('Email is invalid')
-        .normalizeEmail(),
+    body().custom((value, { req }) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error('Login payload must be an object');
+        }
+
+        const raw = value.identifier ?? value.phoneNumber ?? value.email;
+        if (typeof raw !== 'string' || !raw.trim()) {
+            throw new Error('Phone number or email is required');
+        }
+
+        const trimmed = raw.trim();
+        if (trimmed.includes('@')) {
+            if (trimmed.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+                throw new Error('Email is invalid');
+            }
+            req.body.loginIdentifier = trimmed.toLowerCase();
+            req.body.loginType = 'email';
+        } else {
+            const normalizedPhone = normalizePalestinianPhone(trimmed);
+            if (!normalizedPhone) {
+                throw new Error('Phone number must be a valid Palestinian mobile number (059 or 056)');
+            }
+            req.body.loginIdentifier = normalizedPhone;
+            req.body.loginType = 'phoneNumber';
+        }
+
+        return true;
+    }),
 
     body('password')
         .notEmpty()
         .withMessage('Password is required'),
+
+    validateRequest,
+];
+
+const validateVerifyPhone = [
+    cookie('phoneVerificationToken')
+        .exists()
+        .withMessage('Phone verification session is required')
+        .notEmpty()
+        .withMessage('Phone verification session is required'),
+
+    body('otp')
+        .trim()
+        .isLength({ min: 6, max: 6 })
+        .withMessage('OTP must be 6 digits')
+        .isNumeric()
+        .withMessage('OTP must be 6 digits'),
+
+    validateRequest,
+];
+
+const validateResendVerification = [
+    palestinianPhoneValidator('phoneNumber'),
+    validateRequest,
 ];
 
 const validateForgotPassword = [
-    body('email')
-        .trim()
-        .notEmpty()
-        .withMessage('Email is required')
-        .isEmail()
-        .withMessage('Email is invalid')
-        .normalizeEmail(),
+    palestinianPhoneValidator('phoneNumber'),
+    validateRequest,
 ];
 
 const validateVerifyOtp = [
@@ -108,6 +165,8 @@ const validateVerifyOtp = [
         .withMessage('OTP must be 6 digits')
         .isNumeric()
         .withMessage('OTP must be 6 digits'),
+
+    validateRequest,
 ];
 
 const validateResetPassword = [
@@ -124,6 +183,24 @@ const validateResetPassword = [
         .withMessage('Password must be at least 8 characters long')
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
+
+    validateRequest,
+];
+
+const validateChangePassword = [
+    body('oldPassword')
+        .notEmpty()
+        .withMessage('Current password is required'),
+
+    body('newPassword')
+        .notEmpty()
+        .withMessage('New password is required')
+        .isLength({ min: 8 })
+        .withMessage('New password must be at least 8 characters long')
+        .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
+        .withMessage('New password must contain at least one letter and one number'),
+
+    validateRequest,
 ];
 
 const validateRefreshToken = [
@@ -132,6 +209,73 @@ const validateRefreshToken = [
         .withMessage('Refresh token is required')
         .notEmpty()
         .withMessage('Refresh token is required'),
+
+    validateRequest,
+];
+
+const addressValidators = createAddressesValidator('addresses', 'array', {
+    skipUnchangedLocation: true,
+});
+const conditionalAddressValidators = (req, res, next) => {
+    if (!req.body || req.body.addresses === undefined) {
+        return next();
+    }
+    return Promise.all(addressValidators.map((chain) => chain.run(req)))
+        .then(() => next(), next);
+};
+
+const validateUpdateProfile = [
+    body().custom((value) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error('Profile data must be an object');
+        }
+
+        const allowedFields = ['name', 'phoneNumber', 'email', 'addresses'];
+        const keys = Object.keys(value);
+        if (keys.some((field) => !allowedFields.includes(field))) {
+            throw new Error('Profile update contains unsupported fields');
+        }
+        if (keys.length === 0) {
+            throw new Error('Provide at least one profile field to update');
+        }
+
+        return true;
+    }),
+
+    body('name')
+        .optional()
+        .isString()
+        .withMessage('Name must be a string')
+        .bail()
+        .trim()
+        .isLength({ min: 2, max: 100 })
+        .withMessage('Name must be between 2 and 100 characters'),
+
+    optionalPalestinianPhoneValidator('phoneNumber'),
+
+    optionalEmailValidator('email'),
+
+    conditionalAddressValidators,
+
+    propagateAddressRegionQueryError,
+    validateRequest,
+];
+
+const validateUserId = [
+    param('id')
+        .isMongoId()
+        .withMessage('Invalid user ID'),
+    validateRequest,
+];
+
+const validateChangeUserStatus = [
+    param('id')
+        .isMongoId()
+        .withMessage('Invalid user ID'),
+    body('status')
+        .isIn([STATUS.ACTIVE, STATUS.IN_ACTIVE])
+        .withMessage('Status must be active or inActive'),
+    validateRequest,
 ];
 
 const validateCreateDriver = [
@@ -152,19 +296,9 @@ const validateCreateDriver = [
         .withMessage('Driver name is required')
         .isLength({ min: 2, max: 100 })
         .withMessage('Driver name must be between 2 and 100 characters'),
-    body('phoneNumber')
-        .trim()
-        .notEmpty()
-        .withMessage('Driver phone number is required')
-        .matches(/^(\+?970|0)?5[96]\d{7}$/)
-        .withMessage('Driver phone number must be a valid Palestinian mobile number'),
-    body('email')
-        .trim()
-        .notEmpty()
-        .withMessage('Driver email is required')
-        .isEmail()
-        .withMessage('Driver email is invalid')
-        .normalizeEmail(),
+    palestinianPhoneValidator('phoneNumber', 'Driver phone number must be a valid Palestinian mobile number (059 or 056)'),
+    optionalEmailValidator('email', 'Driver email is invalid'),
+    validateRequest,
 ];
 
 const validateListUsers = [
@@ -234,23 +368,20 @@ const validateListUsers = [
     validateRequest,
 ];
 
-validateRegisterUser.push(validateRequest);
-validateSellerRegistration.push(validateRequest);
-validateLoginUser.push(validateRequest);
-validateForgotPassword.push(validateRequest);
-validateVerifyOtp.push(validateRequest);
-validateResetPassword.push(validateRequest);
-validateRefreshToken.push(validateRequest);
-validateCreateDriver.push(validateRequest);
-
 module.exports = {
     validateRegisterUser,
     validateSellerRegistration,
     validateLoginUser,
+    validateVerifyPhone,
+    validateResendVerification,
     validateForgotPassword,
     validateVerifyOtp,
     validateResetPassword,
+    validateChangePassword,
     validateRefreshToken,
+    validateUpdateProfile,
+    validateUserId,
+    validateChangeUserStatus,
     validateCreateDriver,
     validateListUsers,
 };

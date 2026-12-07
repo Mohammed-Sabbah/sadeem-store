@@ -1,26 +1,60 @@
 const User = require('../models/User');
 const Store = require('../models/Store');
+const RefreshToken = require('../models/refreshToken.model');
 const { STATUS, APPROVE_STATUS, ROLE } = require('../constants/enums');
 const { error } = require('../utils/responses');
 const { verifyToken } = require('../utils/token');
 
+async function getSellerEligibility(userId) {
+    const store = await Store.findOne({ ownerId: userId });
+    return { ...evaluateSellerEligibility(store), store };
+}
+
+function evaluateSellerEligibility(store) {
+    if (!store) {
+        return { eligible: false, statusCode: 401, message: 'Store not found' };
+    }
+    if (store.isDeleted) {
+        return { eligible: false, statusCode: 403, message: 'Store is not active' };
+    }
+    if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
+        return {
+            eligible: false,
+            statusCode: 403,
+            message: store.approveStatus === APPROVE_STATUS.PENDING
+                ? 'Your merchant store is pending admin approval'
+                : 'Your merchant store is not approved',
+        };
+    }
+    if (store.status !== STATUS.ACTIVE) {
+        return { eligible: false, statusCode: 403, message: 'Store is not active' };
+    }
+
+    return { eligible: true, statusCode: 200, message: null };
+}
+
 async function authenticate(req, res, next) {
+    const token = req.cookies && req.cookies.accessToken;
+
+    if (!token) {
+        return error(res, 401, 'Unauthorized');
+    }
+
+    let payload;
     try {
-        let token = req.cookies && req.cookies.accessToken;
-        if (!token && req.headers && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-            token = req.headers.authorization.split(' ')[1];
-        }
+        payload = verifyToken(token);
+    } catch (tokenError) {
+        return error(res, 401, 'Invalid or expired access token');
+    }
 
-        if (!token) {
-            return error(res, 401, 'Unauthorized');
-        }
+    if (payload.type !== 'access') {
+        return error(res, 401, 'Invalid access token');
+    }
+    if (typeof payload.familyId !== 'string' || !payload.familyId) {
+        return error(res, 401, 'Invalid or expired access token');
+    }
 
-        const payload = verifyToken(token);
-
-        if (payload.type !== 'access') {
-            return error(res, 401, 'Invalid access token');
-        }
-
+    try {
         const user = await User.findById(payload.userId);
         if (!user || user.isDeleted) {
             return error(res, 401, 'User is inactive or deleted');
@@ -30,20 +64,28 @@ async function authenticate(req, res, next) {
             return error(res, 401, 'User is inactive or deleted');
         }
 
+        const activeSession = await RefreshToken.findOne({
+            userId: user._id,
+            familyId: payload.familyId,
+            revokedAt: null,
+            expiresAt: { $gt: new Date() },
+        });
+        if (!activeSession) {
+            return error(res, 401, 'Session has been revoked');
+        }
+
         if (user.role === ROLE.SELLER) {
-            const store = await Store.findOne({ ownerId: user._id });
-            if (!store) {
-                return error(res, 401, 'Store not found');
+            const eligibility = await getSellerEligibility(user._id);
+            if (!eligibility.eligible) {
+                return error(res, eligibility.statusCode, eligibility.message);
             }
-            if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
-                return error(res, 403, 'Store is not approved');
-            }
-            req.store = store;
+            req.store = eligibility.store;
         }
         req.user = user;
-        next();
-    } catch (errorResponse) {
-        return error(res, 401, 'Invalid or expired access token');
+        req.authFamilyId = payload.familyId;
+        return next();
+    } catch (err) {
+        return next(err);
     }
 }
 
@@ -62,9 +104,9 @@ function authorize(...allowedRoles) {
 }
 
 async function verifyActiveStore(req, res, next) {
-    const store = req.store;
-    if (!store || store.status !== STATUS.ACTIVE) {
-        return error(res, 403, 'Store is not active');
+    const eligibility = evaluateSellerEligibility(req.store);
+    if (!eligibility.eligible) {
+        return error(res, eligibility.statusCode, eligibility.message);
     }
     next();
 }
@@ -90,4 +132,6 @@ module.exports = {
     authorize,
     verifyActiveStore,
     optionalAuthenticate
+    getSellerEligibility,
+    evaluateSellerEligibility,
 };

@@ -4,6 +4,7 @@ const {
     BALANCE_TYPE_VALUES,
     TRANSACTION_STATUS_VALUES,
     TRANSACTION_TYPE_VALUES,
+    TRANSACTION_TYPE,
 } = require('../constants/enums');
 
 const validateIdempotencyKey = [
@@ -87,6 +88,44 @@ const validateTransactionFilters = [
     validateRequest,
 ];
 
+const validateStoreTransactionHistory = [
+    query('page')
+        .optional()
+        .isInt({ min: 1, max: 1000000 })
+        .withMessage('Page must be a positive integer')
+        .toInt(),
+    query('limit')
+        .optional()
+        .isInt({ min: 1, max: 100 })
+        .withMessage('Limit must be between 1 and 100')
+        .toInt(),
+    query('type')
+        .optional()
+        .isIn([TRANSACTION_TYPE.STORE_EARNING, TRANSACTION_TYPE.STORE_PAYOUT])
+        .withMessage('Unsupported store transaction type'),
+    query('status')
+        .optional()
+        .isIn(TRANSACTION_STATUS_VALUES)
+        .withMessage('Unsupported transaction status'),
+    query('createdFrom')
+        .optional()
+        .isISO8601()
+        .withMessage('Created from must be a valid date'),
+    query('createdTo')
+        .optional()
+        .isISO8601()
+        .withMessage('Created to must be a valid date')
+        .bail()
+        .custom((value, { req }) => !req.query.createdFrom ||
+            new Date(value) >= new Date(req.query.createdFrom))
+        .withMessage('Created to must be on or after created from'),
+    query('sortOrder')
+        .optional()
+        .isIn(['asc', 'desc'])
+        .withMessage('Sort order must be asc or desc'),
+    validateRequest,
+];
+
 const validateTransactionId = [
     param('id')
         .isMongoId()
@@ -98,5 +137,6 @@ module.exports = {
     validateIdempotencyKey,
     validateHistory,
     validateTransactionFilters,
+    validateStoreTransactionHistory,
     validateTransactionId,
 };

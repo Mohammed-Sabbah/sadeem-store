@@ -208,7 +208,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
                   خصائص المتغيرات (Variant Attributes)
                 </span>
                 <span className="text-[10px] text-brand-muted block">
-                  الخصائص والخيارات المعيارية المتاحة لتجار هذه الفئة عند إضافة منتجاتهم
+                  خصائص الفئة وقيم مقترحة للتاجر، مع إمكانية إدخال قيم أخرى عند إضافة المنتجات
                 </span>
               </div>
 
@@ -274,7 +274,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
                     <div className="pt-2 border-t border-brand-border/40 space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-brand-dark">
-                          القيم والخيارات المتاحة للتاجر ({attr.values?.length || 0}):
+                          القيم المقترحة للتاجر ({attr.values?.length || 0}):
                         </span>
                         <span className="text-[10px] text-brand-muted">
                           اضغط Enter أو زر الإضافة

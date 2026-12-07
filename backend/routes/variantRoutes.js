@@ -13,6 +13,7 @@ const {
 } = require('../controllers/variantController');
 
 const { validateProductId } = require('../schemas/productSchema');
+const { parseVariantPayload } = require('../utils/variant');
 
 const {
     validateVariantBatchIds,
@@ -32,6 +33,7 @@ router.post('/',
     ...sellerOnly,
     validateProductId,
     upload.array("image", 8),
+    parseVariantPayload,
     validateCreateVariant,
     uploadToCloudinary(imageFolder),
     createVariants
@@ -42,6 +44,7 @@ router.patch('/',
     ...sellerOnly,
     validateProductId,
     upload.array("image", 8),
+    parseVariantPayload,
     validateVariantPatch,
     uploadToCloudinary(imageFolder),
     updateVariants

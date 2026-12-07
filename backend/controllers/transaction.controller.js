@@ -1,6 +1,7 @@
 const Transaction = require("../models/Transaction.model");
 const transactionService = require("../services/transaction.service")
-const { success } = require("../utils/responses")
+const { success, error } = require("../utils/responses")
+const { ROLE } = require("../constants/enums")
 
 async function getTransactions(req, res, next) {
     try {
@@ -9,6 +10,23 @@ async function getTransactions(req, res, next) {
             limit: Number(req.query.limit || 20),
         });
 
+        return success(res, 200, result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreTransactions(req, res, next) {
+    try {
+        const result = await transactionService.getStoreTransactions(
+            req.store._id,
+            req.query,
+            {
+                page: Number(req.query.page || 1),
+                limit: Number(req.query.limit || 20),
+                sortOrder: req.query.sortOrder || 'desc',
+            }
+        );
         return success(res, 200, result);
     } catch (err) {
         return next(err);
@@ -67,6 +85,7 @@ async function cancelTransaction(req, res, next) {
 
 module.exports = {
     getTransactions,
+    getMyStoreTransactions,
     getTransaction,
     listTransactions,
     cancelTransaction

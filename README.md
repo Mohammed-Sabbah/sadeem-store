@@ -1,6 +1,8 @@
 # سَدِيم (Sadeem) — سوق محلي موثوق (المحافظة الوسطى)
 
-> منصة تجارة إلكترونية متعددة التجار في قطاع غزة مبنية وفق فلسفة **الفخامة الكونية الهادئة (Cosmic Quiet Luxury)** مع نظام **الطرد الموحد (8 شيكل)** والمعاينة قبل الدفع.
+> منصة تجارة إلكترونية متعددة التجار في قطاع غزة. قبول المتاجر يبدأ من الوسطى، والتوصيل للزبائن في جميع المحافظات. الأجرة المؤقتة 10 شيكل، والدفع مسبق دون كاش أو معاينة قبل الدفع. التنفيذ الميداني والتصميم النهائي قيد التحليل.
+
+القرارات وحالة تنفيذها في [مرجع المشروع](docs/PROJECT_REFERENCE.md). اقرأه مع [تعليمات العمل](AGENTS.md) قبل التعديل. بعض التفاصيل أدناه تاريخية؛ المرجع يحدد التعارضات المعروفة.
 
 ---
 
@@ -17,13 +19,12 @@ Sadeem-store/
 │   └── next.config.ts    # API Proxy Rewrites to Backend
 │
 ├── backend/              # Node.js + Express.js + MongoDB (Mongoose)
-│   ├── src/
-│   │   ├── config/       # MongoDB Connection
-│   │   ├── controllers/  # Auth & Merchant Approval Controllers
-│   │   ├── middlewares/  # JWT Verification, Refresh Token Rotation, Rate Limiter
-│   │   ├── models/       # User, Merchant, RefreshToken Models
-│   │   ├── routes/       # Auth & Merchant Route Handlers
-│   │   └── server.js     # Express App Entry Point
+│   ├── config/ / constants/            # الإعدادات والثوابت
+│   ├── controllers/ / routes/          # حدود HTTP والمسارات
+│   ├── middleware/                    # المصادقة والأمان
+│   ├── models/ / schemas/             # البيانات والتحقق من المدخلات
+│   ├── services/ / utils/             # منطق العمليات والأدوات المشتركة
+│   ├── app.js / index.js              # تهيئة التطبيق والتشغيل
 │   └── package.json
 │
 └── README.md

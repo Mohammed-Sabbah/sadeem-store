@@ -63,15 +63,6 @@ function validateVariantFields({
     return fields;
 }
 
-function isHttpUrl(value) {
-    try {
-        const url = new URL(value);
-        return url.protocol === 'http:' || url.protocol === 'https:';
-    } catch {
-        return false;
-    }
-}
-
 function validateArrayOfObjects(value, message) {
     if (!Array.isArray(value) || value.length === 0) {
         throw new Error(message);
@@ -120,24 +111,16 @@ const validateVariantBatchIds = [
 const validateCreateVariant = [
     body().custom((variants, { req }) => {
         validateArrayOfObjects(variants, 'Variants must be a non-empty array');
-        const allowedFields = ['price', 'stock', 'attributes', 'image'];
+        const allowedFields = ['price', 'stock', 'attributes'];
         if (variants.some((variant) => Object.keys(variant).some((field) => !allowedFields.includes(field)))) {
             throw new Error('Variant contains unsupported fields');
         }
         const files = Array.isArray(req.files) ? req.files : [];
-        const withoutImageUrl = variants.filter((variant) => variant.image === undefined).length;
-        if (files.length > withoutImageUrl) {
-            throw new Error('Provide no more than one uploaded image per variant without an image URL');
+        if (files.length > variants.length) {
+            throw new Error('Provide no more than one uploaded image per variant');
         }
         return true;
     }),
-    body('*.image')
-        .optional()
-        .isString()
-        .withMessage('Variant image must be a URL string')
-        .bail()
-        .isLength({ max: 2048 })
-        .withMessage('Variant image URL must be at most 2048 characters'),
     ...validateVariantFields({
         path: '*',
         includeRequestValidation: false,
@@ -149,21 +132,21 @@ const validateCreateVariant = [
 const validateVariantPatch = [
     body().custom((updates, { req }) => {
         validateArrayOfObjects(updates, 'Variant updates must be a non-empty array');
-        const allowedFields = ['_id', 'price', 'stock', 'attributes', 'image', 'status'];
-        const withoutImageUrl = updates.filter((variant) => variant.image === undefined).length;
-        if (req.files?.length > withoutImageUrl) {
-            throw new Error('Provide no more than one uploaded image per variant without an image URL');
+        const allowedFields = ['variantId', 'price', 'stock', 'attributes', 'status', 'image'];
+        if (req.files?.length > updates.length) {
+            throw new Error('Provide no more than one uploaded image per variant');
         }
 
         for (const variant of updates) {
-            if (typeof variant._id !== 'string' || !/^[a-f\d]{24}$/i.test(variant._id)) {
-                throw new Error('Each variant update must have a valid _id');
+            if (typeof variant.variantId !== 'string' || !/^[a-f\d]{24}$/i.test(variant.variantId)) {
+                throw new Error('Each variant update must have a valid variantId');
             }
             if (Object.keys(variant).some((field) => !allowedFields.includes(field))) {
                 throw new Error('Variant update contains unsupported fields');
             }
-            if (!['price', 'stock', 'attributes', 'image', 'status'].some((field) => variant[field] !== undefined)) {
-                throw new Error('Provide price, stock, attributes, image, or status to update');
+            if (!req.files?.length &&
+                !['price', 'stock', 'attributes', 'status', 'image'].some((field) => variant[field] !== undefined)) {
+                throw new Error('Provide price, stock, attributes, status, or an uploaded image to update');
             }
             if (variant.price !== undefined && (!Number.isFinite(Number(variant.price)) || Number(variant.price) < 0.01)) {
                 throw new Error('Price must be greater than zero');
@@ -176,10 +159,9 @@ const validateVariantPatch = [
             }
             if (variant.image !== undefined && (
                 typeof variant.image !== 'string' ||
-                !isHttpUrl(variant.image) ||
                 variant.image.length > 2048
             )) {
-                throw new Error('Variant image must be an HTTP(S) URL of at most 2048 characters');
+                throw new Error('Variant image must be a string of at most 2048 characters');
             }
             if (variant.attributes !== undefined) validateAttributes(variant.attributes);
         }

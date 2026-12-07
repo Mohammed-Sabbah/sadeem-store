@@ -1,5 +1,9 @@
 const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
+const sharp = require("sharp");
+
+const SUPPORTED_FORMATS = new Set(["jpg", "jpeg", "png", "webp"]);
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 
 const uploadBuffer = (file, folder) => {
     return new Promise((resolve, reject) => {
@@ -33,21 +37,32 @@ const uploadImages = (folder) => {
                 return next();
             }
 
-            const uploads = await Promise.all(
-                files.map((file) => uploadBuffer(file, folder))
-            );
-            const urls = uploads.map((image) => image.secure_url);
-            req.uploadedImages = urls;
-            req.body.uploadedImages = urls;
-            if (urls.length > 0) {
-                req.body.proofPhoto = urls[0];
-                if (req.file && req.file.fieldname === "proofImage") {
-                    req.body.proofImage = urls[0];
+            for (const file of files) {
+                if (file.size > MAX_IMAGE_SIZE) {
+                    throw new Error("Image size must not exceed 10 MB");
+                }
+                const metadata = await sharp(file.buffer).metadata();
+                if (!metadata.format || !SUPPORTED_FORMATS.has(metadata.format)) {
+                    throw new Error("Unsupported image format");
                 }
             }
-            if (!req.body.images || !Array.isArray(req.body.images)) {
-                req.body.images = urls;
+
+            const uploads = [];
+            try {
+                for (const file of files) {
+                    uploads.push(await uploadBuffer(file, folder));
+                }
+            } catch (error) {
+                await Promise.allSettled(
+                    uploads.map((upload) => cloudinary.uploader.destroy(upload.public_id, { resource_type: 'image' }))
+                );
+                throw error;
             }
+            const urls = uploads.map((image) => image.secure_url);
+            const publicIds = uploads.map((image) => image.public_id);
+            req.uploadedImages = urls;
+            req.uploadedImageIds = publicIds;
+            req.body.uploadedImages = urls;
 
             next();
         } catch (error) {

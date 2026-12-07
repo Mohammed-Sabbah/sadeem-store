@@ -1,7 +1,7 @@
 const { body } = require('express-validator');
-const { GAZA_REGIONS } = require('../constants/gaza-regions');
+const { findRegionsByIds } = require('../services/region.service');
 
-const regionIds = GAZA_REGIONS.map((region) => region.id);
+const ADDRESS_REGION_QUERY_ERROR = Symbol('addressRegionQueryError');
 
 function hasValue(value) {
     return value !== undefined &&
@@ -9,7 +9,87 @@ function hasValue(value) {
         !(typeof value === 'string' && value.trim() === '');
 }
 
-function createAddressesValidator(path, type = "array", { optional = false } = {}) {
+function validateAddressRegions(path, type = 'array', options = {}) {
+    const { requireActiveRegion = false, skipUnchangedLocation = false } = options;
+    const addressPath = type === 'array' ? `${path}.*` : path;
+    const regionAndCityValidators = [
+        body(`${addressPath}.region`)
+            .isString()
+            .withMessage('Address Region must be a string')
+            .bail()
+            .notEmpty()
+            .withMessage('Address Region is required'),
+        body(`${addressPath}.city`)
+            .isString()
+            .withMessage('Address city must be a string')
+            .bail()
+            .notEmpty()
+            .withMessage('Address city is required'),
+    ];
+    const relationshipValidator = body(path).custom(async (value, { req }) => {
+        if (req[ADDRESS_REGION_QUERY_ERROR]) return true;
+
+        const addresses = type === 'array'
+            ? (Array.isArray(value) ? value : [])
+            : [value];
+        const addressesToCheck = skipUnchangedLocation && type === 'array' &&
+            Array.isArray(req.user?.addresses)
+            ? addresses.filter((address, index) => {
+                const existing = req.user.addresses[index];
+                return !existing || address?.region !== existing.region || address?.city !== existing.city;
+            })
+            : addresses;
+        const regionIds = addressesToCheck
+            .filter((address) => address && typeof address === 'object' && !Array.isArray(address))
+            .map((address) => address.region)
+            .filter((regionId) => typeof regionId === 'string' && regionId.trim());
+
+        if (regionIds.length === 0) return true;
+
+        let regions;
+        try {
+            regions = await findRegionsByIds(regionIds, {
+                activeOnly: requireActiveRegion,
+                includeCities: true,
+            });
+        } catch (error) {
+            req[ADDRESS_REGION_QUERY_ERROR] = error;
+            return true;
+        }
+        const regionsById = new Map(regions.map((region) => [region.id, region]));
+
+        for (const address of addressesToCheck) {
+            if (!address || typeof address !== 'object' || Array.isArray(address) ||
+                typeof address.region !== 'string' || typeof address.city !== 'string' ||
+                !address.region.trim() || !address.city.trim()) {
+                continue;
+            }
+
+            const region = regionsById.get(address.region);
+            if (!region) {
+                throw new Error(requireActiveRegion
+                    ? 'Address Region is invalid or inactive'
+                    : 'Address Region is invalid');
+            }
+            if (!region.cities.some((city) => city.id === address.city)) {
+                throw new Error('Address city must belong to the selected region');
+            }
+        }
+
+        return true;
+    });
+
+    return [...regionAndCityValidators, relationshipValidator];
+}
+
+function propagateAddressRegionQueryError(req, res, next) {
+    if (req[ADDRESS_REGION_QUERY_ERROR]) {
+        return next(req[ADDRESS_REGION_QUERY_ERROR]);
+    }
+    return next();
+}
+
+function createAddressesValidator(path, type = 'array', options = {}) {
     if (type !== 'array' && type !== 'object') {
         throw new TypeError('Address validator type must be "array" or "object"');
     }
@@ -83,21 +163,8 @@ function createAddressesValidator(path, type = "array", { optional = false } = {
 
                 return true;
             }),
-        createValidator(`${addressPath}.region`)
-            .isIn(regionIds)
-            .withMessage('Address Region is invalid'),
-        createValidator(`${addressPath}.city`)
-            .custom((city, { req, path: fieldPath }) => {
-                const addressPath = fieldPath
-                    .replace(/\[(\d+)\]/g, '.$1')
-                    .split('.')
-                    .slice(0, -1);
-                const address = addressPath.reduce((value, key) => value?.[key], req.body);
-                const region = GAZA_REGIONS.find((item) => item.id === address?.region);
-                return Boolean(region && region.cities.some((regionCity) => regionCity.id === city));
-            })
-            .withMessage('Address city must belong to the selected region'),
-        createValidator(`${addressPath}.detailedAddress`)
+        ...validateAddressRegions(path, type, options),
+        body(`${addressPath}.detailedAddress`)
             .isString()
             .withMessage('Detailed address must be a string')
             .bail()
@@ -117,4 +184,6 @@ function createAddressesValidator(path, type = "array", { optional = false } = {
 
 module.exports = {
     createAddressesValidator,
+    validateAddressRegions,
+    propagateAddressRegionQueryError,
 };

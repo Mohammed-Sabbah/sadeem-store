@@ -3,16 +3,6 @@ const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../con
 const validateRequest = require('./validateRequest');
 const { validateVariantFields } = require('./variantSchema');
 
-function isSafeImageReference(value) {
-    if (value.startsWith('/') && !value.startsWith('//')) return true;
-    try {
-        const url = new URL(value);
-        return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
-    } catch {
-        return false;
-    }
-}
-
 const validateProductId = [
     param('id')
         .isMongoId()
@@ -21,6 +11,16 @@ const validateProductId = [
 ];
 
 const validatePublicProductQuery = [
+    query('page')
+        .optional()
+        .isInt({ min: 1, max: 1000000 })
+        .withMessage('Page must be a positive integer')
+        .toInt(),
+    query('limit')
+        .optional()
+        .isInt({ min: 1, max: 100 })
+        .withMessage('Limit must be between 1 and 100')
+        .toInt(),
     query('categoryId')
         .optional()
         .isMongoId()
@@ -29,6 +29,52 @@ const validatePublicProductQuery = [
         .optional()
         .isMongoId()
         .withMessage('Store ID must be a valid Mongo id'),
+    validateRequest,
+];
+
+const validateSellerProductQuery = [
+    query('page')
+        .optional()
+        .isInt({ min: 1, max: 1000000 })
+        .withMessage('Page must be a positive integer')
+        .toInt(),
+    query('limit')
+        .optional()
+        .isInt({ min: 1, max: 100 })
+        .withMessage('Limit must be between 1 and 100')
+        .toInt(),
+    query('search')
+        .optional()
+        .isString()
+        .withMessage('Search must be a string')
+        .bail()
+        .trim()
+        .isLength({ max: 100 })
+        .withMessage('Search must be at most 100 characters'),
+    query('categoryId')
+        .optional()
+        .isMongoId()
+        .withMessage('Category ID must be a valid Mongo id'),
+    query('status')
+        .optional()
+        .isIn(STATUS_VALUES)
+        .withMessage('Product status is invalid'),
+    query('approveStatus')
+        .optional()
+        .isIn(APPROVE_STATUS_VALUES)
+        .withMessage('Product approval status is invalid'),
+    query('stockStatus')
+        .optional()
+        .isIn(['in_stock', 'low_stock', 'out_of_stock'])
+        .withMessage('Stock status is invalid'),
+    query('sortBy')
+        .optional()
+        .isIn(['createdAt', 'title', 'price', 'stock'])
+        .withMessage('Unsupported product sort field'),
+    query('sortOrder')
+        .optional()
+        .isIn(['asc', 'desc'])
+        .withMessage('Sort order must be asc or desc'),
     validateRequest,
 ];
 
@@ -68,17 +114,10 @@ const validateCreateProduct = [
         .withMessage('A valid product category is required'),
     body('images')
         .optional()
-        .isArray({ min: 1, max: 5 })
-        .withMessage('Provide between 1 and 5 product images')
-        .bail(),
-    body('images.*')
-        .isString()
-        .withMessage('Product image URLs must be strings')
-        .bail()
-        .custom(isSafeImageReference)
-        .withMessage('Product image must be an HTTP(S) URL or a local site path')
-        .isLength({ max: 2048 })
-        .withMessage('Product image URL must be at most 2048 characters'),
+        .custom((value) => {
+            if (value !== undefined) throw new Error('Product images must be uploaded through the server');
+            return true;
+        }),
     body('variants')
         .optional()
         .customSanitizer((value) => {
@@ -101,20 +140,16 @@ const validateCreateProduct = [
             if (unsupportedFields.length) {
                 throw new Error(`Variant contains unsupported fields: ${unsupportedFields.join(', ')}`);
             }
-            if (value.image !== undefined && (typeof value.image !== 'string' || !isSafeImageReference(value.image))) {
-                throw new Error('Variant image must be a valid image URL');
+            if (value.image !== undefined) {
+                throw new Error('Variant images must be uploaded through the server');
             }
             return true;
         }),
     body('variants.*.image')
         .optional()
-        .isString()
-        .withMessage('Variant image must be a string')
-        .bail()
-        .custom(isSafeImageReference)
-        .withMessage('Variant image must be an HTTP(S) URL or a local site path')
-        .isLength({ max: 2048 })
-        .withMessage('Variant image URL must be at most 2048 characters'),
+        .custom(() => {
+            throw new Error('Variant images must be uploaded through the server');
+        }),
     ...validateVariantFields({
         path: 'variants.*',
         defaultAttributes: false,
@@ -177,17 +212,9 @@ const validateUpdateProduct = [
         .withMessage('Category ID must be a valid Mongo id'),
     body('images')
         .optional()
-        .isArray({ min: 1, max: 5 })
-        .withMessage('Provide between 1 and 5 product images')
-        .bail(),
-    body('images.*')
-        .isString()
-        .withMessage('Product image URLs must be strings')
-        .bail()
-        .custom(isSafeImageReference)
-        .withMessage('Product image must be an HTTP(S) URL or a local site path')
-        .isLength({ max: 2048 })
-        .withMessage('Product image URL must be at most 2048 characters'),
+        .custom(() => {
+            throw new Error('Product images must be uploaded through the server');
+        }),
     body('existingImages')
         .optional()
         .customSanitizer((val) => {
@@ -207,8 +234,6 @@ const validateUpdateProduct = [
         .isString()
         .withMessage('Existing image URL must be a string')
         .bail()
-        .custom(isSafeImageReference)
-        .withMessage('Existing image must be an HTTP(S) URL or local path')
         .isLength({ max: 2048 })
         .withMessage('Image URL must be at most 2048 characters'),
     validateRequest,
@@ -218,7 +243,7 @@ const validateProductApproval = [
     body('approveStatus')
         .isIn(APPROVE_STATUS_VALUES)
         .withMessage('Product approval status is invalid'),
-    body('rejectReason')
+    body('reason')
         .if((_, { req }) => req.body && req.body.approveStatus === APPROVE_STATUS.REJECTED)
         .isString()
         .withMessage('Reject reason must be a string')
@@ -234,6 +259,7 @@ const validateProductApproval = [
 module.exports = {
     validateProductId,
     validatePublicProductQuery,
+    validateSellerProductQuery,
     validateCreateProduct,
     validateUpdateProduct,
     validateProductApproval,

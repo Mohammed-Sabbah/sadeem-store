@@ -2,6 +2,7 @@ const User = require("../models/User");
 const Store = require("../models/Store")
 const Wallet = require("../models/Wallet")
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const { ROLE } = require("../constants/enums")
 const { success } = require("../utils/responses")
 const error = require("../utils/error")
@@ -16,7 +17,7 @@ exports.getMe = async (req, res, next) => {
         };
 
         if (req.user.role === ROLE.SELLER) {
-            const store = await Store.findOne({ ownerId: req.user._id });
+            const store = req.store || await Store.findOne({ ownerId: req.user._id });
 
             if (store) {
                 response.store = store.toObject ? store.toObject() : store;
@@ -38,11 +39,23 @@ exports.getMe = async (req, res, next) => {
 
 exports.updateProfile = async (req, res, next) => {
     try {
-        const { name, phoneNumber, addresses } = req.body;
+        const { name, phoneNumber, email, addresses } = req.body;
         const updates = {};
         if (typeof name === 'string' && name.trim()) updates.name = name.trim();
         if (typeof phoneNumber === 'string' && phoneNumber.trim()) updates.phoneNumber = phoneNumber.trim();
+        if (typeof email === 'string' && email.trim()) updates.email = email.trim().toLowerCase();
         if (Array.isArray(addresses)) updates.addresses = addresses;
+
+        if (updates.email || updates.phoneNumber) {
+            const conflict = await userService.checkRegistrationConflicts(
+                updates.email,
+                updates.phoneNumber,
+                req.user._id
+            );
+            if (conflict) {
+                throw error(conflict, 409);
+            }
+        }
 
         const updatedUser = await User.findByIdAndUpdate(
             req.user._id,
@@ -100,13 +113,25 @@ exports.createDriver = async (req, res, next) => {
 
         const conflicts = await userService.checkRegistrationConflicts(email, phoneNumber)
         if (conflicts)
-            throw error(conflicts, 400)
+            throw error(conflicts, 409)
 
-        const testPass = "123456789"
-        const passwordHash = await bcrypt.hash(testPass, 10)
-        const driverData = { email, password: passwordHash, name, phoneNumber, role: ROLE.DRIVER }
+        const temporaryPassword = crypto.randomBytes(24).toString('base64url')
+        const passwordHash = await bcrypt.hash(temporaryPassword, 12)
+        const driverData = {
+            password: passwordHash,
+            name,
+            phoneNumber,
+            role: ROLE.DRIVER,
+            isPhoneVerified: true,
+            mustChangePassword: true,
+            ...(typeof email === 'string' && email.trim() ? { email: email.trim().toLowerCase() } : {}),
+        }
         const driver = await User.create(driverData)
-        return success(res, 201, driver)
+        const safeDriver = sanitizeUser(driver)
+        return success(res, 201, {
+            ...safeDriver,
+            temporaryPassword,
+        })
     } catch (err) {
         next(err)
     }

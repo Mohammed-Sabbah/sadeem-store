@@ -1,35 +1,42 @@
 const validateNewProductImages = (product, updates) => {
-
     const previousImages = Array.isArray(product.images)
         ? product.images
         : [];
 
-    const existingImages = Array.isArray(updates?.existingImages)
-        ? updates.existingImages
-        : [];
+    const containsImageFields =
+        updates?.existingImages !== undefined ||
+        updates?.images !== undefined ||
+        Array.isArray(updates?.uploadedImages);
 
-    const invalidImages = existingImages.filter(
-        image => !previousImages.includes(image)
-    );
-
-    if (invalidImages.length > 0) {
-        return false
+    if (!containsImageFields) {
+        return {
+            totalImages: previousImages,
+            deletedImages: [],
+        };
     }
 
-    const deletedImages = previousImages.filter(
-        image => !existingImages.includes(image)
-    );
+    const existingImages = Array.isArray(updates.existingImages)
+        ? updates.existingImages
+        : previousImages;
+    if (existingImages.some((image) => !previousImages.includes(image))) {
+        return false;
+    }
 
-    const uploadedImageUrls = Array.isArray(updates?.images) ? updates.images : []
+    const uploadedImageUrls = Array.isArray(updates.uploadedImages)
+        ? updates.uploadedImages
+        : [];
+    const totalImages = [...existingImages, ...uploadedImageUrls];
+    if (totalImages.length < 1 || totalImages.length > 5) {
+        return false;
+    }
+    if (new Set(totalImages).size !== totalImages.length) {
+        return false;
+    }
 
     return {
-        totalImages: [
-            ...existingImages,
-            ...uploadedImageUrls,
-        ],
-        deletedImages
+        totalImages,
+        deletedImages: previousImages.filter((image) => !totalImages.includes(image)),
     };
-
 }
 
 module.exports = {

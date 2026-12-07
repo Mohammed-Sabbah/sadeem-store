@@ -3,7 +3,8 @@ const Order = require("../models/order.model");
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Store = require("../models/Store")
-const Hub = require("../models/Hub.model")
+const User = require("../models/User")
+const Category = require("../models/Category")
 const OrderGroup = require("../models/OrderGroup.model")
 const DeliveryTask = require("../models/delivery.model")
 const error = require("../utils/error");
@@ -84,6 +85,14 @@ const validateOrderItems = async (items, session) => {
                 throw error("Invalid Order Items");
             }
 
+            const category = await Category.findOne({
+                _id: product.categoryId,
+                isActive: true,
+            }).session(session);
+            if (!category) {
+                throw error("Invalid Order Items");
+            }
+
             // 4. Validate stock
             if (variant.stock < quantity) {
                 throw error("Insufficient Stock");
@@ -93,6 +102,11 @@ const validateOrderItems = async (items, session) => {
                 productId: product._id,
                 variantId: variant._id,
                 productTitle: product.title,
+                variantDetails: JSON.stringify(
+                    variant.attributes instanceof Map
+                        ? Object.fromEntries(Array.from(variant.attributes.entries()))
+                        : (variant.attributes || {})
+                ),
                 storeId: product.storeId,
                 image: variant.image,
                 quantity,
@@ -137,11 +151,22 @@ const divideByStore = async (items, session) => {
         isDeleted: false,
         approveStatus: APPROVE_STATUS.APPROVED,
     })
-        .select("_id address.region address.coordinates")
+        .select("_id ownerId address.region address.coordinates")
         .session(session)
         .lean();
 
     if (stores.length !== storeIds.length) {
+        throw error("One or more stores are invalid or inactive");
+    }
+
+    const ownerIds = [...new Set(stores.map(store => store.ownerId?.toString()).filter(Boolean))];
+    const activeOwnersCount = await User.countDocuments({
+        _id: { $in: ownerIds },
+        role: ROLE.SELLER,
+        status: STATUS.ACTIVE,
+        isDeleted: false,
+    }).session(session);
+    if (activeOwnersCount !== ownerIds.length) {
         throw error("One or more stores are invalid or inactive");
     }
 
@@ -526,7 +551,7 @@ const listOrder = async ({ orderId, actor, storeId }) => {
             break;
 
         default:
-            throw error("Unauthorized");
+            throw error("Forbidden", 403);
     }
 
     const order = await Order.findOne(filter);
@@ -536,7 +561,8 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     return order;
 };
 
-const createOrder = async ({ userId, items, deliveryAddress, deliveryPhone, paymentMethod }) => {
+const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod }) => {
+    assertOwner(userId, ownerId);
     const session = await mongoose.startSession()
     try {
         let createdOrderGroup;
@@ -544,47 +570,10 @@ const createOrder = async ({ userId, items, deliveryAddress, deliveryPhone, paym
         await session.withTransaction(async () => {
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
-            const hasExternalOrders = storeOrders.some(
-                ({ region }) => region !== deliveryAddress.region
-            );
-            const activeHubRegionIds = new Set();
-            let finalCollectionRegionId;
-            if (hasExternalOrders) {
-                const activeHubs = await Hub.find({ isActive: true })
-                    .select("address.region")
-                    .session(session)
-                    .lean();
-                for (const hub of activeHubs) {
-                    if (hub.address?.region) {
-                        activeHubRegionIds.add(hub.address.region);
-                    }
-                }
-
-                const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
-                    deliveryAddress.region
-                );
-                const customerwardHubRegionIds = DELIVERY_REGION_ORDER
-                    .slice(0, destinationIndex + 1)
-                    .reverse();
-                const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
-                    .slice(destinationIndex + 1);
-                finalCollectionRegionId = customerwardHubRegionIds
-                    .find((regionId) => activeHubRegionIds.has(regionId)) ||
-                    oppositeDirectionHubRegionIds
-                        .find((regionId) => activeHubRegionIds.has(regionId));
-                if (!finalCollectionRegionId) {
-                    throw error(
-                        "No active Hub is available for external delivery",
-                        409
-                    );
-                }
+            if (expectedSubtotal !== undefined &&
+                (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
+                throw error("Cart changed. Refresh and confirm your order again.", 409);
             }
-            const plannedStoreOrders = buildDeliveryPlans(
-                storeOrders,
-                deliveryAddress.region,
-                activeHubRegionIds,
-                finalCollectionRegionId
-            );
 
             // create the order group
             const [orderGroup] = await OrderGroup.create(
@@ -622,6 +611,7 @@ const createOrder = async ({ userId, items, deliveryAddress, deliveryPhone, paym
 
             // decrease variants stock
             await decreaseVariantsStock(orderItems, session)
+            await consumeCart(userId, orderItems, cartRevision, session)
 
             createdOrderGroup = orderGroup
             createdOrders = subOrders
@@ -903,7 +893,7 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                     userId = user._id
                     break;
                 default:
-                    throw error("Invalid User Role", 400)
+                    throw error("Invalid User Role", 403)
             }
 
             const orderFilters = {

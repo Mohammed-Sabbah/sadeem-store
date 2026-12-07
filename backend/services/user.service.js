@@ -5,26 +5,38 @@ const { ROLE, STATUS } = require("../constants/enums")
 const { escapeRegex } = require("../utils")
 const error = require("../utils/error")
 const { hasActiveTask } = require("./delivery.service")
+const { revokeRefreshFamiliesForUser } = require("../utils/token")
+const { normalizePalestinianPhone } = require("../utils/phone")
 
 const changeStatus = async (_id, role, status) => {
     const user = await User.findOneAndUpdate(
-        { _id, role },
+        { _id, role, isDeleted: { $ne: true } },
         { $set: { status } },
+        { new: true, runValidators: true },
     )
     if (!user)
-        throw error("User not found")
+        throw error("User not found", 404)
+    if (status !== STATUS.ACTIVE) {
+        await revokeRefreshFamiliesForUser(user._id)
+    }
     return user
 }
 
-exports.checkRegistrationConflicts = async (email, phoneNumber) => {
-    const existingUser = await User.findOne({ email });
+exports.checkRegistrationConflicts = async (email, phoneNumber, excludeUserId = null) => {
+    const excludeFilter = excludeUserId ? { _id: { $ne: excludeUserId } } : {};
 
-    if (existingUser) {
-        return 'Email already exists';
+    if (phoneNumber) {
+        const normalizedPhone = normalizePalestinianPhone(phoneNumber) || phoneNumber.trim();
+        if (await User.findOne({ phoneNumber: normalizedPhone, ...excludeFilter })) {
+            return 'Phone number already exists';
+        }
     }
 
-    if (phoneNumber && await User.findOne({ phoneNumber })) {
-        return 'Phone number already exists';
+    if (typeof email === 'string' && email.trim()) {
+        const normalizedEmail = email.trim().toLowerCase();
+        if (await User.findOne({ email: normalizedEmail, ...excludeFilter })) {
+            return 'Email already exists';
+        }
     }
 
     return null;
@@ -32,7 +44,14 @@ exports.checkRegistrationConflicts = async (email, phoneNumber) => {
 
 exports.createUserWithWallet = async (userData, session) => {
     const options = session ? { session } : {};
-    const [user] = await User.create([userData], options);
+    const payload = { ...userData };
+    if (typeof payload.email === 'string' && !payload.email.trim()) {
+        delete payload.email;
+    } else if (payload.email === undefined || payload.email === null) {
+        delete payload.email;
+    }
+
+    const [user] = await User.create([payload], options);
 
     if (user.role === ROLE.USER) {
         await Wallet.create([{
@@ -133,18 +152,19 @@ exports.listUsers = async (filters = {}) => {
 
 exports.listUser = async (userId) => {
     const user = await User.findOne({ _id: userId })
-    if (!user) throw error("User not found")
+    if (!user) throw error("User not found", 404)
     return user
 }
 
 exports.changeUserStatus = async (userId, status) => {
     const user = await User.findOne({ _id: userId, isDeleted: false })
-    await changeStatus(userId, ROLE.USER, status)
+    if (!user) throw error("User not found", 404)
+    return changeStatus(userId, ROLE.USER, status)
 }
 
 exports.changeDriverStatus = async (driverId, status) => {
     if (await hasActiveTask({ driverId }))
-        throw error("Cant change status of this driver because he has an active task")
+        throw error("Cant change status of this driver because he has an active task", 409)
 
-    await changeStatus(driverId, ROLE.DRIVER, status)
+    return changeStatus(driverId, ROLE.DRIVER, status)
 }

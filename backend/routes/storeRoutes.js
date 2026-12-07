@@ -4,7 +4,11 @@ const {
     getPublicStore,
     getPublicStores,
     getMyStore,
+    updateMyStore,
     getMyStoreBalance,
+    getMyStoreDashboard,
+    getMyStoreSalesAnalytics,
+    getMyStoreOrdersAnalytics,
     getStoreBalance,
     createStorePayout,
     getAdminStores,
@@ -13,17 +17,71 @@ const {
 } = require('../controllers/storeController');
 const { authenticate, authorize } = require('../middleware/auth');
 const { ROLE } = require('../constants/enums');
-const { validateStoreId, validateCreateStorePayout } = require('../schemas/storeSchema');
+const {
+    validateStoreId,
+    validateAdminStoresQuery,
+    validateUpdateMyStore,
+    validateCreateStorePayout,
+    validateSellerAnalyticsQuery,
+} = require('../schemas/storeSchema');
+const { validateStoreTransactionHistory } = require('../schemas/transactionSchema');
+const { getMyStoreTransactions } = require('../controllers/transaction.controller');
 
-router.get("/me", authenticate, authorize(ROLE.SELLER), getMyStore)
-router.get("/me/balance", authenticate, authorize(ROLE.SELLER), getMyStoreBalance)
 router.get('/', getPublicStores);
-router.get('/admin', authenticate, authorize(ROLE.ADMIN), getAdminStores);
-router.get('/:id/balance', authenticate, authorize(ROLE.ADMIN), validateStoreId, getStoreBalance);
-router.post('/:id/payouts', authenticate, authorize(ROLE.ADMIN), validateCreateStorePayout, createStorePayout);
+
+router.get("/me",
+    authenticate,
+    authorize(ROLE.SELLER),
+    getMyStore
+)
+
+router.get('/admin',
+    authenticate,
+    authorize(ROLE.ADMIN),
+    validateAdminStoresQuery,
+    getAdminStores
+);
+
 router.get('/:id', validateStoreId, getPublicStore);
-router.patch('/:id/approve', authenticate, authorize(ROLE.ADMIN), validateStoreId, approveStore);
-router.patch('/:id/reject', authenticate, authorize(ROLE.ADMIN), validateStoreId, rejectStore);
-router.patch('/:id/toggle-status', authenticate, authorize(ROLE.ADMIN), validateStoreId, toggleStoreStatus);
+
+router.use(authenticate)
+
+router.patch("/me",
+    authorize(ROLE.SELLER),
+    validateUpdateMyStore,
+    updateMyStore
+)
+router.get("/me/balance",
+    authorize(ROLE.SELLER),
+    getMyStoreBalance
+)
+router.get("/me/transactions",
+    authorize(ROLE.SELLER),
+    validateStoreTransactionHistory,
+    getMyStoreTransactions
+)
+router.get("/me/dashboard",
+    authorize(ROLE.SELLER),
+    validateSellerAnalyticsQuery,
+    getMyStoreDashboard
+)
+router.get("/me/analytics/sales",
+    authorize(ROLE.SELLER),
+    validateSellerAnalyticsQuery,
+    getMyStoreSalesAnalytics
+)
+router.get("/me/analytics/orders",
+    authorize(ROLE.SELLER),
+    validateSellerAnalyticsQuery,
+    getMyStoreOrdersAnalytics
+)
+
+router.use(authorize(ROLE.ADMIN))
+
+router.get('/:id/balance', validateStoreId, getStoreBalance);
+router.post('/:id/payouts', validateCreateStorePayout, createStorePayout);
+router.patch('/:id/approve', validateStoreId, approveStore);
+router.patch('/:id/reject', validateStoreId, rejectStore);
+router.patch('/:id/toggle-status', validateStoreId, toggleStoreStatus);
 
 module.exports = router;

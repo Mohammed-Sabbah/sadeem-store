@@ -1,8 +1,14 @@
 const Store = require('../models/Store');
 const User = require('../models/User');
+const Region = require('../models/Region');
 const { STATUS, APPROVE_STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { withMongoTransaction } = require('../config/db');
+const { buildAdminStoresFilter, escapeRegex } = require('../utils/adminStoreFilters');
 const storeBalanceService = require('../services/storeBalance.service');
+const storeService = require('../services/store.service');
+const sellerDashboardService = require('../services/sellerDashboard.service');
+const { revokeRefreshFamiliesForUser } = require('../utils/token');
 
 async function getMyStore(req, res, next) {
     try {
@@ -14,10 +20,60 @@ async function getMyStore(req, res, next) {
     }
 }
 
+async function updateMyStore(req, res, next) {
+    try {
+        const store = await storeService.updateStoreProfile({
+            storeId: req.store._id,
+            ownerId: req.user._id,
+            updates: req.body,
+        });
+        if (!store) return error(res, 404, 'Store not found');
+        return success(res, 200, { store });
+    } catch (err) {
+        return next(err);
+    }
+}
+
 async function getMyStoreBalance(req, res, next) {
     try {
         const balance = await storeBalanceService.getStoreBalance(req.store._id);
         return success(res, 200, { balance });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreDashboard(req, res, next) {
+    try {
+        const dashboard = await sellerDashboardService.getDashboardOverview({
+            storeId: req.store._id,
+            period: req.query,
+        });
+        return success(res, 200, { dashboard });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreSalesAnalytics(req, res, next) {
+    try {
+        const analytics = await sellerDashboardService.getSalesAnalytics({
+            storeId: req.store._id,
+            filters: req.query,
+        });
+        return success(res, 200, { analytics });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreOrdersAnalytics(req, res, next) {
+    try {
+        const analytics = await sellerDashboardService.getOrdersAnalytics({
+            storeId: req.store._id,
+            filters: req.query,
+        });
+        return success(res, 200, { analytics });
     } catch (err) {
         return next(err);
     }
@@ -53,14 +109,20 @@ async function getPublicStore(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus')
+            .select('name logo description address status approveStatus ownerId')
+            .populate({
+                path: 'ownerId',
+                select: '_id status isDeleted',
+                match: { status: STATUS.ACTIVE, isDeleted: false },
+            })
             .lean();
 
-        if (!store) {
+        if (!store || !store.ownerId) {
             return error(res, 404, 'Store not found');
         }
 
-        return success(res, 200, { store });
+        const { ownerId: _owner, ...publicStore } = store;
+        return success(res, 200, { store: publicStore });
     } catch (err) {
         return next(err);
     }
@@ -71,48 +133,141 @@ async function approveStore(req, res, next) {
     if (!id) return error(res, 400, 'Store ID is required');
 
     try {
-        const store = await Store.findOneAndUpdate(
-            {
-                _id: id,
-                isDeleted: false,
-                approveStatus: APPROVE_STATUS.PENDING,
-                approveStatus: APPROVE_STATUS.PENDING,
-            },
-            {
-                $set: {
-                    approveStatus: APPROVE_STATUS.APPROVED,
-                    status: STATUS.ACTIVE
-                }
-            },
-            { new: true, runValidators: true }
-        );
-
-        if (!store) {
-            const existingStore = await Store.findById(id).select('status isDeleted');
+        const result = await withMongoTransaction(async (session) => {
+            const options = session ? { session } : {};
+            const existingStore = await Store.findById(id)
+                .select('ownerId approveStatus isDeleted')
+                .setOptions(options);
 
             if (!existingStore || existingStore.isDeleted) {
-                return error(res, 404, 'Store not found');
+                return { errorStatus: 404, errorMessage: 'Store not found' };
             }
 
-            return error(res, 409, 'Store is not pending approval');
-        }
+            if (existingStore.approveStatus !== APPROVE_STATUS.PENDING) {
+                return { errorStatus: 409, errorMessage: 'Store is not pending approval' };
+            }
 
-        if (store.ownerId) {
-            await User.findByIdAndUpdate(store.ownerId, { $set: { status: STATUS.ACTIVE } });
+            const owner = await User.findById(existingStore.ownerId)
+                .select('status isPhoneVerified isDeleted')
+                .setOptions(options);
+            if (!owner || owner.isDeleted) {
+                return { errorStatus: 404, errorMessage: 'Store owner not found' };
+            }
+            if (owner.status === STATUS.IN_ACTIVE && !owner.isPhoneVerified) {
+                return {
+                    errorStatus: 409,
+                    errorMessage: 'Seller phone number must be verified before store approval',
+                };
+            }
+
+            const store = await Store.findOneAndUpdate(
+                {
+                    _id: id,
+                    isDeleted: false,
+                    approveStatus: APPROVE_STATUS.PENDING,
+                },
+                {
+                    $set: {
+                        approveStatus: APPROVE_STATUS.APPROVED,
+                        status: STATUS.ACTIVE,
+                    },
+                },
+                { new: true, runValidators: true, ...options }
+            );
+
+            if (!store) {
+                return { errorStatus: 409, errorMessage: 'Store is not pending approval' };
+            }
+
+            await User.findByIdAndUpdate(
+                store.ownerId,
+                { $set: { status: STATUS.ACTIVE } },
+                options
+            );
+
+            return { store };
+        });
+
+        if (result.errorStatus) {
+            return error(res, result.errorStatus, result.errorMessage);
         }
 
         return success(res, 200, {
             message: 'Store approved successfully',
-            store: store.toObject(),
+            store: result.store.toObject(),
         });
     } catch (err) {
         return next(err);
     }
 }
 
+async function findAdminStoreSearchMatches(searchExpression) {
+    const [matchingOwnerIds, matchingRegions] = await Promise.all([
+        User.find({
+            $or: [
+                { name: searchExpression },
+                { email: searchExpression },
+                { phoneNumber: searchExpression },
+            ],
+        }).distinct('_id'),
+        Region.find({
+            $or: [
+                { name: searchExpression },
+                { 'cities.name': searchExpression },
+            ],
+        })
+            .select('id name cities.id cities.name')
+            .lean(),
+    ]);
+
+    return {
+        matchingOwnerIds,
+        matchingRegionIds: matchingRegions
+            .filter((region) => searchExpression.test(region.name || ''))
+            .map((region) => region.id),
+        matchingCityIds: matchingRegions.flatMap((region) =>
+            (region.cities || [])
+                .filter((city) => searchExpression.test(city.name || ''))
+                .map((city) => city.id)
+        ),
+    };
+}
+
+async function findAdminStoreOwnerIds(filters) {
+    const ownerFilter = {};
+    if (filters.ownerName) {
+        ownerFilter.name = new RegExp(escapeRegex(filters.ownerName), 'i');
+    }
+    if (filters.ownerEmail) {
+        ownerFilter.email = new RegExp(escapeRegex(filters.ownerEmail), 'i');
+    }
+    if (filters.ownerPhone) {
+        ownerFilter.phoneNumber = new RegExp(escapeRegex(filters.ownerPhone), 'i');
+    }
+
+    return Object.keys(ownerFilter).length > 0
+        ? User.find(ownerFilter).distinct('_id')
+        : undefined;
+}
+
 async function getAdminStores(req, res, next) {
     try {
-        const stores = await Store.find({ isDeleted: false })
+        const { search } = req.query;
+        const searchExpression = search
+            ? new RegExp(escapeRegex(search), 'i')
+            : null;
+        const [searchMatches, filteredOwnerIds] = await Promise.all([
+            searchExpression
+                ? findAdminStoreSearchMatches(searchExpression)
+                : {},
+            findAdminStoreOwnerIds(req.query),
+        ]);
+        const filter = buildAdminStoresFilter(req.query, {
+            ...searchMatches,
+            filteredOwnerIds,
+        });
+
+        const stores = await Store.find(filter)
             .populate('ownerId', 'name email phoneNumber')
             .sort({ createdAt: -1 })
             .lean();
@@ -131,8 +286,14 @@ async function toggleStoreStatus(req, res, next) {
     try {
         const store = await Store.findOne({ _id: id, isDeleted: false });
         if (!store) return error(res, 404, 'Store not found');
+        if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
+            return error(res, 409, 'Only approved stores can have their active status toggled');
+        }
         store.status = store.status === STATUS.ACTIVE ? STATUS.IN_ACTIVE : STATUS.ACTIVE;
         await store.save();
+        if (store.status === STATUS.IN_ACTIVE && store.ownerId) {
+            await revokeRefreshFamiliesForUser(store.ownerId);
+        }
         return success(res, 200, {
             message: `Store ${store.status === STATUS.ACTIVE ? 'activated' : 'frozen'} successfully`,
             store: store.toObject(),
@@ -151,6 +312,9 @@ async function rejectStore(req, res, next) {
             { new: true }
         );
         if (!store) return error(res, 404, 'Pending store not found');
+        if (store.ownerId) {
+            await revokeRefreshFamiliesForUser(store.ownerId);
+        }
         return success(res, 200, { message: 'Store rejected successfully', store: store.toObject() });
     } catch (err) {
         return next(err);
@@ -165,10 +329,19 @@ async function getPublicStores(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus')
+            .select('name logo description address status approveStatus ownerId')
+            .populate({
+                path: 'ownerId',
+                select: '_id status isDeleted',
+                match: { status: STATUS.ACTIVE, isDeleted: false },
+            })
             .lean();
 
-        return success(res, 200, { stores });
+        const activeStores = stores
+            .filter((store) => Boolean(store.ownerId))
+            .map(({ ownerId: _owner, ...store }) => store);
+
+        return success(res, 200, { stores: activeStores });
     } catch (err) {
         return next(err);
     }
@@ -179,7 +352,11 @@ module.exports = {
     getPublicStore,
     approveStore,
     getMyStore,
+    updateMyStore,
     getMyStoreBalance,
+    getMyStoreDashboard,
+    getMyStoreSalesAnalytics,
+    getMyStoreOrdersAnalytics,
     getStoreBalance,
     createStorePayout,
     getAdminStores,

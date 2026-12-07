@@ -1,4 +1,3 @@
-const { ATTRIBUTE_VALUE_TYPE } = require('../constants/enums');
 const {
     normalizeAttributeKey,
     getNormalizedAttributeDefinitionKey,
@@ -11,24 +10,6 @@ function slugify(text) {
         .replace(/\s+/g, '-')
         .replace(/[^\w\u0621-\u064A-]+/g, '')
         .replace(/--+/g, '-');
-}
-
-function hasBreakingVariantAttributeChanges(currentDefinitions, updatedDefinitions) {
-    const updatedByKey = new Map(
-        updatedDefinitions.map((definition) => [
-            getNormalizedAttributeDefinitionKey(definition),
-            definition,
-        ])
-    );
-
-    return currentDefinitions.some((currentDefinition) => {
-        const updatedDefinition = updatedByKey.get(getNormalizedAttributeDefinitionKey(currentDefinition));
-        if (!updatedDefinition) return true;
-
-        const currentType = currentDefinition.type || ATTRIBUTE_VALUE_TYPE.STRING;
-        const updatedType = updatedDefinition.type || ATTRIBUTE_VALUE_TYPE.STRING;
-        return currentType !== updatedType;
-    });
 }
 
 function mergeVariantAttributes(currentDefinitions, submittedDefinitions) {
@@ -62,7 +43,6 @@ function removeVariantAttribute(definitions, attributeKey) {
 }
 
 module.exports = {
-    hasBreakingVariantAttributeChanges,
     mergeVariantAttributes,
     removeVariantAttribute,
     slugify,

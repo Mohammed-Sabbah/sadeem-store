@@ -12,7 +12,7 @@ function toProductResponse(product, variants = product.variants || []) {
             .map((variant) => variant.toObject
                 ? variant.toObject({ flattenMaps: true })
                 : variant)
-            .filter((variant) => variant.isDeleted == false)
+            .filter((variant) => variant.isDeleted !== true)
             .map((variant) => {
                 const result = { ...variant };
                 delete result.productId;
@@ -24,12 +24,12 @@ function toProductResponse(product, variants = product.variants || []) {
     };
 }
 
-async function getProductResponse(product) {
-    const variants = await Variant.find({ productId: product._id });
+async function getProductResponse(product, variantFilter = {}) {
+    const variants = await Variant.find({ productId: product._id, ...variantFilter });
     return toProductResponse(product, variants);
 }
 
-async function getProductsWithVariants(products) {
+async function getProductsWithVariants(products, variantFilter = {}) {
     if (products.length === 0) return [];
 
     const productsIdsThatHaveVariants =
@@ -37,6 +37,7 @@ async function getProductsWithVariants(products) {
 
     const variants = await Variant.find({
         productId: { $in: productsIdsThatHaveVariants },
+        ...variantFilter,
     }).sort({ createdAt: 1, _id: 1 });
 
     const variantsByProduct = new Map();
@@ -55,7 +56,7 @@ async function deactivateProductWithNoActiveVariants(product) {
     const hasActiveVariant = await Variant.exists({
         productId: product._id,
         status: STATUS.ACTIVE,
-        isDeleted: false,
+        isDeleted: { $ne: true },
     });
     if (!hasActiveVariant && product.status !== STATUS.IN_ACTIVE) {
         product.status = STATUS.IN_ACTIVE;

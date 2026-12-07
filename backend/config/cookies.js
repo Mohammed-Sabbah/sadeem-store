@@ -4,14 +4,26 @@ const cookieOptions = {
     httpOnly: true,
     sameSite: 'lax',
     secure: isProduction,
+    path: '/',
 };
 
-const accessTokenTTL = 15 * 30 * 60;
-const refreshTokenTTL = 30 * 24 * 60 * 60;
+const authScopedCookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProduction,
+    path: '/api/auth',
+};
 
-function getCookieOptions(maxAgeSeconds) {
+const passwordResetCookieOptions = authScopedCookieOptions;
+const phoneVerificationCookieOptions = authScopedCookieOptions;
+
+const accessTokenTTL = 15 * 60;
+const refreshTokenTTL = 15 * 24 * 60 * 60;
+
+function getCookieOptions(maxAgeSeconds, overrides = {}) {
     return {
         ...cookieOptions,
+        ...overrides,
         maxAge: maxAgeSeconds * 1000,
     };
 }
@@ -30,6 +42,8 @@ module.exports = {
     accessTokenTTL,
     refreshTokenTTL,
     cookieOptions,
+    passwordResetCookieOptions,
+    phoneVerificationCookieOptions,
     getCookieOptions,
     setAuthCookies,
     clearAuthCookies,

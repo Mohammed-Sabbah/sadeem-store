@@ -1,8 +1,11 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
+const Store = require('../models/Store');
+const User = require('../models/User');
 const Variant = require('../models/Variant');
-const { APPROVE_STATUS, STATUS } = require('../constants/enums');
+const { APPROVE_STATUS, ROLE, STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { deleteImages } = require('../services/cloudinary.service');
 
 const {
     getProductResponse,
@@ -11,7 +14,7 @@ const {
 
 const {
     hasActiveVariants,
-    hasVariantAttributes,
+    validateVariantsAgainstCategoryDefinitions,
     prepareProductVariants,
     getDefaultVariant
 } = require('../utils/variant');
@@ -29,20 +32,61 @@ const publicVariantFilter = {
     isDeleted: false,
     status: STATUS.ACTIVE,
     approveStatus: APPROVE_STATUS.APPROVED,
+    stock: { $gt: 0 },
 };
+
+async function cleanupUploadedProductImages(req) {
+    if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
+    await deleteImages(req.uploadedImages).catch((cleanupError) =>
+        console.error('Failed to clean uploaded product images:', cleanupError)
+    );
+}
+
+async function getEligiblePublicStoreIds(requestedStoreId) {
+    const storeQuery = {
+        status: STATUS.ACTIVE,
+        approveStatus: APPROVE_STATUS.APPROVED,
+        isDeleted: false,
+    };
+    if (requestedStoreId) {
+        storeQuery._id = requestedStoreId;
+    }
+
+    const activeSellers = await User.find({
+        role: ROLE.SELLER,
+        status: STATUS.ACTIVE,
+        isDeleted: false,
+    }).distinct('_id');
+
+    storeQuery.ownerId = { $in: activeSellers };
+    return Store.find(storeQuery).distinct('_id');
+}
 
 async function getPublicProducts(req, res, next) {
     try {
-        const activeProductIds = await Variant.distinct('productId', publicVariantFilter);
-        const filter = { ...publicProductFilter, _id: { $in: activeProductIds } };
-        if (req.query.categoryId) {
-            filter.categoryId = req.query.categoryId;
-        }
-        if (req.query.storeId) {
-            filter.storeId = req.query.storeId;
-        }
+        const page = Number.isSafeInteger(Number(req.query.page)) && Number(req.query.page) > 0
+            ? Number(req.query.page)
+            : 1;
+        const limit = Number.isSafeInteger(Number(req.query.limit)) && Number(req.query.limit) > 0
+            ? Math.min(Number(req.query.limit), 100)
+            : 20;
+        const [activeProductIds, activeStoreIds, activeCategoryIds] = await Promise.all([
+            Variant.distinct('productId', publicVariantFilter),
+            getEligiblePublicStoreIds(req.query.storeId),
+            Category.find({ isActive: true }).distinct('_id'),
+        ]);
 
-        const products = await Product.find(filter)
+        const filter = {
+            ...publicProductFilter,
+            _id: { $in: activeProductIds },
+            storeId: { $in: activeStoreIds },
+            categoryId: req.query.categoryId
+                ? { $in: activeCategoryIds.filter((id) => String(id) === String(req.query.categoryId)) }
+                : { $in: activeCategoryIds },
+        };
+
+        const [products, total] = await Promise.all([
+            Product.find(filter)
             .populate({
                 path: 'categoryId',
                 select: 'title slug variantAttributes',
@@ -53,10 +97,22 @@ async function getPublicProducts(req, res, next) {
                 select: 'name logo address status approveStatus isDeleted',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             })
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit),
+            Product.countDocuments(filter),
+        ]);
         return success(res, 200, {
-            products: await getProductsWithVariants(products),
-            count: products.length,
+            products: await getProductsWithVariants(products, publicVariantFilter),
+            count: total,
+            pagination: {
+                page,
+                limit,
+                total,
+                pages: Math.ceil(total / limit),
+                hasNextPage: page * limit < total,
+                hasPrevPage: page > 1,
+            },
         });
     } catch (err) {
         return next(err);
@@ -80,7 +136,7 @@ async function getPublicProduct(req, res, next) {
             })
             .populate({
                 path: 'storeId',
-                select: 'name logo address status approveStatus isDeleted',
+                select: 'name logo address status approveStatus isDeleted ownerId',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             });
 
@@ -88,7 +144,17 @@ async function getPublicProduct(req, res, next) {
             return error(res, 404, 'Product not found');
         }
 
-        const publicProduct = await getProductResponse(product);
+        const activeOwner = await User.exists({
+            _id: product.storeId.ownerId,
+            role: ROLE.SELLER,
+            status: STATUS.ACTIVE,
+            isDeleted: false,
+        });
+        if (!activeOwner) {
+            return error(res, 404, 'Product not found');
+        }
+
+        const publicProduct = await getProductResponse(product, publicVariantFilter);
 
         return success(res, 200, { product: publicProduct });
     } catch (err) {
@@ -98,14 +164,8 @@ async function getPublicProduct(req, res, next) {
 
 async function getSellerProducts(req, res, next) {
     try {
-        const products = await Product.find({ storeId: req.store._id, isDeleted: false })
-            .populate('categoryId', 'title slug variantAttributes')
-            .sort({ createdAt: -1 });
-
-        return success(res, 200, {
-            products: await getProductsWithVariants(products),
-            count: products.length,
-        });
+        const result = await productService.listSellerProducts(req.store._id, req.query);
+        return success(res, 200, result);
     } catch (err) {
         return next(err);
     }
@@ -149,47 +209,60 @@ async function getAdminProductById(req, res, next) {
 
 
 async function createProduct(req, res, next) {
+    let productCreated = false;
     try {
         const { title, description, price, stock, variants } = req.body || {}
-        const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
+        const category = await productService.reserveActiveCategory(req.body.categoryId);
         if (!category) {
+            await cleanupUploadedProductImages(req);
             return error(res, 400, 'Select an active category');
         }
 
-        const images = req.body.images || [];
+        try {
+            const images = Array.isArray(req.uploadedImages)
+                ? req.uploadedImages
+                : [];
+            if (!images.length) {
+                return error(res, 400, 'At least one product image is required');
+            }
 
-        const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
+            const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
+            const submittedVariants = hasCustomizedVariants
+                ? variants
+                : [getDefaultVariant(price, stock, images[0])];
 
-        const submittedVariants = hasCustomizedVariants
-            ? variants
-            : [getDefaultVariant(price, stock, images[0])];
+            const { variantsToCreate, err } = prepareProductVariants(
+                submittedVariants,
+                category,
+                hasCustomizedVariants,
+                images[0]
+            );
+            if (err) return error(res, err.code, err.msg);
 
-        const { variantsToCreate, err } = prepareProductVariants(
-            submittedVariants,
-            category,
-            hasCustomizedVariants,
-            images[0]
-        );
-        if (err) return error(res, err.code, err.msg);
+            const product = await productService.createProductWithVariants({
+                storeId: req.store._id,
+                title: title,
+                description: description || '',
+                categoryId: category._id,
+                images,
+            }, variantsToCreate);
+            productCreated = true;
 
-        const product = await productService.createProductWithVariants({
-            storeId: req.store._id,
-            title: title,
-            description: description || '',
-            categoryId: category._id,
-            images,
-        }, variantsToCreate);
-
-        return success(res, 201, {
-            message: 'Product created.',
-            product: await getProductResponse(product),
-        });
+            return success(res, 201, {
+                message: 'Product created.',
+                product: await getProductResponse(product),
+            });
+        } finally {
+            await productService.releaseCategoryReservation(category._id);
+        }
     } catch (err) {
+        if (!productCreated) await cleanupUploadedProductImages(req);
         return next(err);
     }
 }
 
 async function updateProduct(req, res, next) {
+    let productUpdated = false;
     try {
         const product = await Product.findOne({
             _id: req.params.id,
@@ -209,41 +282,48 @@ async function updateProduct(req, res, next) {
         if (req.body.status !== undefined) {
             product.status = req.body.status;
         }
-        if (
-            req.body.status !== undefined &&
-            req.body.existingImages === undefined &&
-            req.body.images === undefined
-        ) {
-            req.body.existingImages = product.images;
-        }
 
-        // if Category has Changed.
+        let targetCategory;
         if (req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
-            const variants = await Variant.find({ productId: product._id, isDeleted: false });
-            const hasConfiguredVariants = variants.some((variant) =>
-                hasVariantAttributes(variant.attributes)
-            );
-            if (hasConfiguredVariants) {
-                return error(
-                    res,
-                    409,
-                    'Category cannot be changed while this product has variants. Create a new product in the new category.'
-                );
-            }
-
-            const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
-            if (!category) {
+            targetCategory = await productService.reserveActiveCategory(req.body.categoryId);
+            if (!targetCategory) {
+                await cleanupUploadedProductImages(req);
                 return error(res, 400, 'Select an active category');
             }
         }
 
-        const updatedProduct = await productService.updateProduct(product, req.body);
+        try {
+            if (targetCategory) {
+                const variants = await Variant.find({ productId: product._id, isDeleted: false })
+                    .select('_id attributes')
+                    .lean();
+                const compatibilityError = validateVariantsAgainstCategoryDefinitions(
+                    variants,
+                    targetCategory.variantAttributes
+                );
+                if (compatibilityError) {
+                    return error(
+                        res,
+                        409,
+                        `Category cannot be changed because an existing product variant is incompatible: ${compatibilityError}`
+                    );
+                }
+            }
 
-        return success(res, 200, {
-            message: 'Product updated successfully',
-            product: await getProductResponse(updatedProduct),
-        });
+            const updatedProduct = await productService.updateProduct(product, req.body);
+            productUpdated = true;
+
+            return success(res, 200, {
+                message: 'Product updated successfully',
+                product: await getProductResponse(updatedProduct),
+            });
+        } finally {
+            if (targetCategory) {
+                await productService.releaseCategoryReservation(targetCategory._id);
+            }
+        }
     } catch (err) {
+        if (!productUpdated) await cleanupUploadedProductImages(req);
         return next(err);
     }
 }
@@ -263,7 +343,7 @@ async function updateProductApproval(req, res, next) {
                 $set: {
                     approveStatus: req.body.approveStatus,
                     rejectReason: req.body.approveStatus === APPROVE_STATUS.REJECTED
-                        ? req.body.rejectReason.trim()
+                        ? req.body.reason.trim()
                         : '',
                 },
             },

@@ -2,7 +2,9 @@ const Cart = require('../models/Cart');
 const Variant = require('../models/Variant');
 const Product = require('../models/Product');
 const Store = require('../models/Store');
-const { STATUS, APPROVE_STATUS } = require('../constants/enums');
+const Category = require('../models/Category');
+const User = require('../models/User');
+const { STATUS, APPROVE_STATUS, ROLE } = require('../constants/enums');
 const error = require('../utils/error');
 
 const MAX_ITEMS = 50;
@@ -79,15 +81,27 @@ async function presentCart(cart) {
     const variants = await Variant.find({ _id: { $in: cart.items.map(item => item.variantId) } }).lean();
     const products = await Product.find({ _id: { $in: variants.map(item => item.productId) } }).lean();
     const stores = await Store.find({ _id: { $in: products.map(item => item.storeId) } }).lean();
+    const categories = await Category.find({ _id: { $in: products.map(item => item.categoryId) }, isActive: true }).lean();
+    const activeSellerIds = await User.find({
+        _id: { $in: stores.map((store) => store.ownerId).filter(Boolean) },
+        role: ROLE.SELLER,
+        status: STATUS.ACTIVE,
+        isDeleted: false,
+    }).distinct('_id');
+    const activeSellerIdSet = new Set(activeSellerIds.map(String));
     const items = cart.items.map(item => {
         const variant = variants.find(record => String(record._id) === String(item.variantId));
         const product = products.find(record => String(record._id) === String(variant?.productId));
         const store = stores.find(record => String(record._id) === String(product?.storeId));
+        const category = categories.find(record => String(record._id) === String(product?.categoryId));
         const displayPrice = variant?.price ?? item.knownPrice;
         if (!Number.isFinite(displayPrice) || displayPrice <= 0) throw error('Cart price unavailable. Please review this item.', 400);
         let unavailableReason;
         if (!isAvailable(variant) || !isAvailable(product)) unavailableReason = 'الصنف غير متاح حاليًا';
         else if (!isAvailable(store)) unavailableReason = 'المتجر غير متاح حاليًا';
+        else if (!activeSellerIdSet.has(String(store.ownerId))) unavailableReason = 'المتجر غير متاح حاليًا';
+        else if (!category) unavailableReason = 'الصنف غير متاح حاليًا';
+        else if (variant.stock <= 0) unavailableReason = 'نفدت الكمية';
         else if (variant.stock < item.quantity) unavailableReason = `الكمية المتاحة ${variant.stock}`;
         return {
             variantId: String(item.variantId), quantity: item.quantity,

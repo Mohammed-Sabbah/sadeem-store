@@ -48,6 +48,17 @@ const categorySchema = new mongoose.Schema(
             type: Boolean,
             default: true,
         },
+        isDeleting: {
+            type: Boolean,
+            default: false,
+            select: false,
+        },
+        assignmentCount: {
+            type: Number,
+            default: 0,
+            min: 0,
+            select: false,
+        },
     },
     {
         versionKey: false,

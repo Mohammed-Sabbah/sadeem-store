@@ -144,5 +144,7 @@ const orderSchema = new mongoose.Schema({
     },
 }, { timestamps: true })
 
+orderSchema.index({ storeId: 1, status: 1, deliveredAt: 1 });
+orderSchema.index({ storeId: 1, createdAt: -1 });
 const Order = new mongoose.model("Order", orderSchema)
 module.exports = Order

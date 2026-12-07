@@ -25,6 +25,7 @@ const {
 const {
     validateProductId,
     validatePublicProductQuery,
+    validateSellerProductQuery,
     validateCreateProduct,
     validateUpdateProduct,
     validateProductApproval,
@@ -39,7 +40,7 @@ const imageFolder = "products"
 router.get('/', validatePublicProductQuery, getPublicProducts);
 
 // Get Seller Products 
-router.get('/seller', ...sellerOnly, getSellerProducts);
+router.get('/seller', ...sellerOnly, validateSellerProductQuery, getSellerProducts);
 
 // Get All Products For Admin
 router.get('/admin', ...adminOnly, getAdminProducts);

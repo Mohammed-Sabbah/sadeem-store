@@ -17,6 +17,7 @@ const { deactivateProductWithNoActiveVariants } = require("../utils/product")
 const { findProduct } = require("../services/product.service")
 const { withMongoTransaction } = require("../config/db")
 const { deleteImages } = require("../services/cloudinary.service")
+const createError = require("../utils/error")
 
 function getUploadedImage(req, variants, index) {
     const uploadIndex = variants
@@ -24,6 +25,13 @@ function getUploadedImage(req, variants, index) {
         .filter((variant) => variant.image === undefined)
         .length;
     return req.uploadedImages?.[uploadIndex];
+}
+
+async function cleanupUploadedVariantImages(req) {
+    if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
+    await deleteImages(req.uploadedImages).catch((cleanupError) =>
+        console.error('Failed to clean uploaded variant images:', cleanupError)
+    );
 }
 
 async function createVariants(req, res, next) {
@@ -40,7 +48,10 @@ async function createVariants(req, res, next) {
             return error(res, 400, 'At least one variant is required');
         }
 
-        const existingVariants = await Variant.find({ productId: product._id, isDeleted: false });
+        const existingVariants = await Variant.find({
+            productId: product._id,
+            isDeleted: { $ne: true },
+        });
         const variantsToCreate = [];
         for (const [index, submitted] of submittedVariants.entries()) {
             const attributes = normalizeAttributes(
@@ -84,16 +95,14 @@ async function createVariants(req, res, next) {
             product: await getProductResponse(product),
         });
     } catch (err) {
-        if (!variantsCreated && Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
-            await deleteImages(req.uploadedImages).catch((cleanupError) =>
-                console.error('Failed to clean uploaded variant images:', cleanupError)
-            );
-        }
         return next(err);
+    } finally {
+        if (!variantsCreated) await cleanupUploadedVariantImages(req);
     }
 }
 
 async function updateVariants(req, res, next) {
+    let variantsUpdated = false;
     try {
         const product = await findProduct(req, { populateCategory: true });
         if (!product) return error(res, 404, 'Product not found');
@@ -107,7 +116,10 @@ async function updateVariants(req, res, next) {
             return error(res, 400, 'A variant can only be updated once per request');
         }
 
-        const activeVariants = await Variant.find({ productId: product._id, isDeleted: false });
+        const activeVariants = await Variant.find({
+            productId: product._id,
+            isDeleted: { $ne: true },
+        });
         const activeById = new Map(activeVariants.map((variant) => [String(variant._id), variant]));
         const targetVariants = updates.map((update) => activeById.get(String(getVariantId(update))));
         if (targetVariants.some((variant) => !variant)) {
@@ -118,6 +130,9 @@ async function updateVariants(req, res, next) {
         const replacedImageUrls = [];
         for (const variant of targetVariants) {
             const update = updateById.get(String(variant._id));
+            if (update.image !== undefined && update.image !== variant.image) {
+                return error(res, 400, 'Variant images must be uploaded as image files');
+            }
             if (update.attributes !== undefined) {
                 const result = normalizeAttributes(update.attributes, product.categoryId.variantAttributes);
                 if (result.error) return error(res, 400, result.error);
@@ -132,6 +147,14 @@ async function updateVariants(req, res, next) {
                 replacedImageUrls.push(variant.image);
                 variant.image = image;
             }
+        }
+
+        const hasChanges = targetVariants.some((variant) =>
+            ['price', 'stock', 'attributes', 'status', 'image']
+                .some((field) => variant.isModified(field))
+        );
+        if (!hasChanges) {
+            return error(res, 400, 'No variant fields changed');
         }
 
         for (const variant of targetVariants) {
@@ -160,7 +183,7 @@ async function updateVariants(req, res, next) {
                 const filter = {
                     _id: variant._id,
                     productId: product._id,
-                    isDeleted: false,
+                    isDeleted: { $ne: true },
                     ...(stockUpdate && { stock: originalVariant.stock }),
                 };
                 const updated = await Variant.findOneAndUpdate(
@@ -169,18 +192,36 @@ async function updateVariants(req, res, next) {
                     { ...options, new: true, runValidators: true }
                 );
                 if (!updated) {
-                    throw error(stockUpdate
+                    throw createError(stockUpdate
                         ? 'Stock changed concurrently. Refresh and try again.'
-                        : 'Variant not found');
+                        : 'Variant not found', stockUpdate ? 409 : 404);
                 }
                 Object.assign(variant, updated.toObject());
             }
         });
-        const removedImages = [...new Set(replacedImageUrls.filter((url) =>
+        variantsUpdated = true;
+        const persistedImageUrls = new Set(targetVariants.map((variant) => variant.image));
+        const unusedUploadedImages = (req.uploadedImages || [])
+            .filter((image) => !persistedImageUrls.has(image));
+        if (unusedUploadedImages.length) {
+            await deleteImages(unusedUploadedImages).catch((cleanupError) =>
+                console.error('Failed to clean unused variant images:', cleanupError)
+            );
+        }
+        const replacedImages = [...new Set(replacedImageUrls.filter((url) =>
             typeof url === 'string' &&
             url &&
-            !targetVariants.some((variant) => variant.image === url)
+            !(product.images || []).includes(url)
         ))];
+        const referencedImages = replacedImages.length
+            ? await Variant.distinct('image', {
+                productId: product._id,
+                isDeleted: { $ne: true },
+                image: { $in: replacedImages },
+            })
+            : [];
+        const referencedImageSet = new Set(referencedImages);
+        const removedImages = replacedImages.filter((url) => !referencedImageSet.has(url));
         if (removedImages.length) {
             await deleteImages(removedImages).catch((cleanupError) =>
                 console.error('Failed to delete replaced variant images:', cleanupError)
@@ -196,12 +237,9 @@ async function updateVariants(req, res, next) {
             product: await getProductResponse(product),
         });
     } catch (err) {
-        if (Array.isArray(req.uploadedImages) && req.uploadedImages.length) {
-            await deleteImages(req.uploadedImages).catch((cleanupError) =>
-                console.error('Failed to clean uploaded variant images:', cleanupError)
-            );
-        }
         return next(err);
+    } finally {
+        if (!variantsUpdated) await cleanupUploadedVariantImages(req);
     }
 }
 
@@ -228,7 +266,7 @@ async function updateVariantsApproval(req, res, next) {
         const variants = await Variant.find({
             _id: { $in: ids },
             productId: product._id,
-            isDeleted: false,
+            isDeleted: { $ne: true },
         });
         const variantById = new Map(variants.map((variant) => [String(variant._id), variant]));
         if (updates.some((update) => !variantById.has(String(getVariantId(update))))) {

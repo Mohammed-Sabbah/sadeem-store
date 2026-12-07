@@ -16,6 +16,23 @@ async function getTransactions(req, res, next) {
     }
 }
 
+async function getMyStoreTransactions(req, res, next) {
+    try {
+        const result = await transactionService.getStoreTransactions(
+            req.store._id,
+            req.query,
+            {
+                page: Number(req.query.page || 1),
+                limit: Number(req.query.limit || 20),
+                sortOrder: req.query.sortOrder || 'desc',
+            }
+        );
+        return success(res, 200, result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
 async function getTransaction(req, res, next) {
     try {
         const query = {
@@ -68,6 +85,7 @@ async function cancelTransaction(req, res, next) {
 
 module.exports = {
     getTransactions,
+    getMyStoreTransactions,
     getTransaction,
     listTransactions,
     cancelTransaction

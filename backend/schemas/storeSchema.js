@@ -1,4 +1,4 @@
-const { body, param } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const validateRequest = require('./validateRequest');
 const {
     createAddressesValidator,
@@ -59,6 +59,114 @@ const validateStoreId = [
     validateRequest,
 ];
 
+const storeAddressUpdateValidators = createAddressesValidator(
+    'address',
+    'object',
+    { requireActiveRegion: true }
+)
+    .filter((validator) => typeof validator !== 'function')
+    .map((validator) => validator.if((_, { req }) => req.body?.address !== undefined));
+
+const validateUpdateMyStore = [
+    body().custom((value) => {
+        const allowedFields = ['name', 'logo', 'description', 'address'];
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error('Store data must be an object');
+        }
+        if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
+            throw new Error('Store contains unsupported fields');
+        }
+        if (Object.keys(value).length === 0) {
+            throw new Error('Provide at least one store field to update');
+        }
+        return true;
+    }),
+    body('name')
+        .optional()
+        .isString()
+        .withMessage('Store name must be a string')
+        .bail()
+        .trim()
+        .notEmpty()
+        .withMessage('Store name cannot be empty')
+        .isLength({ min: 2, max: 150 })
+        .withMessage('Store name must be between 2 and 150 characters'),
+    body('logo')
+        .optional()
+        .isString()
+        .withMessage('Store logo must be a string')
+        .bail()
+        .trim()
+        .isLength({ max: 2048 })
+        .withMessage('Store logo must be at most 2048 characters'),
+    body('description')
+        .optional()
+        .isString()
+        .withMessage('Store description must be a string')
+        .bail()
+        .trim()
+        .isLength({ max: 3000 })
+        .withMessage('Store description must be at most 3000 characters'),
+    body('address').optional().custom((address) => {
+        const allowedFields = ['region', 'city', 'detailedAddress', 'coordinates', 'isDefault'];
+        if (!address || typeof address !== 'object' || Array.isArray(address) ||
+            Object.keys(address).some((field) => !allowedFields.includes(field))) {
+            throw new Error('Store address contains unsupported fields');
+        }
+        if (address.coordinates && (
+            typeof address.coordinates !== 'object' ||
+            Array.isArray(address.coordinates) ||
+            Object.keys(address.coordinates).some((field) => !['lat', 'lng'].includes(field))
+        )) {
+            throw new Error('Store address coordinates contain unsupported fields');
+        }
+        return true;
+    }),
+    ...storeAddressUpdateValidators,
+    propagateAddressRegionQueryError,
+    validateRequest,
+];
+
+const validateSellerAnalyticsQuery = [
+    query('period')
+        .optional()
+        .isIn(['today', 'last7Days', 'last30Days', 'thisMonth', 'custom'])
+        .withMessage('Unsupported analytics period'),
+    query('startDate')
+        .optional()
+        .isISO8601()
+        .withMessage('Start date must be a valid ISO 8601 date'),
+    query('endDate')
+        .optional()
+        .isISO8601()
+        .withMessage('End date must be a valid ISO 8601 date')
+        .bail()
+        .custom((value, { req }) => !req.query.startDate ||
+            new Date(value) >= new Date(req.query.startDate))
+        .withMessage('End date must be on or after start date'),
+    query().custom((_, { req }) => {
+        const hasDateRange = req.query.startDate !== undefined || req.query.endDate !== undefined;
+        if (req.query.period === 'custom' &&
+            (!req.query.startDate || !req.query.endDate)) {
+            throw new Error('Custom period requires startDate and endDate');
+        }
+        if (hasDateRange && req.query.period !== 'custom') {
+            throw new Error('startDate and endDate require period=custom');
+        }
+        if (req.query.startDate && req.query.endDate &&
+            new Date(req.query.endDate).getTime() - new Date(req.query.startDate).getTime() >
+                366 * 24 * 60 * 60 * 1000) {
+            throw new Error('Custom analytics period cannot exceed 366 days');
+        }
+        return true;
+    }),
+    query('groupBy')
+        .optional()
+        .isIn(['day', 'week', 'month'])
+        .withMessage('groupBy must be day, week, or month'),
+    validateRequest,
+];
+
 const validateCreateStorePayout = [
     param('id')
         .isMongoId()
@@ -89,5 +197,7 @@ const validateCreateStorePayout = [
 module.exports = {
     validateSellerStore,
     validateStoreId,
+    validateUpdateMyStore,
+    validateSellerAnalyticsQuery,
     validateCreateStorePayout,
 };

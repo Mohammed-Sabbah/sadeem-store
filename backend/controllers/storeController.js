@@ -4,6 +4,8 @@ const { STATUS, APPROVE_STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { withMongoTransaction } = require('../config/db');
 const storeBalanceService = require('../services/storeBalance.service');
+const storeService = require('../services/store.service');
+const sellerDashboardService = require('../services/sellerDashboard.service');
 const { revokeRefreshFamiliesForUser } = require('../utils/token');
 
 async function getMyStore(req, res, next) {
@@ -16,10 +18,60 @@ async function getMyStore(req, res, next) {
     }
 }
 
+async function updateMyStore(req, res, next) {
+    try {
+        const store = await storeService.updateStoreProfile({
+            storeId: req.store._id,
+            ownerId: req.user._id,
+            updates: req.body,
+        });
+        if (!store) return error(res, 404, 'Store not found');
+        return success(res, 200, { store });
+    } catch (err) {
+        return next(err);
+    }
+}
+
 async function getMyStoreBalance(req, res, next) {
     try {
         const balance = await storeBalanceService.getStoreBalance(req.store._id);
         return success(res, 200, { balance });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreDashboard(req, res, next) {
+    try {
+        const dashboard = await sellerDashboardService.getDashboardOverview({
+            storeId: req.store._id,
+            period: req.query,
+        });
+        return success(res, 200, { dashboard });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreSalesAnalytics(req, res, next) {
+    try {
+        const analytics = await sellerDashboardService.getSalesAnalytics({
+            storeId: req.store._id,
+            filters: req.query,
+        });
+        return success(res, 200, { analytics });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getMyStoreOrdersAnalytics(req, res, next) {
+    try {
+        const analytics = await sellerDashboardService.getOrdersAnalytics({
+            storeId: req.store._id,
+            filters: req.query,
+        });
+        return success(res, 200, { analytics });
     } catch (err) {
         return next(err);
     }
@@ -234,7 +286,11 @@ module.exports = {
     getPublicStore,
     approveStore,
     getMyStore,
+    updateMyStore,
     getMyStoreBalance,
+    getMyStoreDashboard,
+    getMyStoreSalesAnalytics,
+    getMyStoreOrdersAnalytics,
     getStoreBalance,
     createStorePayout,
     getAdminStores,

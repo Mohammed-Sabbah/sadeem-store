@@ -164,14 +164,8 @@ async function getPublicProduct(req, res, next) {
 
 async function getSellerProducts(req, res, next) {
     try {
-        const products = await Product.find({ storeId: req.store._id, isDeleted: false })
-            .populate('categoryId', 'title slug variantAttributes')
-            .sort({ createdAt: -1 });
-
-        return success(res, 200, {
-            products: await getProductsWithVariants(products),
-            count: products.length,
-        });
+        const result = await productService.listSellerProducts(req.store._id, req.query);
+        return success(res, 200, result);
     } catch (err) {
         return next(err);
     }

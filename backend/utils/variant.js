@@ -6,6 +6,7 @@ const {
     getNormalizedAttributeDefinitionKey,
     getAttributeEntries,
 } = require('./attributes');
+const createError = require('./error');
 
 const getDefaultVariant = (price, stock, image) => {
     return {
@@ -72,7 +73,7 @@ function getVariantKey(attributes) {
 function findDuplicateVariant(variants, attributes, excludeId) {
     const key = getVariantKey(attributes);
     return variants.find((variant) =>
-        variant.isDeleted == false &&
+        variant.isDeleted !== true &&
         String(variant._id) !== String(excludeId || '') &&
         getVariantKey(variant.attributes) === key
     );
@@ -98,7 +99,7 @@ async function hasActiveVariants(productId) {
     return await Variant.exists({
         productId,
         status: STATUS.ACTIVE,
-        isDeleted: false,
+        isDeleted: { $ne: true },
     });
 }
 
@@ -173,6 +174,32 @@ function getRequestVariants(req) {
     return Array.isArray(req.body) ? req.body : [];
 }
 
+function parseVariantPayload(req, _res, next) {
+    if (Array.isArray(req.body)) return next();
+    if (!req.body || typeof req.body !== 'object' ||
+        !Object.prototype.hasOwnProperty.call(req.body, 'variants')) {
+        return next();
+    }
+    if (Object.keys(req.body).some((field) => field !== 'variants')) {
+        return next(createError('Variant request contains unsupported fields', 400));
+    }
+
+    let variants = req.body.variants;
+    if (typeof variants === 'string') {
+        try {
+            variants = JSON.parse(variants);
+        } catch {
+            return next(createError('Variants must contain valid JSON', 400));
+        }
+    }
+    if (!Array.isArray(variants)) {
+        return next(createError('Variants must be an array', 400));
+    }
+
+    req.body = variants;
+    return next();
+}
+
 async function validateDocuments(documents) {
     for (const document of documents) {
         await document.validate();
@@ -191,5 +218,6 @@ module.exports = {
     hasDuplicateIds,
     prepareProductVariants,
     getRequestVariants,
+    parseVariantPayload,
     validateDocuments
 };

@@ -12,7 +12,7 @@ function toProductResponse(product, variants = product.variants || []) {
             .map((variant) => variant.toObject
                 ? variant.toObject({ flattenMaps: true })
                 : variant)
-            .filter((variant) => variant.isDeleted == false)
+            .filter((variant) => variant.isDeleted !== true)
             .map((variant) => {
                 const result = { ...variant };
                 delete result.productId;
@@ -56,7 +56,7 @@ async function deactivateProductWithNoActiveVariants(product) {
     const hasActiveVariant = await Variant.exists({
         productId: product._id,
         status: STATUS.ACTIVE,
-        isDeleted: false,
+        isDeleted: { $ne: true },
     });
     if (!hasActiveVariant && product.status !== STATUS.IN_ACTIVE) {
         product.status = STATUS.IN_ACTIVE;

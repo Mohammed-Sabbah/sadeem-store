@@ -32,6 +32,52 @@ const validatePublicProductQuery = [
     validateRequest,
 ];
 
+const validateSellerProductQuery = [
+    query('page')
+        .optional()
+        .isInt({ min: 1, max: 1000000 })
+        .withMessage('Page must be a positive integer')
+        .toInt(),
+    query('limit')
+        .optional()
+        .isInt({ min: 1, max: 100 })
+        .withMessage('Limit must be between 1 and 100')
+        .toInt(),
+    query('search')
+        .optional()
+        .isString()
+        .withMessage('Search must be a string')
+        .bail()
+        .trim()
+        .isLength({ max: 100 })
+        .withMessage('Search must be at most 100 characters'),
+    query('categoryId')
+        .optional()
+        .isMongoId()
+        .withMessage('Category ID must be a valid Mongo id'),
+    query('status')
+        .optional()
+        .isIn(STATUS_VALUES)
+        .withMessage('Product status is invalid'),
+    query('approveStatus')
+        .optional()
+        .isIn(APPROVE_STATUS_VALUES)
+        .withMessage('Product approval status is invalid'),
+    query('stockStatus')
+        .optional()
+        .isIn(['in_stock', 'low_stock', 'out_of_stock'])
+        .withMessage('Stock status is invalid'),
+    query('sortBy')
+        .optional()
+        .isIn(['createdAt', 'title', 'price', 'stock'])
+        .withMessage('Unsupported product sort field'),
+    query('sortOrder')
+        .optional()
+        .isIn(['asc', 'desc'])
+        .withMessage('Sort order must be asc or desc'),
+    validateRequest,
+];
+
 const validateCreateProduct = [
     body().custom((value, { req }) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -213,6 +259,7 @@ const validateProductApproval = [
 module.exports = {
     validateProductId,
     validatePublicProductQuery,
+    validateSellerProductQuery,
     validateCreateProduct,
     validateUpdateProduct,
     validateProductApproval,

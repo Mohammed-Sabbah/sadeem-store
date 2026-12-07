@@ -1,8 +1,10 @@
 const Store = require('../models/Store');
 const User = require('../models/User');
+const Region = require('../models/Region');
 const { STATUS, APPROVE_STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { withMongoTransaction } = require('../config/db');
+const { buildAdminStoresFilter, escapeRegex } = require('../utils/adminStoreFilters');
 const storeBalanceService = require('../services/storeBalance.service');
 const storeService = require('../services/store.service');
 const sellerDashboardService = require('../services/sellerDashboard.service');
@@ -199,9 +201,73 @@ async function approveStore(req, res, next) {
     }
 }
 
+async function findAdminStoreSearchMatches(searchExpression) {
+    const [matchingOwnerIds, matchingRegions] = await Promise.all([
+        User.find({
+            $or: [
+                { name: searchExpression },
+                { email: searchExpression },
+                { phoneNumber: searchExpression },
+            ],
+        }).distinct('_id'),
+        Region.find({
+            $or: [
+                { name: searchExpression },
+                { 'cities.name': searchExpression },
+            ],
+        })
+            .select('id name cities.id cities.name')
+            .lean(),
+    ]);
+
+    return {
+        matchingOwnerIds,
+        matchingRegionIds: matchingRegions
+            .filter((region) => searchExpression.test(region.name || ''))
+            .map((region) => region.id),
+        matchingCityIds: matchingRegions.flatMap((region) =>
+            (region.cities || [])
+                .filter((city) => searchExpression.test(city.name || ''))
+                .map((city) => city.id)
+        ),
+    };
+}
+
+async function findAdminStoreOwnerIds(filters) {
+    const ownerFilter = {};
+    if (filters.ownerName) {
+        ownerFilter.name = new RegExp(escapeRegex(filters.ownerName), 'i');
+    }
+    if (filters.ownerEmail) {
+        ownerFilter.email = new RegExp(escapeRegex(filters.ownerEmail), 'i');
+    }
+    if (filters.ownerPhone) {
+        ownerFilter.phoneNumber = new RegExp(escapeRegex(filters.ownerPhone), 'i');
+    }
+
+    return Object.keys(ownerFilter).length > 0
+        ? User.find(ownerFilter).distinct('_id')
+        : undefined;
+}
+
 async function getAdminStores(req, res, next) {
     try {
-        const stores = await Store.find({ isDeleted: false })
+        const { search } = req.query;
+        const searchExpression = search
+            ? new RegExp(escapeRegex(search), 'i')
+            : null;
+        const [searchMatches, filteredOwnerIds] = await Promise.all([
+            searchExpression
+                ? findAdminStoreSearchMatches(searchExpression)
+                : {},
+            findAdminStoreOwnerIds(req.query),
+        ]);
+        const filter = buildAdminStoresFilter(req.query, {
+            ...searchMatches,
+            filteredOwnerIds,
+        });
+
+        const stores = await Store.find(filter)
             .populate('ownerId', 'name email phoneNumber')
             .sort({ createdAt: -1 })
             .lean();

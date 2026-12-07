@@ -1,4 +1,5 @@
 const { body, param, query } = require('express-validator');
+const { APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../constants/enums');
 const validateRequest = require('./validateRequest');
 const {
     createAddressesValidator,
@@ -56,6 +57,94 @@ const validateStoreId = [
     param('id')
         .isMongoId()
         .withMessage('Invalid store ID'),
+    validateRequest,
+];
+
+function adminStoreTextQuery(field, maxLength = 100) {
+    return query(field)
+        .optional()
+        .isString()
+        .withMessage(`${field} must be a string`)
+        .bail()
+        .trim()
+        .isLength({ max: maxLength })
+        .withMessage(`${field} must be at most ${maxLength} characters`);
+}
+
+const validateAdminStoresQuery = [
+    adminStoreTextQuery('search'),
+    adminStoreTextQuery('name'),
+    adminStoreTextQuery('description'),
+    adminStoreTextQuery('address'),
+    adminStoreTextQuery('ownerName'),
+    adminStoreTextQuery('ownerEmail', 254),
+    adminStoreTextQuery('ownerPhone', 20),
+    query('region')
+        .optional()
+        .isString()
+        .withMessage('Region must be a string')
+        .bail()
+        .trim()
+        .matches(/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/)
+        .withMessage('Region ID is invalid'),
+    query('city')
+        .optional()
+        .isString()
+        .withMessage('City must be a string')
+        .bail()
+        .trim()
+        .matches(/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/)
+        .withMessage('City ID is invalid'),
+    query('status')
+        .optional()
+        .isIn(STATUS_VALUES)
+        .withMessage('Store status is invalid'),
+    query('approveStatus')
+        .optional()
+        .isIn(APPROVE_STATUS_VALUES)
+        .withMessage('Store approval status is invalid'),
+    query('createdFrom')
+        .optional()
+        .isISO8601()
+        .withMessage('Creation start date must be a valid ISO 8601 date'),
+    query('createdTo')
+        .optional()
+        .isISO8601()
+        .withMessage('Creation end date must be a valid ISO 8601 date'),
+    ...[
+        'minAvailableBalance',
+        'maxAvailableBalance',
+        'minPendingBalance',
+        'maxPendingBalance',
+    ].map((field) => query(field)
+        .optional()
+        .isFloat({ min: 0 })
+        .withMessage(`${field} must be a non-negative number`)
+        .toFloat()),
+    query().custom((_, { req }) => {
+        if (req.query.createdFrom && req.query.createdTo) {
+            const createdTo = new Date(req.query.createdTo);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.createdTo)) {
+                createdTo.setUTCDate(createdTo.getUTCDate() + 1);
+            }
+            if (new Date(req.query.createdFrom) >= createdTo) {
+                throw new Error('Creation start date must be on or before end date');
+            }
+        }
+
+        const balanceRanges = [
+            ['minAvailableBalance', 'maxAvailableBalance'],
+            ['minPendingBalance', 'maxPendingBalance'],
+        ];
+        for (const [minimumField, maximumField] of balanceRanges) {
+            if (req.query[minimumField] !== undefined &&
+                req.query[maximumField] !== undefined &&
+                req.query[minimumField] > req.query[maximumField]) {
+                throw new Error(`${minimumField} must be less than or equal to ${maximumField}`);
+            }
+        }
+        return true;
+    }),
     validateRequest,
 ];
 
@@ -197,6 +286,7 @@ const validateCreateStorePayout = [
 module.exports = {
     validateSellerStore,
     validateStoreId,
+    validateAdminStoresQuery,
     validateUpdateMyStore,
     validateSellerAnalyticsQuery,
     validateCreateStorePayout,

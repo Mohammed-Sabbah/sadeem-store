@@ -3,6 +3,7 @@ const Transaction = require("../models/Transaction.model");
 const { TRANSACTION_TYPE, TRANSACTION_STATUS } = require("../constants/enums");
 const error = require("../utils/error");
 const { createTransaction } = require("./transaction.service");
+const { withWalletIdempotency } = require("./walletIdempotency");
 const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const {
     getGlobalCommissionPercentage,
@@ -427,47 +428,45 @@ const getStoreBalance = async (storeId) => {
     };
 };
 
-const createStorePayout = async ({ storeId, amount, adminId }) => {
+const createStorePayout = async ({ storeId, amount, adminId, idempotencyKey }) => {
     const payoutAmount = parsePositiveMoney(amount, "Payout amount");
     if (payoutAmount === 0) {
         throw error("Payout amount must be greater than zero", 400);
     }
 
-    const session = await Store.startSession();
-    try {
-        let payout;
-        await session.withTransaction(async () => {
-            const store = await Store.findOne({ _id: storeId, isDeleted: false })
-                .select("ownerId")
-                .session(session);
-            if (!store) {
-                throw error("Store not found", 404);
-            }
-            await ensureStoreBalanceObject(storeId, session);
+    return withWalletIdempotency({
+        userId: adminId,
+        idempotencyKey,
+        operation: "store_payout",
+        payload: { storeId: String(storeId), amount: payoutAmount },
+    }, async (session) => {
+        const store = await Store.findOne({ _id: storeId, isDeleted: false })
+            .select("ownerId")
+            .session(session);
+        if (!store) {
+            throw error("Store not found", 404);
+        }
+        await ensureStoreBalanceObject(storeId, session);
 
-            const result = await Store.updateOne(
-                { _id: storeId, "balance.available": { $gte: payoutAmount } },
-                { $inc: { "balance.available": -payoutAmount } },
-                { session }
-            );
-            if (result.matchedCount !== 1) {
-                throw error("Payout amount exceeds the store's available balance", 409);
-            }
+        const result = await Store.updateOne(
+            { _id: storeId, "balance.available": { $gte: payoutAmount } },
+            { $inc: { "balance.available": -payoutAmount } },
+            { session }
+        );
+        if (result.matchedCount !== 1) {
+            throw error("Payout amount exceeds the store's available balance", 409);
+        }
 
-            payout = await createTransaction({
-                userId: store.ownerId,
-                storeId: store._id,
-                amount: payoutAmount,
-                type: TRANSACTION_TYPE.STORE_PAYOUT,
-                status: TRANSACTION_STATUS.APPROVED,
-                createdBy: adminId,
-                referenceId: store._id.toString(),
-            }, session);
-        });
-        return payout;
-    } finally {
-        await session.endSession();
-    }
+        return createTransaction({
+            userId: store.ownerId,
+            storeId: store._id,
+            amount: payoutAmount,
+            type: TRANSACTION_TYPE.STORE_PAYOUT,
+            status: TRANSACTION_STATUS.APPROVED,
+            createdBy: adminId,
+            referenceId: store._id.toString(),
+        }, session);
+    });
 };
 
 module.exports = {

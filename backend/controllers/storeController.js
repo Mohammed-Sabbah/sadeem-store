@@ -94,6 +94,7 @@ async function createStorePayout(req, res, next) {
             storeId: req.params.id,
             amount: req.body.amount,
             adminId: req.user._id,
+            idempotencyKey: req.get('Idempotency-Key'),
         });
         return success(res, 201, { transaction });
     } catch (err) {

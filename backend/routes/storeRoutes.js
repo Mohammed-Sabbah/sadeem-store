@@ -24,7 +24,10 @@ const {
     validateCreateStorePayout,
     validateSellerAnalyticsQuery,
 } = require('../schemas/storeSchema');
-const { validateStoreTransactionHistory } = require('../schemas/transactionSchema');
+const {
+    validateIdempotencyKey,
+    validateStoreTransactionHistory,
+} = require('../schemas/transactionSchema');
 const { getMyStoreTransactions } = require('../controllers/transaction.controller');
 
 router.get('/', getPublicStores);
@@ -79,7 +82,12 @@ router.get("/me/analytics/orders",
 router.use(authorize(ROLE.ADMIN))
 
 router.get('/:id/balance', validateStoreId, getStoreBalance);
-router.post('/:id/payouts', validateCreateStorePayout, createStorePayout);
+router.post(
+    '/:id/payouts',
+    validateIdempotencyKey,
+    validateCreateStorePayout,
+    createStorePayout
+);
 router.patch('/:id/approve', validateStoreId, approveStore);
 router.patch('/:id/reject', validateStoreId, rejectStore);
 router.patch('/:id/toggle-status', validateStoreId, toggleStoreStatus);

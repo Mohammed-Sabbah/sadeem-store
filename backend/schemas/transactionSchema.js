@@ -4,7 +4,7 @@ const {
     BALANCE_TYPE_VALUES,
     TRANSACTION_STATUS_VALUES,
     TRANSACTION_TYPE_VALUES,
-    TRANSACTION_TYPE,
+    STORE_TRANSACTION_TYPE_VALUES,
 } = require('../constants/enums');
 
 const validateIdempotencyKey = [
@@ -101,7 +101,7 @@ const validateStoreTransactionHistory = [
         .toInt(),
     query('type')
         .optional()
-        .isIn([TRANSACTION_TYPE.STORE_EARNING, TRANSACTION_TYPE.STORE_PAYOUT])
+        .isIn(STORE_TRANSACTION_TYPE_VALUES)
         .withMessage('Unsupported store transaction type'),
     query('status')
         .optional()

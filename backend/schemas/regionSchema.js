@@ -104,7 +104,7 @@ const validateCreateRegion = [
         .notEmpty()
         .withMessage('Region name is required')
         .bail()
-        .isIn(GAZA_REGIONS)
+        .isIn(GAZA_REGIONS.map((region) => region.name))
         .withMessage('Region name is not allowed')
         .bail()
         .isLength({ max: 100 })

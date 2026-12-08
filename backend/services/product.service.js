@@ -8,7 +8,7 @@ const { validateNewProductImages } = require("../utils/images")
 const { getVariantKey } = require("../utils/variant")
 const { getProductsWithVariants } = require("../utils/product")
 const { escapeRegex } = require("../utils")
-const { STATUS } = require("../constants/enums")
+const { APPROVE_STATUS, STATUS } = require("../constants/enums")
 const { LOW_STOCK_THRESHOLD } = require("../constants/sellerDashboard")
 
 const findProduct = async (req, { populateCategory = false } = {}) => {
@@ -55,6 +55,14 @@ function getSellerProductFilters(storeId, filters) {
 }
 
 function getSellerProductInventoryLookup() {
+    const sellableVariant = {
+        $and: [
+            { $eq: ['$status', STATUS.ACTIVE] },
+            { $eq: ['$approveStatus', APPROVE_STATUS.APPROVED] },
+            { $eq: ['$$this.status', STATUS.ACTIVE] },
+            { $eq: ['$$this.approveStatus', APPROVE_STATUS.APPROVED] },
+        ],
+    };
     return [
         {
             $lookup: {
@@ -82,15 +90,42 @@ function getSellerProductInventoryLookup() {
                         input: '$variants',
                         initialValue: {
                             totalStock: 0,
+                            sellableStock: 0,
+                            sellableVariants: 0,
                             inStockVariants: 0,
                             lowStockVariants: 0,
+                            inactiveVariants: 0,
+                            unapprovedVariants: 0,
                         },
                         in: {
                             totalStock: { $add: ['$$value.totalStock', '$$this.stock'] },
+                            sellableStock: {
+                                $add: [
+                                    '$$value.sellableStock',
+                                    { $cond: [sellableVariant, '$$this.stock', 0] },
+                                ],
+                            },
+                            sellableVariants: {
+                                $add: [
+                                    '$$value.sellableVariants',
+                                    { $cond: [sellableVariant, 1, 0] },
+                                ],
+                            },
                             inStockVariants: {
                                 $add: [
                                     '$$value.inStockVariants',
-                                    { $cond: [{ $gt: ['$$this.stock', 0] }, 1, 0] },
+                                    {
+                                        $cond: [
+                                            {
+                                                $and: [
+                                                    sellableVariant,
+                                                    { $gt: ['$$this.stock', 0] },
+                                                ],
+                                            },
+                                            1,
+                                            0,
+                                        ],
+                                    },
                                 ],
                             },
                             lowStockVariants: {
@@ -100,10 +135,29 @@ function getSellerProductInventoryLookup() {
                                         $cond: [
                                             {
                                                 $and: [
+                                                    sellableVariant,
                                                     { $gt: ['$$this.stock', 0] },
                                                     { $lte: ['$$this.stock', LOW_STOCK_THRESHOLD] },
                                                 ],
                                             },
+                                            1,
+                                            0,
+                                        ],
+                                    },
+                                ],
+                            },
+                            inactiveVariants: {
+                                $add: [
+                                    '$$value.inactiveVariants',
+                                    { $cond: [{ $eq: ['$$this.status', STATUS.IN_ACTIVE] }, 1, 0] },
+                                ],
+                            },
+                            unapprovedVariants: {
+                                $add: [
+                                    '$$value.unapprovedVariants',
+                                    {
+                                        $cond: [
+                                            { $ne: ['$$this.approveStatus', APPROVE_STATUS.APPROVED] },
                                             1,
                                             0,
                                         ],
@@ -130,10 +184,18 @@ async function listSellerProducts(storeId, filters = {}) {
         price: 'minimumPrice',
         stock: 'inventory.totalStock',
     }[sortBy] || 'createdAt';
+    const sellableProductFilter = {
+        status: STATUS.ACTIVE,
+        approveStatus: APPROVE_STATUS.APPROVED,
+    };
     const stockFilter = {
-        in_stock: { 'inventory.inStockVariants': { $gt: 0 } },
-        low_stock: { 'inventory.lowStockVariants': { $gt: 0 } },
-        out_of_stock: { 'inventory.inStockVariants': 0 },
+        in_stock: { ...sellableProductFilter, 'inventory.inStockVariants': { $gt: 0 } },
+        low_stock: { ...sellableProductFilter, 'inventory.lowStockVariants': { $gt: 0 } },
+        out_of_stock: {
+            ...sellableProductFilter,
+            'inventory.sellableVariants': { $gt: 0 },
+            'inventory.inStockVariants': 0,
+        },
     }[filters.stockStatus];
     const needsInventoryLookup = Boolean(stockFilter) || ['price', 'stock'].includes(sortBy);
 
@@ -195,6 +257,10 @@ async function getSellerInventoryOverview(storeId) {
                         as: 'variant',
                         cond: {
                             $and: [
+                                { $eq: ['$status', STATUS.ACTIVE] },
+                                { $eq: ['$approveStatus', APPROVE_STATUS.APPROVED] },
+                                { $eq: ['$$variant.status', STATUS.ACTIVE] },
+                                { $eq: ['$$variant.approveStatus', APPROVE_STATUS.APPROVED] },
                                 { $gt: ['$$variant.stock', 0] },
                                 { $lte: ['$$variant.stock', LOW_STOCK_THRESHOLD] },
                             ],
@@ -205,7 +271,15 @@ async function getSellerInventoryOverview(storeId) {
                     $filter: {
                         input: '$variants',
                         as: 'variant',
-                        cond: { $eq: ['$$variant.stock', 0] },
+                        cond: {
+                            $and: [
+                                { $eq: ['$status', STATUS.ACTIVE] },
+                                { $eq: ['$approveStatus', APPROVE_STATUS.APPROVED] },
+                                { $eq: ['$$variant.status', STATUS.ACTIVE] },
+                                { $eq: ['$$variant.approveStatus', APPROVE_STATUS.APPROVED] },
+                                { $eq: ['$$variant.stock', 0] },
+                            ],
+                        },
                     },
                 },
             },
@@ -221,9 +295,25 @@ async function getSellerInventoryOverview(storeId) {
                     $sum: { $cond: [{ $eq: ['$status', STATUS.IN_ACTIVE] }, 1, 0] },
                 },
                 pendingProducts: {
-                    $sum: { $cond: [{ $eq: ['$status', STATUS.PENDING_APPROVAL] }, 1, 0] },
+                    $sum: { $cond: [{ $eq: ['$approveStatus', APPROVE_STATUS.PENDING] }, 1, 0] },
                 },
                 totalVariants: { $sum: { $size: '$variants' } },
+                totalPhysicalStockUnits: { $sum: '$inventory.totalStock' },
+                sellableStockUnits: { $sum: '$inventory.sellableStock' },
+                inactiveVariants: { $sum: '$inventory.inactiveVariants' },
+                unapprovedVariants: { $sum: '$inventory.unapprovedVariants' },
+                unapprovedProducts: {
+                    $sum: {
+                        $cond: [
+                            { $ne: ['$approveStatus', APPROVE_STATUS.APPROVED] },
+                            1,
+                            0,
+                        ],
+                    },
+                },
+                inStockProducts: {
+                    $sum: { $cond: [{ $gt: ['$inventory.sellableStock', 0] }, 1, 0] },
+                },
                 lowStockVariants: { $sum: { $size: '$lowStockVariantList' } },
                 outOfStockVariants: { $sum: { $size: '$outOfStockVariantList' } },
                 productsWithLowStock: {
@@ -244,6 +334,12 @@ async function getSellerInventoryOverview(storeId) {
         inactiveProducts: 0,
         pendingProducts: 0,
         totalVariants: 0,
+        totalPhysicalStockUnits: 0,
+        sellableStockUnits: 0,
+        inactiveVariants: 0,
+        unapprovedVariants: 0,
+        unapprovedProducts: 0,
+        inStockProducts: 0,
         lowStockVariants: 0,
         outOfStockVariants: 0,
         productsWithLowStock: 0,

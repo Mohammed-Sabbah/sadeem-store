@@ -2,6 +2,7 @@ const { body, param, query } = require('express-validator');
 const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../constants/enums');
 const validateRequest = require('./validateRequest');
 const { validateVariantFields } = require('./variantSchema');
+const { isMoneyAmount } = require('../utils/wallet');
 
 const validateProductId = [
     param('id')
@@ -159,7 +160,10 @@ const validateCreateProduct = [
         .if((_, { req }) => !Array.isArray(req.body.variants) || req.body.variants.length === 0)
         .isFloat({ min: 0.01 })
         .withMessage('Price must be greater than zero')
-        .toFloat(),
+        .bail()
+        .toFloat()
+        .custom(isMoneyAmount)
+        .withMessage('Price must have at most two decimal places'),
     body('stock')
         .if((_, { req }) => !Array.isArray(req.body.variants) || req.body.variants.length === 0)
         .isInt({ min: 0 })

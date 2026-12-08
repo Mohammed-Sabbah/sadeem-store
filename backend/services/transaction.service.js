@@ -1,5 +1,9 @@
 const mongoose = require("mongoose")
-const { TRANSACTION_STATUS, TRANSACTION_TYPE } = require("../constants/enums")
+const {
+    TRANSACTION_STATUS,
+    TRANSACTION_TYPE,
+    STORE_TRANSACTION_TYPE_VALUES,
+} = require("../constants/enums")
 const Transaction = require("../models/Transaction.model")
 const Order = require("../models/order.model")
 const error = require("../utils/error")
@@ -112,7 +116,7 @@ async function getStoreTransactions(storeId, filters = {}, pagination = {}) {
         pagination
     );
     const orderIds = result.transactions
-        .filter((transaction) => transaction.type === TRANSACTION_TYPE.STORE_EARNING)
+        .filter((transaction) => transaction.type !== TRANSACTION_TYPE.STORE_PAYOUT)
         .map((transaction) => transaction.referenceId)
         .filter((id) => mongoose.isValidObjectId(id));
     const orders = orderIds.length
@@ -126,7 +130,7 @@ async function getStoreTransactions(storeId, filters = {}, pagination = {}) {
         ...result,
         transactions: result.transactions.map((transaction) => ({
             ...transaction,
-            relatedOrder: transaction.type === TRANSACTION_TYPE.STORE_EARNING
+            relatedOrder: transaction.type !== TRANSACTION_TYPE.STORE_PAYOUT
                 ? ordersById.get(transaction.referenceId) || null
                 : null,
         })),
@@ -139,21 +143,28 @@ async function getStoreFinancialSummary(storeId) {
             $match: {
                 storeId: new mongoose.Types.ObjectId(storeId),
                 isDeleted: { $ne: true },
-                type: {
-                    $in: [TRANSACTION_TYPE.STORE_EARNING, TRANSACTION_TYPE.STORE_PAYOUT],
-                },
+                type: { $in: STORE_TRANSACTION_TYPE_VALUES },
             },
         },
         {
             $group: {
                 _id: null,
-                pendingStoreEarnings: {
+                completedEarningsBeforeRefunds: {
                     $sum: {
                         $cond: [
                             {
                                 $and: [
                                     { $eq: ['$type', TRANSACTION_TYPE.STORE_EARNING] },
-                                    { $eq: ['$status', TRANSACTION_STATUS.PENDING] },
+                                    {
+                                        $in: [
+                                            '$status',
+                                            [
+                                                TRANSACTION_STATUS.COMPLETED,
+                                                TRANSACTION_STATUS.PARTIALLY_REFUND,
+                                                TRANSACTION_STATUS.REFUNDED,
+                                            ],
+                                        ],
+                                    },
                                 ],
                             },
                             '$amount',
@@ -161,13 +172,63 @@ async function getStoreFinancialSummary(storeId) {
                         ],
                     },
                 },
-                completedStoreEarnings: {
+                refundedStoreEarnings: {
                     $sum: {
                         $cond: [
                             {
                                 $and: [
-                                    { $eq: ['$type', TRANSACTION_TYPE.STORE_EARNING] },
+                                    { $eq: ['$type', TRANSACTION_TYPE.STORE_EARNING_REFUND] },
+                                    { $eq: ['$status', TRANSACTION_STATUS.APPROVED] },
+                                ],
+                            },
+                            '$amount',
+                            0,
+                        ],
+                    },
+                },
+                grossRefunds: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    {
+                                        $in: [
+                                            '$type',
+                                            [
+                                                TRANSACTION_TYPE.STORE_ORDER_REFUND,
+                                                TRANSACTION_TYPE.STORE_EARNING_REFUND,
+                                            ],
+                                        ],
+                                    },
+                                    { $eq: ['$status', TRANSACTION_STATUS.APPROVED] },
+                                ],
+                            },
+                            { $ifNull: ['$grossEligibleAmount', '$amount'] },
+                            0,
+                        ],
+                    },
+                },
+                platformCommissionEarnings: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    { $eq: ['$type', TRANSACTION_TYPE.PLATFORM_COMMISSION] },
                                     { $eq: ['$status', TRANSACTION_STATUS.COMPLETED] },
+                                ],
+                            },
+                            '$amount',
+                            0,
+                        ],
+                    },
+                },
+                platformCommissionRefunds: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    { $eq: ['$type', TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND] },
+                                    { $eq: ['$status', TRANSACTION_STATUS.APPROVED] },
                                 ],
                             },
                             '$amount',
@@ -193,10 +254,30 @@ async function getStoreFinancialSummary(storeId) {
         },
     ]);
 
+    const completedEarningsBeforeRefunds = roundMoney(
+        summary?.completedEarningsBeforeRefunds || 0
+    );
+    const refundedStoreEarnings = roundMoney(summary?.refundedStoreEarnings || 0);
+    const platformCommissionEarnings = roundMoney(
+        summary?.platformCommissionEarnings || 0
+    );
+    const platformCommissionRefunds = roundMoney(
+        summary?.platformCommissionRefunds || 0
+    );
+
     return {
-        pendingStoreEarnings: summary?.pendingStoreEarnings || 0,
-        completedStoreEarnings: summary?.completedStoreEarnings || 0,
-        withdrawnPayouts: summary?.withdrawnPayouts || 0,
+        completedEarningsBeforeRefunds,
+        completedStoreEarnings: roundMoney(
+            completedEarningsBeforeRefunds - refundedStoreEarnings
+        ),
+        refundedStoreEarnings,
+        grossRefunds: roundMoney(summary?.grossRefunds || 0),
+        platformCommissionEarnings,
+        platformCommissionRefunds,
+        netPlatformCommission: roundMoney(
+            platformCommissionEarnings - platformCommissionRefunds
+        ),
+        withdrawnPayouts: roundMoney(summary?.withdrawnPayouts || 0),
     };
 }
 

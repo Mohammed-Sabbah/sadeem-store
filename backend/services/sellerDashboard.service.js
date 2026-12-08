@@ -463,9 +463,12 @@ async function getDashboardOverview({ storeId, period = {} }) {
             topSellingProducts: sales.topProducts,
         },
         financial: {
+            ...ledgerSummary,
+            grossStoreSales: sales.totalSales,
+            salesRange: sales.range,
+            pendingStoreEarnings: balance.pending,
             availableBalance: balance.available,
             pendingBalance: balance.pending,
-            ...ledgerSummary,
         },
     };
 }

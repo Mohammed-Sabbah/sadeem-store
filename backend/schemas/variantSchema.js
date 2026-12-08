@@ -1,6 +1,7 @@
 const { body, param } = require('express-validator');
 const validateRequest = require('./validateRequest');
 const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../constants/enums');
+const { isMoneyAmount } = require('../utils/wallet');
 
 function validateVariantFields({
     partial = false,
@@ -24,7 +25,10 @@ function validateVariantFields({
             .if((_, { req }) => !partial || (req.body && req.body.price !== undefined))
             .isFloat({ min: 0.01 })
             .withMessage('Price must be greater than zero')
-            .toFloat(),
+            .bail()
+            .toFloat()
+            .custom(isMoneyAmount)
+            .withMessage('Price must have at most two decimal places'),
         field('stock')
             .if((_, { req }) => !partial || (req.body && req.body.stock !== undefined))
             .isInt({ min: 0 })
@@ -148,8 +152,14 @@ const validateVariantPatch = [
                 !['price', 'stock', 'attributes', 'status', 'image'].some((field) => variant[field] !== undefined)) {
                 throw new Error('Provide price, stock, attributes, status, or an uploaded image to update');
             }
-            if (variant.price !== undefined && (!Number.isFinite(Number(variant.price)) || Number(variant.price) < 0.01)) {
+            if (variant.price !== undefined && (
+                !Number.isFinite(Number(variant.price)) ||
+                Number(variant.price) < 0.01
+            )) {
                 throw new Error('Price must be greater than zero');
+            }
+            if (variant.price !== undefined && !isMoneyAmount(Number(variant.price))) {
+                throw new Error('Price must have at most two decimal places');
             }
             if (variant.stock !== undefined && (!Number.isInteger(Number(variant.stock)) || Number(variant.stock) < 0)) {
                 throw new Error('Stock must be a non-negative whole number');

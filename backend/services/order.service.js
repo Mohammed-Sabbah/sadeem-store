@@ -7,6 +7,7 @@ const User = require("../models/User")
 const Category = require("../models/Category")
 const OrderGroup = require("../models/OrderGroup.model")
 const DeliveryTask = require("../models/delivery.model")
+const Hub = require("../models/Hub.model")
 const error = require("../utils/error");
 const {
     ORDER_STATUS_VALUES,
@@ -31,7 +32,7 @@ const {
     assertRegionsAreActive,
     assertStoresHaveActiveRegions,
 } = require("./region.service");
-const { roundMoney } = require("../utils/wallet");
+const { isMoneyAmount, roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
 const { buildDeliveryPlans } = require("../utils/deliveryPlan");
 const { DELIVERY_REGION_ORDER } = require("../constants/delivery-route");
@@ -98,6 +99,11 @@ const validateOrderItems = async (items, session) => {
                 throw error("Insufficient Stock");
             }
 
+            if (!isMoneyAmount(variant.price)) {
+                throw error("Product price has invalid monetary precision", 409);
+            }
+
+            const unitPrice = roundMoney(variant.price);
             return {
                 productId: product._id,
                 variantId: variant._id,
@@ -110,8 +116,8 @@ const validateOrderItems = async (items, session) => {
                 storeId: product.storeId,
                 image: variant.image,
                 quantity,
-                unitPrice: variant.price,
-                subtotal: variant.price * quantity,
+                unitPrice,
+                subtotal: roundMoney(unitPrice * quantity),
             };
         })
     );
@@ -185,6 +191,7 @@ const divideByStore = async (items, session) => {
 
     return Array.from(storeMap.values()).map(storeOrder => ({
         ...storeOrder,
+        subtotal: roundMoney(storeOrder.subtotal),
         ...storeRegionMap.get(storeOrder.storeId.toString())
     }));
 };
@@ -241,9 +248,9 @@ const calculateOrderTotal = async ({ items, deliveryAddress }) => {
     return { subtotal, deliveryFee, totalAmount };
 };
 
-const calculateOrderSubtotal = (order) => order.items
+const calculateOrderSubtotal = (order) => roundMoney(order.items
     .filter(item => item.status === STATUS.ACTIVE)
-    .reduce((sum, item) => sum + item.subtotal, 0)
+    .reduce((sum, item) => sum + item.subtotal, 0))
 
 const cancelItem = (order, variantId, { cancellationReason, cancelledBy } = {}) => {
     const orderItem = order.items.find(
@@ -297,9 +304,6 @@ const increaseVariantsStock = async (items, session) => {
             {
                 _id: item.variantId,
                 productId: item.productId,
-                status: STATUS.ACTIVE,
-                approveStatus: APPROVE_STATUS.APPROVED,
-                isDeleted: false,
             },
             {
                 $inc: { stock: +item.quantity },
@@ -308,7 +312,7 @@ const increaseVariantsStock = async (items, session) => {
         );
 
         if (!variant) {
-            throw error("Insufficient Stock or invalid variant");
+            throw error("Purchased variant no longer exists; stock cannot be restored", 409);
         }
     }
 
@@ -507,11 +511,12 @@ const listOrders = async ({
     }
 
     const sortDirection = sortOrder === "asc" ? 1 : -1;
+    const sortField = sortBy === "totalAmount" ? "subtotal" : sortBy;
 
     // 7. Fetch results and total count.
     const [orders, totalOrders] = await Promise.all([
         Order.find(query)
-            .sort({ [sortBy]: sortDirection, _id: -1 })
+            .sort({ [sortField]: sortDirection, _id: -1 })
             .skip(skip)
             .limit(limit)
             .populate("storeId", "name logo")
@@ -570,6 +575,56 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
         await session.withTransaction(async () => {
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
+            if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
+                storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
+                throw error("Delivery is not available for one or more selected regions", 409);
+            }
+
+            const hasExternalOrders = storeOrders.some(
+                ({ region }) => region !== deliveryAddress.region
+            );
+            const activeHubRegionIds = new Set();
+            let finalCollectionRegionId;
+            if (hasExternalOrders) {
+                const activeHubs = await Hub.find({ isActive: true })
+                    .select("address.region")
+                    .session(session)
+                    .lean();
+                for (const hub of activeHubs) {
+                    if (hub.address?.region) activeHubRegionIds.add(hub.address.region);
+                }
+
+                const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
+                    deliveryAddress.region
+                );
+                const customerwardHubRegionIds = DELIVERY_REGION_ORDER
+                    .slice(0, destinationIndex + 1)
+                    .reverse();
+                const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
+                    .slice(destinationIndex + 1);
+                finalCollectionRegionId = customerwardHubRegionIds
+                    .find((regionId) => activeHubRegionIds.has(regionId)) ||
+                    oppositeDirectionHubRegionIds
+                        .find((regionId) => activeHubRegionIds.has(regionId));
+                if (!finalCollectionRegionId) {
+                    throw error("No active Hub is available for external delivery", 409);
+                }
+            }
+
+            let plannedStoreOrders;
+            try {
+                plannedStoreOrders = buildDeliveryPlans(
+                    storeOrders,
+                    deliveryAddress.region,
+                    activeHubRegionIds,
+                    finalCollectionRegionId
+                );
+            } catch (planError) {
+                if (planError instanceof TypeError) {
+                    throw error(planError.message, 409);
+                }
+                throw planError;
+            }
             if (expectedSubtotal !== undefined &&
                 (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
                 throw error("Cart changed. Refresh and confirm your order again.", 409);

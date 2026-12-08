@@ -41,10 +41,9 @@ const createStoreEarning = async ({ order, session }) => {
     }
     await ensureStoreBalanceObject(store._id, session);
 
-    const amount = roundMoney(order.subtotal);
     const commissionPercentage = await getGlobalCommissionPercentage(session);
     const commissionSnapshot = calculateStoreCommission({
-        grossEligibleAmount: amount,
+        grossEligibleAmount: order.subtotal,
         commissionPercentage,
     });
     order.financialSnapshot = {
@@ -57,62 +56,108 @@ const createStoreEarning = async ({ order, session }) => {
         financiallyProcessedAt: null,
     };
     await order.save({ session });
-    const transaction = await createTransaction({
-        userId: store.ownerId,
+
+    let earningTransaction = await Transaction.findOne({
         storeId: store._id,
-        amount,
-        type: TRANSACTION_TYPE.STORE_ORDER_AMOUNT,
-        status: TRANSACTION_STATUS.PENDING,
         referenceId: order._id.toString(),
-        idempotencyKey: `store-order:${order._id.toString()}`,
-        grossEligibleAmount: amount,
-    }, session);
+        type: TRANSACTION_TYPE.STORE_EARNING,
+    }).session(session);
+    const earningAlreadyExists = Boolean(earningTransaction);
+    if (!earningTransaction) {
+        if (commissionSnapshot.storeNetEarnings > 0) {
+            earningTransaction = await createTransaction({
+                userId: store.ownerId,
+                storeId: store._id,
+                amount: commissionSnapshot.storeNetEarnings,
+                type: TRANSACTION_TYPE.STORE_EARNING,
+                status: TRANSACTION_STATUS.PENDING,
+                referenceId: order._id.toString(),
+                idempotencyKey: `store-earning:${order._id.toString()}`,
+                commissionPercentage: commissionSnapshot.commissionPercentage,
+                grossEligibleAmount: commissionSnapshot.grossEligibleAmount,
+                commissionAmount: commissionSnapshot.commissionAmount,
+                storeNetEarnings: commissionSnapshot.storeNetEarnings,
+            }, session);
+        }
+    }
 
-    await Store.updateOne(
-        { _id: store._id },
-        { $inc: { "balance.pending": amount } },
-        { session }
-    );
+    if (commissionSnapshot.commissionAmount > 0) {
+        const commissionTransaction = await Transaction.findOne({
+            storeId: store._id,
+            referenceId: order._id.toString(),
+            type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+        }).session(session);
+        if (!commissionTransaction) {
+            await createTransaction({
+                storeId: store._id,
+                userId: null,
+                amount: commissionSnapshot.commissionAmount,
+                type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+                status: TRANSACTION_STATUS.PENDING,
+                referenceId: order._id.toString(),
+                idempotencyKey: `platform-commission:${order._id.toString()}`,
+                commissionPercentage: commissionSnapshot.commissionPercentage,
+                grossEligibleAmount: commissionSnapshot.grossEligibleAmount,
+                commissionAmount: commissionSnapshot.commissionAmount,
+                storeNetEarnings: commissionSnapshot.storeNetEarnings,
+            }, session);
+        }
+    }
 
-    return transaction;
+    const existingPendingCredit = !earningAlreadyExists &&
+        earningTransaction &&
+        earningTransaction.status === TRANSACTION_STATUS.PENDING;
+    if (existingPendingCredit && earningTransaction.amount > 0) {
+        await Store.updateOne(
+            { _id: store._id },
+            { $inc: { "balance.pending": earningTransaction.amount } },
+            { session }
+        );
+    }
+
+    return earningTransaction;
 };
 
 const updatePendingStoreEarning = async ({ order, session }) => {
-    const transaction = await Transaction.findOne({
-        storeId: order.storeId,
-        referenceId: order._id.toString(),
-        type: TRANSACTION_TYPE.STORE_ORDER_AMOUNT,
-        status: {
-            $in: [
-                TRANSACTION_STATUS.PENDING,
-                TRANSACTION_STATUS.PARTIALLY_REFUND,
-            ],
-        },
-    }).session(session);
-    if (!transaction) {
-        throw error("Pending store earning not found", 409);
+    const snapshot = order.financialSnapshot;
+    if (!snapshot?.commissionPercentage && snapshot?.commissionPercentage !== 0) {
+        throw error("Pending store earning has no saved commission percentage", 409);
     }
+    const previousGross = roundMoney(snapshot.grossEligibleAmount || 0);
+    const nextGross = roundMoney(order.subtotal);
+    if (nextGross >= previousGross) {
+        return;
+    }
+    const nextSnapshot = calculateStoreCommission({
+        grossEligibleAmount: nextGross,
+        commissionPercentage: snapshot.commissionPercentage,
+    });
+
     await ensureStoreBalanceObject(order.storeId, session);
 
-    const nextAmount = roundMoney(order.subtotal);
-    const previousReversals = await Transaction.find({
+    const earning = await Transaction.findOne({
         storeId: order.storeId,
         referenceId: order._id.toString(),
-        type: TRANSACTION_TYPE.STORE_ORDER_REFUND,
-    }).select("amount").session(session).lean();
-    const alreadyReversed = roundMoney(
-        previousReversals.reduce((sum, reversal) => sum + reversal.amount, 0)
-    );
-    const currentNetEarning = roundMoney(transaction.amount - alreadyReversed);
-    const difference = roundMoney(currentNetEarning - nextAmount);
-    if (difference < 0) {
-        throw error("Store earning cannot be increased during cancellation", 409);
+        type: TRANSACTION_TYPE.STORE_EARNING,
+        status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
+    }).session(session);
+    if (!earning) {
+        const cancelled = await Transaction.exists({
+            storeId: order.storeId,
+            referenceId: order._id.toString(),
+            type: TRANSACTION_TYPE.STORE_EARNING,
+            status: TRANSACTION_STATUS.CANCELLED,
+        }).session(session);
+        if (cancelled) return;
+        throw error("Pending store earning not found", 409);
     }
 
-    if (difference > 0) {
+    const netDifference = roundMoney(snapshot.storeNetEarnings - nextSnapshot.storeNetEarnings);
+    const commissionDifference = roundMoney(snapshot.commissionAmount - nextSnapshot.commissionAmount);
+    if (netDifference > 0) {
         const result = await Store.updateOne(
-            { _id: order.storeId, "balance.pending": { $gte: difference } },
-            { $inc: { "balance.pending": -difference } },
+            { _id: order.storeId, "balance.pending": { $gte: netDifference } },
+            { $inc: { "balance.pending": -netDifference } },
             { session }
         );
         if (result.matchedCount !== 1) {
@@ -120,318 +165,337 @@ const updatePendingStoreEarning = async ({ order, session }) => {
         }
     }
 
-    if (difference > 0) {
-        await createTransaction({
-            userId: transaction.userId,
-            storeId: transaction.storeId,
-            amount: difference,
-            type: TRANSACTION_TYPE.STORE_ORDER_REFUND,
-            status: TRANSACTION_STATUS.APPROVED,
-            referenceId: order._id.toString(),
-            idempotencyKey: `store-order-refund:${order._id.toString()}:${transaction.status}`,
-            grossEligibleAmount: difference,
-        }, session);
+    if (netDifference > 0) {
+        const refundKey = `store-earning-pending-refund:${order._id.toString()}:${previousGross}:${nextGross}`;
+        const existing = await Transaction.findOne({ idempotencyKey: refundKey }).session(session);
+        if (!existing) {
+            await createTransaction({
+                userId: earning.userId,
+                storeId: earning.storeId,
+                amount: netDifference,
+                type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+                status: TRANSACTION_STATUS.APPROVED,
+                referenceId: order._id.toString(),
+                idempotencyKey: refundKey,
+                commissionPercentage: nextSnapshot.commissionPercentage,
+                grossEligibleAmount: roundMoney(previousGross - nextGross),
+                commissionAmount: commissionDifference,
+                storeNetEarnings: netDifference,
+            }, session);
+        }
     }
 
-    if (nextAmount === 0) {
-        transaction.status = TRANSACTION_STATUS.CANCELLED;
-        await transaction.save({ session });
-    } else if (difference > 0) {
-        transaction.status = TRANSACTION_STATUS.PARTIALLY_REFUND;
-        await transaction.save({ session });
+    if (commissionDifference > 0) {
+        const refundKey = `platform-commission-pending-refund:${order._id.toString()}:${previousGross}:${nextGross}`;
+        const existing = await Transaction.findOne({ idempotencyKey: refundKey }).session(session);
+        if (!existing) {
+            await createTransaction({
+                storeId: order.storeId,
+                userId: null,
+                amount: commissionDifference,
+                type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
+                status: TRANSACTION_STATUS.APPROVED,
+                referenceId: order._id.toString(),
+                idempotencyKey: refundKey,
+                commissionPercentage: nextSnapshot.commissionPercentage,
+                grossEligibleAmount: roundMoney(previousGross - nextGross),
+                commissionAmount: commissionDifference,
+                storeNetEarnings: netDifference,
+            }, session);
+        }
     }
+
+    earning.status = nextGross > 0
+        ? TRANSACTION_STATUS.PARTIALLY_REFUND
+        : TRANSACTION_STATUS.CANCELLED;
+    await earning.save({ session });
+
+    const commission = await Transaction.findOne({
+        storeId: order.storeId,
+        referenceId: order._id.toString(),
+        type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+        status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
+    }).session(session);
+    if (commission) {
+        commission.status = nextGross > 0
+            ? TRANSACTION_STATUS.PARTIALLY_REFUND
+            : TRANSACTION_STATUS.CANCELLED;
+        await commission.save({ session });
+    }
+
+    order.financialSnapshot.grossEligibleAmount = nextSnapshot.grossEligibleAmount;
+    order.financialSnapshot.commissionPercentage = nextSnapshot.commissionPercentage;
+    order.financialSnapshot.commissionAmount = nextSnapshot.commissionAmount;
+    order.financialSnapshot.storeNetEarnings = nextSnapshot.storeNetEarnings;
+    await order.save({ session });
 };
 
 const cancelPendingStoreEarning = async ({ order, session }) => {
-    const earningQuery = {
+    const earning = await Transaction.findOne({
         storeId: order.storeId,
         referenceId: order._id.toString(),
-        type: TRANSACTION_TYPE.STORE_ORDER_AMOUNT,
-    };
-    const transaction = await Transaction.findOne({
-        ...earningQuery,
-        status: {
-            $in: [
-                TRANSACTION_STATUS.PENDING,
-                TRANSACTION_STATUS.PARTIALLY_REFUND,
-            ],
-        },
-    })
-        .session(session);
-    if (!transaction) {
-        const cancelledEarning = await Transaction.exists({
-            ...earningQuery,
+        type: TRANSACTION_TYPE.STORE_EARNING,
+        status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
+    }).session(session);
+    if (!earning) {
+        const cancelled = await Transaction.exists({
+            storeId: order.storeId,
+            referenceId: order._id.toString(),
+            type: TRANSACTION_TYPE.STORE_EARNING,
             status: TRANSACTION_STATUS.CANCELLED,
         }).session(session);
-        if (cancelledEarning) {
-            return;
-        }
+        if (cancelled) return;
         throw error("Pending store earning not found", 409);
     }
-    await ensureStoreBalanceObject(order.storeId, session);
 
-    const reversals = await Transaction.find({
+    await ensureStoreBalanceObject(order.storeId, session);
+    const snapshot = order.financialSnapshot || {};
+    const remainingNet = roundMoney(snapshot.storeNetEarnings ||
+        earning.amount);
+    if (remainingNet > 0) {
+        const result = await Store.updateOne(
+            { _id: order.storeId, "balance.pending": { $gte: remainingNet } },
+            { $inc: { "balance.pending": -remainingNet } },
+            { session }
+        );
+        if (result.matchedCount !== 1) {
+            throw error("Store pending balance is inconsistent", 409);
+        }
+    }
+
+    earning.status = TRANSACTION_STATUS.CANCELLED;
+    await earning.save({ session });
+
+    const commission = await Transaction.findOne({
         storeId: order.storeId,
         referenceId: order._id.toString(),
-        type: TRANSACTION_TYPE.STORE_ORDER_REFUND,
-    }).select("amount").session(session).lean();
-    const alreadyReversed = roundMoney(
-        reversals.reduce((sum, reversal) => sum + reversal.amount, 0)
-    );
-    const remainingAmount = roundMoney(transaction.amount - alreadyReversed);
-    const result = await Store.updateOne(
-        { _id: order.storeId, "balance.pending": { $gte: remainingAmount } },
-        { $inc: { "balance.pending": -remainingAmount } },
-        { session }
-    );
-    if (result.matchedCount !== 1) {
-        throw error("Store pending balance is inconsistent", 409);
+        type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+        status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
+    }).session(session);
+    if (commission) {
+        commission.status = TRANSACTION_STATUS.CANCELLED;
+        await commission.save({ session });
     }
 
-    transaction.status = TRANSACTION_STATUS.CANCELLED;
-    await transaction.save({ session });
-    if (remainingAmount > 0) {
-        await createTransaction({
-            userId: transaction.userId,
-            storeId: transaction.storeId,
-            amount: remainingAmount,
-            type: TRANSACTION_TYPE.STORE_ORDER_REFUND,
-            status: TRANSACTION_STATUS.APPROVED,
-            referenceId: order._id.toString(),
-            idempotencyKey: `store-order-cancel:${order._id.toString()}`,
-            grossEligibleAmount: remainingAmount,
-        }, session);
-    }
+    order.subtotal = 0;
+    order.financialSnapshot = {
+        ...(order.financialSnapshot?.toObject?.() || order.financialSnapshot || {}),
+        grossEligibleAmount: 0,
+        commissionAmount: 0,
+        storeNetEarnings: 0,
+    };
+    await order.save({ session });
 };
 
 const completeStoreEarnings = async ({ orders, session }) => {
     for (const order of orders) {
-        const grossTransaction = await Transaction.findOne(
-            {
-                storeId: order.storeId,
-                referenceId: order._id.toString(),
-                type: TRANSACTION_TYPE.STORE_ORDER_AMOUNT,
-            },
-        ).session(session);
-        if (!grossTransaction) {
-            throw error("Pending store earning not found", 409);
-        }
-        if (grossTransaction.status === TRANSACTION_STATUS.COMPLETED) {
-            continue;
-        }
-        if (![
-            TRANSACTION_STATUS.PENDING,
-            TRANSACTION_STATUS.PARTIALLY_REFUND,
-        ].includes(grossTransaction.status)) {
-            throw error("Store gross earning is not eligible for completion", 409);
-        }
-
-        const claimedGrossTransaction = await Transaction.findOneAndUpdate(
-            {
-                _id: grossTransaction._id,
-                status: {
-                    $in: [
-                        TRANSACTION_STATUS.PENDING,
-                        TRANSACTION_STATUS.PARTIALLY_REFUND,
-                    ],
-                },
-            },
-            { $set: { status: TRANSACTION_STATUS.COMPLETED } },
-            { session, new: true }
-        );
-        if (!claimedGrossTransaction) {
-            continue;
-        }
-
-        await ensureStoreBalanceObject(order.storeId, session);
-
-        const grossReversals = await Transaction.find({
-            storeId: order.storeId,
-            referenceId: order._id.toString(),
-            type: TRANSACTION_TYPE.STORE_ORDER_REFUND,
-        }).select("amount").session(session).lean();
-        const reversedGross = roundMoney(
-            grossReversals.reduce((sum, reversal) => sum + reversal.amount, 0)
-        );
-        const grossAfterCancellations = roundMoney(grossTransaction.amount - reversedGross);
-        if (grossAfterCancellations < 0) {
-            throw error("Store gross earning reversals exceed the original amount", 409);
-        }
-        const percentage = order.financialSnapshot?.commissionPercentage !== null &&
-            order.financialSnapshot?.commissionPercentage !== undefined
-            ? roundMoney(order.financialSnapshot.commissionPercentage)
-            : await getGlobalCommissionPercentage(session);
-        const snapshot = calculateStoreCommission({
-            grossEligibleAmount: grossAfterCancellations,
-            commissionPercentage: percentage,
-        });
-
-        const store = await Store.findOne({ _id: order.storeId, isDeleted: false })
-            .select("ownerId")
-            .session(session);
-        if (!store) throw error("Store not found", 404);
-
-        const commissionTransaction = await Transaction.findOne({
-            storeId: order.storeId,
-            referenceId: order._id.toString(),
-            type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-        }).session(session);
-        if (!commissionTransaction && snapshot.commissionAmount > 0) {
-            await createTransaction({
-                userId: store.ownerId,
-                storeId: store._id,
-                amount: snapshot.commissionAmount,
-                type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-                status: TRANSACTION_STATUS.COMPLETED,
-                referenceId: order._id.toString(),
-                idempotencyKey: `platform-commission:${order._id.toString()}`,
-                commissionPercentage: snapshot.commissionPercentage,
-                grossEligibleAmount: snapshot.grossEligibleAmount,
-                commissionAmount: snapshot.commissionAmount,
-                storeNetEarnings: snapshot.storeNetEarnings,
-            }, session);
-        }
-
-        let netTransaction = await Transaction.findOne({
+        const earning = await Transaction.findOne({
             storeId: order.storeId,
             referenceId: order._id.toString(),
             type: TRANSACTION_TYPE.STORE_EARNING,
         }).session(session);
-        if (!netTransaction && snapshot.storeNetEarnings > 0) {
-            netTransaction = await createTransaction({
-                userId: store.ownerId,
-                storeId: store._id,
-                amount: snapshot.storeNetEarnings,
-                type: TRANSACTION_TYPE.STORE_EARNING,
-                status: TRANSACTION_STATUS.COMPLETED,
-                referenceId: order._id.toString(),
-                idempotencyKey: `store-net-earning:${order._id.toString()}`,
-                commissionPercentage: snapshot.commissionPercentage,
-                grossEligibleAmount: snapshot.grossEligibleAmount,
-                commissionAmount: snapshot.commissionAmount,
-                storeNetEarnings: snapshot.storeNetEarnings,
-            }, session);
+        if (!earning) {
+            throw error("Pending store earning not found", 409);
+        }
+        if (earning.status === TRANSACTION_STATUS.COMPLETED) {
+            continue;
+        }
+        if (![TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(earning.status)) {
+            throw error("Store earning is not eligible for completion", 409);
         }
 
-        const result = await Store.updateOne(
-            { _id: order.storeId, "balance.pending": { $gte: grossAfterCancellations } },
+        const snapshot = order.financialSnapshot || {};
+        const netAmount = snapshot.storeNetEarnings !== null &&
+            snapshot.storeNetEarnings !== undefined
+            ? roundMoney(snapshot.storeNetEarnings)
+            : roundMoney(earning.amount);
+        if (netAmount < 0) {
+            throw error("Store earning amount is invalid", 409);
+        }
+
+        const claimed = await Transaction.findOneAndUpdate(
             {
-                $inc: {
-                    "balance.pending": -grossAfterCancellations,
-                    "balance.available": snapshot.storeNetEarnings,
-                },
+                _id: earning._id,
+                status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
             },
-            { session }
+            { $set: { status: TRANSACTION_STATUS.COMPLETED } },
+            { session, new: true }
         );
-        if (result.matchedCount !== 1) {
-            throw error("Store pending balance is inconsistent", 409);
+        if (!claimed) continue;
+
+        await ensureStoreBalanceObject(order.storeId, session);
+        if (netAmount > 0) {
+            const result = await Store.updateOne(
+                { _id: order.storeId, "balance.pending": { $gte: netAmount } },
+                {
+                    $inc: {
+                        "balance.pending": -netAmount,
+                        "balance.available": netAmount,
+                    },
+                },
+                { session }
+            );
+            if (result.matchedCount !== 1) {
+                throw error("Store pending balance is inconsistent", 409);
+            }
         }
 
-        const Order = require("../models/order.model");
-        await Order.updateOne(
+        const commission = await Transaction.findOne({
+            storeId: order.storeId,
+            referenceId: order._id.toString(),
+            type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+        }).session(session);
+        if (commission && [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(commission.status)) {
+            commission.status = TRANSACTION_STATUS.COMPLETED;
+            await commission.save({ session });
+        }
+
+        await order.constructor.updateOne(
             { _id: order._id, "financialSnapshot.financiallyProcessedAt": null },
-            {
-                $set: {
-                    "financialSnapshot.grossEligibleAmount": snapshot.grossEligibleAmount,
-                    "financialSnapshot.commissionPercentage": snapshot.commissionPercentage,
-                    "financialSnapshot.commissionAmount": snapshot.commissionAmount,
-                    "financialSnapshot.storeNetEarnings": snapshot.storeNetEarnings,
-                    "financialSnapshot.financiallyProcessedAt": new Date(),
-                },
-            },
+            { $set: { "financialSnapshot.financiallyProcessedAt": new Date() } },
             { session }
         );
     }
 };
 
-const reverseProcessedStoreEarning = async ({ order, refundedEligibleAmount, session }) => {
+const reverseProcessedStoreEarning = async ({
+    order,
+    refundedEligibleAmount,
+    nextGrossEligibleAmount,
+    session,
+}) => {
     if (!session) throw error("A session is required for store earning reversal");
-
     const snapshot = order.financialSnapshot;
     if (!snapshot?.financiallyProcessedAt) return null;
 
     const refundAmount = roundMoney(refundedEligibleAmount);
     if (refundAmount <= 0) return null;
 
+    const nextGrossForKey = nextGrossEligibleAmount === undefined
+        ? roundMoney(snapshot.grossEligibleAmount)
+        : roundMoney(nextGrossEligibleAmount);
+    const storeRefundKey = `store-earning-refund:${order._id.toString()}:${nextGrossForKey}:${refundAmount}`;
+    const commissionRefundKey = `platform-commission-refund:${order._id.toString()}:${nextGrossForKey}:${refundAmount}`;
+    const existingStoreRefund = await Transaction.exists({ idempotencyKey: storeRefundKey }).session(session);
+    const existingCommissionRefund = await Transaction.exists({ idempotencyKey: commissionRefundKey }).session(session);
+    if (existingStoreRefund || existingCommissionRefund) {
+        return null;
+    }
+
     const alreadyRefunded = roundMoney(snapshot.refundedEligibleAmount || 0);
-    const refundableGross = roundMoney(snapshot.grossEligibleAmount - alreadyRefunded);
-    if (refundAmount > refundableGross) {
+    const remainingEligible = roundMoney(snapshot.grossEligibleAmount - alreadyRefunded);
+    if (refundAmount > remainingEligible) {
         throw error("Refunded eligible amount exceeds the remaining store earnings", 409);
     }
 
-    const commissionRefund = roundMoney(
-        refundAmount * snapshot.commissionPercentage / 100
-    );
+    const nextGross = nextGrossEligibleAmount === undefined
+        ? roundMoney(snapshot.grossEligibleAmount)
+        : roundMoney(nextGrossEligibleAmount);
+    const percentage = roundMoney(snapshot.commissionPercentage);
+    const nextSnapshot = calculateStoreCommission({
+        grossEligibleAmount: nextGross,
+        commissionPercentage: percentage,
+    });
+    const commissionRefund = roundMoney(refundAmount * percentage / 100);
     const netRefund = roundMoney(refundAmount - commissionRefund);
+    const nextRefundedAmount = roundMoney(alreadyRefunded + refundAmount);
+
     const store = await Store.findOne({ _id: order.storeId, isDeleted: false })
         .select("ownerId")
         .session(session);
     if (!store) throw error("Store not found", 404);
 
-    const netTransaction = await Transaction.findOne({
+    if (netRefund > 0) {
+        const result = await Store.updateOne(
+            { _id: order.storeId, "balance.available": { $gte: netRefund } },
+            { $inc: { "balance.available": -netRefund } },
+            { session }
+        );
+        if (result.matchedCount !== 1) {
+            throw error("Processed store earning refund exceeds available balance", 409);
+        }
+    }
+
+    if (commissionRefund > 0) {
+        const key = commissionRefundKey;
+        if (!await Transaction.exists({ idempotencyKey: key }).session(session)) {
+            await createTransaction({
+                storeId: store._id,
+                userId: null,
+                amount: commissionRefund,
+                type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
+                status: TRANSACTION_STATUS.APPROVED,
+                referenceId: order._id.toString(),
+                idempotencyKey: key,
+                commissionPercentage: percentage,
+                grossEligibleAmount: refundAmount,
+                commissionAmount: commissionRefund,
+                storeNetEarnings: netRefund,
+            }, session);
+        }
+    }
+
+    if (netRefund > 0) {
+        const key = storeRefundKey;
+        if (!await Transaction.exists({ idempotencyKey: key }).session(session)) {
+            await createTransaction({
+                userId: store.ownerId,
+                storeId: store._id,
+                amount: netRefund,
+                type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
+                status: TRANSACTION_STATUS.APPROVED,
+                referenceId: order._id.toString(),
+                idempotencyKey: key,
+                commissionPercentage: percentage,
+                grossEligibleAmount: refundAmount,
+                commissionAmount: commissionRefund,
+                storeNetEarnings: netRefund,
+            }, session);
+        }
+    }
+
+    const earning = await Transaction.findOne({
         storeId: order.storeId,
         referenceId: order._id.toString(),
         type: TRANSACTION_TYPE.STORE_EARNING,
     }).session(session);
-    if (!netTransaction) {
+    if (!earning) {
         throw error("Processed store earning not found", 409);
     }
-
-    const result = await Store.updateOne(
-        { _id: order.storeId, "balance.available": { $gte: netRefund } },
-        { $inc: { "balance.available": -netRefund } },
-        { session }
-    );
-    if (result.matchedCount !== 1) {
-        throw error("Processed store earning refund exceeds available balance", 409);
-    }
-
-    if (commissionRefund > 0) {
-        await createTransaction({
-            userId: store.ownerId,
-            storeId: store._id,
-            amount: commissionRefund,
-            type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
-            status: TRANSACTION_STATUS.APPROVED,
-            referenceId: order._id.toString(),
-            idempotencyKey: `platform-commission-refund:${order._id.toString()}:${alreadyRefunded}:${refundAmount}`,
-            commissionPercentage: snapshot.commissionPercentage,
-            grossEligibleAmount: refundAmount,
-            commissionAmount: commissionRefund,
-            storeNetEarnings: netRefund,
-        }, session);
-    }
-
-    await createTransaction({
-        userId: store.ownerId,
-        storeId: store._id,
-        amount: netRefund,
-        type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
-        status: TRANSACTION_STATUS.APPROVED,
-        referenceId: order._id.toString(),
-        idempotencyKey: `store-net-refund:${order._id.toString()}:${alreadyRefunded}`,
-        commissionPercentage: snapshot.commissionPercentage,
-        grossEligibleAmount: refundAmount,
-        commissionAmount: commissionRefund,
-        storeNetEarnings: netRefund,
-    }, session);
-
-    const nextRefundedAmount = roundMoney(alreadyRefunded + refundAmount);
-    netTransaction.status = nextRefundedAmount >= snapshot.grossEligibleAmount
+    const isFullyReversed = nextGross === 0 ||
+        nextRefundedAmount >= snapshot.grossEligibleAmount;
+    earning.status = isFullyReversed
         ? TRANSACTION_STATUS.REFUNDED
         : TRANSACTION_STATUS.PARTIALLY_REFUND;
-    await netTransaction.save({ session });
+    await earning.save({ session });
 
+    const commission = await Transaction.findOne({
+        storeId: order.storeId,
+        referenceId: order._id.toString(),
+        type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+    }).session(session);
+    if (commission) {
+        commission.status = isFullyReversed
+            ? TRANSACTION_STATUS.REFUNDED
+            : TRANSACTION_STATUS.PARTIALLY_REFUND;
+        await commission.save({ session });
+    }
+
+    order.financialSnapshot.grossEligibleAmount = nextGross;
+    order.financialSnapshot.commissionPercentage = nextSnapshot.commissionPercentage;
+    order.financialSnapshot.commissionAmount = nextSnapshot.commissionAmount;
+    order.financialSnapshot.storeNetEarnings = nextSnapshot.storeNetEarnings;
     order.financialSnapshot.refundedEligibleAmount = nextRefundedAmount;
     await order.save({ session });
 
-    return {
-        grossRefund: refundAmount,
-        commissionRefund,
-        netRefund,
-    };
+    return { grossRefund: refundAmount, commissionRefund, netRefund };
 };
 
+/*
+    Legacy STORE_ORDER_AMOUNT and STORE_ORDER_REFUND transactions remain readable
+    for historical reports, but this service no longer creates or reverses gross
+    transactions.
+*/
 const getStoreBalance = async (storeId) => {
     const store = await Store.findOne({ _id: storeId, isDeleted: false })
         .select("balance")

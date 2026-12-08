@@ -43,7 +43,10 @@ const transactionSchema = new mongoose.Schema(
         userId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
-            required: true,
+            required: function () {
+                return this.type !== TRANSACTION_TYPE.PLATFORM_COMMISSION &&
+                    this.type !== TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND;
+            },
             index: true,
         },
         storeId: {

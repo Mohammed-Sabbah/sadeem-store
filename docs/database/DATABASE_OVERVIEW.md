@@ -59,7 +59,7 @@ Hub's `address.region` is a string field rather than a declared Mongoose referen
 - A multi-store checkout has one OrderGroup and one Order per store, and delivery fees/payment belong to the group.
 - Delivery plans snapshot route/location facts. Task creation validates plan, next ready leg, locations, and absence of conflicting active tasks.
 - Wallet mutations must preserve nonnegative balances and matching ledger records. Do not derive wallet balance from transaction history except where the driver balance service explicitly does so.
-- Store `pending` tracks gross pre-settlement earnings; `available` tracks settled net. Store earning, commission and reversal transactions must match these movements.
+- Store `pending` tracks net pre-settlement earnings; `available` tracks settled net. Store earning, commission and reversal transactions must match these movements.
 - Financial and delivery transactions commonly rely on MongoDB transactions. Preserve the session parameter end-to-end.
 
 ## Evidence caveats

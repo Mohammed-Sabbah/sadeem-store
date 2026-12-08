@@ -12,12 +12,13 @@ Financial values are stored as JavaScript numbers, validated/rounded through [`u
 
 ## Store balances, commission, payout
 
-- Store's embedded `{pending, available}` balance is the stored balance source for merchant dashboard/payout operations. The Transaction ledger records related gross earning, reversals, commission, net earning, refunds and payouts.
-- Checkout creates a pending gross `STORE_ORDER_AMOUNT` for the Order subtotal and increments `Store.balance.pending`.
-- When all Order delivery legs complete, `completeStoreEarnings` snapshots current commission and calculates:
-  - commission = round(gross eligible amount × percentage / 100)
-  - store net = gross eligible amount − commission
-- It reduces pending by post-cancellation gross and increases available by net; transaction records and Order financial snapshot are written in the same session.
+- Store's embedded `{pending, available}` balance is the stored balance source for merchant dashboard/payout operations. The Transaction ledger records net earnings, platform commission, reversals/refunds and payouts.
+- Checkout reads the current Platform Commission configuration once, saves it and the calculated gross/commission/net in `Order.financialSnapshot`, creates one pending `STORE_EARNING` for the net amount and, when commission is greater than zero, one pending `PLATFORM_COMMISSION` for the commission.
+- Checkout increments `Store.balance.pending` only by `STORE_EARNING.storeNetEarnings`; it does not add gross or platform commission to Store pending funds.
+- When all Order delivery legs complete, `completeStoreEarnings` changes the existing two pending transactions to `completed`, reduces pending by the snapshot net amount and increases available by the same amount. It creates no completion transactions.
+- Full cancellation before completion changes existing earnings/commission to `cancelled` and removes pending net from Store pending balance. It creates no refund transactions.
+- Partial cancellation before completion uses the saved commission percentage to recalculate the remaining eligible amount, store net and platform commission. It adjusts pending balances and records non-zero `STORE_EARNING_REFUND`/`PLATFORM_COMMISSION_REFUND` differences while preserving the original ledger records.
+- Refund of a processed Order uses the saved percentage, records non-zero store and commission refund transactions, updates the original transaction statuses and advances `financialSnapshot.refundedEligibleAmount`.
 - Admin store payout checks available funds, deducts them, and records approved `STORE_PAYOUT` through the idempotency wrapper.
 - Current effective service fallback commission is 5%; model schema default is 10%. The service upsert explicitly supplies 5, so schema default is not the service fallback. Confirm live `global` config before relying on either.
 - A processed Store refund uses the original Order financial snapshot percentage and requires sufficient available Store balance; it deducts net, records commission/store refunds, and advances refunded amount. Pending earning cancellations reverse pending gross instead.

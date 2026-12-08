@@ -921,8 +921,11 @@ const cancelOrderItem = async ({
                 await reverseProcessedStoreEarning({
                     order,
                     refundedEligibleAmount: roundMoney(previousSubtotal - newSubtotal),
+                    nextGrossEligibleAmount: newSubtotal,
                     session,
                 });
+            } else if (allItemsCancelled) {
+                await cancelPendingStoreEarning({ order, session });
             } else {
                 await updatePendingStoreEarning({ order, session });
             }
@@ -1162,6 +1165,7 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                             order.financialSnapshot.grossEligibleAmount -
                             (order.financialSnapshot.refundedEligibleAmount || 0)
                         ),
+                        nextGrossEligibleAmount: 0,
                         session,
                     });
                 } else {

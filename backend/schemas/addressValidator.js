@@ -95,26 +95,14 @@ function createAddressesValidator(path, type = 'array', options = {}) {
     }
 
     const addressPath = type === 'array' ? `${path}.*` : path;
-    const createValidator = (fieldPath) => {
-        const validator = body(fieldPath);
-        if (optional) {
-            validator.if((_value, { req }) => {
-                const address = path
-                    .split('.')
-                    .reduce((value, key) => value?.[key], req.body);
-                return address !== undefined;
-            });
-        }
-        return validator;
-    };
     const containerValidator = type === 'array'
-        ? createValidator(path)
+        ? body(path)
             .isArray({ min: 1 })
             .withMessage('At least one address is required')
         : null;
-    const coordinatesValidator = createValidator(`${addressPath}.coordinates`);
-    const latitudeValidator = createValidator(`${addressPath}.coordinates.lat`);
-    const longitudeValidator = createValidator(`${addressPath}.coordinates.lng`);
+    const coordinatesValidator = body(`${addressPath}.coordinates`);
+    const latitudeValidator = body(`${addressPath}.coordinates.lat`);
+    const longitudeValidator = body(`${addressPath}.coordinates.lng`);
 
     if (type === 'array') {
         coordinatesValidator.optional();
@@ -149,7 +137,7 @@ function createAddressesValidator(path, type = 'array', options = {}) {
 
     return [
         ...(containerValidator ? [containerValidator] : []),
-        createValidator(addressPath)
+        body(addressPath)
             .isObject({ strict: true })
             .withMessage('Address must be an object')
             .bail()
@@ -174,7 +162,7 @@ function createAddressesValidator(path, type = 'array', options = {}) {
         coordinatesValidator,
         latitudeValidator,
         longitudeValidator,
-        createValidator(`${addressPath}.isDefault`)
+        body(`${addressPath}.isDefault`)
             .optional()
             .isBoolean()
             .withMessage('Address isDefault must be a boolean')

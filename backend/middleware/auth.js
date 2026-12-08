@@ -131,7 +131,7 @@ module.exports = {
     authenticate,
     authorize,
     verifyActiveStore,
-    optionalAuthenticate
+    optionalAuthenticate,
     getSellerEligibility,
     evaluateSellerEligibility,
 };

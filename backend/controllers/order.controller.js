@@ -49,10 +49,14 @@ const placeOrder = async (req, res, next) => {
     try {
         const order = await orderService.createOrder({
             userId: req.user._id,
+            ownerId: req.body.ownerId,
+            cartRevision: req.body.cartRevision,
+            expectedSubtotal: req.body.expectedSubtotal,
             items: req.body.items,
             deliveryAddress: req.body.deliveryAddress,
             deliveryPhone: req.body.deliveryPhone,
             paymentMethod: req.body.paymentMethod,
+            idempotencyKey: req.get("Idempotency-Key"),
         })
         return success(res, 201, { order })
     } catch (err) {

@@ -1,5 +1,6 @@
 const router = require("express").Router()
 const { ROLE } = require("../constants/enums")
+const { validateIdempotencyKey } = require("../schemas/transactionSchema")
 
 const allowAll = [ROLE.ADMIN, ROLE.SELLER, ROLE.USER]
 
@@ -49,7 +50,7 @@ router.post(
 router.get("/:id", authorize(...allowAll), validateOrderId, getOrderById)
 
 // Create Order
-router.post("/", authorize(ROLE.USER), validateCreateOrder, placeOrder)
+router.post("/", authorize(ROLE.USER), validateIdempotencyKey, validateCreateOrder, placeOrder)
 
 // Cancel Order
 router.patch("/:orderGroupId/cancel",

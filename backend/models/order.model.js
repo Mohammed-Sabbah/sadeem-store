@@ -150,6 +150,12 @@ const orderItemSchema = new mongoose.Schema(
 )
 
 const orderSchema = new mongoose.Schema({
+    orderNumber: {
+        type: String,
+        trim: true,
+        default: null,
+        index: true,
+    },
     orderGroupId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "OrderGroup",
@@ -256,5 +262,14 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ storeId: 1, status: 1, deliveredAt: 1 });
 orderSchema.index({ storeId: 1, createdAt: -1 });
+orderSchema.index(
+    { orderNumber: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            orderNumber: { $type: "string", $ne: "" },
+        },
+    }
+);
 const Order = new mongoose.model("Order", orderSchema)
 module.exports = Order

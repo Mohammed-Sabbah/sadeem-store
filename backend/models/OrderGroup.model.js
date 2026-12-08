@@ -58,7 +58,7 @@ const orderGroupSchema = new mongoose.Schema(
         },
         walletTransactionId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: 'WalletTransaction',
+            ref: 'Transaction',
             default: null
         },
         externalPaymentReference: {

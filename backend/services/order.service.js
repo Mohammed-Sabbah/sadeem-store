@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 const Order = require("../models/order.model");
+const { assertOwner, consumeCart } = require("./cart.service");
+const { withWalletIdempotency } = require("./walletIdempotency");
+const { generateOrderNumber } = require("./orderNumber.service");
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Store = require("../models/Store")
@@ -201,6 +204,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
 
     for (const order of orders) {
         const [createdOrder] = await Order.create([{
+            orderNumber: await generateOrderNumber(session),
             storeId: order.storeId,
             userId,
             orderGroupId,
@@ -328,21 +332,22 @@ const payWithJawwalPay = () => {
 
 }
 
-const payWithWallet = async (orderGroup, session) => {
+const payWithWallet = async (orderGroup, session, idempotencyKey) => {
     await payForOrder({
         orderGroupId: orderGroup._id,
         userId: orderGroup.userId,
-        amount: orderGroup.totalAmount
+        amount: orderGroup.totalAmount,
+        idempotencyKey,
     }, session)
 }
 
-const proccessPayment = async (orderGroup, session) => {
+const proccessPayment = async (orderGroup, session, idempotencyKey) => {
     if (!PAYMENT_METHODS_VALUES.includes(orderGroup.paymentMethod))
         throw error("Invalid Payment Method")
 
     switch (orderGroup.paymentMethod) {
         case PAYMENT_METHODS.WALLET:
-            await payWithWallet(orderGroup, session)
+            await payWithWallet(orderGroup, session, idempotencyKey)
             break;
         case PAYMENT_METHODS.JAWWALPAY:
             throw error("JawwalPay is not implemented yet", 501)
@@ -511,19 +516,105 @@ const listOrders = async ({
     }
 
     const sortDirection = sortOrder === "asc" ? 1 : -1;
-    const sortField = sortBy === "totalAmount" ? "subtotal" : sortBy;
+    const sortField = sortBy === "totalAmount" ? "_effectiveTotalAmount" : sortBy;
 
     // 7. Fetch results and total count.
-    const [orders, totalOrders] = await Promise.all([
-        Order.find(query)
-            .sort({ [sortField]: sortDirection, _id: -1 })
-            .skip(skip)
-            .limit(limit)
-            .populate("storeId", "name logo")
-            .populate("userId", "name phoneNumber")
-            .lean(),
-        Order.countDocuments(query),
-    ]);
+    let orders;
+    let totalOrders;
+    if (sortBy === "totalAmount") {
+        const pipeline = [
+            { $match: query },
+            {
+                $lookup: {
+                    from: "ordergroups",
+                    localField: "orderGroupId",
+                    foreignField: "_id",
+                    as: "_orderGroup",
+                },
+            },
+            {
+                $addFields: {
+                    _effectiveTotalAmount: {
+                        $ifNull: [
+                            { $arrayElemAt: ["$_orderGroup.totalAmount", 0] },
+                            "$subtotal",
+                        ],
+                    },
+                },
+            },
+            {
+                $lookup: {
+                    from: "stores",
+                    localField: "storeId",
+                    foreignField: "_id",
+                    as: "_store",
+                },
+            },
+            {
+                $lookup: {
+                    from: "users",
+                    localField: "userId",
+                    foreignField: "_id",
+                    as: "_user",
+                },
+            },
+            {
+                $set: {
+                    storeId: {
+                        $arrayElemAt: [
+                            {
+                                $map: {
+                                    input: "$_store",
+                                    as: "store",
+                                    in: {
+                                        _id: "$$store._id",
+                                        name: "$$store.name",
+                                        logo: "$$store.logo",
+                                    },
+                                },
+                            },
+                            0,
+                        ],
+                    },
+                    userId: {
+                        $arrayElemAt: [
+                            {
+                                $map: {
+                                    input: "$_user",
+                                    as: "user",
+                                    in: {
+                                        _id: "$$user._id",
+                                        name: "$$user.name",
+                                        phoneNumber: "$$user.phoneNumber",
+                                    },
+                                },
+                            },
+                            0,
+                        ],
+                    },
+                },
+            },
+            { $sort: { [sortField]: sortDirection, _id: -1 } },
+            { $skip: skip },
+            { $limit: limit },
+            { $unset: ["_orderGroup", "_store", "_user", "_effectiveTotalAmount"] },
+        ];
+        [orders, totalOrders] = await Promise.all([
+            Order.aggregate(pipeline),
+            Order.countDocuments(query),
+        ]);
+    } else {
+        [orders, totalOrders] = await Promise.all([
+            Order.find(query)
+                .sort({ [sortField]: sortDirection, _id: -1 })
+                .skip(skip)
+                .limit(limit)
+                .populate("storeId", "name logo")
+                .populate("userId", "name phoneNumber")
+                .lean(),
+            Order.countDocuments(query),
+        ]);
+    }
 
     return {
         orders,
@@ -566,10 +657,22 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     return order;
 };
 
-const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod }) => {
+const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod, idempotencyKey }) => {
     assertOwner(userId, ownerId);
-    const session = await mongoose.startSession()
-    try {
+    return withWalletIdempotency({
+        userId,
+        idempotencyKey,
+        operation: "order_checkout",
+        payload: {
+            ownerId: String(ownerId),
+            cartRevision,
+            expectedSubtotal,
+            items,
+            deliveryAddress,
+            deliveryPhone,
+            paymentMethod,
+        },
+    }, async (session, key) => {
         let createdOrderGroup;
         let createdOrders;
         await session.withTransaction(async () => {
@@ -645,7 +748,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             );
 
             // process Payment - with wallet in v1
-            await proccessPayment(orderGroup, session)
+            await proccessPayment(orderGroup, session, key)
 
             // create the store orders
             const subOrders = await createStoresOrders({
@@ -672,9 +775,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             createdOrders = subOrders
         })
         return { createdOrderGroup, createdOrders }
-    } finally {
-        await session.endSession()
-    }
+    });
 }
 
 const cancelOrderItem = async ({
@@ -861,6 +962,7 @@ const cancelOrderItem = async ({
                     $in: [
                         ORDER_STATUS.PENDING,
                         ORDER_STATUS.COLLECTING,
+                        ORDER_STATUS.IN_DELIVERY,
                         ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
                     ],
                 },

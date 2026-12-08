@@ -114,7 +114,7 @@ const decreaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCre
     return { updatedWallet }
 }
 
-const payForOrder = async ({ amount, userId, orderGroupId }, session) => {
+const payForOrder = async ({ amount, userId, orderGroupId, idempotencyKey }, session) => {
     if (!session)
         throw error("A session is required for wallet payment");
 
@@ -143,6 +143,9 @@ const payForOrder = async ({ amount, userId, orderGroupId }, session) => {
         status: TRANSACTION_STATUS.APPROVED,
         type: TRANSACTION_TYPE.PURCHASE,
         referenceId: orderGroupId,
+        idempotencyKey: idempotencyKey
+            ? `checkout:${idempotencyKey}:${orderGroupId}`
+            : `checkout-order:${orderGroupId}`,
         allocations: {
             storeCreditBalance: allocations.storeCreditDeduction,
             withdrawableBalance: allocations.withdrawableDeduction
@@ -158,7 +161,7 @@ const payForOrder = async ({ amount, userId, orderGroupId }, session) => {
     };
 }
 
-const refundOrder = async ({ orderGroupId, userId }, session) => {
+const refundOrder = async ({ orderGroupId, userId, idempotencyKey }, session) => {
     if (!session)
         throw error("A session is required for wallet payment");
 
@@ -210,7 +213,10 @@ const refundOrder = async ({ orderGroupId, userId }, session) => {
         type: TRANSACTION_TYPE.REFUND,
         allocations: refundState.remainingAllocations,
         amount: refundState.remainingAmount,
-        referenceId: orderGroupId
+        referenceId: orderGroupId,
+        idempotencyKey: idempotencyKey
+            ? `refund:${idempotencyKey}:${orderGroupId}`
+            : `order-group-refund:${orderGroupId}`,
     }, session)
 }
 
@@ -252,7 +258,7 @@ const getPurchaseRefundState = async (purchase, session) => {
     };
 };
 
-const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount }, session) => {
+const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount, idempotencyKey }, session) => {
     if (!session)
         throw error("A session is required for wallet payment");
 
@@ -317,7 +323,10 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount }, se
         type: TRANSACTION_TYPE.REFUND,
         allocations: refundAllocations,
         amount: refundAmount,
-        referenceId: orderGroupId
+        referenceId: orderGroupId,
+        idempotencyKey: idempotencyKey
+            ? `refund:${idempotencyKey}:${orderGroupId}:${cumulativeRefund}`
+            : `order-item-refund:${orderGroupId}:${cumulativeRefund}`,
     }, session)
 }
 

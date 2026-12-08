@@ -42,6 +42,21 @@ const createStoreEarning = async ({ order, session }) => {
     await ensureStoreBalanceObject(store._id, session);
 
     const amount = roundMoney(order.subtotal);
+    const commissionPercentage = await getGlobalCommissionPercentage(session);
+    const commissionSnapshot = calculateStoreCommission({
+        grossEligibleAmount: amount,
+        commissionPercentage,
+    });
+    order.financialSnapshot = {
+        ...(order.financialSnapshot?.toObject?.() || order.financialSnapshot || {}),
+        grossEligibleAmount: commissionSnapshot.grossEligibleAmount,
+        commissionPercentage: commissionSnapshot.commissionPercentage,
+        commissionAmount: commissionSnapshot.commissionAmount,
+        storeNetEarnings: commissionSnapshot.storeNetEarnings,
+        refundedEligibleAmount: 0,
+        financiallyProcessedAt: null,
+    };
+    await order.save({ session });
     const transaction = await createTransaction({
         userId: store.ownerId,
         storeId: store._id,
@@ -242,7 +257,10 @@ const completeStoreEarnings = async ({ orders, session }) => {
         if (grossAfterCancellations < 0) {
             throw error("Store gross earning reversals exceed the original amount", 409);
         }
-        const percentage = await getGlobalCommissionPercentage(session);
+        const percentage = order.financialSnapshot?.commissionPercentage !== null &&
+            order.financialSnapshot?.commissionPercentage !== undefined
+            ? roundMoney(order.financialSnapshot.commissionPercentage)
+            : await getGlobalCommissionPercentage(session);
         const snapshot = calculateStoreCommission({
             grossEligibleAmount: grossAfterCancellations,
             commissionPercentage: percentage,
@@ -368,19 +386,21 @@ const reverseProcessedStoreEarning = async ({ order, refundedEligibleAmount, ses
         throw error("Processed store earning refund exceeds available balance", 409);
     }
 
-    await createTransaction({
-        userId: store.ownerId,
-        storeId: store._id,
-        amount: commissionRefund,
-        type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
-        status: TRANSACTION_STATUS.APPROVED,
-        referenceId: order._id.toString(),
-        idempotencyKey: `platform-commission-refund:${order._id.toString()}:${alreadyRefunded}`,
-        commissionPercentage: snapshot.commissionPercentage,
-        grossEligibleAmount: refundAmount,
-        commissionAmount: commissionRefund,
-        storeNetEarnings: netRefund,
-    }, session);
+    if (commissionRefund > 0) {
+        await createTransaction({
+            userId: store.ownerId,
+            storeId: store._id,
+            amount: commissionRefund,
+            type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
+            status: TRANSACTION_STATUS.APPROVED,
+            referenceId: order._id.toString(),
+            idempotencyKey: `platform-commission-refund:${order._id.toString()}:${alreadyRefunded}:${refundAmount}`,
+            commissionPercentage: snapshot.commissionPercentage,
+            grossEligibleAmount: refundAmount,
+            commissionAmount: commissionRefund,
+            storeNetEarnings: netRefund,
+        }, session);
+    }
 
     await createTransaction({
         userId: store.ownerId,

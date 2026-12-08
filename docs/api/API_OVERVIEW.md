@@ -1,0 +1,21 @@
+# API Overview and Conventions
+
+## Base and routing
+
+API prefix is `/api`; all routes are mounted in [`backend/app.js`](../../backend/app.js). The frontend's [`next.config.ts`](../../frontend/next.config.ts) rewrites `/api/:path*` to `BACKEND_URL`, or `NEXT_PUBLIC_API_URL`, or local port 5000.
+
+## Request/response conventions
+
+- JSON is the default body format. Product, variant and deposit image routes accept multipart uploads as listed in [API endpoints](API_ENDPOINTS.md).
+- Auth uses HttpOnly `accessToken`/`refreshToken` cookies; protected route authorization follows route middleware.
+- Validation is route-specific. The validator file in each matrix row defines exact field constraints; handler/controller defines response fields.
+- Successful API responses are direct JSON objects passed through `success`; there is no universal `{data: ...}` server envelope. Errors generally use `{status:"fail", msg}`; validation responses may have an `errors` list.
+- CORS allows `WEBSITE_URL` and comma-separated `CORS_ALLOWED_ORIGINS`, with localhost:3000 in development when unset. Mutating requests are rejected for cross-site fetch metadata or an unapproved Origin/Referer.
+- `authenticate` uses cookies, not Bearer token contents. Optional authentication's Bearer detection does not change this.
+- `express-rate-limit` is attached to registration, login, refresh, password-change and OTP routes. The exported general API limiter is not mounted in `app.js`.
+
+## Route source of truth
+
+Use the [route-derived endpoint matrix](API_ENDPOINTS.md) for active methods, paths, roles, middleware/validators and handlers. It was traced from `app.use` registration through route modules. A controller file or frontend API call alone does not establish that a route is active.
+
+The retained [`backend/docs/API_DOCS.md`](../../backend/docs/API_DOCS.md) is a legacy draft with stale endpoint, idempotency and delivery-task claims. It should not be used as contract authority.

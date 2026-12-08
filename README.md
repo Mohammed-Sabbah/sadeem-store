@@ -1,73 +1,26 @@
-# سَدِيم (Sadeem) — سوق محلي موثوق (المحافظة الوسطى)
+# Sadeem
 
-> منصة تجارة إلكترونية متعددة التجار في قطاع غزة. قبول المتاجر يبدأ من الوسطى، والتوصيل للزبائن في جميع المحافظات. الأجرة المؤقتة 10 شيكل، والدفع مسبق دون كاش أو معاينة قبل الدفع. التنفيذ الميداني والتصميم النهائي قيد التحليل.
+Sadeem is a multi-store marketplace with a Next.js web client and an Express/Mongoose API. The source code is the authority for current behavior; earlier product notes and examples may describe plans or superseded behavior.
 
-القرارات وحالة تنفيذها في [مرجع المشروع](docs/PROJECT_REFERENCE.md). اقرأه مع [تعليمات العمل](AGENTS.md) قبل التعديل. بعض التفاصيل أدناه تاريخية؛ المرجع يحدد التعارضات المعروفة.
+## Project map
 
----
+- [`frontend/`](frontend/) — Next.js App Router application.
+- [`backend/`](backend/) — Express API, MongoDB models, domain services, and route registration.
+- [`docs/README.md`](docs/README.md) — implementation-based project knowledge base and navigation.
+- [`AGENTS.md`](AGENTS.md) — short instructions for AI coding agents.
+- [`backend/docs/API_DOCS.md`](backend/docs/API_DOCS.md) — retained legacy API draft; consult the route-derived API reference linked from the knowledge base instead.
 
-## 📁 هيكلية المشروع (Monorepo Structure)
+## Local development
 
-```text
-Sadeem-store/
-├── frontend/             # Next.js 16 (Turbopack) + React 19 + Tailwind CSS v4
-│   ├── app/              # App Router (Home, Cart, Checkout, PDP, Auth, Merchant Join)
-│   ├── components/       # UI Components & AppShell
-│   ├── context/          # AuthContext & CartContext
-│   ├── features/auth/    # React Hook Form + Zod Schemas + Custom Hooks
-│   ├── shared/lib/       # Core API Client (Silent Token Refresh via HttpOnly Cookies)
-│   └── next.config.ts    # API Proxy Rewrites to Backend
-│
-├── backend/              # Node.js + Express.js + MongoDB (Mongoose)
-│   ├── config/ / constants/            # الإعدادات والثوابت
-│   ├── controllers/ / routes/          # حدود HTTP والمسارات
-│   ├── middleware/                    # المصادقة والأمان
-│   ├── models/ / schemas/             # البيانات والتحقق من المدخلات
-│   ├── services/ / utils/             # منطق العمليات والأدوات المشتركة
-│   ├── app.js / index.js              # تهيئة التطبيق والتشغيل
-│   └── package.json
-│
-└── README.md
-```
+Install dependencies separately in `backend/` and `frontend/` using their lockfiles. Start the API with `npm run dev` in `backend/` (default port 5000) and the web app with `npm run dev` in `frontend/` (default port 3000). The frontend proxies `/api/*` to `BACKEND_URL` or `NEXT_PUBLIC_API_URL`, falling back to `http://localhost:5000`.
 
----
+The backend requires a configured `JWT_SECRET` of at least 32 characters. Database, CORS, image-storage, and SMS settings are read from the backend process environment; consult the implementation and [development setup](docs/development/DEVELOPMENT_SETUP.md) for variable names. Do not copy secrets into source control.
 
-## 🚀 تشغيل المشروع محلياً
+## Current implementation boundaries
 
-### 1. تشغيل الباك إند (Express API)
-```bash
-cd backend
-npm install
-npm run dev
-# يعمل الخادم على http://localhost:5000
-```
+- Checkout accepts wallet payment. The Jawwal Pay payment method returns `501 Not Implemented`.
+- Orders are split into one `Order` per store under an `OrderGroup`; delivery is planned by the API.
+- Backend customer returns/exchanges are not implemented. A frontend returns-information page is not evidence of an operational return workflow.
+- Delivery fees are computed by the backend from locations and store count; some frontend summaries still display a fixed amount.
 
-### 2. تشغيل الفرونت إند (Next.js)
-```bash
-cd frontend
-npm install
-npm run dev
-# يعمل الموقع على http://localhost:3000
-```
-
----
-
-## 🔐 دورة الأمان والـ Auth
-1. **HttpOnly Cookies:** تخزين رموز `token` (صلاحية 15 دقيقة) و `refreshToken` (صلاحية 30 يوماً) في كوكيز محمية لا يمكن قراءتها من الجافاسكريبت لحماية المحفظة الرقمية.
-2. **التجديد الصامت (Silent Token Refresh):** يقوم ملف `frontend/shared/lib/coreApi.ts` بتجديد التوكن تلقائياً عند انتهاء صلاحيته دون مقاطعة الزبون.
-3. **كشف سرقة الجلسة (Reuse Detection):** إذا استُخدم رمز تجديد ملغي، تُبطل جميع جلسات الحساب فوراً.
-4. **حماية التخمين (Rate Limiting):** مسارات الدخول والتسجيل محمية من محاولات التخمين وهجمات Brute-force.
-
----
-
-## 🏬 دورة تسجيل واعتماد التجار (Merchant Approval Flow)
-* يسجل التاجر عبر صفحة `/merchant/join` متضمنة اسم المتجر، المالك، الهاتف، المدينة، والتصنيف.
-* يتم إنشاء حساب التاجر بحالة **`pending_approval`** ولا يستطيع الدخول كتاجر فاعل قبل موافقة الإدارة.
-* تعتمد الإدارة المتجر عبر لوحة التحكم من خلال مسار `PATCH /api/merchants/:id/approve` فتتحول الحالة إلى `active` ويصبح المتجر موثقاً.
-
-## 🛍️ المنتجات والتصنيفات والخيارات
-* يدير التاجر منتجاته من `/merchant/dashboard`. عند الإنشاء يحفظ المنتج مع خيار أساسي للسعر والمخزون؛ خصائص الخيار تبقى فارغة للمنتج المفرد.
-* تدار أسماء خصائص الخيارات والقيم المسموحة لكل تصنيف من `/admin/categories`. لا يقبل الخادم قيمة أو خاصية غير معرفة للتصنيف، ويرفض تغيير خصائص تصنيف إذا كان ذلك سيبطل خيارات منتجات موجودة.
-* يجب ضبط خصائص الخيار الأساسي قبل إضافة خيارات أخرى. بعد وجود خيارات ذات خصائص، لا يمكن تغيير تصنيف المنتج.
-* تراجع الإدارة المنتجات وخياراتها كلٌّ على حدة من `/admin/products`. لا تظهر المنتجات وخياراتها في صفحات السوق إلا بعد اعتمادها وتفعيلها.
-* المسارات الأساسية: `GET /api/products` و`GET /api/products/:id` للعرض العام؛ `GET /api/products/seller` و`POST /api/products` و`PATCH /api/products/:id` لإدارة التاجر؛ ومسارات `/api/products/:id/variants` لتحديث الخيارات. تعديل الاعتماد محصور بالإدارة عبر `/api/products/admin/...`.
+See the [system overview](docs/architecture/SYSTEM_OVERVIEW.md) and [known issues](docs/maintenance/KNOWN_ISSUES.md) before relying on old product descriptions.

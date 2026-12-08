@@ -1,0 +1,69 @@
+# Database Models, Relations, and Integrity
+
+MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly configure collection names; Mongoose derives them from model names. Exact deployed collection naming is therefore not independently verified here. Most business records use timestamps. No migration framework or schema migration files were found.
+
+## Model reference
+
+| Model | Important fields and constraints |
+|---|---|
+| `User` | `name`, unique normalized `phoneNumber`, optional unique sparse lowercase `email`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
+| `Store` | unique `ownerId → User`, name/logo/description, embedded address, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
+| `Category` | title, unique indexed `slug`, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |
+| `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; timestamps and listing indexes |
+| `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, nonnegative integer stock, required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
+| `Cart` | unique `userId` (service treats as customer account), `revision`, embedded items `(variantId, quantity 1..1000, cached price/knownPrice/title)`; timestamps |
+| `OrderGroup` | `userId → User`, `orders[] → Order`, embedded delivery address/phone, subtotal/fee/total, payment method/status, `walletTransactionId` declared as ref `WalletTransaction`, status/cancellation fields; timestamps and list indexes |
+| `Order` | `orderGroupId → OrderGroup`, `storeId → Store`, `userId → User`, embedded item snapshots, delivery address/phone, embedded delivery-plan snapshot/legs, subtotal/payment/order status, cancellation/delivery dates, financial snapshot; timestamps and store/status indexes |
+| `DeliveryTask` | stage type, location snapshots, embedded task items `(orderId, legId, outcome, pickup time, driver earning)`, hidden verification-code records, total earning, `driverId → User`, status/timestamps/failure/cancellation metadata, `createdBy → User`; partial uniqueness guards active task assignment by Order and leg |
+| `Wallet` | unique `userId → User`, stored nonnegative `withdrawableBalance` and `storeCreditBalance`, currency/status/frozen flag; `totalBalance` is a virtual sum; timestamps |
+| `Transaction` | optional wallet/store refs; required user/type/immutable positive amount/status; immutable balance allocations; balance type, audit actors, proof/payout details, idempotency/reference fields, immutable commission snapshot fields; indexes include partial unique nonempty idempotency key |
+| `WalletIdempotency` | user, key, request hash, cached result; unique `(userId,key)` |
+| `RefreshToken` | user, unique token hash and `jti`, family id, indexed TTL expiry and revocation date; timestamps |
+| `otp` | user, purpose, destination, hidden OTP/session/reset hashes, expiry TTL, attempts and verified flag; unique `(userId,purpose)` |
+| `Region` | string id (unique/indexed), name, active flag, optional center and embedded city records; timestamps |
+| `Hub` | name, embedded address, active flag; unique index on `address.region`; timestamps |
+| `PlatformCommissionConfig` | immutable unique key `global`, percentage (schema default 10, range 0–100); timestamps |
+| `DeliveryEarningsConfig` | unique delivery type and embedded stage percentages; timestamps |
+
+The reusable address subdocument stores region/city, detailed address, optional coordinates and default flag. Order item and delivery snapshots are embedded (not live references to their source product/address fields).
+
+## Relationships
+
+```mermaid
+erDiagram
+  USER ||--o| STORE : owns
+  USER ||--o| WALLET : has
+  USER ||--o| CART : owns
+  STORE ||--o{ PRODUCT : lists
+  CATEGORY ||--o{ PRODUCT : categorizes
+  PRODUCT ||--o{ VARIANT : offers
+  USER ||--o{ ORDERGROUP : places
+  ORDERGROUP ||--|{ ORDER : groups
+  STORE ||--o{ ORDER : fulfills
+  ORDER ||--o{ DELIVERYTASK_ITEM : routed_by
+  DELIVERYTASK ||--|{ DELIVERYTASK_ITEM : contains
+  USER ||--o{ TRANSACTION : ledger_owner
+  WALLET ||--o{ TRANSACTION : records
+  STORE ||--o{ TRANSACTION : records
+```
+
+`DELIVERYTASK_ITEM` is an embedded item, not an independent collection. A delivery plan and its legs are embedded in each Order; a task item points to an Order and a leg subdocument id.
+Hub's `address.region` is a string field rather than a declared Mongoose reference to Region.
+
+## Integrity invariants to preserve
+
+- Cart revisions use compare-and-set writes; checkout verifies the submitted revision and expected subtotal before consuming it.
+- Checkout rechecks approved/active product, variant, store, seller and category state; stock decrement is conditional on sufficient stock and shares the order transaction.
+- A Store is unique per owner. Public/checkout visibility requires active and approved Store plus an active owner.
+- Product and Variant soft-delete/status/approval are separate; public availability requires each necessary entity to pass its filters.
+- A multi-store checkout has one OrderGroup and one Order per store, and delivery fees/payment belong to the group.
+- Delivery plans snapshot route/location facts. Task creation validates plan, next ready leg, locations, and absence of conflicting active tasks.
+- Wallet mutations must preserve nonnegative balances and matching ledger records. Do not derive wallet balance from transaction history except where the driver balance service explicitly does so.
+- Store `pending` tracks gross pre-settlement earnings; `available` tracks settled net. Store earning, commission and reversal transactions must match these movements.
+- Financial and delivery transactions commonly rely on MongoDB transactions. Preserve the session parameter end-to-end.
+
+## Evidence caveats
+
+- `OrderGroup.walletTransactionId` refers to model name `WalletTransaction`, while the registered model is `Transaction`; repository search found no use of this field outside the schema.
+- `Wallet` declares `totalBalance` as a virtual, while its `pre('save')` hook assigns an undeclared `balance` field. The model does not declare a stored `balance`.
+- Collection names and live database indexes were not inspected; schema index declarations may require deployment-time index creation.

@@ -1,111 +1,148 @@
-const mongoose = require("mongoose");
-const Wallet = require("../models/Wallet")
+const crypto = require("crypto");
 const WalletTransaction = require("../models/Transaction.model");
 const { createTransaction, updateTransaction } = require("./transaction.service");
 const { parsePositiveMoney } = require("../utils/wallet");
-const { decreaseWalletBalance, increaseWalletBalance } = require("./walletService");
-const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE } = require("../constants/enums")
+const {
+    decreaseWalletBalance,
+    getEligibleWallet,
+    restoreWalletBalance,
+} = require("./walletService");
+const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE } = require("../constants/enums");
 const error = require("../utils/error");
+const { withWalletIdempotency } = require("./walletIdempotency");
 
-const createWithdrawal = async ({ userId, amount, payoutDetails }) => {
-    const session = await mongoose.startSession()
-    try {
-        const pureAmount = parsePositiveMoney(amount)
-        let withdrawalTransaction;
-        await session.withTransaction(async () => {
-            const wallet = await Wallet.findOne({
-                userId,
-                isFrozen: false,
-                withdrawableBalance: { $gte: pureAmount }
-            }).session(session)
-            if (!wallet) throw error("wallet not found or not enough balance")
-
-            // decrese the wallet 
-            await decreaseWalletBalance({
-                userId,
-                withdrawableBalance: pureAmount,
-            }, session)
-
-            // create the transaction
-            const transaction = await createTransaction({
-                walletId: wallet._id,
-                userId,
-                amount: pureAmount,
-                type: TRANSACTION_TYPE.WITHDRAWAL,
-                status: TRANSACTION_STATUS.PENDING,
-                balanceType: BALANCE_TYPE.WITHDRAWABLE,
-                payoutDetails,
-                createdBy: userId
-            }, session)
-            withdrawalTransaction = transaction
-        })
-        return withdrawalTransaction
-    } finally {
-        session.endSession()
+const createWithdrawal = async ({
+    userId,
+    amount,
+    payoutDetails,
+    idempotencyKey,
+}) => {
+    const withdrawalAmount = parsePositiveMoney(amount, "Withdrawal amount");
+    if (withdrawalAmount === 0) {
+        throw error("Withdrawal amount must be greater than zero", 400);
     }
-}
 
-const approveWithdrawal = async ({ transactionId, adminId, payoutReference }) => {
-    const query = {
-        status: TRANSACTION_STATUS.PENDING
+    return withWalletIdempotency({
+        userId,
+        idempotencyKey,
+        operation: "withdrawal_create",
+        payload: { amount: withdrawalAmount, payoutDetails },
+    }, async (session, key) => {
+        const wallet = await getEligibleWallet(userId, session);
+        if (wallet.withdrawableBalance < withdrawalAmount) {
+            throw error("Insufficient withdrawable balance", 409);
+        }
+
+        await decreaseWalletBalance({
+            userId,
+            withdrawableBalance: withdrawalAmount,
+        }, session);
+
+        const transactionKey = `withdrawal:${crypto
+            .createHash("sha256")
+            .update(`${userId}:${key}`)
+            .digest("hex")}`;
+        return createTransaction({
+            walletId: wallet._id,
+            userId,
+            amount: withdrawalAmount,
+            type: TRANSACTION_TYPE.WITHDRAWAL,
+            status: TRANSACTION_STATUS.PENDING,
+            balanceType: BALANCE_TYPE.WITHDRAWABLE,
+            payoutDetails,
+            createdBy: userId,
+            idempotencyKey: transactionKey,
+        }, session);
+    });
+};
+
+const approveWithdrawal = async ({
+    transactionId,
+    adminId,
+    payoutReference,
+    idempotencyKey,
+}) => withWalletIdempotency({
+    userId: adminId,
+    idempotencyKey,
+    operation: "withdrawal_approve",
+    payload: {
+        transactionId: String(transactionId),
+        payoutReference: payoutReference || "",
+    },
+}, async (session) => {
+    const transaction = await WalletTransaction.findOne({
+        _id: transactionId,
+        type: TRANSACTION_TYPE.WITHDRAWAL,
+        status: TRANSACTION_STATUS.PENDING,
+    }).session(session);
+    if (!transaction) {
+        throw error("Pending withdrawal transaction not found", 404);
     }
+
+    await getEligibleWallet(transaction.userId, session);
     const updates = {
         status: TRANSACTION_STATUS.APPROVED,
         verifiedBy: adminId,
         reviewedAt: new Date(),
-        ...(payoutReference ? { referenceId: String(payoutReference).trim() } : {})
+        ...(payoutReference
+            ? { referenceId: String(payoutReference).trim() }
+            : {}),
+    };
+    return updateTransaction({
+        transactionId: transaction._id,
+        query: {
+            type: TRANSACTION_TYPE.WITHDRAWAL,
+            status: TRANSACTION_STATUS.PENDING,
+        },
+        updates,
+    }, session);
+});
+
+const rejectWithdrawal = async ({
+    transactionId,
+    adminId,
+    rejectReason,
+    idempotencyKey,
+}) => withWalletIdempotency({
+    userId: adminId,
+    idempotencyKey,
+    operation: "withdrawal_reject",
+    payload: {
+        transactionId: String(transactionId),
+        rejectReason: rejectReason || "",
+    },
+}, async (session) => {
+    const transaction = await WalletTransaction.findOne({
+        _id: transactionId,
+        type: TRANSACTION_TYPE.WITHDRAWAL,
+        status: TRANSACTION_STATUS.PENDING,
+    }).session(session);
+    if (!transaction) {
+        throw error("Pending withdrawal transaction not found", 404);
     }
-    const transaction = await updateTransaction({
-        transactionId,
-        query,
-        updates
-    })
-    if (!transaction) throw error("Transaction not found")
-    return transaction
-}
 
-const rejectWithdrawal = async ({ transactionId, adminId, rejectReason }) => {
-    const session = await mongoose.startSession()
-    try {
-        let rejectedWithdrawal;
-        await session.withTransaction(async () => {
-            const transaction = await WalletTransaction.findOne({
-                _id: transactionId,
-                status: TRANSACTION_STATUS.PENDING
-            }).session(session)
-            if (!transaction) throw error("Transaction not found")
+    await restoreWalletBalance({
+        userId: transaction.userId,
+        withdrawableBalance: transaction.amount,
+    }, session);
 
-            // refund the wallet balance
-            await increaseWalletBalance({
-                userId: transaction.userId,
-                withdrawableBalance: transaction.amount
-            }, session)
-
-            // update the transaction
-            const query = {
-                status: TRANSACTION_STATUS.PENDING
-            }
-            const updates = {
-                status: TRANSACTION_STATUS.REJECTED,
-                verifiedBy: adminId,
-                reviewedAt: new Date(),
-                rejectReason
-            }
-            const updatedTransaction = await updateTransaction({
-                transactionId: transaction._id,
-                query,
-                updates
-            }, session)
-            rejectedWithdrawal = updatedTransaction
-        })
-        return rejectedWithdrawal
-    } finally {
-        session.endSession()
-    }
-}
+    return updateTransaction({
+        transactionId: transaction._id,
+        query: {
+            type: TRANSACTION_TYPE.WITHDRAWAL,
+            status: TRANSACTION_STATUS.PENDING,
+        },
+        updates: {
+            status: TRANSACTION_STATUS.REJECTED,
+            verifiedBy: adminId,
+            reviewedAt: new Date(),
+            rejectReason,
+        },
+    }, session);
+});
 
 module.exports = {
     createWithdrawal,
     approveWithdrawal,
-    rejectWithdrawal
-}
+    rejectWithdrawal,
+};

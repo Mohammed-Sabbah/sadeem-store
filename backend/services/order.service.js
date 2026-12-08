@@ -675,7 +675,6 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
     }, async (session, key) => {
         let createdOrderGroup;
         let createdOrders;
-        await session.withTransaction(async () => {
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
             if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
@@ -773,7 +772,6 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
 
             createdOrderGroup = orderGroup
             createdOrders = subOrders
-        })
         return { createdOrderGroup, createdOrders }
     });
 }
@@ -784,16 +782,30 @@ const cancelOrderItem = async ({
     variantId,
     driverTaskId,
     driver,
+    actorId,
     cancellationReason,
+    idempotencyKey,
 }) => {
     if (!driverTaskId && !storeId) {
         throw error("Store authentication is required", 401);
     }
 
-    const session = await mongoose.startSession()
-    try {
+    const actingUserId = actorId || driver?._id;
+    const operationKey = idempotencyKey ||
+        `order-item-cancel:${orderId}:${variantId}`;
+    return withWalletIdempotency({
+        userId: actingUserId,
+        idempotencyKey: operationKey,
+        operation: "order_item_cancel",
+        payload: {
+            orderId: String(orderId),
+            storeId: storeId ? String(storeId) : "",
+            variantId: String(variantId),
+            driverTaskId: driverTaskId ? String(driverTaskId) : "",
+            cancellationReason: cancellationReason || "",
+        },
+    }, async (session, key) => {
         let updatedOrder;
-        await session.withTransaction(async () => {
             // Find Order
             const orderFilter = {
                 _id: orderId,
@@ -1021,6 +1033,7 @@ const cancelOrderItem = async ({
                     orderGroupId: orderGroup._id,
                     userId: orderGroup.userId,
                     amount: refundAmount,
+                    idempotencyKey: key,
                 }, session);
             }
             await recalculateTaskDriverEarningsForOrderGroups({
@@ -1028,18 +1041,23 @@ const cancelOrderItem = async ({
                 session,
             });
             updatedOrder = orderGroup
-        })
-        return updatedOrder
-    } finally {
-        await session.endSession()
-    }
+        return updatedOrder;
+    });
 }
 
-const cancelOrder = async ({ user, orderGroupId }) => {
-    const session = await mongoose.startSession()
-    try {
+const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
+    const operationKey = idempotencyKey ||
+        `order-cancel:${String(orderGroupId)}`;
+    return withWalletIdempotency({
+        userId: user?._id,
+        idempotencyKey: operationKey,
+        operation: "order_cancel",
+        payload: {
+            orderGroupId: String(orderGroupId),
+            role: user?.role || "",
+        },
+    }, async (session, key) => {
         let cancelledOrder;
-        await session.withTransaction(async () => {
             const userRole = user?.role
 
             let userId;
@@ -1133,7 +1151,11 @@ const cancelOrder = async ({ user, orderGroupId }) => {
                 throw error("Order Not Found")
 
             // refund order
-            await refundOrder({ orderGroupId: orderGroup._id, userId: orderGroup.userId }, session)
+            await refundOrder({
+                orderGroupId: orderGroup._id,
+                userId: orderGroup.userId,
+                idempotencyKey: key,
+            }, session)
 
             // update variants stock
             const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)
@@ -1187,11 +1209,8 @@ const cancelOrder = async ({ user, orderGroupId }) => {
             });
 
             cancelledOrder = orderGroup
-        })
         return cancelledOrder;
-    } finally {
-        await session.endSession()
-    }
+    });
 }
 
 module.exports = {

@@ -1,135 +1,192 @@
-const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE } = require("../constants/enums")
-const Wallet = require("../models/Wallet")
-const { parsePositiveMoney } = require("../utils/wallet")
-const error = require("../utils/error")
-const WalletTransaction = require("../models/Transaction.model")
-const mongoose = require("mongoose")
-const { createTransaction, updateTransaction } = require("./transaction.service")
-const { increaseWalletBalance } = require("../services/walletService")
+const crypto = require("crypto");
+const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE } = require("../constants/enums");
+const WalletTransaction = require("../models/Transaction.model");
+const { parsePositiveMoney } = require("../utils/wallet");
+const error = require("../utils/error");
+const { createTransaction, updateTransaction } = require("./transaction.service");
+const {
+    getEligibleWallet,
+    increaseWalletBalance,
+} = require("./walletService");
+const { withWalletIdempotency } = require("./walletIdempotency");
 
-const createDeposit = async ({ userId, amount, transferProvider, proofImage }) => {
-    const wallet = await Wallet.findOne({ userId, isFrozen: false })
-    if (!wallet) throw error("Wallet Not Found", 404)
+const createDeposit = async ({
+    userId,
+    amount,
+    transferProvider,
+    proofImage,
+    proofDigest,
+    referenceId,
+    idempotencyKey,
+}) => {
+    const pureAmount = parsePositiveMoney(amount, "Deposit amount");
+    const normalizedReferenceId = typeof referenceId === "string"
+        ? referenceId.trim()
+        : "";
+    const requestProofDigest = proofDigest || crypto
+        .createHash("sha256")
+        .update(String(proofImage))
+        .digest("hex");
 
-    const pureAmount = parsePositiveMoney(amount)
-    return await createTransaction({
-        userId: wallet.userId,
-        walletId: wallet._id,
-        amount: pureAmount,
+    return withWalletIdempotency({
+        userId,
+        idempotencyKey,
+        operation: "deposit_create",
+        payload: {
+            amount: pureAmount,
+            transferProvider,
+            proofDigest: requestProofDigest,
+            referenceId: normalizedReferenceId,
+        },
+    }, async (session, key) => {
+        const wallet = await getEligibleWallet(userId, session);
+        const transactionKey = `deposit:${crypto
+            .createHash("sha256")
+            .update(`${userId}:${key}`)
+            .digest("hex")}`;
+
+        return createTransaction({
+            userId: wallet.userId,
+            walletId: wallet._id,
+            amount: pureAmount,
+            type: TRANSACTION_TYPE.DEPOSIT,
+            status: TRANSACTION_STATUS.PENDING,
+            balanceType: BALANCE_TYPE.WITHDRAWABLE,
+            transferProvider,
+            proofImage,
+            createdBy: userId,
+            referenceId: normalizedReferenceId,
+            idempotencyKey: transactionKey,
+        }, session);
+    });
+};
+
+const approveDeposit = async ({
+    transactionId,
+    amount,
+    verifiedBy,
+    proofReviewed,
+    idempotencyKey,
+}) => withWalletIdempotency({
+    userId: verifiedBy,
+    idempotencyKey,
+    operation: "deposit_approve",
+    payload: {
+        transactionId: String(transactionId),
+        amount,
+        proofReviewed: Boolean(proofReviewed),
+    },
+}, async (session) => {
+    const deposit = await WalletTransaction.findOne({
+        _id: transactionId,
         type: TRANSACTION_TYPE.DEPOSIT,
         status: TRANSACTION_STATUS.PENDING,
-        balanceType: BALANCE_TYPE.WITHDRAWABLE,
-        transferProvider,
-        proofImage,
-        createdBy: userId
-    })
-}
-
-const approveDeposit = async ({ transactionId, amount, verifiedBy }) => {
-    const session = await mongoose.startSession()
-    try {
-        let approvedDeposit;
-        await session.withTransaction(async () => {
-            // Find Transaction
-            const deposit = await WalletTransaction.findOne({
-                _id: transactionId,
-                status: TRANSACTION_STATUS.PENDING
-            }).session(session);
-            if (!deposit) throw error("Deposit Transaction not found", 404)
-
-            // Increase Wallet Balance
-            const depositAmount = amount === undefined
-                ? deposit.amount
-                : parsePositiveMoney(amount, "Deposit amount")
-            await increaseWalletBalance({
-                userId: deposit.userId,
-                withdrawableBalance: depositAmount
-            }, session)
-
-            if (depositAmount === deposit.amount) {
-                approvedDeposit = await updateTransaction({
-                    transactionId: deposit._id,
-                    query: { status: TRANSACTION_STATUS.PENDING },
-                    updates: {
-                        status: TRANSACTION_STATUS.APPROVED,
-                        verifiedBy,
-                        reviewedAt: new Date(),
-                    }
-                }, session)
-            } else {
-                const replacement = await createTransaction({
-                    userId: deposit.userId,
-                    walletId: deposit.walletId,
-                    amount: depositAmount,
-                    type: TRANSACTION_TYPE.DEPOSIT,
-                    status: TRANSACTION_STATUS.APPROVED,
-                    balanceType: deposit.balanceType,
-                    transferProvider: deposit.transferProvider,
-                    proofImage: deposit.proofImage,
-                    createdBy: deposit.createdBy,
-                    verifiedBy,
-                    reviewedAt: new Date(),
-                    referenceId: deposit.referenceId,
-                }, session)
-                await updateTransaction({
-                    transactionId: deposit._id,
-                    query: { status: TRANSACTION_STATUS.PENDING },
-                    updates: {
-                        status: TRANSACTION_STATUS.CANCELLED,
-                        verifiedBy,
-                        reviewedAt: new Date(),
-                        rejectReason: `Replaced by deposit transaction ${replacement._id}`,
-                    }
-                }, session)
-                approvedDeposit = replacement
-            }
-        })
-        return approvedDeposit
+    }).session(session);
+    if (!deposit) {
+        throw error("Pending deposit transaction not found", 404);
     }
-    finally {
-        session.endSession()
+    if (proofReviewed !== true) {
+        throw error("Deposit proof must be reviewed before approval", 400);
     }
 
-}
+    await getEligibleWallet(deposit.userId, session);
+    const depositAmount = amount === undefined
+        ? deposit.amount
+        : parsePositiveMoney(amount, "Deposit amount");
+    await increaseWalletBalance({
+        userId: deposit.userId,
+        withdrawableBalance: depositAmount,
+    }, session);
 
-const rejectDeposit = async ({ transactionId, verifiedBy, rejectReason }) => {
-    const session = await mongoose.startSession()
-    try {
-        let rejectedDeposit;
-        await session.withTransaction(async () => {
-            // Find Transaction
-            const deposit = await WalletTransaction.findOne({
-                _id: transactionId,
-                status: TRANSACTION_STATUS.PENDING
-            }).session(session)
-            if (!deposit)
-                throw error("Deposit Transaction not found", 404)
-
-            // Update Transaction
-            const query = {
-                status: TRANSACTION_STATUS.PENDING
-            }
-            const updates = {
-                status: TRANSACTION_STATUS.REJECTED,
+    const reviewedAt = new Date();
+    if (depositAmount === deposit.amount) {
+        return updateTransaction({
+            transactionId: deposit._id,
+            query: {
+                type: TRANSACTION_TYPE.DEPOSIT,
+                status: TRANSACTION_STATUS.PENDING,
+            },
+            updates: {
+                status: TRANSACTION_STATUS.APPROVED,
                 verifiedBy,
-                rejectReason
-            }
-            const updatedDeposit = await updateTransaction({
-                transactionId: deposit._id,
-                query,
-                updates
-            }, session)
-            rejectedDeposit = updatedDeposit
-        })
-        return rejectedDeposit
+                reviewedAt,
+                isProofReviewed: true,
+            },
+        }, session);
     }
-    finally {
-        session.endSession()
+
+    const replacement = await createTransaction({
+        userId: deposit.userId,
+        walletId: deposit.walletId,
+        amount: depositAmount,
+        type: TRANSACTION_TYPE.DEPOSIT,
+        status: TRANSACTION_STATUS.APPROVED,
+        balanceType: deposit.balanceType,
+        transferProvider: deposit.transferProvider,
+        proofImage: deposit.proofImage,
+        createdBy: deposit.createdBy,
+        verifiedBy,
+        reviewedAt,
+        isProofReviewed: true,
+        referenceId: deposit.referenceId,
+    }, session);
+    await updateTransaction({
+        transactionId: deposit._id,
+        query: {
+            type: TRANSACTION_TYPE.DEPOSIT,
+            status: TRANSACTION_STATUS.PENDING,
+        },
+        updates: {
+            status: TRANSACTION_STATUS.CANCELLED,
+            verifiedBy,
+            reviewedAt,
+            isProofReviewed: true,
+            rejectReason: `Replaced by deposit transaction ${replacement._id}`,
+        },
+    }, session);
+    return replacement;
+});
+
+const rejectDeposit = async ({
+    transactionId,
+    verifiedBy,
+    rejectReason,
+    idempotencyKey,
+}) => withWalletIdempotency({
+    userId: verifiedBy,
+    idempotencyKey,
+    operation: "deposit_reject",
+    payload: {
+        transactionId: String(transactionId),
+        rejectReason: rejectReason || "",
+    },
+}, async (session) => {
+    const deposit = await WalletTransaction.findOne({
+        _id: transactionId,
+        type: TRANSACTION_TYPE.DEPOSIT,
+        status: TRANSACTION_STATUS.PENDING,
+    }).session(session);
+    if (!deposit) {
+        throw error("Pending deposit transaction not found", 404);
     }
-}
+
+    return updateTransaction({
+        transactionId: deposit._id,
+        query: {
+            type: TRANSACTION_TYPE.DEPOSIT,
+            status: TRANSACTION_STATUS.PENDING,
+        },
+        updates: {
+            status: TRANSACTION_STATUS.REJECTED,
+            verifiedBy,
+            reviewedAt: new Date(),
+            rejectReason,
+        },
+    }, session);
+});
 
 module.exports = {
     createDeposit,
     approveDeposit,
-    rejectDeposit
-}
+    rejectDeposit,
+};

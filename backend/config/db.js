@@ -19,17 +19,6 @@ async function withMongoTransaction(callback) {
 
     try {
         return await session.withTransaction(() => callback(session));
-    } catch (txError) {
-        const isNoReplicaSet = txError && txError.message && (
-            txError.message.includes('replica set') ||
-            txError.message.includes('Transaction numbers are only allowed')
-        );
-
-        if (isNoReplicaSet) {
-            return await callback(null);
-        }
-
-        throw txError;
     } finally {
         await session.endSession();
     }

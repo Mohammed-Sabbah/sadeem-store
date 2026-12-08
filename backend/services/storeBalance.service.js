@@ -1,4 +1,5 @@
 const Store = require("../models/Store");
+const Order = require("../models/order.model");
 const Transaction = require("../models/Transaction.model");
 const { TRANSACTION_TYPE, TRANSACTION_STATUS } = require("../constants/enums");
 const error = require("../utils/error");
@@ -9,6 +10,29 @@ const {
     getGlobalCommissionPercentage,
     calculateStoreCommission,
 } = require("./platformCommission.service");
+
+const hasLegitimateZeroStoreEarning = (snapshot) => {
+    if (!snapshot) return false;
+    const grossEligibleAmount = snapshot.grossEligibleAmount;
+    const commissionPercentage = snapshot.commissionPercentage;
+    const commissionAmount = snapshot.commissionAmount;
+    const storeNetEarnings = snapshot.storeNetEarnings;
+    if (
+        ![grossEligibleAmount, commissionPercentage, commissionAmount, storeNetEarnings]
+            .every(Number.isFinite) ||
+        grossEligibleAmount <= 0 ||
+        roundMoney(storeNetEarnings) !== 0
+    ) {
+        return false;
+    }
+
+    const expected = calculateStoreCommission({
+        grossEligibleAmount,
+        commissionPercentage,
+    });
+    return expected.storeNetEarnings === 0 &&
+        expected.commissionAmount === roundMoney(commissionAmount);
+};
 
 const ensureStoreBalanceObject = async (storeId, session) => {
     await Store.collection.updateOne(
@@ -149,12 +173,30 @@ const updatePendingStoreEarning = async ({ order, session }) => {
             status: TRANSACTION_STATUS.CANCELLED,
         }).session(session);
         if (cancelled) return;
-        throw error("Pending store earning not found", 409);
+        if (!hasLegitimateZeroStoreEarning(snapshot)) {
+            throw error("Pending store earning not found", 409);
+        }
     }
 
     const netDifference = roundMoney(snapshot.storeNetEarnings - nextSnapshot.storeNetEarnings);
     const commissionDifference = roundMoney(snapshot.commissionAmount - nextSnapshot.commissionAmount);
+    const commission = await Transaction.findOne({
+        storeId: order.storeId,
+        referenceId: order._id.toString(),
+        type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+        status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
+    }).session(session);
+    if (
+        !earning &&
+        roundMoney(snapshot.commissionAmount) > 0 &&
+        !commission
+    ) {
+        throw error("Pending platform commission not found for zero store earning", 409);
+    }
     if (netDifference > 0) {
+        if (!earning) {
+            throw error("Store earning is missing for a positive balance reversal", 409);
+        }
         const result = await Store.updateOne(
             { _id: order.storeId, "balance.pending": { $gte: netDifference } },
             { $inc: { "balance.pending": -netDifference } },
@@ -205,17 +247,13 @@ const updatePendingStoreEarning = async ({ order, session }) => {
         }
     }
 
-    earning.status = nextGross > 0
-        ? TRANSACTION_STATUS.PARTIALLY_REFUND
-        : TRANSACTION_STATUS.CANCELLED;
-    await earning.save({ session });
+    if (earning) {
+        earning.status = nextGross > 0
+            ? TRANSACTION_STATUS.PARTIALLY_REFUND
+            : TRANSACTION_STATUS.CANCELLED;
+        await earning.save({ session });
+    }
 
-    const commission = await Transaction.findOne({
-        storeId: order.storeId,
-        referenceId: order._id.toString(),
-        type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-        status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
-    }).session(session);
     if (commission) {
         commission.status = nextGross > 0
             ? TRANSACTION_STATUS.PARTIALLY_REFUND
@@ -245,13 +283,42 @@ const cancelPendingStoreEarning = async ({ order, session }) => {
             status: TRANSACTION_STATUS.CANCELLED,
         }).session(session);
         if (cancelled) return;
-        throw error("Pending store earning not found", 409);
+        const snapshot = order.financialSnapshot || {};
+        if (!hasLegitimateZeroStoreEarning(snapshot)) {
+            throw error("Pending store earning not found", 409);
+        }
+
+        const commission = await Transaction.findOne({
+            storeId: order.storeId,
+            referenceId: order._id.toString(),
+            type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+            status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
+        }).session(session);
+        if (roundMoney(snapshot.commissionAmount) > 0 && !commission) {
+            throw error("Pending platform commission not found for zero store earning", 409);
+        }
+        if (commission) {
+            commission.status = TRANSACTION_STATUS.CANCELLED;
+            await commission.save({ session });
+        }
+
+        order.subtotal = 0;
+        order.financialSnapshot = {
+            ...(order.financialSnapshot?.toObject?.() || order.financialSnapshot || {}),
+            grossEligibleAmount: 0,
+            commissionAmount: 0,
+            storeNetEarnings: 0,
+        };
+        await order.save({ session });
+        return;
     }
 
     await ensureStoreBalanceObject(order.storeId, session);
     const snapshot = order.financialSnapshot || {};
-    const remainingNet = roundMoney(snapshot.storeNetEarnings ||
-        earning.amount);
+    const remainingNet = snapshot.storeNetEarnings !== null &&
+        snapshot.storeNetEarnings !== undefined
+        ? roundMoney(snapshot.storeNetEarnings)
+        : roundMoney(earning.amount);
     if (remainingNet > 0) {
         const result = await Store.updateOne(
             { _id: order.storeId, "balance.pending": { $gte: remainingNet } },
@@ -294,8 +361,52 @@ const completeStoreEarnings = async ({ orders, session }) => {
             referenceId: order._id.toString(),
             type: TRANSACTION_TYPE.STORE_EARNING,
         }).session(session);
+        let snapshot = order.financialSnapshot;
+        if (!snapshot) {
+            const persistedOrder = await Order.findById(order._id)
+                .select("financialSnapshot")
+                .session(session)
+                .lean();
+            if (!persistedOrder) {
+                throw error("Order not found while completing store earnings", 404);
+            }
+            snapshot = persistedOrder.financialSnapshot;
+        }
+
         if (!earning) {
-            throw error("Pending store earning not found", 409);
+            if (!hasLegitimateZeroStoreEarning(snapshot)) {
+                throw error("Pending store earning not found", 409);
+            }
+
+            const commission = await Transaction.findOne({
+                storeId: order.storeId,
+                referenceId: order._id.toString(),
+                type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+            }).session(session);
+            if (!commission) {
+                throw error("Platform commission not found for zero store earning", 409);
+            }
+            if ([TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(commission.status)) {
+                commission.status = TRANSACTION_STATUS.COMPLETED;
+                await commission.save({ session });
+            } else if (commission.status !== TRANSACTION_STATUS.COMPLETED) {
+                throw error("Platform commission is not eligible for completion", 409);
+            }
+
+            if (!snapshot.financiallyProcessedAt) {
+                const processed = await Order.updateOne(
+                    {
+                        _id: order._id,
+                        "financialSnapshot.financiallyProcessedAt": null,
+                    },
+                    { $set: { "financialSnapshot.financiallyProcessedAt": new Date() } },
+                    { session }
+                );
+                if (processed.matchedCount !== 1) {
+                    throw error("Zero store earning could not be marked as processed", 409);
+                }
+            }
+            continue;
         }
         if (earning.status === TRANSACTION_STATUS.COMPLETED) {
             continue;
@@ -304,7 +415,6 @@ const completeStoreEarnings = async ({ orders, session }) => {
             throw error("Store earning is not eligible for completion", 409);
         }
 
-        const snapshot = order.financialSnapshot || {};
         const netAmount = snapshot.storeNetEarnings !== null &&
             snapshot.storeNetEarnings !== undefined
             ? roundMoney(snapshot.storeNetEarnings)
@@ -345,16 +455,22 @@ const completeStoreEarnings = async ({ orders, session }) => {
             referenceId: order._id.toString(),
             type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
         }).session(session);
+        if (roundMoney(snapshot.commissionAmount || 0) > 0 && !commission) {
+            throw error("Platform commission not found for store earning", 409);
+        }
         if (commission && [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(commission.status)) {
             commission.status = TRANSACTION_STATUS.COMPLETED;
             await commission.save({ session });
         }
 
-        await order.constructor.updateOne(
+        const processed = await Order.updateOne(
             { _id: order._id, "financialSnapshot.financiallyProcessedAt": null },
             { $set: { "financialSnapshot.financiallyProcessedAt": new Date() } },
             { session }
         );
+        if (processed.matchedCount !== 1) {
+            throw error("Store earning could not be marked as processed", 409);
+        }
     }
 };
 
@@ -459,21 +575,25 @@ const reverseProcessedStoreEarning = async ({
         referenceId: order._id.toString(),
         type: TRANSACTION_TYPE.STORE_EARNING,
     }).session(session);
-    if (!earning) {
+    if (!earning && !hasLegitimateZeroStoreEarning(snapshot)) {
         throw error("Processed store earning not found", 409);
     }
     const isFullyReversed = nextGross === 0 ||
         nextRefundedAmount >= snapshot.grossEligibleAmount;
-    earning.status = isFullyReversed
-        ? TRANSACTION_STATUS.REFUNDED
-        : TRANSACTION_STATUS.PARTIALLY_REFUND;
-    await earning.save({ session });
-
     const commission = await Transaction.findOne({
         storeId: order.storeId,
         referenceId: order._id.toString(),
         type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
     }).session(session);
+    if (!commission && roundMoney(snapshot.commissionAmount || 0) > 0) {
+        throw error("Processed platform commission not found", 409);
+    }
+    if (earning) {
+        earning.status = isFullyReversed
+            ? TRANSACTION_STATUS.REFUNDED
+            : TRANSACTION_STATUS.PARTIALLY_REFUND;
+        await earning.save({ session });
+    }
     if (commission) {
         commission.status = isFullyReversed
             ? TRANSACTION_STATUS.REFUNDED

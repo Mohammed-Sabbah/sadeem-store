@@ -7,6 +7,7 @@ async function createWithdrawalRequest(req, res, next) {
             userId: req.user._id,
             amount: req.body.amount,
             payoutDetails: req.body.payoutDetails || {},
+            idempotencyKey: req.get("Idempotency-Key"),
         });
         return success(res, 201, {
             message: 'Withdrawal request created successfully',
@@ -23,6 +24,7 @@ async function approveWithdrawalRequest(req, res, next) {
             adminId: req.user._id,
             transactionId: req.params.id,
             payoutReference: req.body.payoutReference,
+            idempotencyKey: req.get("Idempotency-Key"),
         });
 
         return success(res, 200, {
@@ -40,6 +42,7 @@ async function rejectWithdrawalRequest(req, res, next) {
             adminId: req.user._id,
             transactionId: req.params.id,
             rejectReason: req.body.rejectReason,
+            idempotencyKey: req.get("Idempotency-Key"),
         });
 
         return success(res, 200, {

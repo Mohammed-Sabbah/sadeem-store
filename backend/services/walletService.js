@@ -10,6 +10,7 @@ const error = require("../utils/error")
 const {
     TRANSACTION_TYPE,
     TRANSACTION_STATUS,
+    WALLET_STATUS,
 } = require('../constants/enums');
 
 // Helpers
@@ -63,6 +64,21 @@ async function getWalletByUserId(userId) {
     return Wallet.findOne({ userId }).lean();
 }
 
+const getEligibleWallet = async (userId, session) => {
+    let query = Wallet.findOne({
+        userId,
+        status: WALLET_STATUS.ACTIVE,
+        isFrozen: false,
+    });
+    if (session) query = query.session(session);
+
+    const wallet = await query;
+    if (!wallet) {
+        throw error("Wallet not found, inactive, or frozen", 409);
+    }
+    return wallet;
+};
+
 const increaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCreditBalance = 0 }, session) => {
     const withdrawableBalanceAmount = parsePositiveMoney(withdrawableBalance)
     const storeCreditBalanceAmount = parsePositiveMoney(storeCreditBalance)
@@ -70,6 +86,7 @@ const increaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCre
     const updatedWallet = await Wallet.updateOne(
         {
             userId,
+            status: WALLET_STATUS.ACTIVE,
             isFrozen: false
         },
         {
@@ -81,10 +98,32 @@ const increaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCre
         { session }
     )
 
-    if (updatedWallet.matchedCount === 0) throw error("Wallet Not Found", 404)
+    if (updatedWallet.matchedCount === 0) {
+        throw error("Wallet not found, inactive, or frozen", 409);
+    }
 
     return { updatedWallet }
 }
+
+const restoreWalletBalance = async ({ userId, withdrawableBalance = 0, storeCreditBalance = 0 }, session) => {
+    const withdrawableBalanceAmount = parsePositiveMoney(withdrawableBalance);
+    const storeCreditBalanceAmount = parsePositiveMoney(storeCreditBalance);
+    const updatedWallet = await Wallet.updateOne(
+        { userId },
+        {
+            $inc: {
+                withdrawableBalance: withdrawableBalanceAmount,
+                storeCreditBalance: storeCreditBalanceAmount,
+            },
+        },
+        { session }
+    );
+
+    if (updatedWallet.matchedCount === 0) {
+        throw error("Wallet not found", 404);
+    }
+    return { updatedWallet };
+};
 
 const decreaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCreditBalance = 0 }, session) => {
     const withdrawableBalanceAmount = parsePositiveMoney(withdrawableBalance)
@@ -92,6 +131,7 @@ const decreaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCre
     const updatedWallet = await Wallet.updateOne(
         {
             userId,
+            status: WALLET_STATUS.ACTIVE,
             isFrozen: false,
             withdrawableBalance: { $gte: withdrawableBalanceAmount },
             storeCreditBalance: { $gte: storeCreditBalanceAmount }
@@ -119,9 +159,7 @@ const payForOrder = async ({ amount, userId, orderGroupId, idempotencyKey }, ses
         throw error("A session is required for wallet payment");
 
     const pureAmount = parsePositiveMoney(amount)
-    const wallet = await Wallet.findOne({ userId, isFrozen: false }).session(session)
-    if (!wallet)
-        throw error("Wallet Not Found")
+    const wallet = await getEligibleWallet(userId, session);
 
     const walletBalance = getSpendableBalance(wallet)
     if (pureAmount > walletBalance)
@@ -199,7 +237,7 @@ const refundOrder = async ({ orderGroupId, userId, idempotencyKey }, session) =>
     }, session)
 
     // increase wallet balance
-    await increaseWalletBalance({
+    await restoreWalletBalance({
         userId,
         storeCreditBalance: refundState.remainingAllocations.storeCreditBalance,
         withdrawableBalance: refundState.remainingAllocations.withdrawableBalance
@@ -263,7 +301,7 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount, idem
         throw error("A session is required for wallet payment");
 
     const refundAmount = parsePositiveMoney(amount, "Refund amount");
-    const wallet = await Wallet.findOne({ userId, isFrozen: false }).session(session)
+    const wallet = await Wallet.findOne({ userId }).session(session)
     if (!wallet) throw error("Wallet not found")
 
     const transactionStatusFilter = { $in: [TRANSACTION_STATUS.APPROVED, TRANSACTION_STATUS.PARTIALLY_REFUND] }
@@ -288,7 +326,7 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount, idem
     );
 
     // increase wallet
-    await increaseWalletBalance({
+    await restoreWalletBalance({
         userId,
         withdrawableBalance: refundAllocations.withdrawableBalance,
         storeCreditBalance: refundAllocations.storeCreditBalance
@@ -332,7 +370,9 @@ const refundOrderItemsCancellation = async ({ orderGroupId, userId, amount, idem
 
 module.exports = {
     getWalletByUserId,
+    getEligibleWallet,
     increaseWalletBalance,
+    restoreWalletBalance,
     decreaseWalletBalance,
     payForOrder,
     refundOrder,

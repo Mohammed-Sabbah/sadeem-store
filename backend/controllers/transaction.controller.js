@@ -72,6 +72,7 @@ async function cancelTransaction(req, res, next) {
         const transaction = await transactionService.cancelTransaction({
             userId: req.user._id,
             transactionId: req.params.id,
+            idempotencyKey: req.get('Idempotency-Key'),
         });
 
         return success(res, 200, {

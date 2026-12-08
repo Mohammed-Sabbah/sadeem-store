@@ -1,4 +1,5 @@
 const Wallet = require('../models/Wallet');
+const { WALLET_STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 
 async function getWallet(req, res, next) {
@@ -8,7 +9,7 @@ async function getWallet(req, res, next) {
         if (!wallet)
             return error(res, 404, 'Wallet not found');
 
-        if (wallet.isFrozen)
+        if (wallet.isFrozen || wallet.status !== WALLET_STATUS.ACTIVE)
             return error(res, 400, "Your wallet is not active")
 
         wallet.balance = (wallet.withdrawableBalance || 0) + (wallet.storeCreditBalance || 0);

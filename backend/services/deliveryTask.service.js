@@ -6,6 +6,7 @@ const Store = require("../models/Store");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction.model");
 const { roundMoney } = require("../utils/wallet");
+const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
 const { completeStoreEarnings } = require("./storeBalance.service");
 const {
@@ -295,11 +296,10 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
     if (new Set(normalizedOrderIds).size !== normalizedOrderIds.length) {
         throw error("Duplicate Order IDs are not allowed", 400);
     }
-    const session = await mongoose.startSession();
-    try {
+    return withMongoTransaction(async (session) => {
         let createdTask;
         let rawVerificationCodes = [];
-        await session.withTransaction(async () => {
+        rawVerificationCodes = [];
             const orders = await Order.find({ _id: { $in: normalizedOrderIds } })
                 .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
                 .session(session)
@@ -468,7 +468,6 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
                 { session }
             );
             createdTask = task;
-        });
         const deliveryTask = createdTask.toObject();
         delete deliveryTask.verificationCodes;
         if (createdTask.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
@@ -483,9 +482,7 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
                 ? { verificationCode: rawVerificationCodes[0].code }
                 : {}),
         };
-    } finally {
-        await session.endSession();
-    }
+    });
 }
 
 function requireAuthenticatedUser(user) {
@@ -517,10 +514,8 @@ function assertTaskActor(task, actor) {
 async function startDeliveryTask({ taskId, actor }) {
     requireDriver(actor);
 
-    const session = await mongoose.startSession();
-    try {
+    return withMongoTransaction(async (session) => {
         let startedTask;
-        await session.withTransaction(async () => {
             const task = await findTaskOrThrow(taskId, session);
             assertTaskActor(task, actor);
             if (
@@ -583,20 +578,15 @@ async function startDeliveryTask({ taskId, actor }) {
                 throw error("Task could not be started", 409);
             }
             startedTask = await findTaskOrThrow(task._id, session);
-        });
         return startedTask;
-    } finally {
-        await session.endSession();
-    }
+    });
 }
 
 async function cancelDeliveryTask({ taskId, actor }) {
     requireAdmin(actor);
 
-    const session = await mongoose.startSession();
-    try {
+    return withMongoTransaction(async (session) => {
         let cancelledTask;
-        await session.withTransaction(async () => {
             const task = await findTaskOrThrow(taskId, session);
             if (
                 ![
@@ -689,11 +679,8 @@ async function cancelDeliveryTask({ taskId, actor }) {
                 await syncOrderGroupStatus(orderGroupId, session);
             }
             cancelledTask = await findTaskOrThrow(task._id, session);
-        });
         return cancelledTask;
-    } finally {
-        await session.endSession();
-    }
+    });
 }
 
 async function confirmOrderPickup({
@@ -702,10 +689,8 @@ async function confirmOrderPickup({
     actor,
 }) {
     requireDriver(actor);
-    const session = await mongoose.startSession();
-    try {
+    return withMongoTransaction(async (session) => {
         let pickupStatus;
-        await session.withTransaction(async () => {
             const task = await findTaskOrThrow(taskId, session);
             assertTaskActor(task, actor);
             if (
@@ -757,7 +742,7 @@ async function confirmOrderPickup({
                     orderId: taskItem.orderId,
                     pickedUpAt: taskItem.pickedUpAt,
                 };
-                return;
+                return pickupStatus;
             }
 
             const pickedUpAt = new Date();
@@ -790,17 +775,14 @@ async function confirmOrderPickup({
                     orderId: updatedItem.orderId,
                     pickedUpAt: updatedItem.pickedUpAt,
                 };
-                return;
+                return pickupStatus;
             }
             pickupStatus = {
                 orderId: taskItem.orderId,
                 pickedUpAt,
             };
-        });
         return pickupStatus;
-    } finally {
-        await session.endSession();
-    }
+    });
 }
 
 async function assertDriverCanCancelUnavailableItem({
@@ -962,10 +944,8 @@ async function assignDeliveryTask({ taskId, driverId, actor }) {
         throw error("A valid Driver ID is required", 400);
     }
 
-    const session = await mongoose.startSession();
-    try {
+    return withMongoTransaction(async (session) => {
         let assignedTask;
-        await session.withTransaction(async () => {
             await assertEligibleDriver(driverId, session);
             const task = await findTaskOrThrow(taskId, session);
             if (
@@ -997,19 +977,13 @@ async function assignDeliveryTask({ taskId, driverId, actor }) {
                 throw error("Task assignment changed before it could be saved", 409);
             }
             assignedTask = await findTaskOrThrow(task._id, session);
-        });
         return assignedTask;
-    } finally {
-        await session.endSession();
-    }
+    });
 }
 
 async function retryFailedDeliveryTask({ taskId, actor }) {
     requireAdmin(actor);
-    const session = await mongoose.startSession();
-    try {
-        let retryOrderIds;
-        await session.withTransaction(async () => {
+    const retryOrderIds = await withMongoTransaction(async (session) => {
             const task = await findTaskOrThrow(taskId, session);
             if (task.status !== DELIVERY_TASK_STATUS.FAILED) {
                 throw error("Only a failed task can be retried", 409);
@@ -1034,15 +1008,12 @@ async function retryFailedDeliveryTask({ taskId, actor }) {
             if (orders.length !== orderIds.length) {
                 throw error("A failed retry Order is no longer eligible", 409);
             }
-            retryOrderIds = orderIds;
-        });
-        return createDeliveryTask({
-            orderIds: retryOrderIds,
-            authenticatedUser: actor,
-        });
-    } finally {
-        await session.endSession();
-    }
+            return orderIds;
+    });
+    return createDeliveryTask({
+        orderIds: retryOrderIds,
+        authenticatedUser: actor,
+    });
 }
 
 async function assertEligibleDriver(driverId, session = null) {
@@ -1287,10 +1258,8 @@ async function completeDeliveryTask({
 }) {
     requireDriver(actor);
 
-    const session = await mongoose.startSession();
-    try {
+    return withMongoTransaction(async (session) => {
         let completedTask;
-        await session.withTransaction(async () => {
             const task = await findTaskOrThrow(taskId, session, true);
             assertTaskActor(task, actor);
             if (
@@ -1782,11 +1751,8 @@ async function completeDeliveryTask({
             }
 
             completedTask = await findTaskOrThrow(task._id, session);
-        });
         return completedTask;
-    } finally {
-        await session.endSession();
-    }
+    });
 }
 
 async function cancelTasksForOrders({

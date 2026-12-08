@@ -10,7 +10,7 @@ const {
 } = require("../controllers/deposit.controller")
 
 // Schema
-// const { validateIdempotencyKey } = require("../schemas/transactionSchema")
+const { validateIdempotencyKey } = require("../schemas/transactionSchema")
 const {
     validateDepositRequest,
     validateDepositApproval,
@@ -27,8 +27,8 @@ router.use(authenticate)
 // Create Deposit Transaction Request - User
 router.post('/',
     authorize(ROLE.USER),
+    validateIdempotencyKey,
     upload.single('proofImage'),
-    // validateIdempotencyKey,
     validateDepositRequest,
     uploadToCloudinary(imageFolder),
     createDepositRequest
@@ -37,14 +37,14 @@ router.post('/',
 // Change Deposit Request Status - Admin
 router.patch('/:id/approve',
     authorize(ROLE.ADMIN),
-    // validateIdempotencyKey,
+    validateIdempotencyKey,
     validateDepositApproval,
     approveDepositRequest
 );
 
 router.patch('/:id/reject',
     authorize(ROLE.ADMIN),
-    // validateIdempotencyKey,
+    validateIdempotencyKey,
     validateDepositAction,
     rejectDepositRequest
 );

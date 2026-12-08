@@ -136,7 +136,9 @@ const cancelUnavailableOrderItem = async (req, res, next) => {
             variantId: req.params.variantId,
             driverTaskId: req.params.id,
             driver: req.user,
+            actorId: req.user._id,
             cancellationReason: req.body.cancellationReason,
+            idempotencyKey: req.get("Idempotency-Key"),
         });
         return success(res, 200, result);
     } catch (err) {

@@ -1,7 +1,7 @@
 const User = require("../models/User")
 const Wallet = require("../models/Wallet")
 const Store = require("../models/Store")
-const { ROLE, STATUS } = require("../constants/enums")
+const { ROLE, STATUS, WALLET_STATUS } = require("../constants/enums")
 const { escapeRegex } = require("../utils")
 const error = require("../utils/error")
 const { hasActiveTask } = require("./delivery.service")
@@ -60,7 +60,7 @@ exports.createUserWithWallet = async (userData, session) => {
             storeCreditBalance: 0,
             balance: 0,
             currency: 'ILS',
-            status: STATUS.ACTIVE,
+            status: WALLET_STATUS.ACTIVE,
         }], options);
     }
 

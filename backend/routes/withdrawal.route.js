@@ -16,12 +16,14 @@ const {
 
 // Middlewares
 const { authenticate, authorize } = require("../middleware/auth")
+const { validateIdempotencyKey } = require("../schemas/transactionSchema")
 
 router.use(authenticate)
 
 // Create Withdrawal - User
 router.post('/',
     authorize(ROLE.USER),
+    validateIdempotencyKey,
     validateWithdrawalRequest,
     createWithdrawalRequest
 );
@@ -29,12 +31,14 @@ router.post('/',
 // Change Withdrawal Request - Admin
 router.patch('/:id/approve',
     authorize(ROLE.ADMIN),
+    validateIdempotencyKey,
     validateWithdrawalAction,
     approveWithdrawalRequest
 );
 
 router.patch('/:id/reject',
     authorize(ROLE.ADMIN),
+    validateIdempotencyKey,
     validateWithdrawalAction,
     rejectWithdrawalRequest
 );

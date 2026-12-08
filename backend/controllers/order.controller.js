@@ -69,6 +69,7 @@ const cancelOrder = async (req, res, next) => {
         const order = await orderService.cancelOrder({
             user: req.user,
             orderGroupId: req.params.orderGroupId,
+            idempotencyKey: req.get("Idempotency-Key"),
         })
         return success(res, 200, { order })
     } catch (err) {
@@ -82,7 +83,9 @@ const cancelOrderItem = async (req, res, next) => {
             orderId: req.params.orderId,
             storeId: req.store._id,
             variantId: req.params.variantId,
+            actorId: req.user._id,
             cancellationReason: req.body.cancellationReason,
+            idempotencyKey: req.get("Idempotency-Key"),
         })
         success(res, 200, order)
     } catch (err) {

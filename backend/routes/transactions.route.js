@@ -10,6 +10,7 @@ const {
 } = require('../controllers/transaction.controller');
 
 const {
+    validateIdempotencyKey,
     validateHistory,
     validateTransactionFilters,
     validateTransactionId,
@@ -27,6 +28,7 @@ router.get('/user',
 // Cancel Transaction Request
 router.patch('/:id/cancel',
     authorize(ROLE.USER),
+    validateIdempotencyKey,
     validateTransactionId,
     cancelTransaction
 );

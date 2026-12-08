@@ -8,6 +8,7 @@ const Transaction = require("../models/Transaction.model")
 const Order = require("../models/order.model")
 const error = require("../utils/error")
 const { roundMoney } = require("../utils/wallet")
+const { withWalletIdempotency } = require("./walletIdempotency")
 
 // Helpers
 const normalizeMoneyFields = (values) => {
@@ -281,49 +282,44 @@ async function getStoreFinancialSummary(storeId) {
     };
 }
 
-async function cancelTransaction({ userId, transactionId }) {
-    const session = await mongoose.startSession()
-    try {
-        let cancelledTransaction;
-        await session.withTransaction(async () => {
-            const transaction = await Transaction.findOne({
-                _id: transactionId,
+async function cancelTransaction({ userId, transactionId, idempotencyKey }) {
+    return withWalletIdempotency({
+        userId,
+        idempotencyKey,
+        operation: "transaction_cancel",
+        payload: { transactionId: String(transactionId) },
+    }, async (session) => {
+        const transaction = await Transaction.findOne({
+            _id: transactionId,
+            userId,
+            status: TRANSACTION_STATUS.PENDING,
+        }).session(session);
+        if (!transaction) throw error("Pending transaction not found", 404);
+
+        if (![TRANSACTION_TYPE.DEPOSIT, TRANSACTION_TYPE.WITHDRAWAL].includes(transaction.type)) {
+            throw error("This transaction cannot be cancelled", 409);
+        }
+
+        if (transaction.type === TRANSACTION_TYPE.WITHDRAWAL) {
+            const { restoreWalletBalance } = require("./walletService");
+            await restoreWalletBalance({
                 userId,
-                status: TRANSACTION_STATUS.PENDING
-            }).session(session)
-            if (!transaction) throw error("Transaction Not Found")
+                withdrawableBalance: transaction.amount,
+            }, session);
+        }
 
-            if (![TRANSACTION_TYPE.DEPOSIT, TRANSACTION_TYPE.WITHDRAWAL].includes(transaction.type))
-                throw error("cant cancel this transaction")
-
-            if (transaction.type === TRANSACTION_TYPE.WITHDRAWAL) {
-                // Lazy-require to avoid circular dependency with walletService.
-                const { increaseWalletBalance } = require("./walletService");
-                await increaseWalletBalance({
-                    userId,
-                    walletId: transaction.walletId,
-                    withdrawableBalance: transaction.amount,
-                }, session)
-            }
-
-            // update transaction
-            const query = {
-                status: TRANSACTION_STATUS.PENDING
-            }
-            const updates = {
-                status: TRANSACTION_STATUS.CANCELLED
-            }
-            cancelledTransaction = await updateTransaction({
-                transactionId,
-                query,
-                updates
-            }, session)
-
-        })
-        return cancelledTransaction
-    } finally {
-        session.endSession()
-    }
+        return updateTransaction({
+            transactionId,
+            query: {
+                userId,
+                type: transaction.type,
+                status: TRANSACTION_STATUS.PENDING,
+            },
+            updates: {
+                status: TRANSACTION_STATUS.CANCELLED,
+            },
+        }, session);
+    });
 }
 
 const createTransaction = async (transactionData, session = null) => {

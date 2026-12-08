@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const WalletIdempotency = require('../models/WalletIdempotency');
+const { withMongoTransaction } = require('../config/db');
 
 function canonicalize(value) {
     if (value instanceof mongoose.Types.ObjectId) {
@@ -48,15 +49,6 @@ function createIdempotencyError(message, statusCode = 400) {
     return error;
 }
 
-async function withMongoTransaction(operation) {
-    const session = await mongoose.startSession();
-    try {
-        return await session.withTransaction(() => operation(session));
-    } finally {
-        await session.endSession();
-    }
-}
-
 function assertMatchingRequest(record, requestHash) {
     if (record.requestHash !== requestHash) {
         throw createIdempotencyError(
@@ -78,7 +70,7 @@ async function withWalletIdempotency({
     if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
         throw createIdempotencyError('Invalid idempotency user id');
     }
-    if (!key || key.length > 128) {
+    if (key.length < 8 || key.length > 128) {
         throw createIdempotencyError('A valid idempotency key is required');
     }
 
@@ -118,10 +110,14 @@ async function withWalletIdempotency({
     try {
         return await withMongoTransaction(executeOnce);
     } catch (error) {
-        const duplicateIdempotencyKey = error.code === 11000 &&
-            error.keyPattern &&
-            error.keyPattern.userId === 1 &&
-            error.keyPattern.key === 1;
+        const duplicateIdempotencyKey = error.code === 11000 && (
+            (error.keyPattern &&
+                error.keyPattern.userId === 1 &&
+                error.keyPattern.key === 1) ||
+            (error.keyValue &&
+                String(error.keyValue.userId) === String(userId) &&
+                error.keyValue.key === key)
+        );
         if (!duplicateIdempotencyKey) {
             throw error;
         }

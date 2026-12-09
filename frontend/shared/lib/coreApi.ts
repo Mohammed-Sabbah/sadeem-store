@@ -16,6 +16,28 @@ function fallbackMessage(status: number): string {
   return 'حدث خطأ غير متوقع';
 }
 
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details: Record<string, unknown> | null;
+  errors: Record<string, string[]> | Array<unknown> | null;
+
+  constructor(options: {
+    message: string;
+    status: number;
+    code?: string;
+    details?: Record<string, unknown> | null;
+    errors?: Record<string, string[]> | Array<unknown> | null;
+  }) {
+    super(options.message);
+    this.name = 'ApiError';
+    this.status = options.status;
+    this.code = options.code || `HTTP_${options.status}`;
+    this.details = options.details ?? null;
+    this.errors = options.errors ?? null;
+  }
+}
+
 export interface RequestOptions extends RequestInit {
   timeoutMs?: number;
   _retry?: boolean;
@@ -184,6 +206,56 @@ export function deleteRequest<T>(path: string, body?: unknown, options?: Request
   const resolvedOptions = isOptionsObject ? (body as RequestOptions) : options;
 
   return sendRequest<T>(path, {
+    method: 'DELETE',
+    ...(resolvedBody !== undefined ? { body: resolvedBody instanceof FormData ? resolvedBody : JSON.stringify(resolvedBody) } : {}),
+    ...resolvedOptions,
+  });
+}
+
+export async function requestOrThrow<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await sendRequest<T>(path, options);
+  if (!res.success) {
+    const code =
+      res.details && typeof res.details.code === 'string'
+        ? res.details.code
+        : undefined;
+    throw new ApiError({
+      message: res.message || fallbackMessage(res.statusCode || 500),
+      status: res.statusCode || 500,
+      code,
+      details: res.details ?? null,
+      errors: res.errors ?? null,
+    });
+  }
+  return res.data as T;
+}
+
+export function getOrThrow<T>(path: string, options?: RequestOptions): Promise<T> {
+  return requestOrThrow<T>(path, { method: 'GET', ...options });
+}
+
+export function postOrThrow<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  return requestOrThrow<T>(path, {
+    method: 'POST',
+    body: body instanceof FormData ? body : JSON.stringify(body),
+    ...options,
+  });
+}
+
+export function patchOrThrow<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  return requestOrThrow<T>(path, {
+    method: 'PATCH',
+    body: body instanceof FormData ? body : JSON.stringify(body),
+    ...options,
+  });
+}
+
+export function deleteOrThrow<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  const isOptionsObject = body && typeof body === 'object' && !Array.isArray(body) && ('timeoutMs' in body || 'headers' in body || 'signal' in body);
+  const resolvedBody = isOptionsObject ? undefined : body;
+  const resolvedOptions = isOptionsObject ? (body as RequestOptions) : options;
+
+  return requestOrThrow<T>(path, {
     method: 'DELETE',
     ...(resolvedBody !== undefined ? { body: resolvedBody instanceof FormData ? resolvedBody : JSON.stringify(resolvedBody) } : {}),
     ...resolvedOptions,

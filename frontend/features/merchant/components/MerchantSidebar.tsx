@@ -3,6 +3,16 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import {
+  Home,
+  LayoutGrid,
+  ClipboardList,
+  Wallet,
+  Store,
+  ExternalLink,
+  LogOut,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
 
@@ -11,81 +21,86 @@ interface MerchantSidebarProps {
   isMobileDrawer?: boolean;
 }
 
+const CITY_LABELS: Record<string, string> = {
+  deir_albalah: 'دير البلح',
+  nuseirat: 'النصيرات',
+  zawayda: 'الزوايدة',
+  bureij: 'البريج',
+  maghazi: 'المغازي',
+};
+
 export default function MerchantSidebar({
   onCloseDrawer,
   isMobileDrawer = false,
 }: MerchantSidebarProps) {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
-  const { store, metrics, handleToggleStoreStatus } = useMerchantContext();
-
-  const isStoreActive = store?.status === 'active';
+  const { logout } = useAuth();
+  const { store } = useMerchantContext();
 
   const navItems = [
     {
-      title: 'المنتجات والمخزون',
+      title: 'الرئيسية',
       href: '/merchant/dashboard',
-      count: metrics.totalProducts,
       isActive: pathname === '/merchant/dashboard',
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-        </svg>
-      ),
+      icon: Home,
     },
     {
-      title: 'الطلبيات والطرود',
+      title: 'المنتجات والمخزون',
+      href: '/merchant/products',
+      isActive: pathname?.startsWith('/merchant/products') ?? false,
+      icon: LayoutGrid,
+    },
+    {
+      title: 'طلبات المتجر',
       href: '/merchant/orders',
-      isActive: pathname === '/merchant/orders',
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-        </svg>
-      ),
+      isActive: pathname?.startsWith('/merchant/orders') ?? false,
+      icon: ClipboardList,
     },
     {
       title: 'المحفظة والمستحقات',
       href: '/merchant/wallet',
-      isActive: pathname === '/merchant/wallet',
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-        </svg>
-      ),
+      isActive: pathname?.startsWith('/merchant/wallet') ?? false,
+      icon: Wallet,
+    },
+    {
+      title: 'بيانات المتجر',
+      href: '/merchant/store',
+      isActive: pathname?.startsWith('/merchant/store') ?? false,
+      icon: Store,
     },
   ];
 
+  const cityCode = store?.address?.city || '';
+  const cityLabel = CITY_LABELS[cityCode] || cityCode || 'المحافظة الوسطى';
+
   return (
     <aside
-      className={`h-full flex flex-col justify-between font-almarai text-right select-none overflow-y-auto no-scrollbar ${
+      className={`h-full flex flex-col justify-between font-almarai text-right select-none overflow-y-auto ${
         isMobileDrawer
-          ? 'w-full p-5 bg-brand-card'
-          : 'w-68 border-l border-brand-border bg-brand-card p-5'
+          ? 'w-full p-5 bg-[var(--surface)]'
+          : 'w-[272px] border-l border-[var(--border)] bg-[var(--surface)] p-5'
       }`}
+      aria-label="التنقّل الجانبي"
     >
-      {/* 1. Header & Store Capsule */}
       <div className="space-y-5">
-        {/* Brand Bar */}
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-brand-border/60">
+        <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
           <Link
             href="/merchant/dashboard"
             onClick={onCloseDrawer}
-            className="flex items-center gap-2.5 no-underline group"
+            className="flex items-center gap-2.5 no-underline group min-h-[44px]"
           >
-            <div className="w-8 h-8 rounded-xl bg-brand-primary text-white flex items-center justify-center font-black text-sm shadow-xs group-hover:scale-105 transition-transform">
+            <div className="w-8 h-8 rounded-[8px] bg-[var(--primary)] text-[var(--palette-on-primary)] flex items-center justify-center font-black text-sm">
               س
             </div>
             <div className="flex flex-col">
               <div className="flex items-center gap-1.5 leading-none">
-                <span className="font-almarai font-black text-sm text-brand-dark tracking-tight">
-                  سَدِيم
-                </span>
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-brand-surface text-brand-muted border border-brand-border">
+                <span className="font-black text-sm text-[var(--ink)]">سَدِيم</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--canvas)] text-[var(--muted)] border border-[var(--border)]">
                   الشركاء
                 </span>
               </div>
-              <span className="text-[10px] font-medium text-brand-muted mt-0.5">
-                لوحة التاجر والمخزون
+              <span className="text-[11px] font-medium text-[var(--muted)] mt-0.5">
+                لوحة التاجر
               </span>
             </div>
           </Link>
@@ -94,130 +109,84 @@ export default function MerchantSidebar({
             <button
               type="button"
               onClick={onCloseDrawer}
-              className="p-1.5 rounded-lg text-brand-muted hover:text-brand-dark hover:bg-brand-surface text-sm cursor-pointer transition-colors"
+              className="min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--soft)] flex items-center justify-center cursor-pointer transition-colors"
               aria-label="إغلاق القائمة"
             >
-              ✕
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        {/* Store Profile Card & Status Switch */}
         {store && (
-          <div className="rounded-xl bg-brand-surface border border-brand-border p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <h3 className="text-xs font-black text-brand-dark truncate m-0">
-                  {store.name}
-                </h3>
-                <span className="text-[10px] font-medium text-brand-muted block truncate">
-                  {store.address?.city === 'deir_albalah' ? 'دير البلح' : store.address?.city || 'المحافظة الوسطى'}
-                </span>
-              </div>
-              <div className="w-7 h-7 rounded-lg bg-brand-card border border-brand-border text-brand-primary flex items-center justify-center font-black text-xs shrink-0 shadow-2xs">
-                {store.name.slice(0, 1)}
+          <div className="rounded-[12px] bg-[var(--canvas)] border border-[var(--border)] p-3 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-[8px] bg-[var(--soft)] border border-[var(--palette-border)] text-[var(--hover)] flex items-center justify-center font-black text-sm shrink-0">
+              {store.name.slice(0, 1)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <strong className="text-[13px] font-extrabold text-[var(--ink)] block truncate">
+                {store.name}
+              </strong>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="text-[11px] text-[var(--muted)] truncate">{cityLabel}</span>
+                {store.approveStatus === 'approved' && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-[var(--palette-success-soft)] text-[var(--success)] border border-[var(--palette-success-border)]">
+                    معتمد
+                  </span>
+                )}
               </div>
             </div>
-
-            {/* Real Interactive Open / Pause Switch */}
-            <button
-              type="button"
-              onClick={() => void handleToggleStoreStatus()}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                isStoreActive
-                  ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/25 hover:bg-emerald-100/70'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70'
-              }`}
-              title="اضغط لتبديل حالة استقبال الطلبات"
-            >
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isStoreActive ? 'bg-brand-trust' : 'bg-amber-500'
-                  }`}
-                />
-                <span>{isStoreActive ? 'المتجر مفتوح' : 'المتجر مغلق مؤقتاً'}</span>
-              </div>
-              <span className="text-[10px] opacity-80">
-                {isStoreActive ? 'إغلاق' : 'فتح'}
-              </span>
-            </button>
           </div>
         )}
 
-        {/* 2. Main Navigation Links */}
-        <nav className="space-y-1">
-          {navItems.map((item) => (
+        <nav className="space-y-1" aria-label="أقسام لوحة التاجر">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
               <Link
-                key={item.title}
+                key={item.href}
                 href={item.href}
                 onClick={onCloseDrawer}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 no-underline ${
+                aria-current={item.isActive ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 min-h-[44px] rounded-[8px] text-[13px] transition-colors no-underline ${
                   item.isActive
-                    ? 'bg-brand-dark text-white shadow-xs'
-                    : 'text-brand-muted hover:text-brand-dark hover:bg-brand-surface active:scale-98'
+                    ? 'bg-[var(--soft)] text-[var(--hover)] font-extrabold border border-[var(--palette-border)]'
+                    : 'text-[var(--ink)] hover:bg-[var(--canvas)] font-bold border border-transparent'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  {item.icon}
-                  <span>{item.title}</span>
-                </div>
-
-                {item.count !== undefined && (
-                  <span
-                    className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md ${
-                      item.isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-brand-surface text-brand-muted'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
+                <Icon className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                <span>{item.title}</span>
               </Link>
-          ))}
+            );
+          })}
         </nav>
       </div>
 
-      {/* 3. Bottom Utility & Operational Assurance */}
-      <div className="space-y-3 pt-4 border-t border-brand-border/60 shrink-0">
-        <div className="rounded-xl bg-brand-surface border border-brand-border p-2.5 space-y-1 text-right">
-          <div className="text-[11px] font-black text-brand-dark">بوابة شركاء سَدِيم</div>
-          <p className="text-[10px] text-brand-muted m-0 leading-tight">
-            إدارة المنتجات والطلبيات ومستحقات المتجر في مكان واحد
-          </p>
-        </div>
-
-        {/* Storefront Guest Preview */}
+      <div className="pt-4 mt-4 border-t border-[var(--border)] space-y-1.5">
         <Link
           href="/"
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full inline-flex items-center justify-center gap-2 text-xs font-bold text-brand-dark bg-brand-card hover:bg-brand-surface border border-brand-border px-3 py-2 rounded-xl transition-all duration-150 no-underline shadow-2xs active:scale-98"
-          title="تصفح متجر سَدِيم كما يراه الزبون العادي في المتجر"
+          onClick={onCloseDrawer}
+          className="flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-[8px] text-[13px] font-bold text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors no-underline"
         >
-          <span>معاينة كمتسوق (ضيف)</span>
-          <span className="text-[10px] text-brand-muted">↗</span>
+          <span className="flex items-center gap-2.5">
+            <Store className="w-[17px] h-[17px] text-[var(--muted)]" strokeWidth={1.8} aria-hidden="true" />
+            <span>معاينة السوق</span>
+          </span>
+          <ExternalLink className="w-3.5 h-3.5 text-[var(--muted)]" aria-hidden="true" />
         </Link>
 
-        {/* User details and logout */}
-        <div className="flex items-center justify-between pt-1 px-1 text-xs">
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold text-brand-muted truncate block">
-              {user?.name || user?.phone || 'التاجر'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer?.();
-              logout();
-            }}
-            className="text-[11px] font-bold text-brand-muted hover:text-red-600 transition-colors cursor-pointer select-none"
-          >
-            خروج
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onCloseDrawer?.();
+            void logout();
+          }}
+          className="w-full flex items-center gap-2.5 px-3 min-h-[44px] rounded-[8px] text-[13px] font-bold text-[var(--rose)] hover:bg-[var(--palette-sale-soft)] transition-colors cursor-pointer"
+        >
+          <LogOut className="w-[17px] h-[17px]" strokeWidth={1.8} aria-hidden="true" />
+          <span>تسجيل الخروج</span>
+        </button>
       </div>
     </aside>
   );

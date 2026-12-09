@@ -1,6 +1,13 @@
-import { getRequest, postRequest, patchRequest, deleteRequest } from '@/shared/lib/coreApi';
+import { getRequest, postRequest, patchRequest, deleteRequest, getOrThrow, ApiError } from '@/shared/lib/coreApi';
 import { taxonomyService } from '@/features/store/services/taxonomy.service';
 import { getAttributeKey } from '@/shared/lib/attributeUtils';
+import {
+  StoreProfileResponseSchema,
+  MerchantDashboardResponseSchema,
+  CollectingQueueResponseSchema,
+  type MerchantDashboardOverview,
+  type CollectingQueueOrder,
+} from '../schemas/merchant.schemas';
 import type {
   StoreProfile,
   ProductItem,
@@ -44,19 +51,47 @@ export const merchantService = {
     }
   },
 
-  /**
-   * تبديل جاهزية المتجر (نشط يستقبل الطلبيات / مغلق مؤقتاً)
-   */
-  async toggleStoreStatus(status: 'active' | 'inActive'): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
-    try {
-      const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me/status', { status });
-      if (res.success && res.data?.store) {
-        return { success: true, data: res.data.store };
-      }
-      return { success: false, message: res.message || 'تعذر تغيير حالة المتجر' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'خطأ أثناء الاتصال بالخادم' };
+  async getStoreProfileOrThrow(): Promise<StoreProfile> {
+    const raw = await getOrThrow<unknown>('/api/stores/me');
+    const parsed = StoreProfileResponseSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new ApiError({
+        message: 'تنسيق بيانات المتجر غير صالح',
+        status: 500,
+        code: 'INVALID_STORE_RESPONSE',
+      });
     }
+    return parsed.data.store as StoreProfile;
+  },
+
+  async getDashboardOverview(): Promise<MerchantDashboardOverview> {
+    const raw = await getOrThrow<unknown>('/api/stores/me/dashboard');
+    const parsed = MerchantDashboardResponseSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new ApiError({
+        message: 'تنسيق بيانات لوحة التاجر غير صالح',
+        status: 500,
+        code: 'INVALID_DASHBOARD_RESPONSE',
+      });
+    }
+    return parsed.data.dashboard;
+  },
+
+  async getCollectingQueue(limit = 5): Promise<CollectingQueueOrder[]> {
+    const raw = await getOrThrow<unknown>(
+      `/api/orders/store?status=pending&sortBy=createdAt&sortOrder=asc&limit=${limit}`
+    );
+    const parsed = CollectingQueueResponseSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new ApiError({
+        message: 'تنسيق بيانات طابور التجميع غير صالح',
+        status: 500,
+        code: 'INVALID_ORDERS_RESPONSE',
+      });
+    }
+    return Array.isArray(parsed.data.orders)
+      ? parsed.data.orders
+      : parsed.data.orders.orders;
   },
 
   /**

@@ -1,8 +1,13 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/shared/lib/coreApi';
 import { merchantKeys } from './merchant.keys';
 import { merchantService } from '../services/merchant.service';
+import type {
+  MerchantDashboardOverview,
+  CollectingQueueOrder,
+} from '../schemas/merchant.schemas';
 import type { VariantRowState } from '../types/product-studio.types';
 import type {
   ProductItem,
@@ -11,17 +16,48 @@ import type {
   ProductVariant,
 } from '../types/merchant.types';
 
+function shouldRetryMerchantQuery(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+    return false;
+  }
+  return failureCount < 2;
+}
+
 /**
  * 1. Store Profile Query
  */
 export function useMerchantProfileQuery() {
-  return useQuery<StoreProfile | null>({
+  return useQuery<StoreProfile>({
     queryKey: merchantKeys.profile(),
-    queryFn: async () => {
-      const res = await merchantService.getStoreProfile();
-      return res.data || null;
-    },
-    staleTime: 1000 * 60 * 10, // 10 minutes
+    queryFn: () => merchantService.getStoreProfileOrThrow(),
+    staleTime: 1000 * 60 * 5,
+    retry: shouldRetryMerchantQuery,
+  });
+}
+
+/**
+ * 1b. Store Dashboard Overview Query
+ */
+export function useMerchantDashboardQuery(enabled = true) {
+  return useQuery<MerchantDashboardOverview>({
+    queryKey: merchantKeys.dashboard(),
+    queryFn: () => merchantService.getDashboardOverview(),
+    enabled,
+    staleTime: 30 * 1000,
+    retry: shouldRetryMerchantQuery,
+  });
+}
+
+/**
+ * 1c. Collecting Queue Query (oldest pending orders first)
+ */
+export function useMerchantCollectingQueueQuery(limit = 5, enabled = true) {
+  return useQuery<CollectingQueueOrder[]>({
+    queryKey: merchantKeys.collectingQueue(limit),
+    queryFn: () => merchantService.getCollectingQueue(limit),
+    enabled,
+    staleTime: 0,
+    retry: shouldRetryMerchantQuery,
   });
 }
 
@@ -502,23 +538,7 @@ export function useMerchantBalanceQuery() {
       const res = await merchantService.getStoreBalance();
       return res.data;
     },
-    staleTime: 1000 * 60,
-  });
-}
-
-export function useToggleStoreStatusMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (nextStatus: 'active' | 'inActive') => {
-      const res = await merchantService.toggleStoreStatus(nextStatus);
-      if (!res.success || !res.data) {
-        throw new Error(res.message || 'تعذر تغيير حالة المتجر');
-      }
-      return res.data;
-    },
-    onSuccess: (updatedStore) => {
-      queryClient.setQueryData(merchantKeys.profile(), updatedStore);
-      void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
-    },
+    staleTime: 0,
+    retry: shouldRetryMerchantQuery,
   });
 }

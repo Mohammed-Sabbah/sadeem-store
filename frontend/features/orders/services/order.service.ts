@@ -1,4 +1,4 @@
-import { getRequest, postRequest, patchRequest } from '@/shared/lib/coreApi';
+import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import { GAZA_REGIONS_CLIENT } from '@/shared/lib/geolocation';
 import type {
   BackendOrder,
@@ -33,11 +33,64 @@ export function formatDeliveryAddress(
 function normalizeOrder(order: any): BackendOrder {
   if (!order || typeof order !== 'object') return order;
   const rawAddr = order.deliveryAddress;
+  const rawGroup =
+    order.orderGroup && typeof order.orderGroup === 'object'
+      ? order.orderGroup
+      : order.orderGroupId && typeof order.orderGroupId === 'object'
+      ? order.orderGroupId
+      : null;
+  const resolvedGroupId =
+    typeof order.orderGroupId === 'object' && order.orderGroupId !== null
+      ? String(order.orderGroupId._id || '')
+      : String(order.orderGroupId || '');
   return {
     ...order,
+    orderGroupId: resolvedGroupId,
+    orderGroup: rawGroup
+      ? {
+          _id: String(rawGroup._id || resolvedGroupId),
+          subtotal: Number(rawGroup.subtotal || 0),
+          deliveryFee: Number(rawGroup.deliveryFee || 0),
+          totalAmount: Number(rawGroup.totalAmount || 0),
+          paymentMethod: rawGroup.paymentMethod,
+          paymentStatus: rawGroup.paymentStatus,
+          status: rawGroup.status,
+        }
+      : order.orderGroup ?? null,
     deliveryAddressDetails:
       rawAddr && typeof rawAddr === 'object' ? (rawAddr as DeliveryAddressObject) : null,
     deliveryAddress: formatDeliveryAddress(rawAddr),
+  };
+}
+
+/** Resolves authoritative parcel totals from OrderGroup summary when available. */
+export function resolveParcelTotals(
+  groupOrders: BackendOrder[],
+  fallbackDeliveryFee: number
+): { subtotal: number; deliveryFee: number; total: number } {
+  const subOrdersSubtotal = groupOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
+  const group = groupOrders.find((o) => o.orderGroup && typeof o.orderGroup === 'object')?.orderGroup;
+  if (group) {
+    if (group.status === 'cancelled' && group.totalAmount === 0) {
+      return {
+        subtotal: subOrdersSubtotal,
+        deliveryFee: 0,
+        total: subOrdersSubtotal,
+      };
+    }
+    const fee = typeof group.deliveryFee === 'number' ? group.deliveryFee : 0;
+    const sub = typeof group.subtotal === 'number' ? group.subtotal : subOrdersSubtotal;
+    return {
+      subtotal: sub,
+      deliveryFee: fee,
+      total: typeof group.totalAmount === 'number' ? group.totalAmount : sub + fee,
+    };
+  }
+  const deliveryFee = subOrdersSubtotal > 0 ? fallbackDeliveryFee : 0;
+  return {
+    subtotal: subOrdersSubtotal,
+    deliveryFee,
+    total: subOrdersSubtotal + deliveryFee,
   };
 }
 
@@ -205,7 +258,10 @@ export const orderService = {
   /**
    * إنشاء طلب موحد جديد وخصم قيمته من المحفظة
    */
-  async placeOrder(payload: CreateOrderPayload): Promise<{
+  async placeOrder(
+    payload: CreateOrderPayload,
+    idempotencyKey: string = generateIdempotencyKey()
+  ): Promise<{
     success: boolean;
     data?: {
       order: {
@@ -221,7 +277,9 @@ export const orderService = {
           createdOrderGroup: BackendOrderGroup;
           createdOrders: BackendOrder[];
         };
-      }>('/api/orders', payload);
+      }>('/api/orders', payload, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
 
       if (res.success && res.data) {
         return { success: true, data: res.data };
@@ -312,7 +370,10 @@ export const orderService = {
   /**
    * إلغاء الطلب بالكامل للزبون واسترجاع المبلغ للمحفظة
    */
-  async cancelOrder(orderIdOrGroupId: string): Promise<{
+  async cancelOrder(
+    orderIdOrGroupId: string,
+    idempotencyKey: string = `order-cancel:${orderIdOrGroupId}`
+  ): Promise<{
     success: boolean;
     data?: BackendOrderGroup;
     message?: string;
@@ -320,7 +381,8 @@ export const orderService = {
     try {
       const res = await patchRequest<{ order: BackendOrderGroup }>(
         `/api/orders/${orderIdOrGroupId}/cancel`,
-        {}
+        {},
+        { headers: { 'Idempotency-Key': idempotencyKey } }
       );
       if (res.success) {
         return { success: true, data: res.data?.order };

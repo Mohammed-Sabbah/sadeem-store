@@ -1,18 +1,13 @@
-import { getRequest, postRequest, patchRequest } from '@/shared/lib/coreApi';
+import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
+  TransferProvider,
   UserWalletData,
   WalletTransactionItem,
 } from '../types/wallet.types';
 
 export * from '../types/wallet.types';
+export { generateIdempotencyKey };
 export type UserWalletTransaction = WalletTransactionItem;
-
-export function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-  return 'idemp_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now();
-}
 
 export const walletService = {
   /**
@@ -63,7 +58,7 @@ export const walletService = {
    * تقديم طلب شحن رصيد وإرفاق إشعار التحويل
    */
   async submitDeposit(
-    data: { amount: number; proofImage: File | string; referenceId?: string },
+    data: { amount: number; transferProvider: TransferProvider; proofImage: File | string; referenceId?: string },
     idempotencyKey: string = generateIdempotencyKey()
   ): Promise<{ success: boolean; message?: string; data?: any }> {
     try {
@@ -71,6 +66,7 @@ export const walletService = {
       if (data.proofImage instanceof File) {
         const formData = new FormData();
         formData.append('amount', String(data.amount));
+        formData.append('transferProvider', data.transferProvider);
         formData.append('proofImage', data.proofImage);
         if (data.referenceId) {
           formData.append('referenceId', data.referenceId);
@@ -79,6 +75,7 @@ export const walletService = {
       } else {
         body = {
           amount: data.amount,
+          transferProvider: data.transferProvider,
           proofImage: data.proofImage,
           ...(data.referenceId ? { referenceId: data.referenceId } : {}),
         };

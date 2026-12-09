@@ -30,6 +30,31 @@ const { ROLE } = require("../constants/enums")
 const { escapeRegex } = require("../utils")
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
+const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status";
+
+const attachOrderGroupSummaries = async (orders) => {
+    const orderGroupIds = [
+        ...new Set(
+            orders
+                .map((order) => order?.orderGroupId?.toString())
+                .filter(Boolean)
+        ),
+    ];
+    const orderGroups = orderGroupIds.length > 0
+        ? await OrderGroup.find({ _id: { $in: orderGroupIds } })
+            .select(ORDER_GROUP_SUMMARY_SELECT)
+            .lean()
+        : [];
+    const orderGroupsMap = new Map(
+        orderGroups.map((group) => [group._id.toString(), group])
+    );
+    return orders.map((order) => ({
+        ...order,
+        orderGroup: order?.orderGroupId
+            ? (orderGroupsMap.get(order.orderGroupId.toString()) || null)
+            : null,
+    }));
+};
 const { calculateDeliveryFee } = require("./delivery.service");
 const {
     assertRegionsAreActive,
@@ -583,9 +608,29 @@ const listOrders = async ({
                                     input: "$_user",
                                     as: "user",
                                     in: {
-                                        _id: "$$user._id",
-                                        name: "$$user.name",
-                                        phoneNumber: "$$user.phoneNumber",
+                                        _id: "$user._id",
+                                        name: "$user.name",
+                                        phoneNumber: "$user.phoneNumber",
+                                    },
+                                },
+                            },
+                            0,
+                        ],
+                    },
+                    orderGroup: {
+                        $arrayElemAt: [
+                            {
+                                $map: {
+                                    input: "$_orderGroup",
+                                    as: "group",
+                                    in: {
+                                        _id: "$group._id",
+                                        subtotal: "$group.subtotal",
+                                        deliveryFee: "$group.deliveryFee",
+                                        totalAmount: "$group.totalAmount",
+                                        paymentMethod: "$group.paymentMethod",
+                                        paymentStatus: "$group.paymentStatus",
+                                        status: "$group.status",
                                     },
                                 },
                             },
@@ -614,6 +659,7 @@ const listOrders = async ({
                 .lean(),
             Order.countDocuments(query),
         ]);
+        orders = await attachOrderGroupSummaries(orders);
     }
 
     return {
@@ -650,11 +696,15 @@ const listOrder = async ({ orderId, actor, storeId }) => {
             throw error("Forbidden", 403);
     }
 
-    const order = await Order.findOne(filter);
+    const order = await Order.findOne(filter)
+        .populate("storeId", "name logo")
+        .populate("userId", "name phoneNumber")
+        .lean();
 
     if (!order) throw error("Order Not Found");
 
-    return order;
+    const [enrichedOrder] = await attachOrderGroupSummaries([order]);
+    return enrichedOrder;
 };
 
 const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod, idempotencyKey }) => {

@@ -9,8 +9,9 @@ import {
   useUserTransactionsQuery,
   useUserWalletOperations,
 } from '@/features/wallet/hooks/useUserWallet';
-import type { WalletTransactionItem } from '@/features/wallet/types/wallet.types';
-import { PaymentRailId, PAYMENT_RAILS } from '@/features/wallet/constants/paymentRails';
+import type { WalletTransactionItem, WalletTransactionStatus, WalletTransactionType } from '@/features/wallet/types/wallet.types';
+import { PaymentRailId, PAYMENT_RAILS, mapRailToTransferProvider } from '@/features/wallet/constants/paymentRails';
+import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import { PaymentRailSelector } from '@/features/wallet/components/PaymentRailSelector';
 import { DepositAccountCard } from '@/features/wallet/components/DepositAccountCard';
 import {
@@ -43,6 +44,25 @@ import {
 import { SITE_BRAND } from '@/config/siteConfig';
 
 const QUICK_AMOUNTS = [30, 50, 100, 200];
+
+const TX_TYPE_LABELS: Record<WalletTransactionType, string> = {
+  deposit: 'شحن المحفظة',
+  withdrawal: 'سحب نقدي',
+  purchase: 'شراء من المتجر',
+  refund: 'استرداد للمحفظة',
+  driver_earning: 'أرباح توصيل',
+  driver_payout: 'صرف مستحقات',
+};
+
+const TX_STATUS_LABELS: Record<WalletTransactionStatus, string> = {
+  pending: 'قيد المراجعة',
+  approved: 'مكتملة',
+  completed: 'مكتملة',
+  rejected: 'مرفوضة',
+  cancelled: 'ملغاة',
+  refunded: 'مستردة',
+  partially_refund: 'استرداد جزئي',
+};
 
 interface TransactionPeriodGroup {
   label: string;
@@ -140,12 +160,18 @@ function WalletContent() {
   // Withdraw state
   const [withdrawRail, setWithdrawRail] = useState<PaymentRailId>('JAWWAL_PAY');
   const [withdrawAmount, setWithdrawAmount] = useState('50');
-  const [withdrawFields, setWithdrawFields] = useState<WithdrawalFormFields>({
-    accountNumber: user?.phone || '',
-    accountName: user?.name || '',
-    bankBranch: '',
-    notes: '',
-  });
+  const [withdrawFieldsDraft, setWithdrawFieldsDraft] = useState<Partial<WithdrawalFormFields>>({});
+
+  const resolvedWithdrawFields: WithdrawalFormFields = {
+    accountNumber: withdrawFieldsDraft.accountNumber ?? user?.phone ?? '',
+    accountName: withdrawFieldsDraft.accountName ?? user?.name ?? '',
+    bankBranch: withdrawFieldsDraft.bankBranch ?? '',
+    notes: withdrawFieldsDraft.notes ?? '',
+  };
+
+  const depositIdempRef = useRef<{ signature: string; key: string } | null>(null);
+  const withdrawIdempRef = useRef<{ signature: string; key: string } | null>(null);
+  const cancelIdempRef = useRef<{ id: string; key: string } | null>(null);
 
   // Detail drawer state
   const [inspectedTransaction, setInspectedTransaction] = useState<WalletTransactionItem | null>(
@@ -199,14 +225,24 @@ function WalletContent() {
     if (Number.isNaN(amt) || amt <= 0 || !proofFile) return;
 
     const railConfig = PAYMENT_RAILS[depositRail];
+    const transferProvider = mapRailToTransferProvider(depositRail);
+    const signature = `${depositRail}:${amt}:${proofFile.name}:${proofFile.size}:${proofFile.lastModified}`;
+    if (depositIdempRef.current?.signature !== signature) {
+      depositIdempRef.current = { signature, key: generateIdempotencyKey() };
+    }
+
     submitDeposit(
       {
         amount: amt,
+        transferProvider,
         proofImage: proofFile,
         referenceId: railConfig.name,
+        idempotencyKey: depositIdempRef.current.key,
       },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
+          if (!res.success) return;
+          depositIdempRef.current = null;
           setActiveForm('none');
           setProofFile(null);
           setCompressionResult(null);
@@ -220,34 +256,33 @@ function WalletContent() {
     e.preventDefault();
     const amt = parseFloat(withdrawAmount);
     if (Number.isNaN(amt) || amt <= 0 || amt > withdrawableBalance) return;
-    if (!withdrawFields.accountNumber.trim() || !withdrawFields.accountName.trim()) return;
+    const accountNumber = resolvedWithdrawFields.accountNumber.trim();
+    const accountName = resolvedWithdrawFields.accountName.trim();
+    if (!accountNumber || !accountName) return;
 
-    const transferProvider =
-      withdrawRail === 'JAWWAL_PAY'
-        ? 'jawwalpay'
-        : withdrawRail === 'PAL_PAY'
-        ? 'palpay'
-        : 'palestine';
+    const transferProvider = mapRailToTransferProvider(withdrawRail);
+    const signature = `${withdrawRail}:${amt}:${accountNumber}:${accountName}`;
+    if (withdrawIdempRef.current?.signature !== signature) {
+      withdrawIdempRef.current = { signature, key: generateIdempotencyKey() };
+    }
 
     submitWithdrawal(
       {
         amount: amt,
         payoutDetails: {
           transferProvider,
-          accountNumber: withdrawFields.accountNumber.trim(),
-          accountName: withdrawFields.accountName.trim(),
+          accountNumber,
+          accountName,
         },
+        idempotencyKey: withdrawIdempRef.current.key,
       },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
+          if (!res.success) return;
+          withdrawIdempRef.current = null;
           setActiveForm('none');
           setWithdrawAmount('50');
-          setWithdrawFields({
-            accountNumber: user?.phone || '',
-            accountName: user?.name || '',
-            bankBranch: '',
-            notes: '',
-          });
+          setWithdrawFieldsDraft({});
         },
       }
     );
@@ -506,8 +541,8 @@ function WalletContent() {
                         {group.items.map((tx) => {
                           const isDeposit = tx.type === 'deposit';
                           const isWithdrawal = tx.type === 'withdrawal';
-                          const isPurchase = tx.type === 'purchase';
-                          const isApproved = tx.status === 'approved';
+                          const isCredit = isDeposit || tx.type === 'refund' || tx.type === 'driver_earning';
+                          const isApproved = tx.status === 'approved' || tx.status === 'completed' || tx.status === 'refunded';
                           const isPending = tx.status === 'pending';
                           const isRejected = tx.status === 'rejected';
 
@@ -516,13 +551,8 @@ function WalletContent() {
                             minute: '2-digit',
                           });
 
-                          const titleLabel = isDeposit
-                            ? 'شحن المحفظة'
-                            : isWithdrawal
-                            ? 'سحب نقدي'
-                            : isPurchase
-                            ? 'شراء من المتجر'
-                            : tx.type;
+                          const titleLabel = TX_TYPE_LABELS[tx.type] || tx.type;
+                          const statusLabel = TX_STATUS_LABELS[tx.status] || tx.status;
 
                           return (
                             <button
@@ -569,13 +599,7 @@ function WalletContent() {
                                           : 'text-[var(--brand-muted)]'
                                       }`}
                                     >
-                                      {isApproved
-                                        ? 'مكتملة'
-                                        : isPending
-                                        ? 'قيد المراجعة'
-                                        : isRejected
-                                        ? 'مرفوضة'
-                                        : tx.status}
+                                      {statusLabel}
                                     </span>
                                   </div>
                                 </div>
@@ -584,13 +608,13 @@ function WalletContent() {
                               <div className="flex items-center gap-2 shrink-0">
                                 <strong
                                   className={`text-sm font-extrabold tabular-nums ${
-                                    isDeposit
+                                    isCredit
                                       ? 'text-[var(--brand-trust-deep)]'
                                       : 'text-[var(--brand-dark)]'
                                   }`}
                                   dir="ltr"
                                 >
-                                  {isDeposit ? `+${tx.amount.toFixed(2)}` : `-${tx.amount.toFixed(2)}`} ₪
+                                  {isCredit ? `+${tx.amount.toFixed(2)}` : `-${tx.amount.toFixed(2)}`} ₪
                                 </strong>
                                 <IconChevronLeft size={14} className="text-[var(--brand-muted)]" aria-hidden="true" />
                               </div>
@@ -805,7 +829,8 @@ function WalletContent() {
               isSubmittingWithdrawal ||
               parseFloat(withdrawAmount) <= 0 ||
               parseFloat(withdrawAmount) > withdrawableBalance ||
-              !withdrawFields.accountNumber.trim()
+              !resolvedWithdrawFields.accountNumber.trim() ||
+              !resolvedWithdrawFields.accountName.trim()
             }
             className="w-full"
           >
@@ -824,8 +849,8 @@ function WalletContent() {
             <div className="bg-[var(--brand-surface-alt)] rounded-xl border border-[var(--brand-border)] p-3.5">
               <WithdrawalChannelFields
                 railId={withdrawRail}
-                fields={withdrawFields}
-                onChange={(up) => setWithdrawFields((prev) => ({ ...prev, ...up }))}
+                fields={resolvedWithdrawFields}
+                onChange={(up) => setWithdrawFieldsDraft((prev) => ({ ...prev, ...up }))}
                 disabled={isSubmittingWithdrawal}
               />
             </div>
@@ -900,9 +925,19 @@ function WalletContent() {
           transaction={inspectedTransaction}
           onClose={() => setInspectedTransaction(null)}
           onCancelTransaction={(id) => {
-            cancelTransaction(id, {
-              onSuccess: () => setInspectedTransaction(null),
-            });
+            if (cancelIdempRef.current?.id !== id) {
+              cancelIdempRef.current = { id, key: generateIdempotencyKey() };
+            }
+            cancelTransaction(
+              { transactionId: id, idempotencyKey: cancelIdempRef.current.key },
+              {
+                onSuccess: (res) => {
+                  if (!res.success) return;
+                  cancelIdempRef.current = null;
+                  setInspectedTransaction(null);
+                },
+              }
+            );
           }}
           isCancelling={isCancelling}
         />

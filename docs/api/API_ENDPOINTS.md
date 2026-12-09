@@ -130,12 +130,12 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
-| GET | `/api/orders/` | User | `getOrders` | order list query |
-| GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query |
-| GET | `/api/orders/admin` | Admin | `getOrders` | order list query |
+| GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
+| GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary |
+| GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary |
 | POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
-| GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; handler applies access scoping |
-| POST | `/api/orders/` | User | `placeOrder` | checkout schema |
+| GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary |
+| POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema |
 | PATCH | `/api/orders/:orderGroupId/cancel` | User or admin | `cancelOrder` | OrderGroup ID |
 | PATCH | `/api/orders/:orderId/items/:variantId/cancel` | Seller | `cancelOrderItem` | cancellation status schema |
 | GET | `/api/delivery/my-balance` | Driver | `getMyBalance` | — |

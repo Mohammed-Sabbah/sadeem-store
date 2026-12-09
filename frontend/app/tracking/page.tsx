@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { orderService } from '@/features/orders/services/order.service';
+import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { Badge } from '@/components/ui/badge';
 import { BrandLoader } from '@/components/ui/BrandLoader';
@@ -128,8 +128,10 @@ function buildTrackingData(
     }
   }
 
-  const subtotal = groupOrders.reduce((sum, o) => sum + o.subtotal, 0);
-  const fee = subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
+  const { subtotal, deliveryFee, total } = resolveParcelTotals(
+    groupOrders,
+    SITE_BRAND.unifiedDeliveryFeeIls
+  );
 
   return {
     orderId: gid,
@@ -141,8 +143,8 @@ function buildTrackingData(
     address: first.deliveryAddress || SITE_BRAND.defaultRegionLabel,
     items: groupItems,
     subtotal,
-    deliveryFee: fee,
-    total: subtotal + fee,
+    deliveryFee,
+    total,
   };
 }
 

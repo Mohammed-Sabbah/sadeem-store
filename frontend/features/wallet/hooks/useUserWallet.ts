@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { walletService } from '../services/wallet.service';
+import type { TransferProvider } from '../types/wallet.types';
 
 export const USER_WALLET_KEYS = {
   wallet: ['user', 'wallet'] as const,
@@ -61,8 +62,16 @@ export function useUserWalletOperations() {
   const toast = useToast();
 
   const depositMutation = useMutation({
-    mutationFn: (data: { amount: number; proofImage: File | string; referenceId?: string }) =>
-      walletService.submitDeposit(data),
+    mutationFn: ({
+      idempotencyKey,
+      ...data
+    }: {
+      amount: number;
+      transferProvider: TransferProvider;
+      proofImage: File | string;
+      referenceId?: string;
+      idempotencyKey?: string;
+    }) => walletService.submitDeposit(data, idempotencyKey),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تم إرسال طلب الشحن بنجاح وهو قيد التدقيق لدى الإدارة');
@@ -80,14 +89,18 @@ export function useUserWalletOperations() {
   });
 
   const withdrawalMutation = useMutation({
-    mutationFn: (data: {
+    mutationFn: ({
+      idempotencyKey,
+      ...data
+    }: {
       amount: number;
       payoutDetails: {
-        transferProvider: 'palestine' | 'jawwalpay' | 'palpay';
+        transferProvider: TransferProvider;
         accountNumber: string;
         accountName: string;
       };
-    }) => walletService.submitWithdrawal(data),
+      idempotencyKey?: string;
+    }) => walletService.submitWithdrawal(data, idempotencyKey),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تم تقديم طلب سحب الرصيد بنجاح');
@@ -105,7 +118,11 @@ export function useUserWalletOperations() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: (transactionId: string) => walletService.cancelTransaction(transactionId),
+    mutationFn: (input: string | { transactionId: string; idempotencyKey?: string }) => {
+      const transactionId = typeof input === 'string' ? input : input.transactionId;
+      const idempotencyKey = typeof input === 'string' ? undefined : input.idempotencyKey;
+      return walletService.cancelTransaction(transactionId, idempotencyKey);
+    },
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تم إلغاء المعاملة المعلقة بنجاح');

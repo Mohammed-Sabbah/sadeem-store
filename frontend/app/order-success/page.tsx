@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { orderService } from '@/features/orders/services/order.service';
+import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import {
   IconCheck,
@@ -131,8 +131,10 @@ function mapOrdersToSummary(
     }
   }
 
-  const subtotal = groupOrders.reduce((sum, o) => sum + o.subtotal, 0);
-  const deliveryFee = subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
+  const { subtotal, deliveryFee, total } = resolveParcelTotals(
+    groupOrders,
+    SITE_BRAND.unifiedDeliveryFeeIls
+  );
   const stage = resolveGroupStage(groupOrders);
 
   return {
@@ -145,7 +147,7 @@ function mapOrdersToSummary(
     createdAt: first.createdAt,
     subtotal,
     deliveryFee,
-    total: subtotal + deliveryFee,
+    total,
     stores: Array.from(storeMap.values()),
     items: fetchedItems,
   };

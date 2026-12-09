@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { orderService } from '@/features/orders/services/order.service';
+import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
+import { walletService } from '@/features/wallet/services/wallet.service';
+import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/types/order.types';
 import { OrderDetailsDrawer } from '@/features/orders/components/OrderDetailsDrawer';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -122,7 +125,9 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
 }
 
 export default function OrdersPage() {
+  const queryClient = useQueryClient();
   const { user, isAuthenticated, isLoading: authLoading, updateUser } = useAuth();
+  const cancelIdempRef = useRef<{ groupId: string; key: string } | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'delivered' | 'cancelled'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [backendOrders, setBackendOrders] = useState<BackendOrder[]>([]);
@@ -234,8 +239,10 @@ export default function OrdersPage() {
         }
       }
 
-      const deliveryFee = entry.subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
-      const total = entry.subtotal + deliveryFee;
+      const { subtotal: resolvedSubtotal, deliveryFee, total } = resolveParcelTotals(
+        entry.subOrders,
+        SITE_BRAND.unifiedDeliveryFeeIls
+      );
 
       const dateObj = new Date(entry.createdAt);
       const dateStr = !isNaN(dateObj.getTime())
@@ -252,7 +259,7 @@ export default function OrdersPage() {
         orderGroupId: entry.orderGroupId,
         date: dateStr,
         ...stageMeta,
-        subtotal: entry.subtotal,
+        subtotal: resolvedSubtotal,
         deliveryFee,
         total,
         deliveryAddress: entry.deliveryAddress,
@@ -375,21 +382,41 @@ export default function OrdersPage() {
 
     const parcelToCancel = parcels.find((p) => p.orderGroupId === confirmCancelGroupId);
 
+    if (cancelIdempRef.current?.groupId !== confirmCancelGroupId) {
+      cancelIdempRef.current = { groupId: confirmCancelGroupId, key: generateIdempotencyKey() };
+    }
+
     try {
-      const res = await orderService.cancelOrder(confirmCancelGroupId);
+      const res = await orderService.cancelOrder(confirmCancelGroupId, cancelIdempRef.current.key);
       if (res.success) {
+        cancelIdempRef.current = null;
         setBackendOrders((prev) =>
           (Array.isArray(prev) ? prev : []).map((o) =>
             o.orderGroupId === confirmCancelGroupId || o._id === confirmCancelGroupId
-              ? { ...o, status: 'cancelled' }
+              ? {
+                  ...o,
+                  status: 'cancelled',
+                  paymentStatus: 'refunded',
+                  orderGroup: o.orderGroup
+                    ? { ...o.orderGroup, status: 'cancelled', paymentStatus: 'refunded', subtotal: 0, deliveryFee: 0, totalAmount: 0 }
+                    : o.orderGroup,
+                }
               : o
           )
         );
 
-        if (user && parcelToCancel) {
-          updateUser({
-            walletBalance: (user.walletBalance || 0) + parcelToCancel.total,
-          });
+        queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+        try {
+          const walletRes = await walletService.getWallet();
+          if (walletRes.success && walletRes.data && user) {
+            const refreshedBalance =
+              (walletRes.data.withdrawableBalance || 0) + (walletRes.data.storeCreditBalance || 0) ||
+              walletRes.data.balance ||
+              0;
+            updateUser({ walletBalance: refreshedBalance });
+          }
+        } catch {
+          // wallet query invalidation already triggered above
         }
 
         setCancelFeedback({

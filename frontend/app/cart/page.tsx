@@ -5,14 +5,12 @@ import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
 import { cartOptions } from '@/features/cart/cart.types';
 import { useAuth } from '@/context/AuthContext';
-import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
 import {
   IconAlertTriangle,
-  IconCheck,
   IconChevronLeft,
   IconHeart,
   IconMinus,
@@ -21,7 +19,6 @@ import {
   IconShoppingCart,
   IconStore,
   IconTruck,
-  IconX,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
 
@@ -43,9 +40,6 @@ export default function CartPage() {
   const { success: toastSuccess, error: toastError } = useToast();
   const checkoutHref = isAuthenticated ? '/checkout' : '/auth/login?redirect=/checkout';
 
-  const [couponOpen, setCouponOpen] = useState(false);
-  const [couponCode, setCouponCode] = useState('');
-  const [discount, setDiscount] = useState(0);
   const [isDockedHidden, setIsDockedHidden] = useState(false);
 
   const summaryBtnRef = useRef<HTMLAnchorElement | null>(null);
@@ -68,27 +62,7 @@ export default function CartPage() {
     return () => observer.disconnect();
   }, [items.length]);
 
-  const applyCoupon = (codeOverride?: string) => {
-    const code = (codeOverride || couponCode).trim().toUpperCase();
-    if (!code) {
-      toastError('يرجى إدخال رمز الخصم أولاً');
-      return;
-    }
-    if (code === 'SADEEM10' || code === 'SADEEM' || code === 'GAZA' || code === 'CANAAN10') {
-      setDiscount(15);
-      setCouponCode(code);
-      toastSuccess(`تم تفعيل قسيمة ${SITE_BRAND.name} وتطبيق خصم 15 ₪`);
-      setTimeout(() => setCouponOpen(false), 300);
-    } else {
-      toastError('عذراً، رمز الخصم غير صالح أو منتهي الصلاحية');
-    }
-  };
 
-  const removeCoupon = () => {
-    setDiscount(0);
-    setCouponCode('');
-    toastSuccess('تمت إزالة قسيمة الخصم');
-  };
 
   const handleRemove = async (
     id: string,
@@ -105,7 +79,7 @@ export default function CartPage() {
     toastSuccess(`تمت إزالة "${title}" من السلة`);
   };
 
-  const finalTotal = Math.max(0, grandTotal - discount);
+
 
   return (
     <>
@@ -369,46 +343,19 @@ export default function CartPage() {
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-[var(--brand-muted)]">أجرة التوصيل</dt>
+                  <dt className="text-[var(--brand-muted)]">أجرة التوصيل (تقديرية)</dt>
                   <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums">
                     <bdi>{deliveryFee.toLocaleString('en-US')} ₪</bdi>
                   </dd>
                 </div>
 
-                {discount > 0 && (
-                  <div className="flex items-baseline justify-between gap-2 text-[var(--brand-primary-hover)]">
-                    <dt>خصم قسيمة {SITE_BRAND.name}</dt>
-                    <dd className="m-0 font-extrabold tabular-nums">
-                      <bdi>-{discount} ₪</bdi>
-                    </dd>
-                  </div>
-                )}
-
                 <div className="flex items-baseline justify-between gap-2 pt-3 border-t border-[var(--brand-border)] font-extrabold">
-                  <dt className="text-[var(--brand-dark)] text-sm sm:text-base">الإجمالي المستحق</dt>
+                  <dt className="text-[var(--brand-dark)] text-sm sm:text-base">الإجمالي التقديري</dt>
                   <dd className="m-0 text-xl sm:text-[22px] font-extrabold text-[var(--brand-dark)] tabular-nums">
-                    <bdi>{finalTotal.toLocaleString('en-US')} ₪</bdi>
+                    <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
                   </dd>
                 </div>
               </dl>
-
-              {/* Coupon Trigger */}
-              <button
-                type="button"
-                onClick={() => setCouponOpen(true)}
-                className={`w-full min-h-[44px] px-3.5 py-2 rounded-[var(--radius-btn)] border border-dashed text-[12.5px] font-bold flex items-center justify-between transition-colors cursor-pointer ${
-                  discount > 0
-                    ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
-                    : 'bg-[var(--brand-surface-alt)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)]'
-                }`}
-              >
-                <span>
-                  {discount > 0 ? `قسيمة مفعّلة (وفرت ${discount} ₪)` : 'هل لديك قسيمة خصم؟'}
-                </span>
-                <span className="text-[var(--brand-primary-hover)]">
-                  {discount > 0 ? 'تعديل' : 'إدخال'}
-                </span>
-              </button>
 
               <Link
                 ref={summaryBtnRef}
@@ -487,7 +434,7 @@ export default function CartPage() {
               الإجمالي المستحق
             </span>
             <strong className="text-base font-extrabold text-[var(--brand-dark)] tabular-nums">
-              <bdi>{finalTotal.toLocaleString('en-US')} ₪</bdi>
+              <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
             </strong>
           </div>
           <Link
@@ -506,75 +453,7 @@ export default function CartPage() {
         </aside>
       )}
 
-      {/* Adaptive Coupon BottomSheet */}
-      <BottomSheet
-        isOpen={couponOpen}
-        onClose={() => setCouponOpen(false)}
-        title="قسيمة الخصم وكوبون الهدايا"
-      >
-        <div className="flex flex-col gap-4 text-right">
-          <p className="m-0 text-[13px] text-[var(--brand-muted)] leading-[1.6]">
-            أدخل رمز قسيمة {SITE_BRAND.name} الترويجية للحصول على خصم فوري على إجمالي طلبيتك.
-          </p>
 
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value)}
-              placeholder="مثال: SADEEM10"
-              className="flex-1 min-h-[44px] px-3.5 py-2 text-sm rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] uppercase focus:outline-none focus:border-[var(--brand-primary)]"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') applyCoupon();
-              }}
-            />
-            <Button variant="primary" size="md" onClick={() => applyCoupon()}>
-              تطبيق
-            </Button>
-          </div>
-
-          <div>
-            <span className="text-[11px] text-[var(--brand-muted)] block mb-2 font-bold">
-              كوبونات متاحة للتجربة:
-            </span>
-            <div className="flex gap-2 flex-wrap">
-              {['SADEEM10', 'GAZA'].map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => applyCoupon(code)}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-[var(--radius-btn)] border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    couponCode === code && discount > 0
-                      ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
-                      : 'bg-[var(--brand-surface-alt)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)]'
-                  }`}
-                >
-                  <span>{code}</span>
-                  <span className="text-[11px] text-[var(--brand-muted)]">(خصم 15 ₪)</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {discount > 0 && (
-            <div className="p-3 rounded-[10px] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)] text-xs font-bold flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <IconCheck size={14} aria-hidden="true" />
-                <span>تم تفعيل القسيمة: وفرت {discount} ₪</span>
-              </span>
-              <button
-                type="button"
-                onClick={removeCoupon}
-                aria-label="إلغاء الخصم"
-                className="inline-flex items-center gap-1 text-xs text-[var(--brand-muted)] hover:text-[var(--brand-dark)] underline cursor-pointer bg-transparent border-0 p-0"
-              >
-                <IconX size={13} aria-hidden="true" />
-                <span>إلغاء</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </BottomSheet>
     </>
   );
 }

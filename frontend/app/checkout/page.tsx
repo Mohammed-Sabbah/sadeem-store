@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { cartOptions } from '@/features/cart/cart.types';
@@ -12,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { HybridAddressPicker, type AddressFormData } from '@/features/checkout/components/HybridAddressPicker';
 import { orderService } from '@/features/orders/services/order.service';
+import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import {
   getGoogleMapsUrl,
@@ -52,6 +54,8 @@ const DELIVERY_PHONE_REGEX = /^\+?[0-9\s()-]{8,20}$/;
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const orderIdempRef = useRef<{ signature: string; key: string } | null>(null);
   const { items, subtotal, deliveryFee, revision, canCheckout, status, error: cartError, refreshCart } = useCart();
   const { user, isAuthenticated, isLoading, updateUser } = useAuth();
 
@@ -380,7 +384,7 @@ export default function CheckoutPage() {
       typeof coords.lng === 'number' &&
       Number.isFinite(coords.lng);
 
-    const res = await orderService.placeOrder({
+    const orderPayload = {
       ownerId: user.id,
       cartRevision: revision,
       expectedSubtotal: subtotal,
@@ -395,8 +399,14 @@ export default function CheckoutPage() {
           : {}),
       },
       deliveryPhone: normalizedDeliveryPhone,
-      paymentMethod: 'wallet',
-    });
+      paymentMethod: 'wallet' as const,
+    };
+    const payloadSignature = JSON.stringify(orderPayload);
+    if (orderIdempRef.current?.signature !== payloadSignature) {
+      orderIdempRef.current = { signature: payloadSignature, key: generateIdempotencyKey() };
+    }
+
+    const res = await orderService.placeOrder(orderPayload, orderIdempRef.current.key);
 
     if (!res.success || !res.data) {
       setOrderError(res.message || 'تعذر تأكيد الطلب، يرجى التحقق من الرصيد أو المحاولة مجدداً');
@@ -404,6 +414,7 @@ export default function CheckoutPage() {
       await refreshCart();
       return;
     }
+    orderIdempRef.current = null;
 
     const createdGroup = res.data.order.createdOrderGroup;
     const createdOrders = res.data.order.createdOrders;
@@ -426,6 +437,7 @@ export default function CheckoutPage() {
       // ignore wallet refresh failure
     }
 
+    queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
     await refreshCart();
     router.push(`/order-success?orderId=${realOrderId}`);
   };

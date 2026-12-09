@@ -6,12 +6,21 @@ export type WalletTransactionType =
   | 'driver_earning'
   | 'driver_payout';
 
-export type WalletTransactionStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
+export type WalletTransactionStatus =
+  | 'pending'
+  | 'approved'
+  | 'completed'
+  | 'rejected'
+  | 'cancelled'
+  | 'refunded'
+  | 'partially_refund';
+
+export type TransferProvider = 'palestine' | 'jawwalpay' | 'palpay';
 
 export type BalanceType = 'withdrawable' | 'storeCredit';
 
 export interface PayoutDetails {
-  transferProvider: 'palestine' | 'jawwalpay' | 'palpay';
+  transferProvider: TransferProvider;
   accountNumber: string;
   accountName: string;
 }
@@ -25,6 +34,7 @@ export interface WalletTransactionItem {
   amount: number;
   requestedAmount?: number;
   balanceType: BalanceType;
+  transferProvider?: TransferProvider;
   proofImage?: string;
   rejectReason?: string;
   referenceId?: string;

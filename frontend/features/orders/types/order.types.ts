@@ -35,9 +35,20 @@ export interface DeliveryAddressObject {
   isDefault?: boolean;
 }
 
+export interface BackendOrderGroupSummary {
+  _id: string;
+  subtotal: number;
+  deliveryFee: number;
+  totalAmount: number;
+  paymentMethod?: 'wallet' | 'jawwalpay';
+  paymentStatus?: 'paid' | 'refunded';
+  status?: BackendOrderGroup['status'];
+}
+
 export interface BackendOrder {
   _id: string;
   orderGroupId: string;
+  orderGroup?: BackendOrderGroupSummary | null;
   storeId: BackendStoreRef;
   userId: BackendUserRef;
   items: BackendOrderItem[];

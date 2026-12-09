@@ -31,9 +31,11 @@ function TransactionDetailContent({
 
   const isDeposit = transaction.type === 'deposit';
   const isWithdrawal = transaction.type === 'withdrawal';
+  const isRefund = transaction.type === 'refund';
   const isPending = transaction.status === 'pending';
   const isRejected = transaction.status === 'rejected';
-  const isApproved = transaction.status === 'approved';
+  const isApproved = transaction.status === 'approved' || transaction.status === 'completed';
+  const isRefunded = transaction.status === 'refunded' || transaction.status === 'partially_refund';
   const isCancelled = transaction.status === 'cancelled';
 
   const handleConfirmCancel = () => {
@@ -60,7 +62,7 @@ function TransactionDetailContent({
         onClose={onClose}
         size="md"
         description="تفاصيل العملية المالية"
-        title={isDeposit ? 'طلب شحن محفظة (إيداع)' : isWithdrawal ? 'طلب سحب نقدي' : 'حركة مالية'}
+        title={isDeposit ? 'طلب شحن محفظة (إيداع)' : isWithdrawal ? 'طلب سحب نقدي' : isRefund ? 'استرداد رصيد للمحفظة' : 'حركة مالية'}
         bodyClassName="space-y-4 select-text"
         footer={
           <button
@@ -106,6 +108,12 @@ function TransactionDetailContent({
               <Badge variant="discount" size="md">
                 <span className="w-2 h-2 rounded-full bg-[var(--brand-rose)]" aria-hidden="true" />
                 تم رفض الطلب
+              </Badge>
+            )}
+            {isRefunded && (
+              <Badge variant="trust" size="md">
+                <span className="w-2 h-2 rounded-full bg-[var(--brand-trust)]" aria-hidden="true" />
+                {transaction.status === 'partially_refund' ? 'استرداد جزئي' : 'مستردة بالكامل'}
               </Badge>
             )}
             {isCancelled && (

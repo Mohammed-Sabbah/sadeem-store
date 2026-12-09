@@ -2,6 +2,8 @@
  * قنوات ومزودو الدفع والتحويل المالي في قطاع غزة
  */
 
+import type { TransferProvider } from '../types/wallet.types';
+
 export type PaymentRailId = 'JAWWAL_PAY' | 'PAL_PAY' | 'BANK_OF_PALESTINE' | 'PALESTINE_ISLAMIC_BANK';
 
 export interface PaymentRailTheme {
@@ -18,6 +20,7 @@ export interface PaymentRailTheme {
 
 export interface PaymentRailConfig {
   id: PaymentRailId;
+  backendProvider: TransferProvider;
   name: string;
   shortName: string;
   type: 'wallet' | 'bank';
@@ -36,6 +39,7 @@ export interface PaymentRailConfig {
 export const PAYMENT_RAILS: Record<PaymentRailId, PaymentRailConfig> = {
   JAWWAL_PAY: {
     id: 'JAWWAL_PAY',
+    backendProvider: 'jawwalpay',
     name: 'محفظة جوال باي (Jawwal Pay)',
     shortName: 'جوال باي',
     type: 'wallet',
@@ -61,6 +65,7 @@ export const PAYMENT_RAILS: Record<PaymentRailId, PaymentRailConfig> = {
   },
   PAL_PAY: {
     id: 'PAL_PAY',
+    backendProvider: 'palpay',
     name: 'محفظة بال باي (PalPay - محفظتي)',
     shortName: 'بال باي',
     type: 'wallet',
@@ -86,6 +91,7 @@ export const PAYMENT_RAILS: Record<PaymentRailId, PaymentRailConfig> = {
   },
   BANK_OF_PALESTINE: {
     id: 'BANK_OF_PALESTINE',
+    backendProvider: 'palestine',
     name: 'بنك فلسطين (Bank of Palestine)',
     shortName: 'بنك فلسطين',
     type: 'bank',
@@ -112,6 +118,7 @@ export const PAYMENT_RAILS: Record<PaymentRailId, PaymentRailConfig> = {
   },
   PALESTINE_ISLAMIC_BANK: {
     id: 'PALESTINE_ISLAMIC_BANK',
+    backendProvider: 'palestine',
     name: 'البنك الإسلامي الفلسطيني (PIB)',
     shortName: 'الإسلامي الفلسطيني',
     type: 'bank',
@@ -139,3 +146,7 @@ export const PAYMENT_RAILS: Record<PaymentRailId, PaymentRailConfig> = {
 };
 
 export const PAYMENT_RAILS_LIST: PaymentRailConfig[] = Object.values(PAYMENT_RAILS);
+
+export function mapRailToTransferProvider(railId: PaymentRailId): TransferProvider {
+  return PAYMENT_RAILS[railId].backendProvider;
+}

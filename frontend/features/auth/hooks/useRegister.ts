@@ -4,9 +4,15 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { registerSchema, type RegisterFormValues } from '../schemas/auth.schema';
+import {
+  normalizePalestinianPhoneClient,
+  registerSchema,
+  type RegisterFormValues,
+} from '../schemas/auth.schema';
 import { authService } from '../services/auth.service';
 import { useAuth } from '@/context/AuthContext';
+import { persistPendingVerification } from './useVerifyPhone';
+import { resolvePostAuthDestination } from '../utils/authRedirect';
 
 export function useRegister() {
   const router = useRouter();
@@ -27,25 +33,42 @@ export function useRegister() {
     defaultValues: {
       name: '',
       phoneNumber: '',
-      email: '',
       password: '',
       confirmPassword: '',
     },
   });
 
+  const redirectToVerifyPhone = (phone: string, role = 'user') => {
+    persistPendingVerification(phone, role);
+    const qs = new URLSearchParams({
+      phone,
+      role,
+      sent: '1',
+      ...(redirectUrl && redirectUrl !== '/' ? { redirect: redirectUrl } : {}),
+    });
+    router.push(`/auth/verify-phone?${qs.toString()}`);
+  };
+
   const onSubmit = async (data: RegisterFormValues) => {
     const res = await authService.register({
       name: data.name,
       phoneNumber: data.phoneNumber,
-      email: data.email,
       password: data.password,
     });
 
     if (!res.success) {
+      if (res.details?.requiresVerification) {
+        const pendingPhone =
+          (res.details.phoneNumber as string | undefined) ||
+          normalizePalestinianPhoneClient(data.phoneNumber) ||
+          data.phoneNumber;
+        const pendingRole = (res.details.role as string | undefined) || 'user';
+        redirectToVerifyPhone(pendingPhone, pendingRole);
+        return;
+      }
+
       const rawMsg = res.message || '';
-      const friendlyMsg = rawMsg.toLowerCase().includes('email')
-        ? 'عذراً، البريد الإلكتروني مسجل بالفعل'
-        : rawMsg.toLowerCase().includes('phone')
+      const friendlyMsg = rawMsg.toLowerCase().includes('phone')
         ? 'عذراً، رقم الجوال مسجل بالفعل'
         : rawMsg || 'تعذر إنشاء الحساب';
       setError('root', { message: friendlyMsg });
@@ -56,8 +79,21 @@ export function useRegister() {
       try {
         localStorage.removeItem('sadeem_last_order');
       } catch {}
+
+      const needsVerification =
+        Boolean(res.data.requiresVerification) || res.data.user.status !== 'active';
+
+      if (needsVerification) {
+        const cleanPhone =
+          res.data.user.phoneNumber ||
+          normalizePalestinianPhoneClient(data.phoneNumber) ||
+          data.phoneNumber;
+        redirectToVerifyPhone(cleanPhone, res.data.user.role || 'user');
+        return;
+      }
+
       setSessionUser(res.data.user);
-      router.push(redirectUrl);
+      router.replace(resolvePostAuthDestination(res.data.user.role, redirectUrl));
     }
   };
 

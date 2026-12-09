@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
-import { authService } from '@/features/auth/services/auth.service';
+import { authService, type BackendUserDto, type UserResponse } from '@/features/auth/services/auth.service';
 
 export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
 
@@ -23,12 +23,14 @@ export interface UserProfile {
   id: string;
   name: string;
   phone: string;
-  email?: string;
+
   city?: string;
   address?: string;
   addresses?: UserAddress[];
   role: UserRole;
   status: 'active' | 'pending_approval' | 'suspended';
+  isPhoneVerified?: boolean;
+  mustChangePassword?: boolean;
   walletBalance: number;
   ordersCount: number;
   merchantId?: string | null;
@@ -38,7 +40,7 @@ export interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  setSessionUser: (user: Record<string, unknown>) => void;
+  setSessionUser: (user: BackendUserDto | Record<string, unknown>) => void;
   logout: () => Promise<void>;
   updateUser: (fields: Partial<UserProfile>) => void;
   checkSession: () => Promise<void>;
@@ -47,8 +49,46 @@ export interface AuthContextType {
 function normalizeRole(role?: string): UserRole {
   if (role === 'admin') return 'admin';
   if (role === 'merchant' || role === 'seller') return 'merchant';
-  if (role === 'courier') return 'courier';
+  if (role === 'courier' || role === 'driver') return 'courier';
   return 'customer';
+}
+
+function normalizeStatus(status?: string): UserProfile['status'] {
+  if (status === 'active') return 'active';
+  if (status === 'pendingApproval' || status === 'pending_approval') return 'pending_approval';
+  if (status === 'inActive' || status === 'suspended') return 'suspended';
+  return 'active';
+}
+
+function mapBackendUserToProfile(
+  rawUser: BackendUserDto | Record<string, unknown>,
+  wallet?: UserResponse['wallet'],
+  store?: Record<string, unknown>
+): UserProfile {
+  const u = rawUser as BackendUserDto;
+  const walletBalance =
+    u.walletBalance ??
+    (wallet
+      ? Number(wallet.withdrawableBalance || 0) + Number(wallet.storeCreditBalance || 0) ||
+        Number(wallet.balance || 0)
+      : 0);
+
+  return {
+    id: (u.id || u._id || '') as string,
+    name: u.name || '',
+    phone: u.phoneNumber || u.phone || '',
+
+    city: u.city || 'دير البلح',
+    address: u.address,
+    addresses: u.addresses || [],
+    role: normalizeRole(u.role),
+    status: normalizeStatus(u.status),
+    isPhoneVerified: u.isPhoneVerified,
+    mustChangePassword: u.mustChangePassword,
+    walletBalance,
+    ordersCount: u.ordersCount || 0,
+    merchantId: u.merchantId || (store?._id as string | undefined) || null,
+  };
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -64,28 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await authService.getMe();
       if (res.success && res.data?.user) {
-        const u = res.data.user;
-        const w = res.data.wallet;
-        const walletBalance =
-          u.walletBalance ??
-          (w
-            ? Number(w.withdrawableBalance || 0) + Number(w.storeCreditBalance || 0) ||
-              Number(w.balance || 0)
-            : 0);
-        const profile: UserProfile = {
-          id: (u.id || u._id || '') as string,
-          name: u.name,
-          phone: u.phoneNumber || u.phone || '',
-          email: u.email,
-          city: u.city || 'دير البلح',
-          address: u.address,
-          addresses: u.addresses || [],
-          role: normalizeRole(u.role),
-          status: u.status || 'active',
-          walletBalance,
-          ordersCount: u.ordersCount || 0,
-          merchantId: u.merchantId,
-        };
+        const profile = mapBackendUserToProfile(
+          res.data.user,
+          res.data.wallet,
+          res.data.store
+        );
 
         if (profile.status === 'active') {
           setUser(profile);
@@ -121,21 +144,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [checkSession]);
 
-  const setSessionUser = useCallback((rawUser: Record<string, unknown>) => {
-    const profile: UserProfile = {
-      id: ((rawUser.id || rawUser._id || '') as string),
-      name: ((rawUser.name || '') as string),
-      phone: ((rawUser.phoneNumber || rawUser.phone || '') as string),
-      email: ((rawUser.email || undefined) as string | undefined),
-      city: ((rawUser.city || 'دير البلح') as string),
-      address: ((rawUser.address || undefined) as string | undefined),
-      addresses: ((rawUser.addresses || []) as UserProfile['addresses']),
-      role: normalizeRole(rawUser.role as string | undefined),
-      status: ((rawUser.status as UserProfile['status']) || 'active'),
-      walletBalance: Number(rawUser.walletBalance || 0),
-      ordersCount: Number(rawUser.ordersCount || 0),
-      merchantId: (rawUser.merchantId as string | undefined) || null,
-    };
+  const setSessionUser = useCallback((rawUser: BackendUserDto | Record<string, unknown>) => {
+    const profile = mapBackendUserToProfile(rawUser);
 
     if (profile.status === 'active') {
       setUser(profile);

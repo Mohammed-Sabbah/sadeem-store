@@ -4,9 +4,35 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, type LoginFormValues } from '../schemas/auth.schema';
+import {
+  loginSchema,
+  normalizePalestinianPhoneClient,
+  type LoginFormValues,
+} from '../schemas/auth.schema';
 import { authService } from '../services/auth.service';
 import { useAuth } from '@/context/AuthContext';
+import { persistPendingVerification } from './useVerifyPhone';
+import { resolvePostAuthDestination } from '../utils/authRedirect';
+
+function mapLoginErrorMessage(rawMsg: string): string {
+  const lower = rawMsg.toLowerCase();
+  if (lower.includes('invalid credentials')) {
+    return 'رقم الجوال أو كلمة المرور غير صحيحة';
+  }
+  if (lower.includes('not verified')) {
+    return 'رقم الجوال غير موثّق بعد. سيتم توجيهك لتأكيد الرمز.';
+  }
+  if (lower.includes('store is not active')) {
+    return 'متجرك موقوف مؤقتاً، يرجى التواصل مع الإدارة.';
+  }
+  if (lower.includes('not approved')) {
+    return 'لم تتم الموافقة على طلب انضمام المتجر.';
+  }
+  if (lower.includes('user account is inactive')) {
+    return 'حسابك غير مفعّل أو موقوف حالياً، يرجى التواصل مع الإدارة.';
+  }
+  return rawMsg || 'بيانات الدخول غير صحيحة';
+}
 
 export function useLogin() {
   const router = useRouter();
@@ -24,7 +50,7 @@ export function useLogin() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: '',
+      phoneNumber: '',
       password: '',
     },
   });
@@ -35,6 +61,29 @@ export function useLogin() {
     if (!res.success) {
       const msg = res.message || 'بيانات الدخول غير صحيحة';
 
+      // الحساب مسجل ولم يُؤكد برمز OTP بعد: نرسله مباشرة لصفحة تأكيد OTP
+      if (
+        res.statusCode === 403 &&
+        (res.details?.requiresVerification || msg.toLowerCase().includes('not verified'))
+      ) {
+        const pendingPhone =
+          (res.details?.phoneNumber as string | undefined) ||
+          normalizePalestinianPhoneClient(data.phoneNumber) ||
+          '';
+        const pendingRole = (res.details?.role as string | undefined) || 'user';
+        if (pendingPhone) {
+          persistPendingVerification(pendingPhone, pendingRole);
+        }
+        const qs = new URLSearchParams({
+          ...(pendingPhone ? { phone: pendingPhone } : {}),
+          role: pendingRole,
+          sent: '1',
+          ...(redirectUrl && redirectUrl !== '/' ? { redirect: redirectUrl } : {}),
+        });
+        router.push(`/auth/verify-phone?${qs.toString()}`);
+        return;
+      }
+
       // توجيه التاجر المعلق مباشرة لصفحة الانتظار إذا كان المتجر بانتظار موافقة الإدارة
       if (
         res.statusCode === 403 &&
@@ -44,7 +93,7 @@ export function useLogin() {
         return;
       }
 
-      setError('root', { message: msg });
+      setError('root', { message: mapLoginErrorMessage(msg) });
       return;
     }
 
@@ -56,20 +105,7 @@ export function useLogin() {
 
       const loggedUser = res.data.user;
       setSessionUser(loggedUser);
-
-      // توجيه التجار للوحة تحكم التاجر، والأدمن للوحة التحكم، والزبائن للرئيسية أو المسار السابق
-      const isSeller = loggedUser.role === 'seller' || loggedUser.role === 'merchant';
-      if (isSeller) {
-        if (redirectUrl.startsWith('/merchant')) {
-          router.push(redirectUrl);
-        } else {
-          router.push('/merchant/dashboard');
-        }
-      } else if (loggedUser.role === 'admin') {
-        router.push('/admin');
-      } else {
-        router.push(redirectUrl === '/' ? '/' : redirectUrl);
-      }
+      router.replace(resolvePostAuthDestination(loggedUser.role, redirectUrl));
     }
   };
 

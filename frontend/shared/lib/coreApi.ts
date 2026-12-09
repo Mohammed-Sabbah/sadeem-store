@@ -90,37 +90,60 @@ export async function sendRequest<T>(path: string, options: RequestOptions = {})
     }
 
     const text = await res.text();
-    let body: any = null;
+    let parsedBody: unknown = null;
     if (text) {
       try {
-        body = JSON.parse(text);
+        parsedBody = JSON.parse(text);
       } catch {
         // text is not JSON
       }
     }
+    const body =
+      parsedBody && typeof parsedBody === 'object' && !Array.isArray(parsedBody)
+        ? (parsedBody as Record<string, unknown>)
+        : null;
 
     if (!res.ok) {
-      let errorMsg = body?.message || body?.msg;
+      let errorMsg =
+        typeof body?.message === 'string'
+          ? body.message
+          : typeof body?.msg === 'string'
+          ? body.msg
+          : undefined;
       if (!errorMsg && Array.isArray(body?.errors) && body.errors.length > 0) {
-        errorMsg = body.errors.map((e: any) => e.message || e.msg || String(e)).filter(Boolean).join(' · ');
+        errorMsg = body.errors
+          .map((e: unknown) => {
+            if (e && typeof e === 'object') {
+              const item = e as Record<string, unknown>;
+              if (typeof item.message === 'string') return item.message;
+              if (typeof item.msg === 'string') return item.msg;
+            }
+            return String(e);
+          })
+          .filter(Boolean)
+          .join(' · ');
       }
       return {
         success: false,
         statusCode: res.status,
         message: errorMsg || fallbackMessage(res.status),
-        errors: body?.errors || null,
+        details: body,
+        errors:
+          Array.isArray(body?.errors) || (body?.errors && typeof body.errors === 'object')
+            ? (body.errors as Record<string, string[]> | Array<unknown>)
+            : null,
       };
     }
 
     return {
       success: true,
       statusCode: res.status,
-      message: body?.message,
-      data: body?.data !== undefined ? body.data : body,
+      message: typeof body?.message === 'string' ? body.message : undefined,
+      data: (body?.data !== undefined ? body.data : parsedBody) as T,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       return { success: false, statusCode: 408, message: 'انتهت مدة الانتظار، يرجى المحاولة ثانية' };
     }
     return { success: false, statusCode: 500, message: 'تعذر الاتصال بالخادم، يرجى التأكد من تشغيل السيرفر' };
@@ -131,7 +154,7 @@ export function getRequest<T>(path: string, options?: RequestOptions) {
   return sendRequest<T>(path, { method: 'GET', ...options });
 }
 
-export function postRequest<T>(path: string, body?: any, options?: RequestOptions) {
+export function postRequest<T>(path: string, body?: unknown, options?: RequestOptions) {
   return sendRequest<T>(path, {
     method: 'POST',
     body: body instanceof FormData ? body : JSON.stringify(body),
@@ -139,7 +162,7 @@ export function postRequest<T>(path: string, body?: any, options?: RequestOption
   });
 }
 
-export function putRequest<T>(path: string, body?: any, options?: RequestOptions) {
+export function putRequest<T>(path: string, body?: unknown, options?: RequestOptions) {
   return sendRequest<T>(path, {
     method: 'PUT',
     body: body instanceof FormData ? body : JSON.stringify(body),
@@ -147,7 +170,7 @@ export function putRequest<T>(path: string, body?: any, options?: RequestOptions
   });
 }
 
-export function patchRequest<T>(path: string, body?: any, options?: RequestOptions) {
+export function patchRequest<T>(path: string, body?: unknown, options?: RequestOptions) {
   return sendRequest<T>(path, {
     method: 'PATCH',
     body: body instanceof FormData ? body : JSON.stringify(body),
@@ -155,10 +178,10 @@ export function patchRequest<T>(path: string, body?: any, options?: RequestOptio
   });
 }
 
-export function deleteRequest<T>(path: string, body?: any, options?: RequestOptions) {
+export function deleteRequest<T>(path: string, body?: unknown, options?: RequestOptions) {
   const isOptionsObject = body && typeof body === 'object' && !Array.isArray(body) && ('timeoutMs' in body || 'headers' in body || 'signal' in body);
   const resolvedBody = isOptionsObject ? undefined : body;
-  const resolvedOptions = isOptionsObject ? body : options;
+  const resolvedOptions = isOptionsObject ? (body as RequestOptions) : options;
 
   return sendRequest<T>(path, {
     method: 'DELETE',

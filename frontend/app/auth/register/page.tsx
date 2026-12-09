@@ -107,34 +107,6 @@ function RegisterForm() {
           </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="reg-email"
-            className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1"
-          >
-            البريد الإلكتروني
-          </label>
-          <input
-            id="reg-email"
-            type="email"
-            dir="ltr"
-            placeholder="name@example.com"
-            autoComplete="email"
-            aria-invalid={Boolean(errors.email)}
-            {...register('email')}
-            className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
-              errors.email
-                ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
-                : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
-            }`}
-          />
-          {errors.email && (
-            <p className="text-xs font-bold text-[var(--brand-rose)] mt-1 m-0">
-              {errors.email.message}
-            </p>
-          )}
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label
@@ -228,7 +200,7 @@ function RegisterForm() {
         </Button>
       </form>
 
-      <div className="mt-5 pt-4 border-t border-[#EFEBF8] flex items-center justify-between gap-2 text-xs">
+      <div className="mt-5 pt-4 border-t border-[#EFEBF8] flex items-center justify-between gap-2 text-xs flex-wrap">
         <Link
           href="/merchant/join"
           className="inline-flex items-center gap-1.5 font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] transition-colors no-underline"

@@ -51,28 +51,28 @@ function LoginForm() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
-            htmlFor="login-email"
+            htmlFor="login-phone"
             className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
           >
-            البريد الإلكتروني
+            رقم الجوال
           </label>
           <input
-            id="login-email"
-            type="email"
+            id="login-phone"
+            type="tel"
             dir="ltr"
-            placeholder="name@example.com"
-            autoComplete="email"
-            aria-invalid={Boolean(errors.email)}
-            {...register('email')}
-            className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
-              errors.email
+            placeholder="0599123456"
+            autoComplete="tel"
+            aria-invalid={Boolean(errors.phoneNumber)}
+            {...register('phoneNumber')}
+            className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm font-mono text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+              errors.phoneNumber
                 ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
                 : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
             }`}
           />
-          {errors.email && (
+          {errors.phoneNumber && (
             <p className="text-xs font-bold text-[var(--brand-rose)] mt-1.5 m-0">
-              {errors.email.message}
+              {errors.phoneNumber.message}
             </p>
           )}
         </div>
@@ -135,7 +135,7 @@ function LoginForm() {
         </Button>
       </form>
 
-      <div className="mt-5 pt-4 border-t border-[#EFEBF8] flex items-center justify-between gap-2 text-xs">
+      <div className="mt-5 pt-4 border-t border-[#EFEBF8] flex items-center justify-between gap-2 text-xs flex-wrap">
         <Link
           href="/merchant/join"
           className="inline-flex items-center gap-1.5 font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] transition-colors no-underline"

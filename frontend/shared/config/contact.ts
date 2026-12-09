@@ -4,4 +4,3 @@
  */
 export const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '970599123456';
 export const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE || '0599123456';
-export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@sadeem.ps';

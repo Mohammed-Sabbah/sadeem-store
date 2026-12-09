@@ -1,37 +1,46 @@
 import { postRequest, getRequest, patchRequest } from '@/shared/lib/coreApi';
-import type {
-  LoginFormValues,
-  RegisterFormValues,
-  MerchantJoinFormValues,
+import { normalizePhoneDigits } from '@/shared/lib/geolocation';
+import {
+  normalizePalestinianPhoneClient,
+  type LoginFormValues,
+  type RegisterFormValues,
+  type MerchantJoinFormValues,
 } from '../schemas/auth.schema';
 
+export interface BackendAddress {
+  _id?: string;
+  label?: string;
+  region?: string;
+  governorate?: string;
+  city?: string;
+  detailedAddress: string;
+  coordinates?: { lat: number; lng: number };
+  phone?: string;
+  isDefault?: boolean;
+}
+
+export interface BackendUserDto {
+  id?: string;
+  _id?: string;
+  name: string;
+  phone?: string;
+  phoneNumber?: string;
+  role?: 'user' | 'seller' | 'driver' | 'admin' | 'customer' | 'merchant' | 'courier';
+  status?: 'active' | 'inActive' | 'pendingApproval' | 'pending_approval' | 'suspended';
+  isPhoneVerified?: boolean;
+  mustChangePassword?: boolean;
+  city?: string;
+  address?: string;
+  addresses?: BackendAddress[];
+  walletBalance?: number;
+  ordersCount?: number;
+  merchantId?: string | null;
+}
+
 export interface UserResponse {
-  user: {
-    id?: string;
-    _id?: string;
-    name: string;
-    phone?: string;
-    phoneNumber?: string;
-    email?: string;
-    role?: 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
-    status?: 'active' | 'pending_approval' | 'suspended';
-    city?: string;
-    address?: string;
-    addresses?: Array<{
-      _id?: string;
-      label?: string;
-      region?: string;
-      governorate?: string;
-      city?: string;
-      detailedAddress: string;
-      coordinates?: { lat: number; lng: number };
-      phone?: string;
-      isDefault?: boolean;
-    }>;
-    walletBalance?: number;
-    ordersCount?: number;
-    merchantId?: string | null;
-  };
+  message?: string;
+  requiresVerification?: boolean;
+  user: BackendUserDto;
   wallet?: {
     withdrawableBalance?: number;
     storeCreditBalance?: number;
@@ -44,48 +53,66 @@ export interface AuthMessageResponse {
   message: string;
 }
 
+function cleanPhone(raw?: string): string | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  return normalizePalestinianPhoneClient(raw) || normalizePhoneDigits(raw).replace(/[\s()-]/g, '');
+}
+
 export const authService = {
-  login: (data: LoginFormValues) => postRequest<UserResponse>('/api/auth/login', data),
+  login: (data: LoginFormValues | { phoneNumber: string; password: string }) =>
+    postRequest<UserResponse>('/api/auth/login', {
+      phoneNumber: cleanPhone(data.phoneNumber) || '',
+      password: data.password,
+    }),
 
   register: (
     data:
       | RegisterFormValues
-      | { name: string; email: string; password: string; phoneNumber?: string }
+      | { name: string; password: string; phoneNumber: string }
   ) =>
     postRequest<UserResponse>('/api/auth/register', {
-      ...data,
-      phoneNumber: data.phoneNumber ? data.phoneNumber.replace(/[\s-]/g, '') : undefined,
+      name: data.name.trim(),
+      phoneNumber: cleanPhone(data.phoneNumber) || '',
+      password: data.password,
+    }),
+
+  verifyPhone: (otp: string) =>
+    postRequest<UserResponse>('/api/auth/verify-phone', { otp: normalizePhoneDigits(otp).trim() }),
+
+  resendVerification: (phoneNumber: string) =>
+    postRequest<AuthMessageResponse>('/api/auth/resend-verification', {
+      phoneNumber: cleanPhone(phoneNumber) || '',
     }),
 
   registerMerchant: (data: MerchantJoinFormValues) => {
-    const cleanPhone = data.phone.replace(/[\s-]/g, '');
+    const cleanedPhone = cleanPhone(data.phone) || '';
     const payload = {
       user: {
-        name: data.name,
-        email: data.email,
-        phoneNumber: cleanPhone,
+        name: data.name.trim(),
+        phoneNumber: cleanedPhone,
         password: data.password,
       },
       store: {
-        name: data.storeName,
-        storeType: data.storeType || 'retail',
-        categoryId: data.category,
+        name: data.storeName.trim(),
         address: {
           region: data.governorate,
           city: data.city,
-          detailedAddress: data.storeAddress,
+          detailedAddress: data.storeAddress.trim(),
           coordinates: {
             lat: data.lat,
             lng: data.lng,
           },
+          isDefault: false,
         },
-        phoneNumber: cleanPhone,
+        phoneNumber: cleanedPhone,
       },
     };
-    return postRequest<{ merchantId: string; status: string; storeName: string }>(
-      '/api/auth/register/seller',
-      payload
-    );
+    return postRequest<{
+      message?: string;
+      requiresVerification?: boolean;
+      user?: BackendUserDto;
+      store?: Record<string, unknown>;
+    }>('/api/auth/register/seller', payload);
   },
 
   getMe: () => getRequest<UserResponse>('/api/auth/me'),
@@ -93,11 +120,15 @@ export const authService = {
   changePassword: (data: { oldPassword: string; newPassword: string }) =>
     postRequest<AuthMessageResponse>('/api/auth/change-password', data),
 
-  forgotPassword: (email: string) =>
-    postRequest<AuthMessageResponse>('/api/auth/forgot-password', { email }),
+  forgotPassword: (phoneNumber: string) =>
+    postRequest<AuthMessageResponse>('/api/auth/forgot-password', {
+      phoneNumber: cleanPhone(phoneNumber) || '',
+    }),
 
   verifyOtp: (otp: string) =>
-    postRequest<AuthMessageResponse>('/api/auth/verify-otp', { otp }),
+    postRequest<AuthMessageResponse>('/api/auth/verify-otp', {
+      otp: normalizePhoneDigits(otp).trim(),
+    }),
 
   resetPassword: (password: string) =>
     postRequest<AuthMessageResponse>('/api/auth/reset-password', { password }),
@@ -110,5 +141,11 @@ export const authService = {
     name?: string;
     phoneNumber?: string;
     addresses?: Array<unknown>;
-  }) => patchRequest<UserResponse>('/api/users/profile', data),
+  }) => {
+    const payload: Record<string, unknown> = {};
+    if (data.name !== undefined) payload.name = data.name.trim();
+    if (data.phoneNumber !== undefined) payload.phoneNumber = cleanPhone(data.phoneNumber);
+    if (data.addresses !== undefined) payload.addresses = data.addresses;
+    return patchRequest<UserResponse>('/api/users/profile', payload);
+  },
 } as const;

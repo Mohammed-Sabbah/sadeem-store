@@ -2,12 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { authService } from '../services/auth.service';
+import { normalizePalestinianPhoneClient } from '../schemas/auth.schema';
+import { normalizePhoneDigits } from '@/shared/lib/geolocation';
 
 export type RecoveryStep = 'request' | 'verify' | 'reset' | 'success';
 
 export function usePasswordRecovery() {
   const [step, setStep] = useState<RecoveryStep>('request');
-  const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -21,10 +23,10 @@ export function usePasswordRecovery() {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  const requestOtp = useCallback(async (targetEmail: string) => {
-    const cleanEmail = targetEmail.trim().toLowerCase();
-    if (!cleanEmail) {
-      setErrorMsg('يرجى إدخال البريد الإلكتروني');
+  const requestOtp = useCallback(async (rawPhone: string) => {
+    const cleanPhone = normalizePalestinianPhoneClient(normalizePhoneDigits(rawPhone || '').trim());
+    if (!cleanPhone) {
+      setErrorMsg('يرجى إدخال رقم جوال فلسطيني صالح (059xxxxxxx أو 056xxxxxxx)');
       return false;
     }
 
@@ -32,13 +34,13 @@ export function usePasswordRecovery() {
     setErrorMsg(null);
 
     try {
-      const res = await authService.forgotPassword(cleanEmail);
+      const res = await authService.forgotPassword(cleanPhone);
       if (!res.success) {
         setErrorMsg(res.message || 'تعذر إرسال رمز التحقق');
         return false;
       }
 
-      setEmail(cleanEmail);
+      setPhoneNumber(cleanPhone);
       setStep('verify');
       setResendCooldown(60);
       return true;
@@ -51,8 +53,8 @@ export function usePasswordRecovery() {
   }, []);
 
   const verifyOtp = useCallback(async (otp: string) => {
-    const cleanOtp = otp.trim();
-    if (cleanOtp.length !== 6) {
+    const cleanOtp = normalizePhoneDigits(otp || '').trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
       setErrorMsg('رمز التحقق يجب أن يتكون من 6 أرقام');
       return false;
     }
@@ -78,8 +80,8 @@ export function usePasswordRecovery() {
   }, []);
 
   const resetPassword = useCallback(async (password: string) => {
-    if (password.length < 8) {
-      setErrorMsg('كلمة المرور يجب ألا تقل عن 8 خانات');
+    if (password.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d)/.test(password)) {
+      setErrorMsg('كلمة المرور يجب أن تكون 8 خانات على الأقل وتحتوي على حرف ورقم');
       return false;
     }
 
@@ -104,14 +106,14 @@ export function usePasswordRecovery() {
   }, []);
 
   const resendOtp = useCallback(async () => {
-    if (resendCooldown > 0 || !email) return;
-    await requestOtp(email);
-  }, [email, resendCooldown, requestOtp]);
+    if (resendCooldown > 0 || !phoneNumber) return;
+    await requestOtp(phoneNumber);
+  }, [phoneNumber, resendCooldown, requestOtp]);
 
   return {
     step,
     setStep,
-    email,
+    phoneNumber,
     loading,
     errorMsg,
     setErrorMsg,

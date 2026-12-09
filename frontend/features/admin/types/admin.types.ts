@@ -21,7 +21,7 @@ export interface AdminNavItem {
 export interface AdminStoreOwner {
   _id: string;
   name: string;
-  email: string;
+
   phoneNumber?: string;
 }
 
@@ -91,7 +91,7 @@ export interface AdminWalletTransactionItem {
     _id: string;
     name: string;
     phoneNumber?: string;
-    email?: string;
+
   };
   type: 'deposit' | 'withdrawal' | 'purchase' | 'refund' | 'driver_earning' | 'driver_payout';
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
@@ -120,7 +120,7 @@ export interface AdminBalanceSummary {
 export interface AdminUserItem {
   _id: string;
   name: string;
-  email: string;
+
   phoneNumber?: string;
   role: 'admin' | 'user' | 'seller' | 'driver';
   status: 'active' | 'inActive' | 'pendingApproval';

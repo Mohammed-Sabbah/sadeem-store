@@ -3,11 +3,7 @@ const { error } = require('../utils/responses');
 const { normalizePalestinianPhone } = require('../utils/phone');
 
 function getAuthIdentifier(req) {
-    const rawIdentifier = req.body?.identifier
-        ?? req.body?.email
-        ?? req.body?.phoneNumber
-        ?? req.body?.user?.phoneNumber
-        ?? req.body?.user?.email;
+    const rawIdentifier = req.body?.phoneNumber ?? req.body?.user?.phoneNumber ?? req.body?.identifier;
 
     if (typeof rawIdentifier !== 'string') {
         return '';
@@ -16,10 +12,6 @@ function getAuthIdentifier(req) {
     const trimmed = rawIdentifier.trim();
     if (!trimmed) {
         return '';
-    }
-
-    if (trimmed.includes('@')) {
-        return trimmed.toLowerCase();
     }
 
     return normalizePalestinianPhone(trimmed) || trimmed.toLowerCase();
@@ -77,7 +69,7 @@ const authLimiter = rateLimit({
 
 /**
  * محدد فشل تسجيل الدخول على مستوى الحساب (يمنع هجمات التوزيع عبر عدة عناوين IP)
- * 10 محاولات فاشلة لكل 15 دقيقة لكل بريد/رقم هاتف
+ * 10 محاولات فاشلة لكل 15 دقيقة لكل رقم هاتف
  */
 const loginAccountLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,

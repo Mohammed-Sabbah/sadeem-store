@@ -1,12 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { merchantJoinSchema, type MerchantJoinFormValues } from '../schemas/auth.schema';
+import {
+  merchantJoinSchema,
+  normalizePalestinianPhoneClient,
+  type MerchantJoinFormValues,
+} from '../schemas/auth.schema';
 import { authService } from '../services/auth.service';
+import { persistPendingVerification } from './useVerifyPhone';
 
 export function useMerchantJoin() {
+  const router = useRouter();
   const [submitted, setSubmitted] = useState(false);
   const [registeredStoreName, setRegisteredStoreName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
@@ -27,7 +34,6 @@ export function useMerchantJoin() {
     defaultValues: {
       name: '',
       phone: '',
-      email: '',
       password: '',
       confirmPassword: '',
       storeName: '',
@@ -72,22 +78,49 @@ export function useMerchantJoin() {
     }
   };
 
+  const redirectSellerToVerify = (phone: string) => {
+    persistPendingVerification(phone, 'seller');
+    const qs = new URLSearchParams({
+      phone,
+      role: 'seller',
+      sent: '1',
+    });
+    router.push(`/auth/verify-phone?${qs.toString()}`);
+  };
+
   const onSubmit = async (data: MerchantJoinFormValues) => {
     const res = await authService.registerMerchant(data);
 
     if (!res.success) {
+      if (res.details?.requiresVerification) {
+        const pendingPhone =
+          (res.details.phoneNumber as string | undefined) ||
+          normalizePalestinianPhoneClient(data.phone) ||
+          data.phone;
+        redirectSellerToVerify(pendingPhone);
+        return;
+      }
+
       const rawMsg = res.message || '';
-      const friendlyMsg = rawMsg.toLowerCase().includes('email')
-        ? 'عذراً، البريد الإلكتروني مسجل مسبقاً'
-        : rawMsg.toLowerCase().includes('phone')
+      const friendlyMsg = rawMsg.toLowerCase().includes('phone')
         ? 'عذراً، رقم الجوال مسجل مسبقاً'
         : rawMsg || 'تعذر إرسال طلب الانضمام، يرجى المحاولة لاحقاً';
       setError('root', { message: friendlyMsg });
       return;
     }
 
+    const normalizedPhone =
+      res.data?.user?.phoneNumber ||
+      normalizePalestinianPhoneClient(data.phone) ||
+      data.phone;
+
+    if (res.data?.requiresVerification || res.data?.user?.status === 'inActive') {
+      redirectSellerToVerify(normalizedPhone);
+      return;
+    }
+
     setRegisteredStoreName(data.storeName);
-    setRegisteredPhone(data.phone);
+    setRegisteredPhone(normalizedPhone);
     setSubmitted(true);
   };
 

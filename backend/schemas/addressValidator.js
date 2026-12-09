@@ -9,6 +9,24 @@ function hasValue(value) {
         !(typeof value === 'string' && value.trim() === '');
 }
 
+function readPathValue(obj, path) {
+    return path.split('.').reduce(
+        (acc, key) => (acc && typeof acc === 'object' ? acc[key] : undefined),
+        obj
+    );
+}
+
+function shouldValidateOptionalAddress(req, path, type) {
+    const value = readPathValue(req.body, path);
+    if (value === undefined || value === null) {
+        return false;
+    }
+    if (type === 'array' && Array.isArray(value) && value.length === 0) {
+        return false;
+    }
+    return true;
+}
+
 function validateAddressRegions(path, type = 'array', options = {}) {
     const { requireActiveRegion = false, skipUnchangedLocation = false } = options;
     const addressPath = type === 'array' ? `${path}.*` : path;
@@ -135,7 +153,7 @@ function createAddressesValidator(path, type = 'array', options = {}) {
         .withMessage('Address longitude must be a number')
         .toFloat();
 
-    return [
+    const validators = [
         ...(containerValidator ? [containerValidator] : []),
         body(addressPath)
             .isObject({ strict: true })
@@ -168,6 +186,20 @@ function createAddressesValidator(path, type = 'array', options = {}) {
             .withMessage('Address isDefault must be a boolean')
             .toBoolean(),
     ];
+
+    if (options.optional) {
+        return [
+            (req, res, next) => {
+                if (!shouldValidateOptionalAddress(req, path, type)) {
+                    return next();
+                }
+                return Promise.all(validators.map((validator) => validator.run(req)))
+                    .then(() => next(), next);
+            },
+        ];
+    }
+
+    return validators;
 }
 
 module.exports = {

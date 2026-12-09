@@ -35,9 +35,9 @@ import {
   IconWallet,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
+import { normalizePalestinianPhoneClient } from '@/features/auth/schemas/auth.schema';
 import {
   GAZA_REGIONS_CLIENT,
-  normalizePhoneDigits,
   resolveRegionAndCity,
 } from '@/shared/lib/geolocation';
 
@@ -216,15 +216,22 @@ export default function AccountPage() {
   };
 
   const persistAddresses = async (nextList: AddressItem[], successMessage: string) => {
+    const previousAddresses = user?.addresses || [];
     const payload = toProfileAddressPayload(nextList);
     updateUser({ addresses: payload });
     try {
       const res = await authService.updateProfile({ addresses: payload });
-      if (res.success && res.data?.user?.addresses) {
+      if (!res.success) {
+        updateUser({ addresses: previousAddresses });
+        toastError(res.message || 'تعذر مزامنة العناوين مع الخادم');
+        return;
+      }
+      if (res.data?.user?.addresses) {
         updateUser({ addresses: res.data.user.addresses });
       }
       toastSuccess(successMessage);
     } catch {
+      updateUser({ addresses: previousAddresses });
       toastError('تعذر مزامنة العناوين مع الخادم');
     }
   };
@@ -238,27 +245,29 @@ export default function AccountPage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editName.trim()) {
-      toastError('الاسم الكامل مطلوب');
+    const trimmedName = editName.trim();
+    if (trimmedName.length < 2) {
+      toastError('الاسم الكامل يجب ألا يقل عن حرفين');
       return;
     }
 
-    const cleanPhone = normalizePhoneDigits(editPhone);
-    if (cleanPhone && !/^\+?[0-9\s()-]{8,20}$/.test(cleanPhone)) {
-      toastError('يرجى إدخال رقم جوال صحيح (8 أرقام على الأقل)');
+    const trimmedPhone = editPhone.trim();
+    const cleanPhone = trimmedPhone ? normalizePalestinianPhoneClient(trimmedPhone) : undefined;
+    if (trimmedPhone && !cleanPhone) {
+      toastError('يرجى إدخال رقم جوال فلسطيني صالح (059xxxxxxx أو 056xxxxxxx)');
       return;
     }
 
     setIsSavingProfile(true);
     try {
       const res = await authService.updateProfile({
-        name: editName.trim(),
-        phoneNumber: cleanPhone,
+        name: trimmedName,
+        ...(cleanPhone ? { phoneNumber: cleanPhone } : {}),
       });
       if (res.success && res.data?.user) {
         updateUser({
-          name: editName.trim(),
-          phone: cleanPhone,
+          name: res.data.user.name || trimmedName,
+          phone: res.data.user.phoneNumber || cleanPhone || user?.phone || '',
         });
         setIsEditProfileOpen(false);
         toastSuccess('تم تحديث بياناتك الشخصية');
@@ -275,8 +284,8 @@ export default function AccountPage() {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError('');
-    if (newPassword.length < 8) {
-      setPasswordError('كلمة المرور يجب ألا تقل عن 8 خانات');
+    if (newPassword.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d)/.test(newPassword)) {
+      setPasswordError('كلمة المرور يجب أن تكون 8 خانات على الأقل وتحتوي على حرف ورقم');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -474,7 +483,7 @@ export default function AccountPage() {
                     )}
                   </div>
                   <p className="text-xs text-[var(--brand-muted)] m-0 mt-0.5 truncate" dir="ltr">
-                    <bdi dir="ltr">{user.phone || user.email}</bdi>
+                    <bdi dir="ltr">{user.phone}</bdi>
                   </p>
                 </div>
               </div>
@@ -766,14 +775,6 @@ export default function AccountPage() {
                                 {user.phone || 'غير مسجل'}
                               </dd>
                             </div>
-                            {user.email && (
-                              <div className="flex justify-between gap-3 py-2.5">
-                                <dt className="text-[var(--brand-muted)]">البريد الإلكتروني</dt>
-                                <dd className="m-0 font-mono text-xs font-bold text-[var(--brand-dark)]" dir="ltr">
-                                  {user.email}
-                                </dd>
-                              </div>
-                            )}
                           </dl>
 
                           <Button

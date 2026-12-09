@@ -29,7 +29,7 @@ export default function AdminCustomersPage() {
         const q = search.trim().toLowerCase();
         return (
           u.name.toLowerCase().includes(q) ||
-          (u.email || '').toLowerCase().includes(q) ||
+
           (u.phoneNumber || '').includes(q)
         );
       }
@@ -98,7 +98,7 @@ export default function AdminCustomersPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم، الهاتف، أو البريد..."
+            placeholder="بحث بالاسم أو الهاتف..."
             className="w-full sm:w-72 h-9 px-3 rounded-lg border border-brand-border bg-brand-surface text-xs text-brand-dark focus:bg-white focus:border-brand-primary focus:outline-none"
           />
         </div>
@@ -139,7 +139,7 @@ export default function AdminCustomersPage() {
                         {customer.phoneNumber || 'بدون هاتف'}
                       </bdi>
                       {' · '}
-                      <span>{customer.email}</span>
+
                       {' · '}
                       <span>انضم في {new Date(customer.createdAt).toLocaleDateString('ar-EG')}</span>
                     </p>

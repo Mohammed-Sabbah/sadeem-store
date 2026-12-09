@@ -77,7 +77,7 @@ const validateAdminStoresQuery = [
     adminStoreTextQuery('description'),
     adminStoreTextQuery('address'),
     adminStoreTextQuery('ownerName'),
-    adminStoreTextQuery('ownerEmail', 254),
+
     adminStoreTextQuery('ownerPhone', 20),
     query('region')
         .optional()

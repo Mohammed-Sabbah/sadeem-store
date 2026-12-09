@@ -287,7 +287,7 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
                 </div>
                 <div className="flex items-center gap-3 text-xs text-brand-muted">
                   <span>هاتف: {selectedItem.userId?.phoneNumber || 'غير متوفر'}</span>
-                  {selectedItem.userId?.email && <span>• بريد: {selectedItem.userId.email}</span>}
+
                 </div>
               </div>
 

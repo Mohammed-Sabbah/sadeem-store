@@ -28,6 +28,7 @@ export interface CityItem {
 export type RegionStatus = 'closed' | 'delivery_only' | 'hub';
 
 export interface RegionItem {
+  id?: string;
   code: string;
   name: string;
   status: RegionStatus;
@@ -78,12 +79,17 @@ export const taxonomyService = {
     const res = await getRequest<RegionsResponse>(`/api/regions${query}`);
     if (res.success && res.data) {
       if (res.data.list && res.data.list.length > 0) {
-        return res.data.list.map((r) => ({
-          ...r,
-          status: (r.status || (r.isActive ? 'hub' : 'closed')) as RegionStatus,
-          isHub: r.status === 'hub',
-          isDeliveryAllowed: r.status !== 'closed',
-        }));
+        return res.data.list.map((r) => {
+          const code = r.code || r.id || '';
+          const status = (r.status || (r.isActive ? 'hub' : 'closed')) as RegionStatus;
+          return {
+            ...r,
+            code,
+            status,
+            isHub: status === 'hub',
+            isDeliveryAllowed: status !== 'closed',
+          };
+        });
       }
       if (res.data.regions) {
         return Object.values(res.data.regions).map((r) => ({

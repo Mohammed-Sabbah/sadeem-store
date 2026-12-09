@@ -44,7 +44,7 @@ async function getTransaction(req, res, next) {
         }
 
         const transaction = await Transaction.findOne(query)
-            .populate('userId', 'name phoneNumber email')
+            .populate('userId', 'name phoneNumber')
             .lean();
         if (!transaction) {
             return error(res, 404, 'Transaction not found');

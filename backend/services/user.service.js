@@ -1,55 +1,60 @@
-const User = require("../models/User")
-const Wallet = require("../models/Wallet")
-const Store = require("../models/Store")
-const { ROLE, STATUS, WALLET_STATUS } = require("../constants/enums")
-const { escapeRegex } = require("../utils")
-const error = require("../utils/error")
-const { hasActiveTask } = require("./delivery.service")
-const { revokeRefreshFamiliesForUser } = require("../utils/token")
-const { normalizePalestinianPhone } = require("../utils/phone")
+const User = require("../models/User");
+const Wallet = require("../models/Wallet");
+const Store = require("../models/Store");
+const { ROLE, STATUS, WALLET_STATUS } = require("../constants/enums");
+const { escapeRegex } = require("../utils");
+const error = require("../utils/error");
+const { hasActiveTask } = require("./delivery.service");
+const { revokeRefreshFamiliesForUser } = require("../utils/token");
+const { normalizePalestinianPhone } = require("../utils/phone");
 
 const changeStatus = async (_id, role, status) => {
     const user = await User.findOneAndUpdate(
         { _id, role, isDeleted: { $ne: true } },
         { $set: { status } },
-        { new: true, runValidators: true },
-    )
-    if (!user)
-        throw error("User not found", 404)
-    if (status !== STATUS.ACTIVE) {
-        await revokeRefreshFamiliesForUser(user._id)
+        { new: true, runValidators: true }
+    );
+    if (!user) {
+        throw error("User not found", 404);
     }
-    return user
-}
+    if (status !== STATUS.ACTIVE) {
+        await revokeRefreshFamiliesForUser(user._id);
+    }
+    return user;
+};
 
-exports.checkRegistrationConflicts = async (email, phoneNumber, excludeUserId = null) => {
+exports.findRegistrationConflict = async (phoneNumber, excludeUserId = null) => {
     const excludeFilter = excludeUserId ? { _id: { $ne: excludeUserId } } : {};
 
     if (phoneNumber) {
         const normalizedPhone = normalizePalestinianPhone(phoneNumber) || phoneNumber.trim();
-        if (await User.findOne({ phoneNumber: normalizedPhone, ...excludeFilter })) {
-            return 'Phone number already exists';
-        }
-    }
-
-    if (typeof email === 'string' && email.trim()) {
-        const normalizedEmail = email.trim().toLowerCase();
-        if (await User.findOne({ email: normalizedEmail, ...excludeFilter })) {
-            return 'Email already exists';
+        const existingByPhone = await User.findOne({ phoneNumber: normalizedPhone, ...excludeFilter });
+        if (existingByPhone) {
+            if (
+                !existingByPhone.isDeleted &&
+                !existingByPhone.isPhoneVerified &&
+                existingByPhone.status === STATUS.IN_ACTIVE
+            ) {
+                return {
+                    conflict: 'Phone number already exists',
+                    unverifiedUser: existingByPhone,
+                };
+            }
+            return { conflict: 'Phone number already exists', unverifiedUser: null };
         }
     }
 
     return null;
-}
+};
+
+exports.checkRegistrationConflicts = async (phoneNumber, excludeUserId = null) => {
+    const result = await exports.findRegistrationConflict(phoneNumber, excludeUserId);
+    return result ? result.conflict : null;
+};
 
 exports.createUserWithWallet = async (userData, session) => {
     const options = session ? { session } : {};
     const payload = { ...userData };
-    if (typeof payload.email === 'string' && !payload.email.trim()) {
-        delete payload.email;
-    } else if (payload.email === undefined || payload.email === null) {
-        delete payload.email;
-    }
 
     const [user] = await User.create([payload], options);
 
@@ -65,7 +70,7 @@ exports.createUserWithWallet = async (userData, session) => {
     }
 
     return user;
-}
+};
 
 exports.listUsers = async (filters = {}) => {
     const {
@@ -74,7 +79,6 @@ exports.listUsers = async (filters = {}) => {
         isDeleted = false,
         search,
         name,
-        email,
         phoneNumber,
         createdFrom,
         createdTo,
@@ -82,36 +86,35 @@ exports.listUsers = async (filters = {}) => {
         limit = 20,
         sortBy = 'createdAt',
         sortOrder = 'desc',
-    } = filters
+    } = filters;
 
-    const query = { isDeleted: isDeleted ? true : { $ne: true } }
-    if (role) query.role = role
-    if (status) query.status = status
+    const query = { isDeleted: isDeleted ? true : { $ne: true } };
+    if (role) query.role = role;
+    if (status) query.status = status;
 
-    const searchPattern = (value) => new RegExp(escapeRegex(value.trim()), 'i')
+    const searchPattern = (value) => new RegExp(escapeRegex(value.trim()), 'i');
     if (search) {
-        const pattern = searchPattern(search)
+        const pattern = searchPattern(search);
         query.$or = [
             { name: pattern },
-            { email: pattern },
             { phoneNumber: pattern },
-        ]
+        ];
     }
 
-    for (const [field, value] of [['name', name], ['email', email], ['phoneNumber', phoneNumber]]) {
-        if (value) query[field] = searchPattern(value)
+    for (const [field, value] of [['name', name], ['phoneNumber', phoneNumber]]) {
+        if (value) query[field] = searchPattern(value);
     }
 
     if (createdFrom || createdTo) {
-        query.createdAt = {}
-        if (createdFrom) query.createdAt.$gte = new Date(createdFrom)
-        if (createdTo) query.createdAt.$lte = new Date(createdTo)
+        query.createdAt = {};
+        if (createdFrom) query.createdAt.$gte = new Date(createdFrom);
+        if (createdTo) query.createdAt.$lte = new Date(createdTo);
     }
 
-    const pageNumber = Number(page)
-    const pageSize = Number(limit)
-    const sortDirection = sortOrder === 'asc' ? 1 : -1
-    const skip = (pageNumber - 1) * pageSize
+    const pageNumber = Number(page);
+    const pageSize = Number(limit);
+    const sortDirection = sortOrder === 'asc' ? 1 : -1;
+    const skip = (pageNumber - 1) * pageSize;
 
     const [users, total] = await Promise.all([
         User.find(query)
@@ -121,19 +124,19 @@ exports.listUsers = async (filters = {}) => {
             .limit(pageSize)
             .lean(),
         User.countDocuments(query),
-    ])
+    ]);
 
-    const sellers = users.filter((user) => user.role === ROLE.SELLER)
+    const sellers = users.filter((user) => user.role === ROLE.SELLER);
     if (sellers.length) {
         const stores = await Store.find({
             ownerId: { $in: sellers.map((user) => user._id) },
             isDeleted: { $ne: true },
         })
             .select('ownerId name logo status approveStatus')
-            .lean()
-        const storesByOwnerId = new Map(stores.map((store) => [store.ownerId.toString(), store]))
+            .lean();
+        const storesByOwnerId = new Map(stores.map((store) => [store.ownerId.toString(), store]));
         for (const user of sellers) {
-            user.store = storesByOwnerId.get(user._id.toString()) || null
+            user.store = storesByOwnerId.get(user._id.toString()) || null;
         }
     }
 
@@ -147,24 +150,25 @@ exports.listUsers = async (filters = {}) => {
             hasNextPage: pageNumber * pageSize < total,
             hasPreviousPage: pageNumber > 1,
         },
-    }
-}
+    };
+};
 
 exports.listUser = async (userId) => {
-    const user = await User.findOne({ _id: userId })
-    if (!user) throw error("User not found", 404)
-    return user
-}
+    const user = await User.findOne({ _id: userId });
+    if (!user) throw error("User not found", 404);
+    return user;
+};
 
 exports.changeUserStatus = async (userId, status) => {
-    const user = await User.findOne({ _id: userId, isDeleted: false })
-    if (!user) throw error("User not found", 404)
-    return changeStatus(userId, ROLE.USER, status)
-}
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+    if (!user) throw error("User not found", 404);
+    return changeStatus(userId, ROLE.USER, status);
+};
 
 exports.changeDriverStatus = async (driverId, status) => {
-    if (await hasActiveTask({ driverId }))
-        throw error("Cant change status of this driver because he has an active task", 409)
+    if (await hasActiveTask({ driverId })) {
+        throw error("Cant change status of this driver because he has an active task", 409);
+    }
 
-    return changeStatus(driverId, ROLE.DRIVER, status)
-}
+    return changeStatus(driverId, ROLE.DRIVER, status);
+};

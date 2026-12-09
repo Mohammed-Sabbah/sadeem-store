@@ -142,7 +142,7 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
           <div className="bg-brand-surface/70 rounded-xl p-3 border border-brand-border/60 space-y-1">
             <span className="text-[11px] font-bold text-brand-muted block">صاحب المتجر</span>
             <span className="font-black text-brand-dark block">{store.ownerId?.name || 'غير محدد'}</span>
-            <span className="text-[11px] text-brand-muted block">{store.ownerId?.email || 'بدون بريد'}</span>
+
             <span className="text-[11px] text-brand-muted block font-mono" dir="ltr">
               {store.ownerId?.phoneNumber || 'بدون هاتف'}
             </span>

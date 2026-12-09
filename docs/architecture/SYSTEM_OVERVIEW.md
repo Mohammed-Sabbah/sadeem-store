@@ -13,7 +13,7 @@ flowchart LR
   API --> Mongo[(MongoDB / Mongoose)]
   API --> Cloud[Cloudinary images]
   API --> SMS[HiFive-compatible SMS endpoint]
-  API -. optional helper, no active caller found .-> Email[Resend email helper]
+
 ```
 
 - Web client: [`frontend/app/`](../../frontend/app/), feature services under [`frontend/features/`](../../frontend/features/), shared request wrapper at [`frontend/shared/lib/coreApi.ts`](../../frontend/shared/lib/coreApi.ts).

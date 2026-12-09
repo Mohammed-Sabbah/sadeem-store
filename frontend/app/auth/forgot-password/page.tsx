@@ -20,7 +20,7 @@ function ForgotPasswordContent() {
 
   const {
     step,
-    email,
+    phoneNumber,
     loading,
     errorMsg,
     setErrorMsg,
@@ -31,7 +31,7 @@ function ForgotPasswordContent() {
     resendOtp,
   } = usePasswordRecovery();
 
-  const [inputEmail, setInputEmail] = useState('');
+  const [inputPhone, setInputPhone] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -39,7 +39,7 @@ function ForgotPasswordContent() {
 
   const handleRequestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await requestOtp(inputEmail);
+    await requestOtp(inputPhone);
   };
 
   const handleVerifySubmit = async (e: React.FormEvent) => {
@@ -65,9 +65,9 @@ function ForgotPasswordContent() {
       title="استعادة كلمة المرور"
       subtitle={
         step === 'request'
-          ? 'أدخل بريدك الإلكتروني المسجل وسنرسل لك رمز تحقق من 6 أرقام.'
+          ? 'أدخل رقم جوالك المسجل وسنرسل لك رمز تحقق من 6 أرقام عبر رسالة SMS.'
           : step === 'verify'
-          ? `أدخل رمز التحقق (OTP) المُرسل إلى ${email}`
+          ? `أدخل رمز التحقق (OTP) المُرسل للرقم (${phoneNumber})`
           : step === 'reset'
           ? 'عيّن كلمة مرور جديدة وآمنة لحسابك.'
           : 'تم تحديث كلمة المرور بنجاح.'
@@ -76,7 +76,7 @@ function ForgotPasswordContent() {
     >
       {/* Clean 3-Step Indicator Pills */}
       <ol className="grid grid-cols-3 gap-2 list-none p-0 m-0 mb-5" aria-label="خطوات الاستعادة">
-        {['1. البريد', '2. الرمز', '3. كلمة المرور'].map((label, idx) => {
+        {['1. الحساب', '2. الرمز', '3. كلمة المرور'].map((label, idx) => {
           const isCurrent = idx === activeIdx && step !== 'success';
           const isDone = idx < activeIdx || step === 'success';
           return (
@@ -110,19 +110,19 @@ function ForgotPasswordContent() {
         <form onSubmit={handleRequestSubmit} className="space-y-4">
           <div>
             <label
-              htmlFor="forgot-email"
+              htmlFor="forgot-phone"
               className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
             >
-              البريد الإلكتروني
+              رقم الجوال المسجل
             </label>
             <input
-              id="forgot-email"
-              type="email"
+              id="forgot-phone"
+              type="tel"
               dir="ltr"
-              placeholder="name@example.com"
-              value={inputEmail}
-              onChange={(e) => setInputEmail(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+              placeholder="0599123456"
+              value={inputPhone}
+              onChange={(e) => setInputPhone(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm font-mono text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
               required
             />
           </div>
@@ -136,9 +136,9 @@ function ForgotPasswordContent() {
       {step === 'verify' && (
         <form onSubmit={handleVerifySubmit} className="space-y-4">
           <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF9FE] border border-[#EBE7F6] text-[13px] text-[var(--brand-muted)]">
-            أُرسل الرمز إلى{' '}
+            أُرسل الرمز للحساب{' '}
             <strong className="text-[var(--brand-dark)] font-mono" dir="ltr">
-              {email}
+              {phoneNumber}
             </strong>
           </div>
 
@@ -205,7 +205,7 @@ function ForgotPasswordContent() {
                 id="forgot-new-pw"
                 type={showPassword ? 'text' : 'password'}
                 dir="ltr"
-                placeholder="8 خانات على الأقل"
+                placeholder="8 خانات على الأقل (حرف ورقم)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full min-h-[48px] ps-12 pe-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"

@@ -27,7 +27,7 @@ const { generateOtp, sendOtpSms } = require('../utils/sms');
 const { success, error } = require('../utils/responses');
 const { sanitizeUser } = require('../utils/user');
 const { withMongoTransaction } = require('../config/db');
-const { createUserWithWallet, checkRegistrationConflicts } = require('../services/user.service');
+const { createUserWithWallet, findRegistrationConflict } = require('../services/user.service');
 const { getSellerEligibility } = require('../middleware/auth');
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -64,16 +64,47 @@ async function upsertOtpAndSendSms({ user, purpose, phoneNumber, session = null 
     );
 
     await sendOtpSms(phoneNumber, otp, purpose);
+
     return sessionToken;
+}
+
+async function respondWithPendingVerification(res, statusCode, message, user) {
+    const sessionToken = await upsertOtpAndSendSms({
+        user,
+        purpose: OTP_PURPOSE.PHONE_VERIFICATION,
+        phoneNumber: user.phoneNumber,
+    });
+
+    res.cookie(
+        'phoneVerificationToken',
+        sessionToken,
+        getCookieOptions(10 * 60, phoneVerificationCookieOptions)
+    );
+
+    return res.status(statusCode).json({
+        status: 'fail',
+        msg: message,
+        requiresVerification: true,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+    });
 }
 
 async function register(req, res, next) {
     try {
-        const { name, phoneNumber, email, password, addresses } = req.body;
+        const { name, phoneNumber, password, addresses } = req.body;
 
-        const conflict = await checkRegistrationConflicts(email, phoneNumber);
-        if (conflict) {
-            return error(res, 409, conflict);
+        const conflictResult = await findRegistrationConflict(phoneNumber);
+        if (conflictResult?.unverifiedUser) {
+            return await respondWithPendingVerification(
+                res,
+                409,
+                'Phone number is already registered and awaiting verification. A new verification code has been sent.',
+                conflictResult.unverifiedUser
+            );
+        }
+        if (conflictResult) {
+            return error(res, 409, conflictResult.conflict);
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
@@ -81,12 +112,11 @@ async function register(req, res, next) {
             const createdUser = await createUserWithWallet({
                 name,
                 phoneNumber,
-                email,
                 password: hashedPassword,
                 addresses,
                 role: ROLE.USER,
                 status: STATUS.IN_ACTIVE,
-                isPhoneVerified: true,
+                isPhoneVerified: false,
             }, session);
 
             const otpSessionToken = await upsertOtpAndSendSms({
@@ -119,9 +149,17 @@ async function registerSeller(req, res, next) {
     try {
         const { user: userInput, store: storeInput } = req.body;
 
-        const conflict = await checkRegistrationConflicts(userInput.email, userInput.phoneNumber);
-        if (conflict) {
-            return error(res, 409, conflict);
+        const conflictResult = await findRegistrationConflict(userInput.phoneNumber);
+        if (conflictResult?.unverifiedUser) {
+            return await respondWithPendingVerification(
+                res,
+                409,
+                'Phone number is already registered and awaiting verification. A new verification code has been sent.',
+                conflictResult.unverifiedUser
+            );
+        }
+        if (conflictResult) {
+            return error(res, 409, conflictResult.conflict);
         }
 
         const hashedPassword = await bcrypt.hash(userInput.password, 12);
@@ -131,12 +169,11 @@ async function registerSeller(req, res, next) {
                 {
                     name: userInput.name,
                     phoneNumber: userInput.phoneNumber,
-                    email: userInput.email,
                     password: hashedPassword,
                     addresses: userInput.addresses,
                     role: ROLE.SELLER,
                     status: STATUS.IN_ACTIVE,
-                    isPhoneVerified: true,
+                    isPhoneVerified: false,
                 },
                 session
             );
@@ -274,7 +311,7 @@ async function resendVerification(req, res, next) {
         );
 
         return success(res, 200, {
-            message: 'If an unverified account exists with that phone number, a verification code has been sent.',
+            message: 'If an unverified account exists with that contact, a verification code has been sent.',
         });
     } catch (err) {
         return next(err);
@@ -283,8 +320,8 @@ async function resendVerification(req, res, next) {
 
 async function login(req, res, next) {
     try {
-        const { loginIdentifier, loginType, password } = req.body;
-        const user = await User.findOne({ [loginType]: loginIdentifier }).select('+password');
+        const { phoneNumber, password } = req.body;
+        const user = await User.findOne({ phoneNumber }).select('+password');
 
         if (!user || user.isDeleted) {
             await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
@@ -297,7 +334,12 @@ async function login(req, res, next) {
         }
 
         if (!user.isPhoneVerified && user.status === STATUS.IN_ACTIVE) {
-            return error(res, 403, 'Phone number is not verified. Please verify your OTP code.');
+            return await respondWithPendingVerification(
+                res,
+                403,
+                'Phone number is not verified. A verification code has been sent to your phone.',
+                user
+            );
         }
 
         if (user.role === ROLE.SELLER) {
@@ -533,7 +575,7 @@ async function forgotPassword(req, res, next) {
         const user = await User.findOne({ phoneNumber });
         let sessionToken = crypto.randomBytes(32).toString('hex');
 
-        if (user && !user.isDeleted && user.status === STATUS.ACTIVE) {
+        if (user && !user.isDeleted && user.status === STATUS.ACTIVE && user.phoneNumber) {
             sessionToken = await upsertOtpAndSendSms({
                 user,
                 purpose: OTP_PURPOSE.PASSWORD_RESET,
@@ -543,7 +585,7 @@ async function forgotPassword(req, res, next) {
 
         res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
         return success(res, 200, {
-            message: 'If an account exists with that phone number, a password reset code has been sent.',
+            message: 'If an active account exists with those details, a password reset code has been sent.',
         });
     } catch (err) {
         return next(err);

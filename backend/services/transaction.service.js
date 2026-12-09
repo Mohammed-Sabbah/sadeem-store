@@ -80,7 +80,7 @@ async function listTransactions(query, pagination = {}, populateUser = false) {
 
     let transactionsQuery = Transaction.find(query).sort({ createdAt: sortDirection, _id: sortDirection });
     if (populateUser) {
-        transactionsQuery = transactionsQuery.populate('userId', 'name phoneNumber email');
+        transactionsQuery = transactionsQuery.populate('userId', 'name phoneNumber');
     }
     const [transactions, total] = await Promise.all([
         transactionsQuery.skip(offset).limit(limit).lean(),

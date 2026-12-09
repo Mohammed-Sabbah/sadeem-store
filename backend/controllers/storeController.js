@@ -207,7 +207,7 @@ async function findAdminStoreSearchMatches(searchExpression) {
         User.find({
             $or: [
                 { name: searchExpression },
-                { email: searchExpression },
+
                 { phoneNumber: searchExpression },
             ],
         }).distinct('_id'),
@@ -239,9 +239,6 @@ async function findAdminStoreOwnerIds(filters) {
     if (filters.ownerName) {
         ownerFilter.name = new RegExp(escapeRegex(filters.ownerName), 'i');
     }
-    if (filters.ownerEmail) {
-        ownerFilter.email = new RegExp(escapeRegex(filters.ownerEmail), 'i');
-    }
     if (filters.ownerPhone) {
         ownerFilter.phoneNumber = new RegExp(escapeRegex(filters.ownerPhone), 'i');
     }
@@ -269,7 +266,7 @@ async function getAdminStores(req, res, next) {
         });
 
         const stores = await Store.find(filter)
-            .populate('ownerId', 'name email phoneNumber')
+            .populate('ownerId', 'name phoneNumber')
             .sort({ createdAt: -1 })
             .lean();
 

@@ -30,13 +30,26 @@ function optionalPalestinianPhoneValidator(fieldPath, message = 'Phone number mu
         .withMessage(message);
 }
 
-function optionalEmailValidator(fieldPath, invalidMessage = 'Email is invalid') {
-    return body(fieldPath)
-        .optional({ values: 'falsy' })
-        .trim()
-        .isEmail()
-        .withMessage(invalidMessage)
-        .normalizeEmail();
+function resolvePhoneAuthValidator(missingMessage = 'Phone number is required') {
+    return body().custom((value, { req }) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error('Request payload must be an object');
+        }
+
+        const raw = value.phoneNumber ?? value.identifier;
+        if (typeof raw !== 'string' || !raw.trim()) {
+            throw new Error(missingMessage);
+        }
+
+        const trimmed = raw.trim();
+        const normalizedPhone = normalizePalestinianPhone(trimmed);
+        if (!normalizedPhone) {
+            throw new Error('Phone number must be a valid Palestinian mobile number (059 or 056)');
+        }
+
+        req.body.phoneNumber = normalizedPhone;
+        return true;
+    });
 }
 
 const validateRegisterUser = [
@@ -49,8 +62,6 @@ const validateRegisterUser = [
 
     palestinianPhoneValidator('phoneNumber'),
 
-    optionalEmailValidator('email'),
-
     body('password')
         .notEmpty()
         .withMessage('Password is required')
@@ -60,6 +71,9 @@ const validateRegisterUser = [
         .withMessage('Password must contain at least one letter and one number'),
 
     ...createAddressesValidator('addresses', 'array', { optional: true }),
+
+    propagateAddressRegionQueryError,
+    validateRequest,
 ];
 
 // validateRequest is intentionally omitted here because validateSellerStore appends it in authRoutes.
@@ -73,8 +87,6 @@ const validateSellerRegistration = [
 
     palestinianPhoneValidator('user.phoneNumber', 'Seller phone number must be a valid Palestinian mobile number (059 or 056)'),
 
-    optionalEmailValidator('user.email', 'Seller email is invalid'),
-
     body('user.password')
         .notEmpty()
         .withMessage('Seller password is required')
@@ -87,34 +99,7 @@ const validateSellerRegistration = [
 ];
 
 const validateLoginUser = [
-    body().custom((value, { req }) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-            throw new Error('Login payload must be an object');
-        }
-
-        const raw = value.identifier ?? value.phoneNumber ?? value.email;
-        if (typeof raw !== 'string' || !raw.trim()) {
-            throw new Error('Phone number or email is required');
-        }
-
-        const trimmed = raw.trim();
-        if (trimmed.includes('@')) {
-            if (trimmed.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-                throw new Error('Email is invalid');
-            }
-            req.body.loginIdentifier = trimmed.toLowerCase();
-            req.body.loginType = 'email';
-        } else {
-            const normalizedPhone = normalizePalestinianPhone(trimmed);
-            if (!normalizedPhone) {
-                throw new Error('Phone number must be a valid Palestinian mobile number (059 or 056)');
-            }
-            req.body.loginIdentifier = normalizedPhone;
-            req.body.loginType = 'phoneNumber';
-        }
-
-        return true;
-    }),
+    resolvePhoneAuthValidator('Phone number is required'),
 
     body('password')
         .notEmpty()
@@ -141,12 +126,12 @@ const validateVerifyPhone = [
 ];
 
 const validateResendVerification = [
-    palestinianPhoneValidator('phoneNumber'),
+    resolvePhoneAuthValidator('Phone number is required'),
     validateRequest,
 ];
 
 const validateForgotPassword = [
-    palestinianPhoneValidator('phoneNumber'),
+    resolvePhoneAuthValidator('Phone number is required'),
     validateRequest,
 ];
 
@@ -228,7 +213,7 @@ const validateUpdateProfile = [
             throw new Error('Profile data must be an object');
         }
 
-        const allowedFields = ['name', 'phoneNumber', 'email', 'addresses'];
+        const allowedFields = ['name', 'phoneNumber', 'addresses'];
         const keys = Object.keys(value);
         if (keys.some((field) => !allowedFields.includes(field))) {
             throw new Error('Profile update contains unsupported fields');
@@ -250,8 +235,6 @@ const validateUpdateProfile = [
         .withMessage('Name must be between 2 and 100 characters'),
 
     optionalPalestinianPhoneValidator('phoneNumber'),
-
-    optionalEmailValidator('email'),
 
     conditionalAddressValidators,
 
@@ -282,7 +265,7 @@ const validateCreateDriver = [
             throw new Error('Driver data must be an object');
         }
 
-        if (Object.keys(value).some((field) => !['name', 'phoneNumber', 'email'].includes(field))) {
+        if (Object.keys(value).some((field) => !['name', 'phoneNumber'].includes(field))) {
             throw new Error('Driver creation contains unsupported fields');
         }
 
@@ -295,7 +278,6 @@ const validateCreateDriver = [
         .isLength({ min: 2, max: 100 })
         .withMessage('Driver name must be between 2 and 100 characters'),
     palestinianPhoneValidator('phoneNumber', 'Driver phone number must be a valid Palestinian mobile number (059 or 056)'),
-    optionalEmailValidator('email', 'Driver email is invalid'),
     validateRequest,
 ];
 
@@ -323,11 +305,6 @@ const validateListUsers = [
         .trim()
         .isLength({ min: 1, max: 100 })
         .withMessage('Name filter must be between 1 and 100 characters'),
-    query('email')
-        .optional()
-        .trim()
-        .isLength({ min: 1, max: 254 })
-        .withMessage('Email filter must be between 1 and 254 characters'),
     query('phoneNumber')
         .optional()
         .trim()
@@ -357,7 +334,7 @@ const validateListUsers = [
         .toInt(),
     query('sortBy')
         .optional()
-        .isIn(['createdAt', 'name', 'email', 'phoneNumber', 'status', 'role'])
+        .isIn(['createdAt', 'name', 'phoneNumber', 'status', 'role'])
         .withMessage('Unsupported sort field'),
     query('sortOrder')
         .optional()

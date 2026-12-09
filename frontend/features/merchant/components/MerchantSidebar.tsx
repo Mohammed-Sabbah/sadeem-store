@@ -204,7 +204,7 @@ export default function MerchantSidebar({
         <div className="flex items-center justify-between pt-1 px-1 text-xs">
           <div className="min-w-0">
             <span className="text-[11px] font-bold text-brand-muted truncate block">
-              {user?.name || user?.email || 'التاجر'}
+              {user?.name || user?.phone || 'التاجر'}
             </span>
           </div>
           <button

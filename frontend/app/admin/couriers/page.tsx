@@ -17,7 +17,6 @@ export default function AdminCouriersPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [name, setName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [email, setEmail] = useState('');
 
   const [payoutDriver, setPayoutDriver] = useState<AdminUserItem | null>(null);
   const [payoutAmount, setPayoutAmount] = useState('');
@@ -39,14 +38,13 @@ export default function AdminCouriersPage() {
   const driverBalance = driverBalRes?.data || { available: 0, pending: 0 };
 
   const createMutation = useMutation({
-    mutationFn: () => adminService.createDriver({ name, phoneNumber, email }),
+    mutationFn: () => adminService.createDriver({ name, phoneNumber }),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تمت إضافة المندوب بنجاح (كلمة المرور المبدئية: 123456789)');
         setIsAddOpen(false);
         setName('');
         setPhoneNumber('');
-        setEmail('');
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.drivers });
       } else {
         toast.error(res.message || 'تعذر إضافة المندوب');
@@ -87,8 +85,8 @@ export default function AdminCouriersPage() {
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2 || !phoneNumber.trim() || !email.trim()) {
-      toast.error('يرجى إدخال الاسم ورقم الجوال والبريد الإلكتروني');
+    if (name.trim().length < 2 || !phoneNumber.trim()) {
+      toast.error('\u064a\u0631\u062c\u0649 \u0625\u062f\u062e\u0627\u0644 \u0627\u0644\u0627\u0633\u0645 \u0648\u0631\u0642\u0645 \u0627\u0644\u062c\u0648\u0627\u0644');
       return;
     }
     createMutation.mutate();
@@ -154,8 +152,8 @@ export default function AdminCouriersPage() {
                       <bdi dir="ltr" className="font-mono">
                         {driver.phoneNumber || 'بدون هاتف'}
                       </bdi>
-                      {' · '}
-                      <span>{driver.email}</span>
+
+
                     </p>
                   </div>
 
@@ -242,22 +240,6 @@ export default function AdminCouriersPage() {
               placeholder="0599123456"
               required
               className="w-full h-10 px-3 rounded-xl border border-brand-border bg-white text-xs font-mono text-brand-dark"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="drv-email" className="block font-bold text-brand-dark">
-              البريد الإلكتروني
-            </label>
-            <input
-              id="drv-email"
-              type="email"
-              dir="ltr"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="driver@sadeem.ps"
-              required
-              className="w-full h-10 px-3 rounded-xl border border-brand-border bg-white text-xs text-brand-dark"
             />
           </div>
 

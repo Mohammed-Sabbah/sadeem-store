@@ -1,6 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import { resolvePostAuthDestination } from '@/features/auth/utils/authRedirect';
+import { BrandLoader } from '@/components/ui/BrandLoader';
 import Link from 'next/link';
 import { useMerchantJoin } from '@/features/auth/hooks/useMerchantJoin';
 import { useStoreTaxonomy } from '@/features/store/hooks/useStoreTaxonomy';
@@ -49,6 +53,16 @@ export default function MerchantJoinPage() {
   } = useStoreTaxonomy();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const router = useRouter();
+  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const isMerchantOrAdmin =
+    isAuthenticated &&
+    (user?.role === 'merchant' || user?.role === 'seller' || user?.role === 'admin');
+
+  useEffect(() => {
+    if (isAuthLoading || !isMerchantOrAdmin) return;
+    router.replace(resolvePostAuthDestination(user?.role));
+  }, [isAuthLoading, isMerchantOrAdmin, user?.role, router]);
 
   const allowedHubIds =
     hubGovernorates.length > 0
@@ -65,7 +79,6 @@ export default function MerchantJoinPage() {
   const storeAddressValue = watch('storeAddress');
   const ownerNameValue = watch('name');
   const ownerPhoneValue = watch('phone');
-  const ownerEmailValue = watch('email');
 
   const categoryLabel =
     categories.find((c) => c._id === categoryIdValue)?.title || 'غير محددة';
@@ -89,7 +102,6 @@ export default function MerchantJoinPage() {
   const hasStep2Error = Boolean(
     errors.name ||
       errors.phone ||
-      errors.email ||
       errors.password ||
       errors.confirmPassword
   );
@@ -117,6 +129,10 @@ export default function MerchantJoinPage() {
 
   const inputBaseClass =
     'w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60';
+
+  if (isAuthLoading || isMerchantOrAdmin) {
+    return <BrandLoader fullScreen label="\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0642\u0642 \u0645\u0646 \u0627\u0644\u062c\u0644\u0633\u0629..." />;
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF9FE] bg-[radial-gradient(ellipse_at_top,#F0EBFF_0%,#FAF9FE_55%,#FFFFFF_100%)] text-[var(--brand-dark)] flex flex-col justify-between">
@@ -677,27 +693,6 @@ export default function MerchantJoinPage() {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
-                        البريد الإلكتروني للدخول <span className="text-[var(--brand-rose)]">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        dir="ltr"
-                        placeholder="store@example.com"
-                        {...register('email')}
-                        className={`${inputBaseClass} ${
-                          errors.email
-                            ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
-                            : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
-                        }`}
-                      />
-                      {errors.email && (
-                        <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
-                          {errors.email.message}
-                        </p>
-                      )}
-                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
@@ -793,7 +788,6 @@ export default function MerchantJoinPage() {
                           const valid = await trigger([
                             'name',
                             'phone',
-                            'email',
                             'password',
                             'confirmPassword',
                           ]);
@@ -908,12 +902,6 @@ export default function MerchantJoinPage() {
                             <dt className="text-[var(--brand-muted)]">جوال التواصل</dt>
                             <dd className="m-0 font-mono font-bold text-[var(--brand-dark)] mt-0.5">
                               <bdi dir="ltr">{ownerPhoneValue || 'غير مدخل'}</bdi>
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[var(--brand-muted)]">البريد للدخول</dt>
-                            <dd className="m-0 font-mono font-bold text-[var(--brand-dark)] mt-0.5 break-all">
-                              <bdi dir="ltr">{ownerEmailValue || 'غير مدخل'}</bdi>
                             </dd>
                           </div>
                         </dl>

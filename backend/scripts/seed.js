@@ -37,7 +37,6 @@ const SEED_PASSWORD = process.env.SEED_PASSWORD || 'Sadeem@123';
 
 async function upsertUserWithWallet({
     name,
-    email,
     phoneNumber,
     role,
     status = STATUS.ACTIVE,
@@ -47,17 +46,16 @@ async function upsertUserWithWallet({
     isFrozen = false,
     passwordHash,
 }) {
-    const normalizedEmail = email.toLowerCase();
-    let user = await User.findOne({ email: normalizedEmail });
+    let user = await User.findOne({ phoneNumber });
 
     if (!user) {
         user = await User.create({
             name,
-            email: normalizedEmail,
             phoneNumber,
             password: passwordHash,
             role,
             status,
+            isPhoneVerified: status === STATUS.ACTIVE,
             addresses,
         });
     } else if (addresses.length > 0 && (!user.addresses || user.addresses.length === 0)) {
@@ -461,9 +459,7 @@ async function seed() {
 
     // 1. Seed Users & Wallets
     const { user: adminUser, wallet: adminWallet } = await upsertUserWithWallet({
-        name: 'مدير منصة سَدِيم',
-        email: 'admin@sadeem.ps',
-        phoneNumber: '0599000001',
+        name: 'مدير منصة سَدِيم',        phoneNumber: '0599000001',
         role: ROLE.ADMIN,
         withdrawableBalance: 1000,
         addresses: [
@@ -479,9 +475,7 @@ async function seed() {
     });
 
     const { user: customerUser, wallet: customerWallet } = await upsertUserWithWallet({
-        name: 'سارة أحمد',
-        email: 'customer@sadeem.ps',
-        phoneNumber: '0599123456',
+        name: 'سارة أحمد',        phoneNumber: '0599123456',
         role: ROLE.USER,
         withdrawableBalance: 500,
         storeCreditBalance: 150,
@@ -505,9 +499,7 @@ async function seed() {
     });
 
     const { user: customer2User, wallet: customer2Wallet } = await upsertUserWithWallet({
-        name: 'محمد أبو عاصي',
-        email: 'customer2@sadeem.ps',
-        phoneNumber: '0599112233',
+        name: 'محمد أبو عاصي',        phoneNumber: '0599112233',
         role: ROLE.USER,
         withdrawableBalance: 820,
         storeCreditBalance: 90,
@@ -531,9 +523,7 @@ async function seed() {
     });
 
     const { user: customer3User, wallet: customer3Wallet } = await upsertUserWithWallet({
-        name: 'نور الهدى سالم',
-        email: 'customer3@sadeem.ps',
-        phoneNumber: '0599445566',
+        name: 'نور الهدى سالم',        phoneNumber: '0599445566',
         role: ROLE.USER,
         withdrawableBalance: 340,
         storeCreditBalance: 200,
@@ -557,9 +547,7 @@ async function seed() {
     });
 
     const { user: inactiveCustomerUser, wallet: inactiveCustomerWallet } = await upsertUserWithWallet({
-        name: 'محمود جودة',
-        email: 'customer.inactive@sadeem.ps',
-        phoneNumber: '0599778899',
+        name: 'محمود جودة',        phoneNumber: '0599778899',
         role: ROLE.USER,
         status: STATUS.IN_ACTIVE,
         withdrawableBalance: 45,
@@ -578,9 +566,7 @@ async function seed() {
     });
 
     const { user: driver1User, wallet: driver1Wallet } = await upsertUserWithWallet({
-        name: 'حسن الدباس',
-        email: 'driver1@sadeem.ps',
-        phoneNumber: '0599881122',
+        name: 'حسن الدباس',        phoneNumber: '0599881122',
         role: ROLE.DRIVER,
         withdrawableBalance: 210,
         addresses: [
@@ -596,9 +582,7 @@ async function seed() {
     });
 
     const { user: driver2User, wallet: driver2Wallet } = await upsertUserWithWallet({
-        name: 'يوسف شعت',
-        email: 'driver2@sadeem.ps',
-        phoneNumber: '0599883344',
+        name: 'يوسف شعت',        phoneNumber: '0599883344',
         role: ROLE.DRIVER,
         withdrawableBalance: 165,
         addresses: [
@@ -614,9 +598,7 @@ async function seed() {
     });
 
     const { user: pendingDriverUser } = await upsertUserWithWallet({
-        name: 'رامي حمدان',
-        email: 'driver.pending@sadeem.ps',
-        phoneNumber: '0599885566',
+        name: 'رامي حمدان',        phoneNumber: '0599885566',
         role: ROLE.DRIVER,
         status: STATUS.PENDING_APPROVAL,
         withdrawableBalance: 0,
@@ -633,9 +615,7 @@ async function seed() {
     });
 
     const { user: sellerEnergy, wallet: sellerEnergyWallet } = await upsertUserWithWallet({
-        name: 'م. طارق الخطيب',
-        email: 'seller.energy@sadeem.ps',
-        phoneNumber: '0599222111',
+        name: 'م. طارق الخطيب',        phoneNumber: '0599222111',
         role: ROLE.SELLER,
         withdrawableBalance: 250,
         addresses: [
@@ -651,9 +631,7 @@ async function seed() {
     });
 
     const { user: sellerOlive, wallet: sellerOliveWallet } = await upsertUserWithWallet({
-        name: 'أحمد العطار',
-        email: 'seller.olive@sadeem.ps',
-        phoneNumber: '0599333222',
+        name: 'أحمد العطار',        phoneNumber: '0599333222',
         role: ROLE.SELLER,
         withdrawableBalance: 180,
         addresses: [
@@ -669,9 +647,7 @@ async function seed() {
     });
 
     const { user: sellerFashion, wallet: sellerFashionWallet } = await upsertUserWithWallet({
-        name: 'ليلى المنصور',
-        email: 'seller.fashion@sadeem.ps',
-        phoneNumber: '0599444333',
+        name: 'ليلى المنصور',        phoneNumber: '0599444333',
         role: ROLE.SELLER,
         withdrawableBalance: 320,
         addresses: [
@@ -687,9 +663,7 @@ async function seed() {
     });
 
     const { user: sellerHome, wallet: sellerHomeWallet } = await upsertUserWithWallet({
-        name: 'خالد النجار',
-        email: 'seller.home@sadeem.ps',
-        phoneNumber: '0599555444',
+        name: 'خالد النجار',        phoneNumber: '0599555444',
         role: ROLE.SELLER,
         withdrawableBalance: 140,
         addresses: [
@@ -705,9 +679,7 @@ async function seed() {
     });
 
     const { user: sellerRestaurant1 } = await upsertUserWithWallet({
-        name: 'فادي أبو عاصي',
-        email: 'seller.shawarma@sadeem.ps',
-        phoneNumber: '0599777111',
+        name: 'فادي أبو عاصي',        phoneNumber: '0599777111',
         role: ROLE.SELLER,
         withdrawableBalance: 420,
         addresses: [
@@ -723,9 +695,7 @@ async function seed() {
     });
 
     const { user: sellerRestaurant2 } = await upsertUserWithWallet({
-        name: 'علاء الشوا',
-        email: 'seller.burger@sadeem.ps',
-        phoneNumber: '0599777222',
+        name: 'علاء الشوا',        phoneNumber: '0599777222',
         role: ROLE.SELLER,
         withdrawableBalance: 380,
         addresses: [
@@ -741,9 +711,7 @@ async function seed() {
     });
 
     const { user: pendingSeller } = await upsertUserWithWallet({
-        name: 'نديم أبو سليم',
-        email: 'seller.pending@sadeem.ps',
-        phoneNumber: '0599666555',
+        name: 'نديم أبو سليم',        phoneNumber: '0599666555',
         role: ROLE.SELLER,
         status: STATUS.PENDING_APPROVAL,
         addresses: [
@@ -1881,10 +1849,10 @@ async function seed() {
     console.log(`- Deliveries total:   ${totalDeliveries}`);
     console.log(`- Transactions total: ${totalTransactions}`);
     console.log(`- Demo accounts ready (password: ${SEED_PASSWORD}):`);
-    console.log(`  Admin:     ${adminUser.email}`);
-    console.log(`  Customers: ${customerUser.email}, ${customer2User.email}, ${customer3User.email}, ${inactiveCustomerUser.email} (inactive)`);
-    console.log(`  Drivers:   ${driver1User.email}, ${driver2User.email}, ${pendingDriverUser.email} (pending)`);
-    console.log(`  Sellers:   ${sellerEnergy.email}, ${sellerOlive.email}, ${sellerFashion.email}, ${sellerHome.email}, ${pendingSeller.email} (pending)`);
+    console.log(`  Admin:     ${adminUser.phoneNumber}`);
+    console.log(`  Customers: ${customerUser.phoneNumber}, ${customer2User.phoneNumber}, ${customer3User.phoneNumber}, ${inactiveCustomerUser.phoneNumber} (inactive)`);
+    console.log(`  Drivers:   ${driver1User.phoneNumber}, ${driver2User.phoneNumber}, ${pendingDriverUser.phoneNumber} (pending)`);
+    console.log(`  Sellers:   ${sellerEnergy.phoneNumber}, ${sellerOlive.phoneNumber}, ${sellerFashion.phoneNumber}, ${sellerHome.phoneNumber}, ${pendingSeller.phoneNumber} (pending)`);
 
     await mongoose.disconnect();
 }

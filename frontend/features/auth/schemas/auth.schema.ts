@@ -1,17 +1,40 @@
 import { z } from 'zod';
-import { matchNearestGazaCity } from '@/shared/lib/geolocation';
+import { matchNearestGazaCity, normalizePhoneDigits } from '@/shared/lib/geolocation';
 
-const palestinianPhoneRegex = /^(\+?970|0)?5[96]\d{7}$/;
+export const palestinianPhoneRegex = /^(\+?970|00970|970|0)?5[96]\d{7}$/;
+
+/**
+ * تطبيع رقم الجوال الفلسطيني (059 أو 056) إلى صيغة محلية من 10 أرقام متوافقة مع الباك إند
+ */
+export function normalizePalestinianPhoneClient(raw: string): string | null {
+  let cleaned = normalizePhoneDigits(raw || '').replace(/[\s()-]/g, '');
+  if (!cleaned) return null;
+
+  if (cleaned.startsWith('+970')) {
+    cleaned = `0${cleaned.slice(4)}`;
+  } else if (cleaned.startsWith('00970')) {
+    cleaned = `0${cleaned.slice(5)}`;
+  } else if (cleaned.startsWith('970')) {
+    cleaned = `0${cleaned.slice(3)}`;
+  } else if (/^5[96]\d{7}$/.test(cleaned)) {
+    cleaned = `0${cleaned}`;
+  }
+
+  return /^(059|056)\d{7}$/.test(cleaned) ? cleaned : null;
+}
 
 export const loginSchema = z.object({
-  email: z
+  phoneNumber: z
     .string()
     .trim()
-    .min(1, 'يرجى إدخال البريد الإلكتروني')
-    .email('يرجى إدخال بريد إلكتروني صالح (مثال: name@example.com)'),
+    .min(1, 'يرجى إدخال رقم الجوال')
+    .refine(
+      (val) => normalizePalestinianPhoneClient(val) !== null,
+      'يرجى إدخال رقم جوال فلسطيني صالح (059xxxxxxx أو 056xxxxxxx)'
+    ),
   password: z
     .string()
-    .min(6, 'كلمة المرور يجب ألا تقل عن 6 خانات'),
+    .min(1, 'يرجى إدخال كلمة المرور'),
 });
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
@@ -21,17 +44,16 @@ export const registerSchema = z
     name: z
       .string()
       .trim()
-      .min(2, 'الاسم الكامل يجب ألا يقل عن حرفين'),
+      .min(2, 'الاسم الكامل يجب ألا يقل عن حرفين')
+      .max(100, 'الاسم الكامل يجب ألا يتجاوز 100 حرف'),
     phoneNumber: z
       .string()
       .trim()
       .min(1, 'يرجى إدخال رقم الجوال للتواصل عند التوصيل')
-      .regex(palestinianPhoneRegex, 'يرجى إدخال رقم جوال فلسطيني صالح (مثال: 0599123456 أو 056xxxxxxx)'),
-    email: z
-      .string()
-      .trim()
-      .min(1, 'يرجى إدخال البريد الإلكتروني')
-      .email('يرجى إدخال بريد إلكتروني صالح (مثال: name@example.com)'),
+      .refine(
+        (val) => normalizePalestinianPhoneClient(val) !== null,
+        'يرجى إدخال رقم جوال فلسطيني صالح (مثال: 0599123456 أو 056xxxxxxx)'
+      ),
     password: z
       .string()
       .min(8, 'كلمة المرور يجب ألا تقل عن 8 خانات')
@@ -57,14 +79,9 @@ export const merchantJoinSchema = z
       .string()
       .trim()
       .refine(
-        (val) => palestinianPhoneRegex.test(val.replace(/[\s-]/g, '')),
+        (val) => normalizePalestinianPhoneClient(val) !== null,
         'يرجى إدخال رقم جوال فلسطيني صالح للتواصل (059xxxxxxx أو 056xxxxxxx)'
       ),
-    email: z
-      .string()
-      .trim()
-      .min(1, 'يرجى إدخال البريد الإلكتروني للدخول وإدارة المتجر')
-      .email('البريد الإلكتروني غير صحيح (مثال: store@example.com)'),
     password: z
       .string()
       .min(8, 'كلمة المرور يجب ألا تقل عن 8 خانات')
@@ -117,13 +134,16 @@ export const merchantJoinSchema = z
 
 export type MerchantJoinFormValues = z.infer<typeof merchantJoinSchema>;
 
-// استعادة كلمة المرور: الخطوة 1 (طلب الرمز)
+// استعادة كلمة المرور: الخطوة 1 (طلب الرمز عبر الجوال المسجل)
 export const forgotPasswordSchema = z.object({
-  email: z
+  phoneNumber: z
     .string()
     .trim()
-    .min(1, 'يرجى إدخال البريد الإلكتروني المسجل')
-    .email('يرجى إدخال بريد إلكتروني صالح'),
+    .min(1, 'يرجى إدخال رقم الجوال المسجل')
+    .refine(
+      (val) => normalizePalestinianPhoneClient(val) !== null,
+      'يرجى إدخال رقم جوال فلسطيني صالح (059xxxxxxx أو 056xxxxxxx)'
+    ),
 });
 
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;

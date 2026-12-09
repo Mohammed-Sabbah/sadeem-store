@@ -16,14 +16,6 @@ const userSchema = new mongoose.Schema(
             trim: true,
             unique: true,
         },
-        email: {
-            type: String,
-            required: false,
-            unique: true,
-            sparse: true,
-            trim: true,
-            lowercase: true,
-        },
         password: {
             type: String,
             required: true,
@@ -65,10 +57,6 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ isDeleted: 1, role: 1, status: 1, createdAt: -1 });
 
 userSchema.pre('validate', function normalizeIdentityFields(next) {
-    if (typeof this.email === 'string' && !this.email.trim()) {
-        this.email = undefined;
-    }
-
     if (typeof this.phoneNumber === 'string') {
         const normalized = normalizePalestinianPhone(this.phoneNumber);
         if (normalized) {

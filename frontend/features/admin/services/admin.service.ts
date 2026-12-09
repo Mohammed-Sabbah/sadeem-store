@@ -249,13 +249,13 @@ export const adminService = {
   async createDriver(payload: {
     name: string;
     phoneNumber: string;
-    email: string;
+
   }): Promise<{ success: boolean; message?: string }> {
     try {
       const res = await postRequest('/api/users/driver', {
         name: payload.name.trim(),
         phoneNumber: payload.phoneNumber.replace(/[\s-]/g, ''),
-        email: payload.email.trim(),
+
       });
       return { success: res.success, message: res.message };
     } catch (err: any) {

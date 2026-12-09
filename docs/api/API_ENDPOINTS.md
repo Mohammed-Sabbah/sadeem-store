@@ -7,15 +7,15 @@ Derived from route modules mounted in [`backend/app.js`](../../backend/app.js). 
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
 | GET | `/api/auth/me` | Authenticated | `getMe` | `authenticate` |
-| POST | `/api/auth/register` | Public | `register` | `registerLimiter`, `validateRegisterUser` |
-| POST | `/api/auth/register/seller` | Public | `registerSeller` | `registerLimiter`, seller user + store validators |
+| POST | `/api/auth/register` | Public | `register` | `registerLimiter`, `validateRegisterUser`; phone-only registration, sets `isPhoneVerified: false` & OTP cookie, or `409` `requiresVerification` + fresh SMS OTP if phone belongs to an unverified account |
+| POST | `/api/auth/register/seller` | Public | `registerSeller` | `registerLimiter`, seller + store validators; phone-only registration, sets `isPhoneVerified: false` & OTP cookie, or `409` `requiresVerification` + fresh SMS OTP if phone belongs to an unverified account |
 | POST | `/api/auth/verify-phone` | Public | `verifyPhone` | OTP validator, OTP limiter |
-| POST | `/api/auth/resend-verification` | Public | `resendVerification` | validator, OTP limiter |
-| POST | `/api/auth/login` | Public | `login` | auth limiter, login-account limiter, login validator |
+| POST | `/api/auth/resend-verification` | Public | `resendVerification` | `validateResendVerification` (Palestinian `phoneNumber`), OTP limiter; SMS-only |
+| POST | `/api/auth/login` | Public | `login` | auth + login-account limiters, login validator; unverified `inActive` accounts receive `403` `requiresVerification` + fresh SMS OTP |
 | POST | `/api/auth/logout` | Public | `logout` | No route validator |
 | POST | `/api/auth/refresh` | Refresh cookie | `refresh` | auth limiter, refresh validator |
 | POST | `/api/auth/change-password` | Authenticated | `changePassword` | auth limiter, auth, validator |
-| POST | `/api/auth/forgot-password` | Public | `forgotPassword` | OTP limiter, validator |
+| POST | `/api/auth/forgot-password` | Public | `forgotPassword` | OTP limiter, `validateForgotPassword` (Palestinian `phoneNumber`); sends OTP via SMS |
 | POST | `/api/auth/verify-otp` | Public | `verifyOtp` | OTP limiter, validator |
 | POST | `/api/auth/reset-password` | Public | `resetPassword` | OTP limiter, validator |
 

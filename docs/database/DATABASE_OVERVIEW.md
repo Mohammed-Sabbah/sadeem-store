@@ -6,7 +6,7 @@ MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly
 
 | Model | Important fields and constraints |
 |---|---|
-| `User` | `name`, unique normalized `phoneNumber`, optional unique sparse lowercase `email`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
+| `User` | `name`, unique normalized `phoneNumber`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
 | `Store` | unique `ownerId → User`, name/logo/description, embedded address, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
 | `Category` | title, unique indexed `slug`, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |
 | `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; timestamps and listing indexes |

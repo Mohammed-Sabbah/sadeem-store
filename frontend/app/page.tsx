@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
-import { MealsStrip, isDirectRestaurantMeal } from '@/components/home/MealsStrip';
+import { MealsStrip } from '@/components/home/MealsStrip';
 import { SectionWave } from '@/components/home/SectionWave';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { CuratedStores } from '@/components/home/CuratedStores';
@@ -32,8 +32,8 @@ export default function HomePage() {
         catalogService.getProducts(),
       ]);
 
-      if (cats.length > 0) setCategories(cats);
-      if (liveStores.length > 0) setStores(liveStores);
+      setCategories(cats);
+      setStores(liveStores);
 
       const sorted = [...items].sort(
         (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
@@ -58,8 +58,8 @@ export default function HomePage() {
     ])
       .then(([cats, liveStores, items]) => {
         if (!active) return;
-        if (cats.length > 0) setCategories(cats);
-        if (liveStores.length > 0) setStores(liveStores);
+        setCategories(cats);
+        setStores(liveStores);
         const sorted = [...items].sort(
           (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
         );
@@ -87,25 +87,17 @@ export default function HomePage() {
       <HeroSlider />
 
       {/* 2. IMAGE CATEGORIES (QUICK VISUAL NAVIGATION RIGHT BELOW HERO) */}
-      <CategoryStrip categories={categories} />
+      <CategoryStrip categories={categories} isLoading={isLoading} />
 
-      {/* 3. RESTAURANT MEALS FIRST SHOPPING BAND (WARM CREAM WITH SCALLOPED TOP) */}
-      {(isLoading || products.some(isDirectRestaurantMeal)) && (
-        <>
-          <SectionWave fill="#FAF5EE" circleSize={26} className="mt-4" />
-          <div className="w-full bg-[#FAF5EE] border-b border-[#EFE3D2] py-5 sm:py-7">
-            <MealsStrip products={products} isLoading={isLoading} />
-          </div>
-          <div className="h-5 sm:h-7" aria-hidden="true" />
-        </>
-      )}
+      {/* 3. FEATURED MEALS STRIP (FRONTEND STATIC PREVIEW) */}
+      <SectionWave fill="#FAF5EE" circleSize={26} className="mt-4" />
+      <div className="w-full bg-[#FAF5EE] border-b border-[#EFE3D2] py-5 sm:py-7">
+        <MealsStrip />
+      </div>
+      <div className="h-5 sm:h-7" aria-hidden="true" />
 
       {/* Top Edge: Small Side-by-Side Circles into Curated Products Section */}
-      <SectionWave
-        fill="#EDF3F6"
-        circleSize={26}
-        className={isLoading || products.some(isDirectRestaurantMeal) ? '' : 'mt-4'}
-      />
+      <SectionWave fill="#EDF3F6" circleSize={26} />
 
       {/* 3. CURATED PRODUCTS SECTION (Straight bottom edge) */}
       <div className="w-full bg-[#EDF3F6] border-b border-[#DCE6EC] py-6 sm:py-9">
@@ -183,14 +175,9 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5">
-              {(products.filter((p) => p.vendor?.storeType !== 'restaurant').length > 0
-                ? products.filter((p) => p.vendor?.storeType !== 'restaurant')
-                : products
-              )
-                .slice(0, 8)
-                .map((product) => (
-                  <ProductCard key={product.id} product={product} />
-                ))}
+              {products.slice(0, 8).map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
             </div>
           )}
         </section>

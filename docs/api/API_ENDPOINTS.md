@@ -109,6 +109,9 @@ Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controller
 | GET | `/api/cart/` | User | `getCart` | Auth + user role |
 | PATCH | `/api/cart/` | User | `changeCart` | `validateCartChange` |
 | POST | `/api/cart/import` | User | `importCart` | `validateCartImport` |
+| GET | `/api/wishlist/` | User | `getWishlist` | Auth + user role |
+| PATCH | `/api/wishlist/` | User | `changeWishlist` | `validateWishlistChange` |
+| POST | `/api/wishlist/import` | User | `importWishlist` | `validateWishlistImport` |
 | GET | `/api/wallet/` | User | `getWallet` | Auth + user role |
 | GET | `/api/transactions/user` | User | `getTransactions` | history query |
 | PATCH | `/api/transactions/:id/cancel` | User | `cancelTransaction` | Transaction ID |
@@ -121,7 +124,7 @@ Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controller
 | PATCH | `/api/withdrawals/:id/approve` | Admin | `approveWithdrawalRequest` | withdrawal action schema |
 | PATCH | `/api/withdrawals/:id/reject` | Admin | `rejectWithdrawalRequest` | withdrawal action schema |
 
-Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/cart.controller.js`](../../backend/controllers/cart.controller.js), [`walletRoutes.js`](../../backend/routes/walletRoutes.js), [`controllers/walletController.js`](../../backend/controllers/walletController.js), [`transactions.route.js`](../../backend/routes/transactions.route.js), [`controllers/transaction.controller.js`](../../backend/controllers/transaction.controller.js), [`deposit.route.js`](../../backend/routes/deposit.route.js), [`controllers/deposit.controller.js`](../../backend/controllers/deposit.controller.js), [`withdrawal.route.js`](../../backend/routes/withdrawal.route.js), [`controllers/withdrawal.controller.js`](../../backend/controllers/withdrawal.controller.js).
+Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/cart.controller.js`](../../backend/controllers/cart.controller.js), [`wishlist.route.js`](../../backend/routes/wishlist.route.js), [`controllers/wishlist.controller.js`](../../backend/controllers/wishlist.controller.js), [`walletRoutes.js`](../../backend/routes/walletRoutes.js), [`controllers/walletController.js`](../../backend/controllers/walletController.js), [`transactions.route.js`](../../backend/routes/transactions.route.js), [`controllers/transaction.controller.js`](../../backend/controllers/transaction.controller.js), [`deposit.route.js`](../../backend/routes/deposit.route.js), [`controllers/deposit.controller.js`](../../backend/controllers/deposit.controller.js), [`withdrawal.route.js`](../../backend/routes/withdrawal.route.js), [`controllers/withdrawal.controller.js`](../../backend/controllers/withdrawal.controller.js).
 
 ## Orders, delivery and admin settings
 

@@ -226,12 +226,6 @@ function StoreDetailInner({ id }: { id: string }) {
                   <h1 className="font-alexandria text-[19px] min-[801px]:text-[23px] font-bold text-[var(--brand-dark)] m-0 leading-[1.3]">
                     {store.name}
                   </h1>
-                  {store.storeType === 'restaurant' && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)] text-[var(--brand-primary-hover)] text-[11px] font-bold">
-                      <IconTruck size={12} aria-hidden="true" />
-                      <span>توصيل مباشر — بدون انتظار تجميع</span>
-                    </span>
-                  )}
                 </div>
 
                 {store.description && (

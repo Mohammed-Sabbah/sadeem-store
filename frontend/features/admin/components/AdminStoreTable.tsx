@@ -117,11 +117,6 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                       className="text-sm font-black text-brand-dark hover:text-brand-primary block text-right tracking-tight cursor-pointer transition-colors"
                     >
                       {store.name}
-                      {store.storeType === 'restaurant' && (
-                        <span className="mr-1.5 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-primary-soft text-brand-primary border border-brand-primary-border">
-                          مطعم مباشر
-                        </span>
-                      )}
                     </button>
                     {store.description && (
                       <p className="text-[11px] text-brand-muted truncate max-w-xs mt-0.5">

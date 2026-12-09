@@ -5,7 +5,6 @@ import Link from 'next/link';
 import type { AdminStoreItem } from '../types/admin.types';
 import {
   useAdminStoreBalanceQuery,
-  useAdminStoreMutations,
   useAdminStorePayoutMutation,
 } from '../queries/useAdminQueries';
 
@@ -34,12 +33,9 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
   const { data: balance = { pending: 0, available: 0 }, isLoading: isLoadingBalance } =
     useAdminStoreBalanceQuery(isOpen && store ? store._id : null);
   const payoutMutation = useAdminStorePayoutMutation();
-  const { toggleStoreType, isTogglingType } = useAdminStoreMutations();
-  const [overrideType, setOverrideType] = useState<'retail' | 'restaurant' | null>(null);
 
   const handleClose = () => {
     setConfirmAction(null);
-    setOverrideType(null);
     setPayoutAmount('');
     onClose();
   };
@@ -62,8 +58,6 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
   const isPending = store.approveStatus === 'pending';
   const isApproved = store.approveStatus === 'approved';
   const isActive = store.status === 'active';
-  const effectiveType = overrideType ?? (store.storeType || 'retail');
-  const isRestaurant = effectiveType === 'restaurant';
   const numericPayout = Number(payoutAmount);
   const canPay =
     isApproved &&
@@ -223,29 +217,6 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
             </p>
           </div>
         )}
-
-        {/* Store Activity Type Switch (Retail vs Direct-Delivery Restaurant) */}
-        <div className="rounded-xl border border-brand-border bg-brand-surface/50 p-3.5 flex items-center justify-between gap-3 text-xs">
-          <div>
-            <span className="font-black text-brand-dark block">نوع النشاط والتوصيل</span>
-            <span className="text-[11px] text-brand-muted">
-              {isRestaurant ? 'مطعم — توصيل مباشر للوجبات بدون تجميع' : 'متجر منتجات — توصيل عبر التجميع'}
-            </span>
-          </div>
-          <button
-            type="button"
-            disabled={isTogglingType}
-            onClick={async () => {
-              const res = await toggleStoreType(store._id);
-              if (res.success && res.data?.storeType) {
-                setOverrideType(res.data.storeType);
-              }
-            }}
-            className="h-8 px-3 rounded-lg border border-brand-primary-border bg-brand-primary-soft text-brand-primary hover:bg-brand-primary hover:text-white font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            {isTogglingType ? 'جارٍ التبديل...' : isRestaurant ? 'تحويل لمتجر عادي' : 'تفعيل كمطعم مباشر'}
-          </button>
-        </div>
 
         {/* Direct Link to Store Products */}
         <Link

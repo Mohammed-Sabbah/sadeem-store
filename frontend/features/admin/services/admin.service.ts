@@ -71,14 +71,6 @@ export const adminService = {
   /**
    * جلب رصيد متجر محدد وصرف دفعة أرباح للتاجر
    */
-  async toggleStoreType(storeId: string): Promise<{ success: boolean; message?: string; data?: AdminStoreItem }> {
-    try {
-      const res = await patchRequest<{ store?: AdminStoreItem }>(`/api/stores/${storeId}/type`, {});
-      return { success: res.success, message: res.message, data: res.data?.store };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر تغيير نوع المتجر' };
-    }
-  },
 
   async getStoreBalance(storeId: string): Promise<{ success: boolean; data: AdminBalanceSummary; message?: string }> {
     try {

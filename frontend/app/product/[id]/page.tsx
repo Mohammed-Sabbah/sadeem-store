@@ -476,11 +476,18 @@ function ProductDetailInner({ id }: { id: string }) {
       toastSuccess('تم نسخ رابط المنتج إلى الحافظة');
     }
   };
-
-  const handleWishlistToggle = () => {
+  const handleWishlistToggle = async () => {
     if (!product) return;
-    const added = toggleWishlist(product);
-    toastSuccess(added ? 'تم حفظ المنتج في المفضلة' : 'تمت الإزالة من المفضلة');
+    const res = await toggleWishlist(product);
+    if (!res.success) {
+      toastError(res.message || '\u062a\u0639\u0630\u0631 \u062a\u062d\u062f\u064a\u062b \u0627\u0644\u0645\u0641\u0636\u0644\u0629');
+      return;
+    }
+    toastSuccess(
+      res.added
+        ? '\u062a\u0645 \u062d\u0641\u0638 \u0627\u0644\u0645\u0646\u062a\u062c \u0641\u064a \u0627\u0644\u0645\u0641\u0636\u0644\u0629'
+        : '\u062a\u0645\u062a \u0627\u0644\u0625\u0632\u0627\u0644\u0629 \u0645\u0646 \u0627\u0644\u0645\u0641\u0636\u0644\u0629'
+    );
   };
 
   if (isLoading && !product) {

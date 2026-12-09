@@ -1,4 +1,4 @@
-import { formatCity, formatGovernorate } from '@/shared/lib/formatters';
+import { formatCity } from '@/shared/lib/formatters';
 import { getRequest } from '@/shared/lib/coreApi';
 import type { Product, Store } from '@/types';
 import { getAttributeKey, getAttributeDisplayName } from '@/shared/lib/attributeUtils';
@@ -8,7 +8,12 @@ export interface ApiCategory {
   title: string;
   slug: string;
   image?: string;
-  variantAttributes: { name: string; values: string[] }[];
+  variantAttributes: {
+    key?: string;
+    name: string;
+    type?: string;
+    values: string[];
+  }[];
 }
 
 export interface ApiVariant {
@@ -45,13 +50,17 @@ export interface ApiProduct {
     title: string;
     slug: string;
     icon?: string;
-    variantAttributes?: { name: string; values: string[] }[];
+    variantAttributes?: {
+      key?: string;
+      name: string;
+      type?: string;
+      values: string[];
+    }[];
   };
   storeId: string | {
     _id: string;
     name: string;
     logo?: string;
-    storeType?: 'retail' | 'restaurant';
     description?: string;
     address?: { governorate?: string; city?: string; detailedAddress?: string };
   };
@@ -64,19 +73,32 @@ export interface ApiProduct {
   createdAt?: string;
   ratingsAverage?: number;
   ratingsQuantity?: number;
+  price?: number;
+  minPrice?: number;
+  compareAtPrice?: number | null;
+  stock?: number;
+  totalStock?: number;
 }
 
 export interface ApiStore {
   _id: string;
   name: string;
   logo?: string;
-  storeType?: 'retail' | 'restaurant';
   description?: string;
   address?: { governorate?: string; city?: string; detailedAddress?: string };
   productsCount?: number;
   ordersCount?: number;
   categories?: Array<{ _id: string; title: string; slug?: string }>;
   createdAt?: string;
+}
+
+export interface ProductsPagination {
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+  hasNextPage: boolean;
+  hasPrevPage: boolean;
 }
 
 export interface CatalogProduct extends Product {
@@ -95,6 +117,7 @@ export interface CatalogStore extends Store {
 
 const DEFAULT_CATALOG_PRODUCT_IMAGE = '/placeholder_product.svg';
 const DEFAULT_CATALOG_STORE_IMAGE = '/canaan_store_fashion_cover.jpg';
+const DEFAULT_PRODUCTS_PAGE_LIMIT = 100;
 
 export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   if (!product || !product._id) return null;
@@ -112,16 +135,17 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     product.images?.find((img) => img && img.trim()) ||
     DEFAULT_CATALOG_PRODUCT_IMAGE;
 
+  const hasValidVariants = validVariants.length > 0;
   const fallbackVariant: ApiVariant = {
     _id: product._id,
-    price: (product as any).price || (product as any).minPrice || 0,
-    compareAtPrice: (product as any).compareAtPrice || null,
-    stock: (product as any).totalStock ?? (product as any).stock ?? 10,
+    price: Number(product.price ?? product.minPrice ?? 0),
+    compareAtPrice: product.compareAtPrice ?? null,
+    stock: Number(product.totalStock ?? product.stock ?? 0),
     attributes: {},
-    images: (product.images && product.images.length > 0) ? product.images : [resolvedImage],
+    images: product.images && product.images.length > 0 ? product.images : [resolvedImage],
   };
 
-  const variants = validVariants.length > 0 ? validVariants : [fallbackVariant];
+  const variants = hasValidVariants ? validVariants : [fallbackVariant];
   const available = variants.find((v) => (Number(v.stock) || 0) > 0) || variants[0];
 
   // 1. Build complete Gallery
@@ -154,7 +178,7 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
       v.attributes?.['color'] ||
       v.attributes?.['Color'] ||
       v.attributes?.['لون'];
-    const vImg = v.image || (v.images?.[0]);
+    const vImg = v.image || v.images?.[0];
     if (colorVal && vImg && !colorImageMap[colorVal]) {
       colorImageMap[colorVal] = vImg;
     }
@@ -164,7 +188,7 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   let definitions: { key?: string; name: string; values: string[] }[] = [];
 
   const category = typeof product.categoryId === 'object' ? product.categoryId : null;
-  const catVariantAttrs = (category as any)?.variantAttributes as { name: string; key?: string }[] | undefined;
+  const catVariantAttrs = category?.variantAttributes;
 
   const catAttrMap = new Map<string, { key: string; name: string }>();
   if (Array.isArray(catVariantAttrs)) {
@@ -238,15 +262,15 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   }
 
   const isSimple = definitions.length === 0;
-
   const store = typeof product.storeId === 'object' ? product.storeId : null;
 
   const cheapestAvailable =
     variants
       .filter((v) => (Number(v.stock) || 0) > 0 && Number(v.price) > 0)
       .sort((a, b) => Number(a.price) - Number(b.price))[0] || available;
-  const price = cheapestAvailable.price || (product as any).minPrice || 0;
-  const compareAtPrice = cheapestAvailable.compareAtPrice ?? available.compareAtPrice ?? (product as any).compareAtPrice ?? null;
+  const price = Number(cheapestAvailable.price || product.minPrice || 0);
+  const compareAtPrice =
+    cheapestAvailable.compareAtPrice ?? available.compareAtPrice ?? product.compareAtPrice ?? null;
 
   const originalPrice = compareAtPrice && compareAtPrice > price ? compareAtPrice : undefined;
   const discountAmount = originalPrice ? Math.round(originalPrice - price) : undefined;
@@ -266,25 +290,24 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
       name: product.isAnonymousVendor ? 'توريد مباشر عبر سَدِيم' : (store?.name || 'متجر محلي'),
       city: product.isAnonymousVendor ? 'المحافظة الوسطى' : formatCity(store?.address?.city),
       verified: true,
-      storeType: store?.storeType || 'retail',
     },
     category: category?.title || '',
     categoryId: category?._id || (typeof product.categoryId === 'string' ? product.categoryId : ''),
     categoryTitle: category?.title || '',
-    inStock: totalStock > 0 || variants.some((v) => (Number(v.stock) || 0) > 0),
+    inStock: hasValidVariants && (totalStock > 0 || variants.some((v) => (Number(v.stock) || 0) > 0)),
     stock: totalStock,
     description: product.description || '',
-    variantId: available._id,
+    variantId: hasValidVariants ? available._id : undefined,
     variantAttributes: available.attributes || {},
-    variants,
+    variants: hasValidVariants ? validVariants : [],
     variantDefinitions: definitions,
     colorImageMap,
     isSimple,
     isFeatured: Boolean(product.isFeatured),
     soldCount: Number(product.soldCount) || 0,
     isAnonymousVendor: Boolean(product.isAnonymousVendor),
-    rating: (product as any).ratingsAverage || 0,
-    reviewsCount: (product as any).ratingsQuantity || 0,
+    rating: Number(product.ratingsAverage) || 0,
+    reviewsCount: Number(product.ratingsQuantity) || 0,
     createdAt: product.createdAt,
   };
 }
@@ -302,8 +325,6 @@ function mapCatalogStore(store: ApiStore): CatalogStore {
     ordersCount: Number(store.ordersCount) || 0,
     categories: Array.isArray(store.categories) ? store.categories : [],
     createdAt: store.createdAt,
-    storeType: store.storeType || 'retail',
-    deliveryBadge: store.storeType === 'restaurant' ? 'توصيل مباشر' : 'توصيل 8 ₪',
   };
 }
 
@@ -316,13 +337,50 @@ async function requestData<T>(path: string): Promise<T> {
 }
 
 export const catalogService = {
-  async getProducts(params: { storeId?: string; categoryId?: string; excludeId?: string } = {}) {
-    const query = new URLSearchParams();
-    if (params.storeId) query.set('storeId', params.storeId);
-    if (params.categoryId) query.set('categoryId', params.categoryId);
-    const suffix = query.size > 0 ? `?${query.toString()}` : '';
-    const data = await requestData<{ products: ApiProduct[] }>(`/api/products${suffix}`);
-    return data.products
+  async getProducts(
+    params: {
+      storeId?: string;
+      categoryId?: string;
+      excludeId?: string;
+      page?: number;
+      limit?: number;
+    } = {}
+  ) {
+    const fetchPage = async (page: number, limit: number) => {
+      const query = new URLSearchParams();
+      if (params.storeId) query.set('storeId', params.storeId);
+      if (params.categoryId) query.set('categoryId', params.categoryId);
+      query.set('page', String(page));
+      query.set('limit', String(limit));
+      return requestData<{ products: ApiProduct[]; pagination?: ProductsPagination }>(
+        `/api/products?${query.toString()}`
+      );
+    };
+
+    const hasExplicitPagination = params.page !== undefined || params.limit !== undefined;
+    if (hasExplicitPagination) {
+      const pageData = await fetchPage(
+        params.page ?? 1,
+        params.limit ?? DEFAULT_PRODUCTS_PAGE_LIMIT
+      );
+      return pageData.products
+        .filter((product) => product._id !== params.excludeId)
+        .map(mapCatalogProduct)
+        .filter((product): product is CatalogProduct => product !== null);
+    }
+
+    const allRaw: ApiProduct[] = [];
+    let currentPage = 1;
+    let hasNext = true;
+
+    while (hasNext) {
+      const pageData = await fetchPage(currentPage, DEFAULT_PRODUCTS_PAGE_LIMIT);
+      allRaw.push(...pageData.products);
+      hasNext = Boolean(pageData.pagination?.hasNextPage) && pageData.products.length > 0;
+      currentPage += 1;
+    }
+
+    return allRaw
       .filter((product) => product._id !== params.excludeId)
       .map(mapCatalogProduct)
       .filter((product): product is CatalogProduct => product !== null);

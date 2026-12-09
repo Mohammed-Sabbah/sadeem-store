@@ -104,7 +104,6 @@ export default function AdminOrdersPage() {
         else if (hasPending) displayStatus = 'pending';
 
         const subtotal = groupOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-        const isDirectRestaurant = groupOrders.some((o) => o.storeId?.storeType === 'restaurant');
 
         return {
           groupId,
@@ -117,8 +116,7 @@ export default function AdminOrdersPage() {
           subtotal,
           status: displayStatus,
           canCancel: groupOrders.some((o) => o.status === 'pending'),
-          isDirectRestaurant,
-          canAssignFinal: allCollected || (isDirectRestaurant && hasPending),
+          canAssignFinal: allCollected,
           createdAt: first.createdAt,
         };
       })
@@ -366,7 +364,7 @@ export default function AdminOrdersPage() {
                         {formatMoney(group.subtotal)}
                       </strong>
 
-                      {!group.isDirectRestaurant && group.pendingOrderIds.length > 0 && (
+                      {group.pendingOrderIds.length > 0 && (
                         <button
                           type="button"
                           onClick={() => openAssignModal('collecting', group)}
@@ -382,7 +380,7 @@ export default function AdminOrdersPage() {
                           onClick={() => openAssignModal('final', group)}
                           className="h-9 px-3.5 rounded-lg bg-brand-trust hover:bg-brand-trust/90 text-white text-xs font-bold cursor-pointer transition-colors"
                         >
-                          {group.isDirectRestaurant ? 'تكليف توصيل مباشر للمطعم' : 'تكليف توصيل للزبون'}
+                          تكليف توصيل للزبون
                         </button>
                       )}
 

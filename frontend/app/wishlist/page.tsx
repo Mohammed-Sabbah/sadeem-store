@@ -17,13 +17,26 @@ import {
 
 export default function WishlistPage() {
   const { addToCart } = useCart();
-  const { items, removeFromWishlist, clearWishlist } = useWishlist();
-  const { success: toastSuccess, warning: toastWarning } = useToast();
+  const { items, status, error, removeFromWishlist, clearWishlist } = useWishlist();
+  const { success: toastSuccess, warning: toastWarning, error: toastError } = useToast();
 
-  const handleRemove = (productId: string) => {
+  const handleRemove = async (productId: string) => {
     const item = items.find((p) => p.id === productId);
-    removeFromWishlist(productId);
+    const res = await removeFromWishlist(productId);
+    if (!res.success) {
+      toastError(res.message || 'تعذر إزالة المنتج من المفضلة');
+      return;
+    }
     toastSuccess(`تمت إزالة "${item ? item.title.substring(0, 22) : ''}..." من المفضلة`);
+  };
+
+  const handleClear = async () => {
+    const res = await clearWishlist();
+    if (!res.success) {
+      toastError(res.message || 'تعذر إفراغ المفضلة');
+      return;
+    }
+    toastSuccess('تم إفراغ المفضلة بنجاح');
   };
 
   const handleAddAllToCart = async () => {
@@ -66,13 +79,43 @@ export default function WishlistPage() {
           </div>
 
           {items.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={clearWishlist}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={status === 'saving'}
+              onClick={() => void handleClear()}
+            >
               إفراغ المفضلة
             </Button>
           )}
         </header>
 
-        {items.length > 0 ? (
+        {error && (
+          <div
+            role="alert"
+            className="px-4 py-3 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-xs font-bold"
+          >
+            {error}
+          </div>
+        )}
+
+        {status === 'loading' && items.length === 0 ? (
+          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+            {[1, 2, 3, 4].map((n) => (
+              <div
+                key={n}
+                className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+                aria-hidden="true"
+              >
+                <div className="aspect-square bg-[#E5EAEE]" />
+                <div className="p-3 space-y-2">
+                  <div className="h-4 w-3/4 bg-[#E5EAEE] rounded" />
+                  <div className="h-4 w-1/3 bg-[#E5EAEE] rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : items.length > 0 ? (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-4 rounded-[var(--radius-card)] bg-[var(--brand-surface)] border border-[var(--brand-border)] gap-3 shadow-[var(--shadow-subtle)]">
               <span className="text-xs sm:text-[13px] text-[var(--brand-muted)] font-medium">
@@ -96,7 +139,7 @@ export default function WishlistPage() {
                   key={product.id}
                   product={product}
                   isWishlistPage={true}
-                  onRemoveFromWishlist={handleRemove}
+                  onRemoveFromWishlist={(productId) => void handleRemove(productId)}
                 />
               ))}
             </div>

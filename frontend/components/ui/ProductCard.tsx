@@ -157,16 +157,22 @@ export function ProductCard({
       setIsAdding(false);
     }
   };
-
-  const handleToggleWish = (e: React.MouseEvent) => {
+  const handleToggleWish = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (isWishlistPage && onRemoveFromWishlist) {
       onRemoveFromWishlist(product.id);
-    } else {
-      const added = toggleWishlist(product);
-      success(added ? 'أضيف إلى المفضلة' : 'أزيل من المفضلة', product.title);
+      return;
     }
+    const res = await toggleWishlist(product);
+    if (!res.success) {
+      error(res.message || '\u062a\u0639\u0630\u0631 \u062a\u062d\u062f\u064a\u062b \u0627\u0644\u0645\u0641\u0636\u0644\u0629');
+      return;
+    }
+    success(
+      res.added ? '\u0623\u0636\u064a\u0641 \u0625\u0644\u0649 \u0627\u0644\u0645\u0641\u0636\u0644\u0629' : '\u0623\u0632\u064a\u0644 \u0645\u0646 \u0627\u0644\u0645\u0641\u0636\u0644\u0629',
+      product.title
+    );
   };
 
   const activeWish = isWishlistPage ? true : isWished;

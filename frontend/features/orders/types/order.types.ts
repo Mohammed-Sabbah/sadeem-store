@@ -18,7 +18,7 @@ export interface BackendStoreRef {
   _id: string;
   name: string;
   logo?: string | null;
-  storeType?: 'retail' | 'restaurant';
+
 }
 
 export interface BackendUserRef {

@@ -72,7 +72,6 @@ export default function MerchantJoinPage() {
   const currentCities = getCitiesForGovernorate(selectedGovernorate || 'central');
 
   const storeNameValue = watch('storeName');
-  const storeTypeValue = watch('storeType');
   const categoryIdValue = watch('category');
   const governorateValue = watch('governorate');
   const cityIdValue = watch('city');
@@ -431,58 +430,6 @@ export default function MerchantJoinPage() {
                     </div>
 
                     {/* Store Activity & Delivery Type */}
-                    <div>
-                      <span className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
-                        طبيعة المتجر وطريقة التوصيل
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <label
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
-                            storeTypeValue !== 'restaurant'
-                              ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)]'
-                              : 'bg-white border-[var(--brand-border)] hover:border-[var(--brand-primary)]/50'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            value="retail"
-                            {...register('storeType')}
-                            className="mt-0.5 accent-[var(--brand-primary)]"
-                          />
-                          <div>
-                            <strong className="text-xs font-extrabold text-[var(--brand-dark)] block">
-                              متجر منتجات عام
-                            </strong>
-                            <span className="text-[11px] text-[var(--brand-muted)]">
-                              يُوصل عبر تجميع الطلبيات في المحافظة
-                            </span>
-                          </div>
-                        </label>
-
-                        <label
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
-                            storeTypeValue === 'restaurant'
-                              ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)]'
-                              : 'bg-white border-[var(--brand-border)] hover:border-[var(--brand-primary)]/50'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            value="restaurant"
-                            {...register('storeType')}
-                            className="mt-0.5 accent-[var(--brand-primary)]"
-                          />
-                          <div>
-                            <strong className="text-xs font-extrabold text-[var(--brand-dark)] block">
-                              مطعم أو مأكولات ساخنة
-                            </strong>
-                            <span className="text-[11px] text-[var(--brand-muted)]">
-                              يظهر في قسم المطاعم بتوصيل مباشر بدون انتظار
-                            </span>
-                          </div>
-                        </label>
-                      </div>
-                    </div>
 
                     {/* Map & Address Picker Frame */}
                     <section

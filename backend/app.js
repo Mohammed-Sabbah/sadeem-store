@@ -130,6 +130,7 @@ app.use('/api/delivery', deliveryRoutes);
 app.use('/api/hubs', hubRoutes);
 app.use('/api/admin', commissionRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
+app.use('/api/wishlist', require('./routes/wishlist.route'));
 
 app.use(notFound);
 app.use(errorHandler);

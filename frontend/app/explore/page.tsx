@@ -27,15 +27,8 @@ import {
   IconZap,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
+import { useStoreTaxonomy } from '@/features/store/hooks/useStoreTaxonomy';
 
-const CITIES = [
-  'الكل',
-  'دير البلح',
-  'النصيرات',
-  'الزوايدة',
-  'المغازي',
-  'البريج',
-];
 
 type ProductSortOption = 'featured' | 'newest' | 'low' | 'high' | 'discount';
 type StoreSortOption = 'featured' | 'products' | 'newest';
@@ -67,14 +60,12 @@ function ExploreContent() {
   const urlTab = searchParams.get('tab') === 'stores' ? 'stores' : 'products';
   const urlQuery = searchParams.get('q') || '';
   const urlCategory = searchParams.get('category');
-  const urlStoreType = searchParams.get('type') === 'restaurant' ? 'restaurant' : 'all';
 
   const [prevParamsKey, setPrevParamsKey] = useState(paramsKey);
   const [activeTab, setActiveTab] = useState<'products' | 'stores'>(urlTab);
   const [searchQuery, setSearchQuery] = useState<string>(urlQuery);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(urlCategory);
   const [selectedCity, setSelectedCity] = useState<string>('الكل');
-  const [selectedStoreType, setSelectedStoreType] = useState<'all' | 'restaurant'>(urlStoreType);
   const [productSort, setProductSort] = useState<ProductSortOption>('featured');
   const [storeSort, setStoreSort] = useState<StoreSortOption>('featured');
   const [onlyDeals, setOnlyDeals] = useState<boolean>(false);
@@ -86,7 +77,6 @@ function ExploreContent() {
     setActiveTab(urlTab);
     setSearchQuery(urlQuery);
     setSelectedCategory(urlCategory);
-    setSelectedStoreType(urlStoreType);
   }
 
   const [stores, setStores] = useState<CatalogStore[]>([]);
@@ -94,6 +84,23 @@ function ExploreContent() {
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const { deliveryGovernorates } = useStoreTaxonomy();
+
+  const cityOptions = useMemo(() => {
+    const names = new Set<string>(['\u0627\u0644\u0643\u0644']);
+    deliveryGovernorates.forEach((gov) => {
+      gov.cities.forEach((c) => {
+        if (c.name && c.name.trim()) names.add(c.name.trim());
+      });
+    });
+    stores.forEach((st) => {
+      if (st.city && st.city.trim()) names.add(st.city.trim());
+    });
+    products.forEach((pr) => {
+      if (pr.vendor?.city && pr.vendor.city.trim()) names.add(pr.vendor.city.trim());
+    });
+    return Array.from(names);
+  }, [deliveryGovernorates, stores, products]);
 
   useEffect(() => {
     let active = true;
@@ -125,7 +132,6 @@ function ExploreContent() {
   const filteredStores = useMemo(() => {
     return stores
       .filter((store) => {
-        const matchesType = selectedStoreType === 'all' || store.storeType === 'restaurant';
         const matchesCity =
           selectedCity === 'الكل' || (store.city || '').includes(selectedCity);
         const matchesSearch =
@@ -136,7 +142,7 @@ function ExploreContent() {
           (store.categories || []).some((cat) =>
             cat.title.toLowerCase().includes(qLower)
           );
-        return matchesType && matchesCity && matchesSearch;
+        return matchesCity && matchesSearch;
       })
       .sort((a, b) => {
         if (storeSort === 'products') {
@@ -152,7 +158,7 @@ function ExploreContent() {
         const scoreB = (b.ordersCount || 0) * 2 + (b.productsCount || 0);
         return scoreB - scoreA;
       });
-  }, [stores, selectedStoreType, selectedCity, qLower, storeSort]);
+  }, [stores, selectedCity, qLower, storeSort]);
 
   const filteredProducts = useMemo(() => {
     return products
@@ -170,11 +176,9 @@ function ExploreContent() {
           p.title.toLowerCase().includes(qLower) ||
           (p.vendor?.name || '').toLowerCase().includes(qLower) ||
           (p.categoryTitle || p.category || '').toLowerCase().includes(qLower);
-        const matchesMealType = selectedStoreType !== 'restaurant' || p.vendor?.storeType === 'restaurant';
         const matchesDeals = !onlyDeals || getDiscountPercent(p) > 0;
         const matchesStock = !onlyInStock || (p.inStock && p.stock > 0);
         return (
-          matchesMealType &&
           matchesCategory &&
           matchesCity &&
           matchesSearch &&
@@ -200,7 +204,6 @@ function ExploreContent() {
       });
   }, [
     products,
-    selectedStoreType,
     selectedCategory,
     selectedCity,
     qLower,
@@ -233,7 +236,6 @@ function ExploreContent() {
     setSearchQuery('');
     setSelectedCategory(null);
     setSelectedCity('الكل');
-    setSelectedStoreType('all');
     setProductSort('featured');
     setStoreSort('featured');
     setOnlyDeals(false);
@@ -355,23 +357,9 @@ function ExploreContent() {
               <>
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedStoreType((prev) => (prev === 'restaurant' ? 'all' : 'restaurant'))
-                  }
-                  className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
-                    selectedStoreType === 'restaurant'
-                      ? 'bg-[var(--brand-primary)] text-white border-[var(--brand-primary)]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
-                  }`}
-                >
-                  <IconZap size={12} aria-hidden="true" />
-                  <span>وجبات المطاعم</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setSelectedCategory(null)}
                   className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
-                    !selectedCategory && selectedStoreType === 'all'
+                    !selectedCategory
                       ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
                       : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
                   }`}
@@ -399,21 +387,7 @@ function ExploreContent() {
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedStoreType((prev) => (prev === 'restaurant' ? 'all' : 'restaurant'))
-                  }
-                  className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
-                    selectedStoreType === 'restaurant'
-                      ? 'bg-[var(--brand-primary)] text-white border-[var(--brand-primary)]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
-                  }`}
-                >
-                  <IconZap size={12} aria-hidden="true" />
-                  <span>مطاعم توصيل مباشر</span>
-                </button>
-                {CITIES.map((city) => {
+                {cityOptions.map((city) => {
                 const isActive = selectedCity === city;
                 return (
                   <button
@@ -773,7 +747,7 @@ function ExploreContent() {
               المدينة / المنطقة
             </h3>
             <div className="flex flex-wrap gap-2">
-              {CITIES.map((city) => {
+              {cityOptions.map((city) => {
                 const active = selectedCity === city;
                 return (
                   <button

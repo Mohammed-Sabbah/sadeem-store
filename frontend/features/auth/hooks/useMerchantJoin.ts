@@ -37,7 +37,6 @@ export function useMerchantJoin() {
       password: '',
       confirmPassword: '',
       storeName: '',
-      storeType: 'retail',
       category: '',
       governorate: 'central',
       city: 'deir_albalah',

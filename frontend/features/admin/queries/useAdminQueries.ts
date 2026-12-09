@@ -279,21 +279,6 @@ export function useAdminStoreMutations() {
     },
   });
 
-  const toggleTypeMutation = useMutation({
-    mutationFn: (storeId: string) => adminService.toggleStoreType(storeId),
-    onSuccess: (res) => {
-      if (res.success) {
-        toast.success('تم تحديث تصنيف المتجر بنجاح');
-        queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
-      } else {
-        toast.error(res.message || 'تعذر تحديث تصنيف المتجر');
-      }
-    },
-    onError: () => {
-      toast.error('حدث خطأ أثناء تحديث تصنيف المتجر');
-    },
-  });
-
   const toggleStatusMutation = useMutation({
     mutationFn: (storeId: string) => adminService.toggleStoreStatus(storeId),
     onSuccess: (res) => {
@@ -316,8 +301,6 @@ export function useAdminStoreMutations() {
     isRejecting: rejectMutation.isPending,
     toggleStoreStatus: toggleStatusMutation.mutate,
     isToggling: toggleStatusMutation.isPending,
-    toggleStoreType: toggleTypeMutation.mutateAsync,
-    isTogglingType: toggleTypeMutation.isPending,
   };
 }
 

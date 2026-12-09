@@ -16,47 +16,8 @@ interface CuratedStoresProps {
   isLoading?: boolean;
 }
 
-const FALLBACK_STORES: CatalogStore[] = [
-  {
-    id: 'nuseirat-press',
-    name: 'معاصر النصيرات الحديثة',
-    city: 'النصيرات',
-    address: 'النصيرات — شارع السوق',
-    desc: 'مؤونة ريفية وزيت زيتون رومي معمر',
-    description: 'مؤونة ريفية وزيت زيتون رومي معمر في خوابي فخار',
-    image: '/canaan_store_olive_1788865126935.jpg',
-    verified: true,
-    rating: 5.0,
-    ordersCount: 64,
-  } as CatalogStore,
-  {
-    id: 'oasis-energy',
-    name: 'واحة الطاقة والبدائل',
-    city: 'دير البلح',
-    address: 'دير البلح — شارع النخيل',
-    desc: 'راوترات ومحطات طاقة ليثيوم',
-    description: 'راوترات 4G متنقلة ومحطات طاقة ليثيوم وبطاريات',
-    image: '/canaan_store_energy_1788865153153.jpg',
-    verified: true,
-    rating: 4.9,
-    ordersCount: 82,
-  } as CatalogStore,
-  {
-    id: 'canaan-pottery',
-    name: 'خزفيات وحرف سَدِيم التراثية',
-    city: 'المغازي',
-    address: 'المغازي — حارة الحرفيين',
-    desc: 'خزفيات وأوانٍ فخارية وحجرية تراثية',
-    description: 'خزفيات وأوانٍ فخارية وحجرية تراثية أصيلة',
-    image: '/canaan_store_pottery_1788865183231.jpg',
-    verified: true,
-    rating: 4.8,
-    ordersCount: 44,
-  } as CatalogStore,
-];
-
 export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresProps) {
-  const displayStores = stores.length > 0 ? stores.slice(0, 4) : FALLBACK_STORES;
+  const displayStores = stores.slice(0, 4);
 
   return (
     <section
@@ -95,6 +56,12 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
               </div>
             </div>
           ))}
+        </div>
+      ) : displayStores.length === 0 ? (
+        <div className="py-10 px-5 text-center bg-white rounded-[16px] border border-[var(--brand-border)]">
+          <p className="text-sm font-bold text-[var(--brand-dark)] m-0">
+            لا توجد متاجر متوفرة حالياً
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">

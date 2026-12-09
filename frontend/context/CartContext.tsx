@@ -171,22 +171,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart: CartContextType['addToCart'] = async (product, quantity = 1, color, size, id = product.variantId) => {
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000) return { success: false, message: 'الكمية غير صالحة' };
-    const existingItems = current.current.items;
-    if (existingItems.length > 0) {
-      const incomingIsRestaurant = product.vendor?.storeType === 'restaurant';
-      const existingHasRestaurant = existingItems.some((item) => item.product.vendor?.storeType === 'restaurant');
-      if (incomingIsRestaurant || existingHasRestaurant) {
-        const hasDifferentStore = existingItems.some(
-          (item) => item.product.vendor?.id && item.product.vendor.id !== product.vendor?.id
-        );
-        if (hasDifferentStore) {
-          return {
-            success: false,
-            message: 'طلبات المطاعم تُوصل مباشرة ولا يمكن دمجها مع متاجر أخرى في نفس السلة. أتمم الطلب الحالي أو فرّغ السلة أولاً.',
-          };
-        }
-      }
-    }
     if (owner && (!id || !/^[a-f\d]{24}$/i.test(id))) return { success: false, message: 'اختر خيارات الصنف من صفحة المنتج أولًا' };
     return change({ action: 'add', variantId: id, quantity, price: product.price }, (items) => {
       const found = items.some((item) => sameItem(item, product.id, id, color, size));

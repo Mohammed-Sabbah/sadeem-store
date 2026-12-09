@@ -34,7 +34,7 @@ export interface AdminStoreItem {
   _id: string;
   name: string;
   logo?: string;
-  storeType?: 'retail' | 'restaurant';
+
   description?: string;
   address?: {
     governorate?: string;

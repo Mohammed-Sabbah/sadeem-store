@@ -87,19 +87,19 @@ async function getPublicProducts(req, res, next) {
 
         const [products, total] = await Promise.all([
             Product.find(filter)
-            .populate({
-                path: 'categoryId',
-                select: 'title slug variantAttributes',
-                match: { isActive: true },
-            })
-            .populate({
-                path: 'storeId',
-                select: 'name logo storeType address status approveStatus isDeleted',
-                match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
-            })
-            .sort({ createdAt: -1, _id: -1 })
-            .skip((page - 1) * limit)
-            .limit(limit),
+                .populate({
+                    path: 'categoryId',
+                    select: 'title slug variantAttributes',
+                    match: { isActive: true },
+                })
+                .populate({
+                    path: 'storeId',
+                    select: 'name logo storeType address status approveStatus isDeleted',
+                    match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
+                })
+                .sort({ createdAt: -1, _id: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
             Product.countDocuments(filter),
         ]);
         return success(res, 200, {
@@ -211,10 +211,8 @@ async function getAdminProductById(req, res, next) {
 async function createProduct(req, res, next) {
     let productCreated = false;
     try {
-        const { title, description, price, compareAtPrice, stock, variants } = req.body || {}
-        const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
-        const { title, description, price, stock, variants } = req.body || {}
-        const category = await productService.reserveActiveCategory(req.body.categoryId);
+        const { title, description, price, compareAtPrice, stock, variants, categoryId } = req.body || {}
+        const category = await productService.reserveActiveCategory(categoryId);
         if (!category) {
             await cleanupUploadedProductImages(req);
             return error(res, 400, 'Select an active category');
@@ -228,11 +226,11 @@ async function createProduct(req, res, next) {
                 return error(res, 400, 'At least one product image is required');
             }
 
-        const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
+            const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
 
-        const submittedVariants = hasCustomizedVariants
-            ? variants
-            : [getDefaultVariant(price, stock, images[0], compareAtPrice)];
+            const submittedVariants = hasCustomizedVariants
+                ? variants
+                : [getDefaultVariant(price, stock, images[0], compareAtPrice)];
 
             const { variantsToCreate, err } = prepareProductVariants(
                 submittedVariants,

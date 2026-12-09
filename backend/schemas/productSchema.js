@@ -164,7 +164,6 @@ const validateCreateProduct = [
         .toFloat()
         .custom(isMoneyAmount)
         .withMessage('Price must have at most two decimal places'),
-        .toFloat(),
     body('compareAtPrice')
         .optional({ nullable: true })
         .isFloat({ min: 0.01 })

@@ -2,14 +2,47 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Product } from '@/types';
+import type { Product } from '@/types';
+import type { CatalogProduct } from '@/features/catalog/catalog.service';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
+import { useToast } from '@/components/ui/toast';
+import { Badge } from '@/components/ui/badge';
+import {
+  IconHeart,
+  IconShoppingBag,
+  IconStar,
+  IconChevronLeft,
+} from '@/components/ui/icons';
 
 interface ProductCardProps {
-  product: Product;
+  product: Product | CatalogProduct;
   isWishlistPage?: boolean;
   showWishlist?: boolean;
   onRemoveFromWishlist?: (productId: string) => void;
+}
+
+const SWATCH_HEX_MAP: Record<string, string> = {
+  زيتوني: '#565A33',
+  طيني: '#A65F3C',
+  أسود: '#1E1F29',
+  رمادي: '#717481',
+  أبيض: '#FFFFFF',
+  رملي: '#D6C6B2',
+  بيج: '#E6DCCB',
+  بني: '#6E4730',
+  كحلي: '#1F2A44',
+  أزرق: '#2563EB',
+  أخضر: '#15803D',
+  أحمر: '#B91C1C',
+  وردي: '#DB2777',
+  بنفسجي: '#7253E8',
+  عسلي: '#B8621B',
+  ذهبي: '#B08D57',
+};
+
+function isCatalogProduct(product: Product | CatalogProduct): product is CatalogProduct {
+  return 'variants' in product && Array.isArray(product.variants);
 }
 
 export function ProductCard({
@@ -18,15 +51,111 @@ export function ProductCard({
   showWishlist = true,
   onRemoveFromWishlist,
 }: ProductCardProps) {
-  const { addToCart } = useCart();
-  const [cartMessage, setCartMessage] = useState('');
-  const [isWished, setIsWished] = useState(isWishlistPage);
+  const { addToCart, openQuickCart } = useCart();
+  const { isWished: checkIsWished, toggleWishlist } = useWishlist();
+  const { success, error } = useToast();
+  const isWished = checkIsWished(product.id);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [activeColor, setActiveColor] = useState<string | null>(null);
+
+  const catalogProduct = isCatalogProduct(product) ? product : null;
+  const availableVariants = catalogProduct
+    ? catalogProduct.variants.filter((v) => (Number(v.stock) || 0) > 0)
+    : [];
+  const hasOptions = catalogProduct
+    ? !catalogProduct.isSimple && catalogProduct.variants.length > 0
+    : false;
+  const optionCount =
+    availableVariants.length > 0
+      ? availableVariants.length
+      : catalogProduct?.variants.length ?? 0;
+
+  // Determine lowest priced available variant cleanly
+  const minAvailableVariant =
+    availableVariants
+      .filter((v) => Number(v.price) > 0)
+      .sort((a, b) => Number(a.price) - Number(b.price))[0] ||
+    catalogProduct?.variants[0] ||
+    null;
+
+  const priceSet = new Set(
+    availableVariants.map((v) => v.price).filter((p) => Number.isFinite(p) && p > 0)
+  );
+  const priceVaries = hasOptions && priceSet.size > 1;
+  const displayPrice =
+    priceSet.size > 0 ? Math.min(...priceSet) : product.price;
+
+  const compareAtPrice =
+    minAvailableVariant?.compareAtPrice ?? product.originalPrice ?? null;
+  const hasDiscount =
+    typeof compareAtPrice === 'number' &&
+    compareAtPrice > displayPrice &&
+    displayPrice > 0;
+  const discountPercent = hasDiscount
+    ? Math.round(((compareAtPrice - displayPrice) / compareAtPrice) * 100)
+    : 0;
+
+  const optionsLabel =
+    optionCount === 1
+      ? 'خيار واحد'
+      : optionCount === 2
+      ? 'خياران متاحان'
+      : `${optionCount} خيارات متاحة`;
+
+  const hasRating =
+    typeof product.rating === 'number' &&
+    Number.isFinite(product.rating) &&
+    product.rating > 0 &&
+    (product.reviewsCount ?? 0) > 0;
+
+  const totalStock = catalogProduct?.stock ?? (product.inStock ? 99 : 0);
+  const isLowStock = product.inStock && totalStock > 0 && totalStock <= 5;
+
+  const colorEntries = catalogProduct
+    ? Object.entries(catalogProduct.colorImageMap || {})
+    : [];
+  const gallery =
+    catalogProduct?.gallery || product.gallery || [];
+  const baseImage =
+    (product.image && product.image.trim()) || '/placeholder_product.svg';
+  const secondaryImage =
+    gallery.find((src) => src && src !== baseImage) || null;
+  const activeColorImage =
+    activeColor && catalogProduct?.colorImageMap?.[activeColor]
+      ? catalogProduct.colorImageMap[activeColor]
+      : null;
+
+  const displayImage =
+    activeColorImage ||
+    (isHovered && secondaryImage ? secondaryImage : baseImage);
 
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const result = await addToCart(product, 1, undefined, undefined, product.variantId);
-    setCartMessage(result.success ? 'تمت الإضافة للسلة' : result.message || 'تعذر حفظ السلة');
+    if (!product.inStock || isAdding) return;
+
+    setIsAdding(true);
+    try {
+      const result = await addToCart(
+        product,
+        1,
+        undefined,
+        undefined,
+        product.variantId
+      );
+      if (result.success) {
+        success('أضيف إلى السلة', product.title, {
+          label: 'عرض السلة',
+          onClick: () => openQuickCart(),
+        });
+      } else {
+        error(result.message || 'تعذر حفظ السلة');
+      }
+    } finally {
+      setIsAdding(false);
+    }
   };
 
   const handleToggleWish = (e: React.MouseEvent) => {
@@ -35,125 +164,258 @@ export function ProductCard({
     if (isWishlistPage && onRemoveFromWishlist) {
       onRemoveFromWishlist(product.id);
     } else {
-      setIsWished((prev) => !prev);
+      const added = toggleWishlist(product);
+      success(added ? 'أضيف إلى المفضلة' : 'أزيل من المفضلة', product.title);
     }
   };
 
   const activeWish = isWishlistPage ? true : isWished;
+  const productHref = `/product/${product.id}`;
 
   return (
-    <article className="group relative bg-white border border-brand-border-subtle hover:border-brand-primary/40 rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex flex-col text-right">
-      {cartMessage && <p role="status" className="px-3 text-xs text-brand-primary">{cartMessage}</p>}
-      <Link href={`/product/${product.id}`} className="no-underline text-inherit flex flex-col flex-1">
-        {/* Thumbnail Stage */}
-        <div className="relative aspect-square w-full overflow-hidden bg-brand-surface flex items-center justify-center">
-          {product.discountAmount && (
-            <span className="absolute top-2.5 right-2.5 z-10 bg-brand-primary text-white text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 rounded-full shadow-sm select-none">
-              وفر {product.discountAmount} ₪
-            </span>
+    <article
+      className="group min-w-0 bg-brand-surface border border-brand-border rounded-card overflow-hidden flex flex-col text-right transition-all duration-200 hover:border-brand-primary-border hover:shadow-card"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {/* Thumbnail Stage (1:1 aspect ratio) */}
+      <div className="relative aspect-square shrink-0 w-full overflow-hidden bg-brand-surface-alt">
+        <Link
+          href={productHref}
+          className="block w-full h-full focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:-outline-offset-2"
+          aria-label={`تفاصيل ${product.title}`}
+        >
+          {!imgFailed ? (
+            <img
+              className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+              src={displayImage}
+              alt={product.title}
+              width={400}
+              height={400}
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center p-4 text-center text-xs text-brand-muted">
+              الصورة غير متوفرة
+            </div>
           )}
+        </Link>
 
-          {showWishlist && (
-            <button
-              type="button"
-              className="absolute top-2.5 left-2.5 z-10 w-8 h-8 rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/60 flex items-center justify-center shadow-sm transition-transform hover:scale-105 active:scale-95"
-              title={isWishlistPage ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
-              onClick={handleToggleWish}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill={activeWish ? 'var(--brand-primary)' : 'none'}
-                stroke={activeWish ? 'var(--brand-primary)' : 'currentColor'}
-                strokeWidth="2"
-                className={activeWish ? 'text-brand-primary' : 'text-brand-muted'}
-              >
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-            </button>
+        {/* Out-of-stock overlay */}
+        {!product.inStock && (
+          <div className="absolute inset-0 bg-brand-surface/65 flex items-center justify-center pointer-events-none">
+            <Badge variant="neutral" size="sm" className="bg-brand-surface shadow-subtle">
+              نفد المخزون
+            </Badge>
+          </div>
+        )}
+
+        {/* Top-Start Badges Stack: Discount + Featured */}
+        <div className="absolute top-2 start-2 z-10 flex flex-col items-start gap-1 max-w-[calc(100%-56px)] pointer-events-none">
+          {hasDiscount && discountPercent > 0 && (
+            <Badge variant="discount" shape="chip" size="sm" className="font-extrabold">
+              خصم {discountPercent}%
+            </Badge>
           )}
-
-          <img
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-            src={(product.image && product.image.trim()) || '/placeholder_product.svg'}
-            alt={product.title}
-            loading="lazy"
-          />
+          {product.isFeatured && !hasDiscount && (
+            <Badge variant="primary" shape="chip" size="sm">
+              الأكثر طلباً
+            </Badge>
+          )}
         </div>
 
-        {/* Product Details */}
-        <div className="p-3 flex flex-col flex-1 gap-1.5">
-          {/* Vendor Row */}
-          <div className="flex items-center gap-1.5 text-[11px] text-brand-muted font-medium">
-            {product.isAnonymousVendor ? (
-              <span className="text-brand-trust font-extrabold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-brand-trust inline-block" />
-                <span>توريد مباشر وموثق عبر سَدِيم</span>
+        {/* Option Count Chip (for products with multiple variants) */}
+        {hasOptions && product.inStock && optionCount > 0 && (
+          <Badge
+            variant="primary"
+            shape="chip"
+            size="sm"
+            className="absolute bottom-2 start-2 z-10 max-w-[calc(100%-24px)] truncate pointer-events-none"
+          >
+            {optionsLabel}
+          </Badge>
+        )}
+
+        {/* Wishlist Toggle (44x44 touch target) */}
+        {showWishlist && (
+          <button
+            type="button"
+            className="absolute top-1 end-1 z-10 w-[44px] h-[44px] grid place-items-center bg-transparent border-0 cursor-pointer group/fav"
+            aria-label={
+              isWishlistPage
+                ? `إزالة ${product.title} من المفضلة`
+                : `${activeWish ? 'إزالة' : 'إضافة'} ${product.title} ${activeWish ? 'من' : 'إلى'} المفضلة`
+            }
+            aria-pressed={activeWish}
+            onClick={handleToggleWish}
+          >
+            <span
+              className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+                activeWish
+                  ? 'bg-brand-rose-soft border-brand-rose text-brand-rose'
+                  : 'bg-brand-surface border-brand-border text-brand-muted group-hover/fav:text-brand-rose group-hover/fav:border-brand-rose-border'
+              }`}
+            >
+              <IconHeart size={16} filled={activeWish} aria-hidden="true" />
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* Product Body */}
+      <div className="p-2.5 min-[801px]:p-3 flex flex-col flex-1 min-w-0 gap-1">
+        {/* Title */}
+        <h3 className="m-0 font-almarai text-[13px] min-[801px]:text-[14px] font-bold leading-[1.6] text-brand-dark">
+          <Link
+            href={productHref}
+            title={product.title}
+            className="block truncate min-[801px]:whitespace-normal min-[801px]:line-clamp-2 min-[801px]:min-h-[3.2em] text-inherit hover:text-brand-primary transition-colors no-underline"
+          >
+            {product.title}
+          </Link>
+        </h3>
+
+        {/* Store / Vendor Row */}
+        <p
+          className="m-0 text-[11px] leading-[1.6] text-brand-muted truncate"
+          title={
+            product.isAnonymousVendor
+              ? 'توريد مباشر عبر سَدِيم'
+              : product.vendor?.name
+          }
+        >
+          {product.isAnonymousVendor ? (
+            <span className="text-brand-trust font-bold">
+              توريد مباشر عبر سَدِيم
+            </span>
+          ) : (
+            <span>
+              {product.vendor?.name || 'متجر محلي'}
+              {product.vendor?.city ? ` · ${product.vendor.city}` : ''}
+            </span>
+          )}
+        </p>
+
+        {/* Color Swatches Preview (when product has >= 2 colors) */}
+        {colorEntries.length > 1 && (
+          <div className="flex items-center gap-1.5 pt-0.5 min-h-[20px]">
+            {colorEntries.slice(0, 4).map(([colorName]) => {
+              const hex = SWATCH_HEX_MAP[colorName] || '#9CA3AF';
+              const isSelected = activeColor === colorName;
+              return (
+                <button
+                  key={colorName}
+                  type="button"
+                  title={colorName}
+                  aria-label={`معاينة لون ${colorName}`}
+                  aria-pressed={isSelected}
+                  onMouseEnter={() => {
+                    setImgFailed(false);
+                    setActiveColor(colorName);
+                  }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setImgFailed(false);
+                    setActiveColor((prev) =>
+                      prev === colorName ? null : colorName
+                    );
+                  }}
+                  style={{ backgroundColor: hex }}
+                  className={`w-3.5 h-3.5 rounded-full border transition-transform cursor-pointer p-0 ${
+                    isSelected
+                      ? 'ring-2 ring-brand-primary ring-offset-1 border-brand-primary scale-110'
+                      : 'border-brand-border hover:scale-110'
+                  }`}
+                />
+              );
+            })}
+            {colorEntries.length > 4 && (
+              <span className="text-[10px] text-brand-muted font-bold">
+                +{colorEntries.length - 4}
               </span>
-            ) : (
-              <>
-                <span>{product.vendor?.name || 'متجر معتمد'}</span>
-                <span>•</span>
-                <span>{product.vendor?.city || 'المحافظة الوسطى'}</span>
-                {Boolean(product.vendor?.verified) && (
-                  <span className="text-brand-trust inline-flex items-center" title="متجر معتمد وموثق">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </span>
-                )}
-              </>
+            )}
+          </div>
+        )}
+
+        {/* Fixed-Height Positive Signal Row (Rating -> Low Stock -> Featured -> Category) */}
+        <div className="h-[22px] min-h-[22px] flex items-center text-[11px] leading-[1.6] whitespace-nowrap truncate">
+          {hasRating ? (
+            <span
+              className="inline-flex items-center gap-1 text-brand-muted"
+              aria-label={`التقييم ${product.rating?.toFixed(1)} من 5، من ${product.reviewsCount} مراجعة`}
+            >
+              <IconStar size={12} className="text-brand-primary" aria-hidden="true" />
+              <bdi className="font-bold text-brand-dark tabular-nums">
+                {product.rating?.toFixed(1)}
+              </bdi>
+              <span className="tabular-nums">(<bdi>{product.reviewsCount}</bdi>)</span>
+            </span>
+          ) : isLowStock ? (
+            <span className="text-brand-warning font-bold">
+              متبقٍ {totalStock} فقط
+            </span>
+          ) : product.isFeatured ? (
+            <span className="text-brand-primary-hover font-bold">
+              اختيار سَدِيم المميّز
+            </span>
+          ) : product.category ? (
+            <span className="text-brand-subtle truncate">{product.category}</span>
+          ) : null}
+        </div>
+
+        {/* Buy Area: Price + Touch-Safe Action */}
+        <div className="mt-auto pt-1.5 flex items-center justify-between flex-wrap gap-1.5">
+          <div className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5 gap-y-0">
+            {priceVaries && (
+              <span className="text-[10px] text-brand-muted font-medium">من</span>
+            )}
+            <strong className="text-[15px] min-[360px]:text-[17px] leading-[1.4] font-extrabold text-brand-dark tabular-nums whitespace-nowrap">
+              <bdi>{displayPrice.toLocaleString('en-US')} ₪</bdi>
+            </strong>
+            {hasDiscount && compareAtPrice && (
+              <del
+                className="text-[11px] leading-[1.4] text-brand-muted tabular-nums whitespace-nowrap"
+                aria-label={`السعر السابق ${compareAtPrice} شيكل`}
+              >
+                <bdi>{compareAtPrice.toLocaleString('en-US')} ₪</bdi>
+              </del>
             )}
           </div>
 
-          {/* Product Title */}
-          <h3
-            className="text-xs sm:text-sm font-bold text-brand-dark line-clamp-2 min-h-[2.8em] leading-snug group-hover:text-brand-primary transition-colors m-0"
-            title={product.title}
-          >
-            {product.title}
-          </h3>
-
-          {/* Rating Row */}
-          {product.rating !== undefined && (
-            <div className="flex items-center gap-1 text-[11px] text-brand-muted">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="#B08D57" stroke="#B08D57" strokeWidth="1">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-              </svg>
-              <span className="font-bold text-brand-dark">{product.rating ?? '4.9'}</span>
-              <span>({product.reviewsCount || 38} طلب موثق)</span>
-            </div>
-          )}
-
-          {/* Footer Row: Price & Add CTA */}
-          <div className="mt-auto pt-2 flex items-center justify-between border-t border-brand-border-subtle/50">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-sm sm:text-base font-extrabold text-brand-primary">
-                {product.price} <span className="text-xs font-bold mr-0.5">₪</span>
-              </span>
-              {product.originalPrice && (
-                <span className="text-[11px] text-brand-subtle line-through">
-                  {product.originalPrice} ₪
-                </span>
-              )}
-            </div>
-
+          {!product.inStock ? (
             <button
               type="button"
-              disabled={!product.inStock}
-              className="w-8 h-8 rounded-lg bg-brand-primary-soft text-brand-primary border border-brand-primary/20 hover:bg-brand-primary hover:text-white flex items-center justify-center transition-colors active:scale-95 shadow-sm"
-              onClick={handleAddToCart}
-              title={product.inStock ? 'إضافة للسلة' : 'نفد المخزون'}
+              disabled
+              className="shrink-0 min-h-[44px] px-3 rounded-btn border border-brand-border bg-brand-bg text-brand-muted text-xs font-bold cursor-not-allowed"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
+              نفد
             </button>
-          </div>
+          ) : hasOptions ? (
+            <Link
+              href={productHref}
+              aria-label={`عرض خيارات ${product.title}`}
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-brand-primary-border bg-brand-primary-soft hover:bg-brand-primary text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] sm:text-xs font-bold transition-colors no-underline"
+            >
+              <span>عرض</span>
+              <IconChevronLeft size={15} className="shrink-0" aria-hidden="true" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled={isAdding}
+              onClick={handleAddToCart}
+              aria-label={`أضف للسلة: ${product.title}`}
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-brand-primary-border bg-brand-primary-soft hover:bg-brand-primary active:bg-brand-primary-hover text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] sm:text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <IconShoppingBag size={15} className="shrink-0" aria-hidden="true" />
+              <span>أضف</span>
+            </button>
+          )}
         </div>
-      </Link>
+      </div>
     </article>
   );
 }

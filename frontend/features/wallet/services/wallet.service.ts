@@ -44,7 +44,7 @@ export const walletService = {
       const qs = query.toString() ? `?${query.toString()}` : '';
 
       const res = await getRequest<{ transactions: UserWalletTransaction[]; total: number }>(
-        `/api/wallet/user/transactions${qs}`
+        `/api/transactions/user${qs}`
       );
       if (res.success && res.data) {
         return {
@@ -130,7 +130,7 @@ export const walletService = {
   ): Promise<{ success: boolean; message?: string }> {
     try {
       const res = await patchRequest(
-        `/api/wallet/transactions/${transactionId}/cancel`,
+        `/api/transactions/${transactionId}/cancel`,
         {},
         {
           headers: {

@@ -8,7 +8,7 @@ const validateCategory = (partial = false) => [
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Category data must be an object');
         }
-        const allowedFields = ['title', 'variantAttributes'];
+        const allowedFields = ['title', 'image', 'variantAttributes'];
         if (partial) allowedFields.push('isActive');
         if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
             throw new Error('Category contains unsupported fields');
@@ -31,6 +31,15 @@ const validateCategory = (partial = false) => [
         .withMessage('Category title must be between 2 and 100 characters')
         .custom((title) => Boolean(slugify(title)))
         .withMessage('Category title must produce a non-empty slug'),
+
+    body('image')
+        .optional({ values: 'falsy' })
+        .isString()
+        .withMessage('Category image must be a string URL or path')
+        .bail()
+        .trim()
+        .isLength({ max: 500 })
+        .withMessage('Category image path must be at most 500 characters'),
 
     body('isActive')
         .if((_, { req }) => partial && req.body && req.body.isActive !== undefined)

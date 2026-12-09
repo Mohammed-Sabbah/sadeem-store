@@ -34,7 +34,6 @@ export function useRegister() {
   });
 
   const onSubmit = async (data: RegisterFormValues) => {
-    // We send name, email, password to backend cleanly
     const res = await authService.register({
       name: data.name,
       phoneNumber: data.phoneNumber,
@@ -43,14 +42,19 @@ export function useRegister() {
     });
 
     if (!res.success) {
-      setError('root', { message: res.message || 'تعذر إنشاء الحساب' });
+      const rawMsg = res.message || '';
+      const friendlyMsg = rawMsg.toLowerCase().includes('email')
+        ? 'عذراً، البريد الإلكتروني مسجل بالفعل'
+        : rawMsg.toLowerCase().includes('phone')
+        ? 'عذراً، رقم الجوال مسجل بالفعل'
+        : rawMsg || 'تعذر إنشاء الحساب';
+      setError('root', { message: friendlyMsg });
       return;
     }
 
     if (res.data?.user) {
       try {
         localStorage.removeItem('sadeem_last_order');
-        // Guest cart is automatically and safely migrated to user cart by CartProvider
       } catch {}
       setSessionUser(res.data.user);
       router.push(redirectUrl);

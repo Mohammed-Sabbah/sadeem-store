@@ -1,5 +1,17 @@
 import type { AdminStoreItem } from '../types/admin.types';
 
+/** Extract numeric available balance from legacy numeric or { pending, available } object format. */
+export function readStoreAvailableBalance(balance: AdminStoreItem['balance']): number {
+  if (typeof balance === 'number') return Number.isFinite(balance) ? balance : 0;
+  return Number(balance?.available || 0);
+}
+
+/** Extract numeric pending balance from { pending, available } object format. */
+export function readStorePendingBalance(balance: AdminStoreItem['balance']): number {
+  if (typeof balance === 'number') return 0;
+  return Number(balance?.pending || 0);
+}
+
 export type AdminStoreTab = 'approved' | 'pending' | 'rejected' | 'all';
 
 export interface AdminStoreFilterState {

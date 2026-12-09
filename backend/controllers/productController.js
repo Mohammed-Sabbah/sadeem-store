@@ -94,7 +94,7 @@ async function getPublicProducts(req, res, next) {
             })
             .populate({
                 path: 'storeId',
-                select: 'name logo address status approveStatus isDeleted',
+                select: 'name logo storeType address status approveStatus isDeleted',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             })
             .sort({ createdAt: -1, _id: -1 })
@@ -136,7 +136,7 @@ async function getPublicProduct(req, res, next) {
             })
             .populate({
                 path: 'storeId',
-                select: 'name logo address status approveStatus isDeleted ownerId',
+                select: 'name logo storeType address status approveStatus isDeleted ownerId',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             });
 
@@ -211,6 +211,8 @@ async function getAdminProductById(req, res, next) {
 async function createProduct(req, res, next) {
     let productCreated = false;
     try {
+        const { title, description, price, compareAtPrice, stock, variants } = req.body || {}
+        const category = await Category.findOne({ _id: req.body.categoryId, isActive: true });
         const { title, description, price, stock, variants } = req.body || {}
         const category = await productService.reserveActiveCategory(req.body.categoryId);
         if (!category) {
@@ -226,10 +228,11 @@ async function createProduct(req, res, next) {
                 return error(res, 400, 'At least one product image is required');
             }
 
-            const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
-            const submittedVariants = hasCustomizedVariants
-                ? variants
-                : [getDefaultVariant(price, stock, images[0])];
+        const hasCustomizedVariants = Array.isArray(variants) && variants.length > 0;
+
+        const submittedVariants = hasCustomizedVariants
+            ? variants
+            : [getDefaultVariant(price, stock, images[0], compareAtPrice)];
 
             const { variantsToCreate, err } = prepareProductVariants(
                 submittedVariants,

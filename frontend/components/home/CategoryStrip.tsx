@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
+import { IconChevronLeft } from '@/components/ui/icons';
 import type { ApiCategory } from '@/features/catalog/catalog.service';
 
 interface CategoryStripProps {
@@ -10,98 +11,51 @@ interface CategoryStripProps {
   onSelect?: (categoryId: string | null) => void;
 }
 
-function getCategoryIcon(title: string, slug?: string) {
+const DEFAULT_CATEGORY_FALLBACK_IMAGE = '/images/carousel/medium-photo.png';
+
+export function resolveCategoryImage(title: string, slug?: string, explicitImage?: string): string {
+  if (explicitImage && explicitImage.trim()) {
+    return explicitImage.trim();
+  }
+
   const text = `${title} ${slug || ''}`.toLowerCase();
 
   if (text.includes('طاقة') || text.includes('شمس') || text.includes('بطار') || text.includes('solar') || text.includes('energy')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-      </svg>
-    );
+    return '/images/seed/power-station.png';
   }
-
-  if (text.includes('مؤونة') || text.includes('زيت') || text.includes('غذاء') || text.includes('طعام') || text.includes('بلدي') || text.includes('food')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 3h6M10 3v2c-2 1-3 3-3 6 0 5 3 8 5 8s5-3 5-8c0-3-1-5-3-6V3" />
-        <path d="M7 8c-2 0-3 1.5-3 3.5S5.5 15 7 15" />
-        <path d="M17 8c2 0 3 1.5 3 3.5S18.5 15 17 15" />
-      </svg>
-    );
+  if (text.includes('شاحن') || text.includes('الكترون') || text.includes('إلكترون') || text.includes('تقن') || text.includes('باور')) {
+    return '/images/seed/powerbank.webp';
   }
-
+  if (text.includes('مؤونة') || text.includes('زيت') || text.includes('غذاء') || text.includes('طعام') || text.includes('بلدي') || text.includes('تمور') || text.includes('food')) {
+    return '/images/seed/olive-oil.png';
+  }
   if (text.includes('راوتر') || text.includes('شبك') || text.includes('نت') || text.includes('انترنت') || text.includes('network') || text.includes('wifi')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 12.55a11 11 0 0 1 14.08 0" />
-        <path d="M1.42 9a16 16 0 0 1 21.16 0" />
-        <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-        <line x1="12" y1="20" x2="12.01" y2="20" />
-      </svg>
-    );
+    return '/canaan_router_4g_1788788459540.jpg';
   }
-
-  if (text.includes('منزل') || text.includes('تجهيز') || text.includes('بيت') || text.includes('home')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z" />
-        <polyline points="9 21 9 12 15 12 15 21" />
-      </svg>
-    );
+  if (text.includes('منزل') || text.includes('تجهيز') || text.includes('بيت') || text.includes('إنارة') || text.includes('home')) {
+    return '/images/seed/lantern.webp';
   }
-
-  if (text.includes('عناية') || text.includes('نظافة') || text.includes('تجميل') || text.includes('عطر') || text.includes('care') || text.includes('beauty')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-      </svg>
-    );
+  if (text.includes('عناية') || text.includes('نظافة') || text.includes('تجميل') || text.includes('عطر') || text.includes('زعتر') || text.includes('care') || text.includes('beauty')) {
+    return '/canaan_zaatar_heritage_1788788500386.jpg';
   }
-
-  if (text.includes('حرف') || text.includes('فخار') || text.includes('يدوي') || text.includes('craft')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 3h8M9 3v3c0 2-2 3.5-2 6 0 4 2.5 7 5 7s5-3 5-7c0-2.5-2-4-2-6V3" />
-        <line x1="10" y1="22" x2="14" y2="22" />
-      </svg>
-    );
+  if (text.includes('حرف') || text.includes('فخار') || text.includes('يدوي') || text.includes('خزف') || text.includes('أواني') || text.includes('craft')) {
+    return '/images/seed/platter.webp';
   }
-
   if (text.includes('أزياء') || text.includes('ملابس') || text.includes('قماش') || text.includes('fashion') || text.includes('clothes')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
-      </svg>
-    );
+    return '/images/seed/hoodie-olive.png';
   }
 
-  if (text.includes('حذاء') || text.includes('أحذية') || text.includes('shoes')) {
-    return (
-      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 18h20v-3a4 4 0 0 0-4-4h-5l-3-4H4a2 2 0 0 0-2 2v9z" />
-        <circle cx="7" cy="18" r="2" />
-        <circle cx="17" cy="18" r="2" />
-      </svg>
-    );
-  }
-
-  // Fallback: Cosmic Diamond
-  return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2L2 12l10 10 10-10L12 2z" />
-    </svg>
-  );
+  return DEFAULT_CATEGORY_FALLBACK_IMAGE;
 }
 
-const DEFAULT_CATEGORIES = [
-  { _id: 'cat_energy', title: 'طاقة وبدائل', slug: 'energy' },
-  { _id: 'cat_food', title: 'مؤونة بلدية', slug: 'food' },
-  { _id: 'cat_network', title: 'راوترات وشبكات', slug: 'network' },
-  { _id: 'cat_home', title: 'تجهيز منزلي', slug: 'home' },
-  { _id: 'cat_care', title: 'عناية ونظافة', slug: 'care' },
-  { _id: 'cat_crafts', title: 'حرف وفخار', slug: 'crafts' },
-  { _id: 'cat_fashion', title: 'أزياء ومستلزمات', slug: 'fashion' },
+const DEFAULT_CATEGORIES: ApiCategory[] = [
+  { _id: 'cat_energy', title: 'طاقة وبدائل', slug: 'energy', image: '/images/seed/power-station.png', variantAttributes: [] },
+  { _id: 'cat_food', title: 'مؤونة بلدية', slug: 'food', image: '/images/seed/olive-oil.png', variantAttributes: [] },
+  { _id: 'cat_network', title: 'راوترات وشبكات', slug: 'network', image: '/canaan_router_4g_1788788459540.jpg', variantAttributes: [] },
+  { _id: 'cat_home', title: 'تجهيز منزلي', slug: 'home', image: '/images/seed/lantern.webp', variantAttributes: [] },
+  { _id: 'cat_care', title: 'عناية ونظافة', slug: 'care', image: '/canaan_zaatar_heritage_1788788500386.jpg', variantAttributes: [] },
+  { _id: 'cat_crafts', title: 'حرف وفخار', slug: 'crafts', image: '/images/seed/platter.webp', variantAttributes: [] },
+  { _id: 'cat_fashion', title: 'أزياء ومستلزمات', slug: 'fashion', image: '/images/seed/hoodie-olive.png', variantAttributes: [] },
 ];
 
 export function CategoryStrip({
@@ -110,58 +64,96 @@ export function CategoryStrip({
   onSelect,
 }: CategoryStripProps) {
   const displayCategories = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   return (
-    <section className="max-w-[1240px] mx-auto px-4 pt-4 pb-2 w-full font-almarai" aria-labelledby="cat-head">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-base md:text-lg font-extrabold text-brand-dark flex items-center gap-2" id="cat-head">
-          <span className="w-1 h-4 rounded-full bg-brand-primary" />
-          <span>التصنيفات المعتمدة</span>
+    <section
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-3 min-[801px]:pt-5 pb-4 w-full font-almarai"
+      aria-labelledby="cat-head"
+    >
+      <div className="flex items-center justify-between gap-3 mb-3.5">
+        <h2
+          id="cat-head"
+          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-[var(--brand-dark)] leading-[1.5] m-0"
+        >
+          تصفّح حسب التصنيف
         </h2>
+        <Link
+          href="/explore"
+          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary)] hover:underline underline-offset-4 whitespace-nowrap no-underline"
+        >
+          <span>جميع الأقسام</span>
+          <IconChevronLeft size={16} aria-hidden="true" />
+        </Link>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex min-[801px]:grid min-[801px]:grid-cols-[repeat(auto-fit,minmax(126px,1fr))] gap-3.5 min-[801px]:gap-5 overflow-x-auto min-[801px]:overflow-visible scrollbar-none py-2 snap-x snap-proximity">
         {onSelect && (
           <button
             type="button"
             onClick={() => onSelect(null)}
-            className={`flex items-center gap-2 px-3 py-2 rounded-xl border shadow-xs transition-all shrink-0 font-almarai ${
-              selectedCategoryId === null
-                ? 'bg-brand-primary text-white border-brand-primary shadow-sm'
-                : 'bg-brand-surface text-brand-dark border-brand-border hover:border-brand-primary/50'
-            }`}
             aria-pressed={selectedCategoryId === null}
+            className="flex flex-col items-center gap-2 min-w-[96px] w-[26vw] max-w-[110px] min-[801px]:w-auto min-[801px]:max-w-none shrink-0 snap-start text-center bg-transparent border-0 p-1 cursor-pointer group"
           >
-            <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-              selectedCategoryId === null ? 'bg-white/20 text-white' : 'bg-[var(--brand-bg)] text-brand-dark'
-            }`}>
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-              </svg>
+            <span
+              className={`relative w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] overflow-hidden bg-white transition-all duration-200 shadow-[var(--shadow-subtle)] p-2 flex items-center justify-center ${
+                selectedCategoryId === null
+                  ? 'ring-2 ring-[var(--brand-primary)] ring-offset-2 ring-offset-[var(--brand-bg)] border border-[var(--brand-primary)]'
+                  : 'border border-[var(--brand-border)] group-hover:border-[var(--brand-primary)] group-hover:-translate-y-0.5'
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo/mark-light.png"
+                alt="كل الأقسام"
+                className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+              />
             </span>
-            <span className="text-xs font-extrabold whitespace-nowrap">الكل</span>
+            <span
+              className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
+                selectedCategoryId === null
+                  ? 'font-extrabold text-[var(--brand-primary)]'
+                  : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)]'
+              }`}
+            >
+              الكل
+            </span>
           </button>
         )}
 
         {displayCategories.map((cat) => {
           const isSelected = selectedCategoryId === cat._id;
-          const content = (
+          const imgSrc = failedImages[cat._id]
+            ? DEFAULT_CATEGORY_FALLBACK_IMAGE
+            : resolveCategoryImage(cat.title, cat.slug, cat.image);
+
+          const inner = (
             <>
               <span
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                className={`relative block w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] overflow-hidden bg-white transition-all duration-200 shadow-[var(--shadow-subtle)] ${
                   isSelected
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[var(--brand-bg)] text-brand-dark group-hover:text-brand-primary group-hover:bg-[var(--brand-primary-soft)]'
+                    ? 'ring-2 ring-[var(--brand-primary)] ring-offset-2 ring-offset-[var(--brand-bg)] border border-[var(--brand-primary)]'
+                    : 'border border-[var(--brand-border)] group-hover:border-[var(--brand-primary)] group-hover:-translate-y-0.5'
                 }`}
               >
-                {getCategoryIcon(cat.title, cat.slug)}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imgSrc}
+                  alt={cat.title}
+                  loading="lazy"
+                  onError={() =>
+                    setFailedImages((prev) => ({ ...prev, [cat._id]: true }))
+                  }
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
               </span>
-              <span className={`text-xs font-extrabold whitespace-nowrap transition-colors ${
-                isSelected ? 'text-white' : 'text-brand-dark group-hover:text-brand-primary'
-              }`}>
+              <span
+                className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
+                  isSelected
+                    ? 'font-extrabold text-[var(--brand-primary)]'
+                    : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)]'
+                }`}
+              >
                 {cat.title}
               </span>
             </>
@@ -173,14 +165,11 @@ export function CategoryStrip({
                 key={cat._id}
                 type="button"
                 onClick={() => onSelect(isSelected ? null : cat._id)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl border shadow-xs transition-all shrink-0 group font-almarai ${
-                  isSelected
-                    ? 'bg-brand-primary text-white border-brand-primary shadow-sm'
-                    : 'bg-brand-surface text-brand-dark border-brand-border hover:border-brand-primary/50'
-                }`}
                 aria-pressed={isSelected}
+                title={cat.title}
+                className="flex flex-col items-center gap-2 min-w-[96px] w-[26vw] max-w-[110px] min-[801px]:w-auto min-[801px]:max-w-none shrink-0 snap-start text-center bg-transparent border-0 p-1 cursor-pointer group"
               >
-                {content}
+                {inner}
               </button>
             );
           }
@@ -188,11 +177,11 @@ export function CategoryStrip({
           return (
             <Link
               key={cat._id}
-              href="/explore"
-              className="flex items-center gap-2 px-3 py-2 rounded-xl border border-brand-border bg-brand-surface hover:border-brand-primary/50 shadow-xs transition-all shrink-0 group font-almarai"
-              title={`قسم ${cat.title}`}
+              href={`/explore?category=${encodeURIComponent(cat._id)}`}
+              title={cat.title}
+              className="flex flex-col items-center gap-2 min-w-[96px] w-[26vw] max-w-[110px] min-[801px]:w-auto min-[801px]:max-w-none shrink-0 snap-start text-center no-underline group p-1"
             >
-              {content}
+              {inner}
             </Link>
           );
         })}

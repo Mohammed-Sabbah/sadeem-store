@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { SITE_BRAND } from '@/config/siteConfig';
 import type { StoreProfile } from '../types/merchant.types';
 
 interface MerchantGatekeeperProps {
@@ -83,7 +84,7 @@ export default function MerchantGatekeeper({
             <div>
               <span className="text-brand-muted block mb-0.5">نقطة الـ GPS:</span>
               <span className="text-brand-dark font-mono font-medium text-[11px] bg-white px-2 py-0.5 rounded border border-brand-border inline-block">
-                {store.address?.coordinates ? `${store.address.coordinates.lat.toFixed(4)}, ${store.address.coordinates.lng.toFixed(4)}` : 'معتمدة'}
+                {store.address?.coordinates ? `${store.address.coordinates.lat.toFixed(4)}, ${store.address.coordinates.lng.toFixed(4)}` : 'مسجلة'}
               </span>
             </div>
           </div>
@@ -114,7 +115,7 @@ export default function MerchantGatekeeper({
               <div className="flex-1">
                 <div className="text-xs font-black text-brand-dark">2. مطابقة نقطة الاستلام مع مسارات المندوبين</div>
                 <div className="text-[11px] text-brand-muted leading-relaxed">
-                  يقوم فريق العمليات بمطابقة عنوان المحل لجدولة استلام الطرود الموحدة بتسعيرة الـ 8 شيكل الثابتة.
+                  يراجع فريق الإدارة عنوان المتجر لتجهيز مسارات استلام الطلبيات من المتجر.
                 </div>
               </div>
             </div>
@@ -137,7 +138,15 @@ export default function MerchantGatekeeper({
         {/* Actions & Support */}
         <div className="pt-6 border-t border-brand-border/60 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-brand-muted">
-            تحتاج مساعدة أو استعجال المطابقة؟ تواصل مع فريق العمليات: <strong className="text-brand-dark">0599-000-000</strong>
+            تحتاج مساعدة أو متابعة الطلب؟{' '}
+            <a
+              href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(`مرحباً فريق سَدِيم، أرجو متابعة تفعيل متجري: ${store.name}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-brand-primary hover:underline"
+            >
+              تواصل مع الإدارة عبر واتساب
+            </a>
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -155,7 +164,7 @@ export default function MerchantGatekeeper({
                 className="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover transition-colors shadow-2xs cursor-pointer"
                 title="خاص بالمطورين والمدققين لاختبار اللوحة فوراً"
               >
-                ⚡ اعتماد تجريبي فوري (Dev Mode)
+                اعتماد تجريبي فوري (وضع التطوير)
               </button>
             )}
           </div>

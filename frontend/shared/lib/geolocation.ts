@@ -61,7 +61,7 @@ export const GAZA_REGIONS_CLIENT = {
     status: 'closed' as const,
     center: { lat: 31.505, lng: 34.463 },
     cities: [
-      { id: 'riman', name: 'الرمال وتل الهوا', center: { lat: 31.512, lng: 34.445 } },
+      { id: 'rimal', name: 'الرمال وتل الهوا', center: { lat: 31.512, lng: 34.445 } },
       { id: 'shujaeyya', name: 'الشجاعية والدرج والتفاح', center: { lat: 31.505, lng: 34.480 } },
       { id: 'zaytoun', name: 'الزيتون والصبرة', center: { lat: 31.495, lng: 34.460 } },
       { id: 'sheikh_radwan', name: 'الشيخ رضوان والنصر', center: { lat: 31.525, lng: 34.465 } },
@@ -227,4 +227,59 @@ export function getCurrentGpsPosition(): Promise<MatchedLocation> {
  */
 export function getGoogleMapsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+}
+
+
+/**
+ * تحويل الأرقام العربية/الفارسية إلى أرقام إنجليزية قياسية
+ */
+export function normalizePhoneDigits(value: string): string {
+  return value
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .trim();
+}
+
+/**
+ * مطابقة معرف أو اسم المحافظة والمدينة مع القيم الرسمية المعتمدة في الخادم
+ */
+export function resolveRegionAndCity(
+  regionOrName?: string,
+  cityOrName?: string
+): {
+  regionId: string;
+  regionName: string;
+  cityId: string;
+  cityName: string;
+  defaultCenter: Coordinates;
+} {
+  const allRegions = Object.values(GAZA_REGIONS_CLIENT);
+  const cleanRegion = (regionOrName || '').trim();
+  const cleanCity = (cityOrName || '').trim();
+
+  let matchedRegion = allRegions.find(
+    (r) => r.id === cleanRegion || r.name === cleanRegion
+  );
+
+  if (!matchedRegion && cleanCity) {
+    matchedRegion = allRegions.find((r) =>
+      r.cities.some((c) => c.id === cleanCity || c.name === cleanCity)
+    );
+  }
+
+  if (!matchedRegion) {
+    matchedRegion = GAZA_REGIONS_CLIENT.central;
+  }
+
+  const matchedCity =
+    matchedRegion.cities.find((c) => c.id === cleanCity || c.name === cleanCity) ||
+    matchedRegion.cities[0];
+
+  return {
+    regionId: matchedRegion.id,
+    regionName: matchedRegion.name,
+    cityId: matchedCity.id,
+    cityName: matchedCity.name,
+    defaultCenter: matchedCity.center,
+  };
 }

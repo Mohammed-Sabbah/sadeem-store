@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminHeader } from './AdminHeader';
+import { BrandLoader } from '@/components/ui/BrandLoader';
 
 export interface AdminShellProps {
   children: React.ReactNode;
@@ -36,12 +37,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
 
   // Loading state
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-brand-bg text-center font-almarai">
-        <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin mb-3" />
-        <p className="text-xs font-bold text-brand-muted">جارٍ التحقق من صلاحيات إدارة سَدِيم...</p>
-      </div>
-    );
+    return <BrandLoader fullScreen label="جارٍ التحقق من صلاحيات الإدارة..." />;
   }
 
   // Unauthorized access (not admin)

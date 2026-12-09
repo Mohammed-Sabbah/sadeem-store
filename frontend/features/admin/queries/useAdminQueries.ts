@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { adminService } from '../services/admin.service';
 import { getProductTotalStock } from '../utils/productAdminFilters';
+import { readStoreAvailableBalance, readStorePendingBalance } from '../utils/storeFilters';
 import type { AdminOverviewMetrics, AdminStoreItem, AdminWalletTransactionItem } from '../types/admin.types';
 
 export const ADMIN_QUERY_KEYS = {
@@ -13,6 +14,11 @@ export const ADMIN_QUERY_KEYS = {
   categories: ['admin', 'categories'] as const,
   walletTransactions: (params?: any) => ['admin', 'wallet', 'transactions', params] as const,
   walletPending: ['admin', 'wallet', 'pending'] as const,
+  storeBalance: (id: string) => ['admin', 'store-balance', id] as const,
+  orders: ['admin', 'orders'] as const,
+  deliveries: ['admin', 'deliveries'] as const,
+  drivers: ['admin', 'drivers'] as const,
+  customers: ['admin', 'customers'] as const,
 };
 
 export function useAdminStoresQuery() {
@@ -114,55 +120,127 @@ export function useAdminWalletPendingCountQuery(options?: {
   });
 }
 
+
+
 export function useAdminOverviewQuery() {
   const storesQuery = useAdminStoresQuery();
   const productsQuery = useAdminProductsQuery();
   const categoriesQuery = useAdminCategoriesQuery();
   const walletPendingQuery = useAdminWalletPendingCountQuery();
 
+  const ordersQuery = useQuery({
+    queryKey: ADMIN_QUERY_KEYS.orders,
+    queryFn: () => adminService.getAdminOrders({ limit: 100 }),
+    staleTime: 20_000,
+  });
+
+  const deliveriesQuery = useQuery({
+    queryKey: ADMIN_QUERY_KEYS.deliveries,
+    queryFn: () => adminService.getDeliveryTasks(),
+    staleTime: 20_000,
+  });
+
+  const driversQuery = useQuery({
+    queryKey: ADMIN_QUERY_KEYS.drivers,
+    queryFn: () => adminService.getUsers({ role: 'driver', limit: 100 }),
+    staleTime: 30_000,
+  });
+
+  const customersQuery = useQuery({
+    queryKey: ADMIN_QUERY_KEYS.customers,
+    queryFn: () => adminService.getUsers({ role: 'user', limit: 100 }),
+    staleTime: 30_000,
+  });
+
   const isLoading =
     storesQuery.isLoading ||
     productsQuery.isLoading ||
     categoriesQuery.isLoading ||
-    walletPendingQuery.isLoading;
+    walletPendingQuery.isLoading ||
+    ordersQuery.isLoading;
 
   const stores = storesQuery.data || [];
   const products = productsQuery.data || [];
   const categories = categoriesQuery.data || [];
   const walletStats = walletPendingQuery.data;
+  const ordersList = ordersQuery.data?.orders || [];
+  const deliveryTasks = deliveriesQuery.data?.data || [];
+  const drivers = driversQuery.data?.data || [];
+  const customers = customersQuery.data?.data || [];
 
-  const MIDDLE_CITIES = ['دير البلح', 'مخيم النصيرات', 'الزوايدة', 'مخيم البريج', 'مخيم المغازي'];
-  const storesByCity = MIDDLE_CITIES.map((city) => ({
-    city,
-    count: stores.filter((s: AdminStoreItem) => s.address?.city === city || s.address?.city?.includes(city)).length,
+  const MIDDLE_CITIES = [
+    { key: 'دير البلح', match: ['دير البلح', 'deir_albalah'] },
+    { key: 'النصيرات', match: ['النصيرات', 'nuseirat'] },
+    { key: 'الزوايدة', match: ['الزوايدة', 'zawayda'] },
+    { key: 'البريج', match: ['البريج', 'bureij'] },
+    { key: 'المغازي', match: ['المغازي', 'maghazi'] },
+  ];
+
+  const storesByCity = MIDDLE_CITIES.map((c) => ({
+    city: c.key,
+    count: stores.filter((st: AdminStoreItem) =>
+      c.match.some((m) => (st.address?.city || '').includes(m))
+    ).length,
   }));
+
+  const pendingOrdersList = ordersList.filter((o) => o.status === 'pending');
+  const inTransitOrdersList = ordersList.filter((o) =>
+    ['collecting', 'collected', 'in_delivery'].includes(o.status)
+  );
+  const deliveredOrdersList = ordersList.filter((o) => o.status === 'delivered');
+  const cancelledOrdersList = ordersList.filter((o) => o.status === 'cancelled');
+
+  const totalSalesRevenue = ordersList
+    .filter((o) => o.status !== 'cancelled')
+    .reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
 
   const metrics: AdminOverviewMetrics = {
     totalStores: stores.length,
-    pendingStores: stores.filter((s: AdminStoreItem) => s.approveStatus === 'pending').length,
-    activeStores: stores.filter((s: AdminStoreItem) => s.approveStatus === 'approved' && s.status === 'active').length,
+    pendingStores: stores.filter((st: AdminStoreItem) => st.approveStatus === 'pending').length,
+    activeStores: stores.filter((st: AdminStoreItem) => st.approveStatus === 'approved' && st.status === 'active').length,
     totalProducts: products.length,
-    rejectedProducts: products.filter((p: any) => p.approveStatus === 'rejected').length,
-    outOfStockProducts: products.filter((p: any) => getProductTotalStock(p) === 0).length,
+    rejectedProducts: products.filter((pr: any) => pr.approveStatus === 'rejected').length,
+    outOfStockProducts: products.filter((pr: any) => getProductTotalStock(pr) === 0).length,
     totalCategories: categories.length,
     activeCategories: categories.filter((c: any) => c.isActive !== false).length,
-    totalPayableBalance: stores.reduce((sum: number, s: AdminStoreItem) => sum + (Number(s.balance) || 0), 0),
+    totalPayableBalance: stores.reduce((sum: number, st: AdminStoreItem) => sum + readStoreAvailableBalance(st.balance), 0),
+    totalPendingStoreBalance: stores.reduce((sum: number, st: AdminStoreItem) => sum + readStorePendingBalance(st.balance), 0),
     storesByCity,
     pendingWalletRequestsCount: walletStats?.totalPendingCount || 0,
     pendingWalletAmount: walletStats?.totalPendingAmount || 0,
+    totalOrders: ordersList.length,
+    pendingOrders: pendingOrdersList.length,
+    inTransitOrders: inTransitOrdersList.length,
+    deliveredOrders: deliveredOrdersList.length,
+    cancelledOrders: cancelledOrdersList.length,
+    totalSalesRevenue,
+    totalCustomers: customers.length,
+    activeDrivers: drivers.filter((d) => d.status === 'active').length,
+    totalDrivers: drivers.length,
+    inProgressDeliveries: deliveryTasks.filter((t) => t.status === 'inprogress').length,
   };
 
-  const pendingStoresList = stores.filter((s: AdminStoreItem) => s.approveStatus === 'pending');
+  const pendingStoresList = stores.filter((st: AdminStoreItem) => st.approveStatus === 'pending');
+  const pendingWalletItems = walletStats?.pendingItems || [];
 
   return {
     metrics,
     pendingStoresList,
+    ordersList,
+    pendingDispatchOrders: pendingOrdersList,
+    pendingWalletItems,
     isLoading,
-    refetch: () => {
-      storesQuery.refetch();
-      productsQuery.refetch();
-      categoriesQuery.refetch();
-      walletPendingQuery.refetch();
+    refetch: async () => {
+      await Promise.all([
+        storesQuery.refetch(),
+        productsQuery.refetch(),
+        categoriesQuery.refetch(),
+        walletPendingQuery.refetch(),
+        ordersQuery.refetch(),
+        deliveriesQuery.refetch(),
+        driversQuery.refetch(),
+        customersQuery.refetch(),
+      ]);
     },
   };
 }
@@ -201,6 +279,21 @@ export function useAdminStoreMutations() {
     },
   });
 
+  const toggleTypeMutation = useMutation({
+    mutationFn: (storeId: string) => adminService.toggleStoreType(storeId),
+    onSuccess: (res) => {
+      if (res.success) {
+        toast.success('تم تحديث تصنيف المتجر بنجاح');
+        queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+      } else {
+        toast.error(res.message || 'تعذر تحديث تصنيف المتجر');
+      }
+    },
+    onError: () => {
+      toast.error('حدث خطأ أثناء تحديث تصنيف المتجر');
+    },
+  });
+
   const toggleStatusMutation = useMutation({
     mutationFn: (storeId: string) => adminService.toggleStoreStatus(storeId),
     onSuccess: (res) => {
@@ -223,6 +316,8 @@ export function useAdminStoreMutations() {
     isRejecting: rejectMutation.isPending,
     toggleStoreStatus: toggleStatusMutation.mutate,
     isToggling: toggleStatusMutation.isPending,
+    toggleStoreType: toggleTypeMutation.mutateAsync,
+    isTogglingType: toggleTypeMutation.isPending,
   };
 }
 
@@ -269,6 +364,7 @@ export function useAdminCategoryMutations() {
   const createMutation = useMutation({
     mutationFn: (data: {
       title: string;
+      image?: string;
       variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
     }) => adminService.createCategory(data),
     onSuccess: (res) => {
@@ -292,6 +388,7 @@ export function useAdminCategoryMutations() {
       id: string;
       data: {
         title?: string;
+        image?: string;
         variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
         isActive?: boolean;
       };
@@ -432,4 +529,55 @@ export function useAdminWalletMutations() {
     rejectWithdrawal: rejectWithdrawalMutation.mutate,
     isRejectingWithdrawal: rejectWithdrawalMutation.isPending,
   };
+}
+
+export function useAdminStoreBalanceQuery(storeId: string | null) {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.storeBalance(storeId || ''),
+    queryFn: async () => {
+      if (!storeId) return { pending: 0, available: 0 };
+      const res = await adminService.getStoreBalance(storeId);
+      return res.data;
+    },
+    enabled: Boolean(storeId),
+    staleTime: 10_000,
+  });
+}
+
+export function useAdminStorePayoutMutation() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ storeId, amount }: { storeId: string; amount: number }) =>
+      adminService.createStorePayout(storeId, amount),
+    onSuccess: (res, vars) => {
+      if (res.success) {
+        toast.success('تم تسجيل صرف الدفعة للمتجر بنجاح');
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.storeBalance(vars.storeId) });
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+      } else {
+        toast.error(res.message || 'تعذر صرف الدفعة');
+      }
+    },
+    onError: () => toast.error('حدث خطأ أثناء صرف الدفعة'),
+  });
+}
+
+export function useAdminVariantApprovalMutation(productId: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (items: Array<{ variantId: string; approveStatus: 'approved' | 'rejected'; reason?: string }>) =>
+      adminService.updateVariantsApproval(productId, items),
+    onSuccess: (res) => {
+      if (res.success) {
+        toast.success('تم تحديث حالة الخيار بنجاح');
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.product(productId) });
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.products });
+      } else {
+        toast.error(res.message || 'تعذر تحديث حالة الخيار');
+      }
+    },
+    onError: () => toast.error('حدث خطأ أثناء تحديث الخيار'),
+  });
 }

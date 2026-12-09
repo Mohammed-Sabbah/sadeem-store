@@ -211,7 +211,13 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   }, []);
 
   const handleAddSingleCustomVariant = useCallback(
-    (attributes: Record<string, string>, price: number | '', stock: number | '', image?: string) => {
+    (
+      attributes: Record<string, string>,
+      price: number | '',
+      stock: number | '',
+      image?: string,
+      compareAtPrice: number | '' = ''
+    ) => {
       // Check if duplicate exists
       const isDuplicate = variantsRows.some((row) =>
         Object.entries(attributes).every(
@@ -230,6 +236,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           id: `var_single_${Date.now()}`,
           attributes,
           price: price !== '' ? Number(price) : '',
+          compareAtPrice: compareAtPrice !== '' ? Number(compareAtPrice) : '',
           stock: stock !== '' ? Number(stock) : 10,
           sku: '',
           status: 'active',

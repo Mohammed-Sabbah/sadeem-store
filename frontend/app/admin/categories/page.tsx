@@ -77,6 +77,7 @@ export default function AdminCategoriesPage() {
 
   const handleModalSubmit = (data: {
     title: string;
+    image?: string;
     variantAttributes: Array<{ name: string; key: string; type: string; values: string[] }>;
   }) => {
     if (editingCategory) {

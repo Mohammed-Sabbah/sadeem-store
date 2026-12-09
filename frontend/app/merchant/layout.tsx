@@ -8,6 +8,7 @@ import MerchantSidebar from '@/features/merchant/components/MerchantSidebar';
 import MerchantMobileHeader from '@/features/merchant/components/MerchantMobileHeader';
 import MerchantMobileBottomNav from '@/features/merchant/components/MerchantMobileBottomNav';
 import MerchantMobileDrawer from '@/features/merchant/components/MerchantMobileDrawer';
+import { BrandLoader } from '@/components/ui/BrandLoader';
 
 function MerchantLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -43,12 +44,7 @@ function MerchantLayoutContent({ children }: { children: React.ReactNode }) {
 
   // شاشة انتظار رشيقة أثناء فحص صلاحيات المتجر
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-brand-bg text-center font-almarai">
-        <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin mb-3" />
-        <p className="text-xs font-bold text-brand-muted">جارٍ التحقق من صلاحيات متجر سَدِيم...</p>
-      </div>
-    );
+    return <BrandLoader fullScreen label="جارٍ التحقق من صلاحيات المتجر..." />;
   }
 
   const isSeller = user?.role === 'merchant' || user?.role === 'seller';
@@ -78,14 +74,12 @@ function MerchantLayoutContent({ children }: { children: React.ReactNode }) {
         {/* Minimal Quiet System Footer (Desktop & Tablet) */}
         <footer className="hidden lg:flex w-full max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-4 border-t border-brand-border/60 items-center justify-between gap-3 text-[11px] text-brand-muted">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-brand-dark">سَدِيم للشركاء</span>
+            <span className="font-bold text-brand-dark">سَدِيم للتجار</span>
             <span>•</span>
-            <span>نظام التشغيل الميداني للمحافظة الوسطى — دير البلح والنصيرات</span>
+            <span>إدارة المتجر والطلبيات والمستحقات</span>
           </div>
           <div className="flex items-center gap-3">
-            <span>طرد موحد 8 ₪</span>
-            <span>•</span>
-            <span>المعاينة قبل الدفع إلزامية</span>
+            <span>بوابة الشركاء</span>
           </div>
         </footer>
       </div>

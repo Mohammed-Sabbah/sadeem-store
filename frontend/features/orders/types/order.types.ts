@@ -18,12 +18,21 @@ export interface BackendStoreRef {
   _id: string;
   name: string;
   logo?: string | null;
+  storeType?: 'retail' | 'restaurant';
 }
 
 export interface BackendUserRef {
   _id: string;
   name: string;
   phoneNumber?: string;
+}
+
+export interface DeliveryAddressObject {
+  region?: string;
+  city?: string;
+  detailedAddress?: string;
+  coordinates?: { lat?: number; lng?: number };
+  isDefault?: boolean;
 }
 
 export interface BackendOrder {
@@ -33,6 +42,7 @@ export interface BackendOrder {
   userId: BackendUserRef;
   items: BackendOrderItem[];
   deliveryAddress: string;
+  deliveryAddressDetails?: DeliveryAddressObject | null;
   deliveryPhone: string;
   subtotal: number;
   paymentStatus: 'paid' | 'refunded';

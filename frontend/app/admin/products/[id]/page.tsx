@@ -6,7 +6,9 @@ import { useParams, useRouter } from 'next/navigation';
 import {
   useAdminProductQuery,
   useAdminProductMutations,
+  useAdminVariantApprovalMutation,
 } from '@/features/admin/queries/useAdminQueries';
+import { BrandLoader } from '@/components/ui/BrandLoader';
 import { getProductTotalStock } from '@/features/admin/utils/productAdminFilters';
 import { AdminProductRejectModal } from '@/features/admin/components/AdminProductRejectModal';
 
@@ -34,17 +36,14 @@ export default function AdminProductDetailsPage() {
 
   const { data: product, isLoading, isError, error } = useAdminProductQuery(productId);
   const { updateApproval, isUpdating } = useAdminProductMutations();
+  const variantApprovalMutation = useAdminVariantApprovalMutation(productId);
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+  const [variantRejectId, setVariantRejectId] = useState<string | null>(null);
 
   if (isLoading) {
-    return (
-      <div className="py-20 text-center font-almarai">
-        <div className="w-10 h-10 border-3 border-brand-primary/20 border-t-brand-primary rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-sm font-bold text-brand-muted">جارٍ جلب تفاصيل الصنف من قاعدة البيانات...</p>
-      </div>
-    );
+    return <BrandLoader label="جارٍ تحميل تفاصيل الصنف..." />;
   }
 
   if (isError || !product) {
@@ -90,6 +89,13 @@ export default function AdminProductDetailsPage() {
   };
 
   const handleConfirmReject = (reason: string) => {
+    if (variantRejectId) {
+      variantApprovalMutation.mutate(
+        [{ variantId: variantRejectId, approveStatus: 'rejected', reason }],
+        { onSettled: () => setVariantRejectId(null) }
+      );
+      return;
+    }
     updateApproval(
       {
         productId: product._id,
@@ -235,7 +241,7 @@ export default function AdminProductDetailsPage() {
 
             {variants.length === 0 ? (
               <div className="py-8 text-center text-xs text-brand-muted bg-brand-surface/40 rounded-xl border border-brand-border/60">
-                صنف قياسي موحد بدون متغيرات فرعية.
+                صنف بسيط بدون خيارات فرعية.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -248,6 +254,7 @@ export default function AdminProductDetailsPage() {
                       <th className="py-2.5 px-3 w-28">السعر</th>
                       <th className="py-2.5 px-3 w-28">المخزون</th>
                       <th className="py-2.5 px-3 w-24">الحالة</th>
+                      <th className="py-2.5 px-3 w-28">الاعتماد</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-brand-border/40 font-medium">
@@ -320,6 +327,31 @@ export default function AdminProductDetailsPage() {
                               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
                                 نشط
                               </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3">
+                            {v.approveStatus === 'rejected' ? (
+                              <button
+                                type="button"
+                                disabled={variantApprovalMutation.isPending}
+                                onClick={() =>
+                                  variantApprovalMutation.mutate([
+                                    { variantId: v._id, approveStatus: 'approved' },
+                                  ])
+                                }
+                                className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-[10px] font-bold cursor-pointer"
+                              >
+                                اعتماد الخيار
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={variantApprovalMutation.isPending}
+                                onClick={() => setVariantRejectId(v._id)}
+                                className="px-2.5 py-1 rounded-md bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 text-[10px] font-bold cursor-pointer"
+                              >
+                                إيقاف
+                              </button>
                             )}
                           </td>
                         </tr>
@@ -492,11 +524,14 @@ export default function AdminProductDetailsPage() {
 
       {/* Reject Modal */}
       <AdminProductRejectModal
-        isOpen={isRejectModalOpen}
-        onClose={() => setIsRejectModalOpen(false)}
+        isOpen={isRejectModalOpen || Boolean(variantRejectId)}
+        onClose={() => {
+          setIsRejectModalOpen(false);
+          setVariantRejectId(null);
+        }}
         onConfirm={handleConfirmReject}
-        productTitle={product.title}
-        isSubmitting={isUpdating}
+        productTitle={variantRejectId ? `خيار من ${product.title}` : product.title}
+        isSubmitting={isUpdating || variantApprovalMutation.isPending}
       />
     </div>
   );

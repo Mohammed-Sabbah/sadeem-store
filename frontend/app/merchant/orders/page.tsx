@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder, BackendOrderItem } from '@/features/orders/types/order.types';
+import { BrandLoader } from '@/components/ui/BrandLoader';
 
 const formatPrice = (val: number) => {
   return Number.isInteger(val) ? `${val} ₪` : `${val.toFixed(2)} ₪`;
@@ -55,7 +56,7 @@ export default function MerchantOrdersPage() {
   const metrics = useMemo(() => {
     const list = Array.isArray(orders) ? orders : [];
     const total = list.length;
-    const pending = list.filter((o) => o.status === 'pending').length;
+    const pending = list.filter((o) => !['delivered', 'cancelled'].includes(o.status)).length;
     const delivered = list.filter((o) => o.status === 'delivered').length;
     const cancelled = list.filter((o) => o.status === 'cancelled').length;
     const totalRevenue = list
@@ -70,7 +71,9 @@ export default function MerchantOrdersPage() {
     const list = Array.isArray(orders) ? orders : [];
     return list.filter((o) => {
       // Tab filter
-      if (activeTab !== 'all' && o.status !== activeTab) {
+      if (activeTab === 'pending') {
+        if (['delivered', 'cancelled'].includes(o.status)) return false;
+      } else if (activeTab !== 'all' && o.status !== activeTab) {
         return false;
       }
       // Search query
@@ -311,10 +314,7 @@ export default function MerchantOrdersPage() {
 
       {/* Orders List / Table */}
       {isLoading ? (
-        <div className="py-20 text-center flex flex-col items-center justify-center gap-3">
-          <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-bold text-brand-muted">جاري تحميل طلبيات المتجر...</span>
-        </div>
+        <BrandLoader label="جارٍ تحميل طلبيات المتجر..." />
       ) : filteredOrders.length === 0 ? (
         <div className="py-16 px-4 text-center rounded-2xl bg-white border border-brand-border/60 flex flex-col items-center justify-center gap-2">
           <div className="w-12 h-12 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center text-brand-muted">
@@ -612,7 +612,7 @@ export default function MerchantOrdersPage() {
             </div>
 
             <p className="text-xs text-brand-dark leading-relaxed m-0">
-              هل أنت متأكد من الاعتذار عن توفير صنف <strong>"{cancelTarget.item.productTitle}"</strong>؟
+              هل أنت متأكد من الاعتذار عن توفير صنف <strong>«{cancelTarget.item.productTitle}»</strong>؟
               سيتم خصم قيمته (<strong className="text-brand-primary">{formatPrice(cancelTarget.item.subtotal)}</strong>) من إجمالي الطلب وإرجاع المبلغ فوراً لمحفظة الزبون في سَدِيم.
             </p>
 

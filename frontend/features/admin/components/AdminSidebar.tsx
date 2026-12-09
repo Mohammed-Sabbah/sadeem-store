@@ -108,7 +108,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           href="/admin"
           onClick={onCloseMobile}
           className="flex items-center gap-2.5 min-w-0 no-underline cursor-pointer group"
-          title="سَدِيم — محطة القيادة"
+          title="سَدِيم — لوحة الإدارة"
         >
           <div className="w-9 h-9 rounded-xl bg-brand-primary flex items-center justify-center text-white font-black text-base shadow-xs shrink-0 group-hover:scale-102 transition-transform">
             س
@@ -119,7 +119,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 سَدِيم
               </span>
               <span className="text-[10px] font-bold text-brand-primary">
-                محطة القيادة
+                إدارة المنصة
               </span>
             </div>
           )}
@@ -282,10 +282,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div className="p-3 border-t border-brand-border/70 shrink-0">
           <div className="bg-brand-surface rounded-xl p-2.5 border border-brand-border text-center space-y-0.5 shadow-2xs">
             <span className="text-[10px] font-black text-brand-dark block">
-              نطاق المرحلة الأولى
+              سَدِيم للإدارة
             </span>
             <span className="text-[10px] font-bold text-brand-trust block">
-              المحافظة الوسطى — 8 ₪ موحد
+              المحافظة الوسطى · التوصيل 8 ₪
             </span>
           </div>
         </div>

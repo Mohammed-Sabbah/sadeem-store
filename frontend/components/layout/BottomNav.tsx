@@ -3,95 +3,126 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCart } from '@/context/CartContext';
+import { useAuth } from '@/context/AuthContext';
+import { useWishlist } from '@/context/WishlistContext';
+import { useActiveOrdersCountQuery } from '@/features/orders/hooks/useActiveOrdersIndicator';
+import { MOBILE_BOTTOM_NAV_ITEMS, type MobileNavIconKey } from '@/config/siteConfig';
+import {
+  IconHeart,
+  IconHome,
+  IconReceipt,
+  IconShoppingBag,
+  IconUser,
+} from '@/components/ui/icons';
+
+function renderTabIcon(icon: MobileNavIconKey, isActive: boolean, elevated?: boolean) {
+  const iconSize = elevated ? 22 : 20;
+  switch (icon) {
+    case 'home':
+      return <IconHome size={iconSize} filled={isActive} aria-hidden="true" />;
+    case 'explore':
+      return <IconShoppingBag size={iconSize} aria-hidden="true" />;
+    case 'orders':
+      return <IconReceipt size={iconSize} aria-hidden="true" />;
+    case 'wishlist':
+      return <IconHeart size={iconSize} filled={isActive} aria-hidden="true" />;
+    case 'account':
+      return <IconUser size={iconSize} aria-hidden="true" />;
+  }
+}
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { totalItems } = useCart();
-
-  const navItems = [
-    {
-      href: '/',
-      label: 'الرئيسية',
-      icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-          <polyline points="9 22 9 12 15 12 15 22"></polyline>
-        </svg>
-      ),
-    },
-    {
-      href: '/explore',
-      label: 'استكشف',
-      icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-        </svg>
-      ),
-    },
-    {
-      href: '/wishlist',
-      label: 'المفضلة',
-      icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-        </svg>
-      ),
-    },
-    {
-      href: '/cart',
-      label: 'السلة',
-      badge: totalItems > 0 ? totalItems : null,
-      icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <path d="M16 10a4 4 0 0 1-8 0"></path>
-        </svg>
-      ),
-    },
-    {
-      href: '/account',
-      label: 'حسابي',
-      icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-          <circle cx="12" cy="7" r="4"></circle>
-        </svg>
-      ),
-    },
-  ];
+  const { isAuthenticated } = useAuth();
+  const { totalWished } = useWishlist();
+  const { data: activeOrdersCount = 0 } = useActiveOrdersCountQuery({
+    enabled: Boolean(isAuthenticated),
+  });
 
   return (
     <nav
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-brand-border shadow-[0_-2px_12px_rgba(0,0,0,0.06)]"
-      aria-label="شريط التنقل السفلي"
+      className="min-[801px]:hidden fixed bottom-0 inset-x-0 z-[var(--z-bottom-nav)] bg-[var(--brand-surface)]/95 backdrop-blur-xl border-t border-[var(--brand-border)]/80 px-1.5 pt-1 pb-[calc(6px+env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(23,23,42,0.08)]"
+      aria-label="تنقل الجوال"
     >
-      <div className="max-w-md mx-auto grid grid-cols-5 h-16 px-1">
-        {navItems.map((item) => {
-          const isActive = pathname === item.href;
+      <div className="max-w-lg mx-auto grid grid-cols-5 items-end">
+        {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
+          const isActive = item.matchPrefix
+            ? Boolean(pathname?.startsWith(item.href))
+            : pathname === item.href;
+          const showOrdersDot = item.icon === 'orders' && activeOrdersCount > 0;
+          const showWishlistBadge = item.icon === 'wishlist' && totalWished > 0;
+
+          if (item.elevated) {
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={item.label}
+                className={`relative flex flex-col items-center justify-end min-w-0 min-h-[54px] pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
+                  isActive
+                    ? 'text-[var(--brand-primary-hover)] font-extrabold'
+                    : 'text-[var(--brand-dark)] font-bold'
+                }`}
+              >
+                <span
+                  className={`relative -mt-5 mb-0.5 inline-flex items-center justify-center w-12 h-12 rounded-full text-white ring-4 ring-[var(--brand-surface)] shadow-[var(--shadow-cta)] transition-all duration-200 ${
+                    isActive
+                      ? 'bg-[var(--brand-primary-hover)] scale-105'
+                      : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)]'
+                  }`}
+                >
+                  {renderTabIcon(item.icon, isActive, true)}
+                </span>
+                <span className="leading-tight">{item.label}</span>
+              </Link>
+            );
+          }
+
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center py-1 transition-colors select-none ${
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={
+                showOrdersDot
+                  ? `${item.label} (${activeOrdersCount} طلب نشط)`
+                  : showWishlistBadge
+                  ? `${item.label} (${totalWished})`
+                  : item.label
+              }
+              className={`relative flex flex-col items-center justify-end min-w-0 min-h-[54px] gap-0.5 pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
                 isActive
-                  ? 'text-brand-primary font-bold'
-                  : 'text-brand-muted hover:text-brand-primary'
+                  ? 'text-[var(--brand-primary-hover)] font-extrabold'
+                  : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)] font-medium'
               }`}
             >
-              <div className="relative inline-flex items-center justify-center">
-                {item.icon}
-                {item.badge && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-brand-primary text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm ring-2 ring-white">
-                    {item.badge}
+              <span
+                className={`relative inline-flex items-center justify-center w-11 h-7 rounded-full transition-all duration-200 ${
+                  isActive
+                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] scale-105'
+                    : 'bg-transparent'
+                }`}
+              >
+                {renderTabIcon(item.icon, isActive)}
+                {showOrdersDot && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 end-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-trust)] text-white text-[9px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums"
+                  >
+                    {activeOrdersCount > 9 ? '9+' : activeOrdersCount}
                   </span>
                 )}
-              </div>
-              <span className={`text-[11px] mt-1 tracking-tight leading-none ${isActive ? 'font-extrabold' : 'font-medium'}`}>
-                {item.label}
+                {showWishlistBadge && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 end-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-rose)] text-white text-[9px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums"
+                  >
+                    {totalWished > 99 ? '99+' : totalWished}
+                  </span>
+                )}
               </span>
+              <span className="leading-tight">{item.label}</span>
             </Link>
           );
         })}

@@ -317,6 +317,8 @@ export function useSaveProductStudioMutation() {
           categoryId,
           isSimple,
           simplePrice: isSimple ? (Number(basePrice) || 0) : undefined,
+          simpleCompareAtPrice:
+            isSimple && baseCompareAtPrice !== '' ? Number(baseCompareAtPrice) : null,
           simpleStock: isSimple ? (Number(baseStock) || 0) : undefined,
           price: isSimple
             ? (Number(basePrice) || 0)
@@ -403,6 +405,7 @@ export function useSaveProductStudioMutation() {
               {
                 variantId: keptId,
                 price: Number(basePrice) || 0,
+                compareAtPrice: baseCompareAtPrice !== '' ? Number(baseCompareAtPrice) : null,
                 stock: Number(baseStock) || 0,
                 status: targetProductActive ? 'active' : 'inActive',
               },
@@ -430,6 +433,7 @@ export function useSaveProductStudioMutation() {
           const toUpdateList: Array<{
             variantId: string;
             price?: number;
+            compareAtPrice?: number | null;
             stock?: number;
             status?: 'active' | 'inActive';
             attributes?: Record<string, string>;
@@ -445,6 +449,10 @@ export function useSaveProductStudioMutation() {
                 variantId: row.dbId,
                 attributes: row.attributes,
                 price: Number(row.price),
+                compareAtPrice:
+                  row.compareAtPrice !== '' && row.compareAtPrice !== undefined
+                    ? Number(row.compareAtPrice)
+                    : null,
                 stock: Number(row.stock),
                 status: variantStatus,
                 image: row.image,
@@ -453,6 +461,10 @@ export function useSaveProductStudioMutation() {
               toCreateList.push({
                 attributes: row.attributes,
                 price: Number(row.price),
+                compareAtPrice:
+                  row.compareAtPrice !== '' && row.compareAtPrice !== undefined
+                    ? Number(row.compareAtPrice)
+                    : undefined,
                 stock: Number(row.stock),
                 status: variantStatus,
                 images: row.image ? [row.image] : undefined,
@@ -478,6 +490,35 @@ export function useSaveProductStudioMutation() {
       if (result.productId) {
         void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(result.productId) });
       }
+    },
+  });
+}
+
+
+export function useMerchantBalanceQuery() {
+  return useQuery<{ pending: number; available: number }>({
+    queryKey: merchantKeys.balance(),
+    queryFn: async () => {
+      const res = await merchantService.getStoreBalance();
+      return res.data;
+    },
+    staleTime: 1000 * 60,
+  });
+}
+
+export function useToggleStoreStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (nextStatus: 'active' | 'inActive') => {
+      const res = await merchantService.toggleStoreStatus(nextStatus);
+      if (!res.success || !res.data) {
+        throw new Error(res.message || 'تعذر تغيير حالة المتجر');
+      }
+      return res.data;
+    },
+    onSuccess: (updatedStore) => {
+      queryClient.setQueryData(merchantKeys.profile(), updatedStore);
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
     },
   });
 }

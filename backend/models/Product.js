@@ -52,6 +52,10 @@ const productSchema = new mongoose.Schema(
             trim: true,
             maxlength: 1000,
         },
+        isFeatured: { type: Boolean, default: false },
+        soldCount: { type: Number, default: 0, min: 0 },
+        ratingsAverage: { type: Number, default: 0, min: 0, max: 5 },
+        ratingsQuantity: { type: Number, default: 0, min: 0 },
         isDeleted: {
             type: Boolean,
             default: false,

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { resolveCategoryImage } from '@/components/home/CategoryStrip';
 
 interface AdminCategoryGridProps {
   categories: any[];
@@ -57,15 +58,23 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
             {/* Top Info */}
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black text-brand-dark truncate">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-xl border border-brand-border bg-brand-surface overflow-hidden shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={resolveCategoryImage(cat.title, cat.slug, cat.image)}
+                      alt={cat.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <h3 className="text-base font-black text-brand-dark truncate m-0">
                       {cat.title}
                     </h3>
+                    <span className="text-[11px] font-mono font-medium text-brand-muted/80 block dir-ltr text-right truncate">
+                      /{cat.slug}
+                    </span>
                   </div>
-                  <span className="text-[11px] font-mono font-medium text-brand-muted/80 block dir-ltr text-right">
-                    /{cat.slug}
-                  </span>
                 </div>
 
                 {/* Status Toggle Switch */}

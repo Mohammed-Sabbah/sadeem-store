@@ -75,6 +75,7 @@ async function createVariants(req, res, next) {
                 productId: product._id,
                 attributes: new Map(Object.entries(attributes.attributes)),
                 price: submitted.price,
+                compareAtPrice: submitted.compareAtPrice ?? null,
                 stock: submitted.stock,
                 image,
             });
@@ -140,6 +141,7 @@ async function updateVariants(req, res, next) {
                 variant.variantKey = getVariantKey(result.attributes);
             }
             if (update.price !== undefined) variant.price = update.price;
+            if (update.compareAtPrice !== undefined) variant.compareAtPrice = update.compareAtPrice;
             if (update.stock !== undefined) variant.stock = update.stock;
             if (update.status !== undefined) variant.status = update.status;
             const image = getUploadedImage(req, updates, updates.indexOf(update));

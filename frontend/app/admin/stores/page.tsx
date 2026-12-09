@@ -11,6 +11,7 @@ import { AdminStoreFilterBar } from '@/features/admin/components/AdminStoreFilte
 import { AdminStoreTable } from '@/features/admin/components/AdminStoreTable';
 import { AdminStoreDetailsModal } from '@/features/admin/components/AdminStoreDetailsModal';
 import type { AdminStoreItem } from '@/features/admin/types/admin.types';
+import { BrandLoader } from '@/components/ui/BrandLoader';
 
 export default function AdminStoresPage() {
   const { data: stores = [], isLoading } = useAdminStoresQuery();
@@ -47,10 +48,10 @@ export default function AdminStoresPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight">
-              إدارة شبكة المتاجر المعتمدة
+              إدارة المتاجر
             </h2>
             <p className="text-xs text-brand-muted max-w-xl leading-relaxed">
-              متابعة كافة طلبات الانضمام والمتاجر الشريكة المعتمدة في المحافظة الوسطى، مع إمكانية التجميد والتنشيط الفوري.
+              مراجعة طلبات المتاجر الجديدة، اعتمادها، متابعة أرباحها، أو إيقافها مؤقتاً.
             </p>
           </div>
 
@@ -76,10 +77,7 @@ export default function AdminStoresPage() {
         />
 
         {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center space-y-3">
-            <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs font-bold text-brand-muted">جارٍ تحميل شبكة المتاجر...</p>
-          </div>
+          <BrandLoader label="جارٍ تحميل المتاجر..." />
         ) : (
           <AdminStoreTable
             stores={filteredStores}

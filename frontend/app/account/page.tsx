@@ -1,116 +1,164 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, type UserAddress } from '@/context/AuthContext';
 import { authService } from '@/features/auth/services/auth.service';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
-import { useEffect, useMemo } from 'react';
+import { useToast } from '@/components/ui/toast';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import {
+  IconCheck,
+  IconChevronLeft,
+  IconEdit,
+  IconEye,
+  IconEyeOff,
+  IconHeart,
+  IconInfo,
+  IconLock,
+  IconLogOut,
+  IconMapPin,
+  IconPackage,
+  IconPlus,
+  IconRotateCcw,
+  IconShoppingCart,
+  IconStore,
+  IconTrash,
+  IconUser,
+  IconWallet,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
+import {
+  GAZA_REGIONS_CLIENT,
+  normalizePhoneDigits,
+  resolveRegionAndCity,
+} from '@/shared/lib/geolocation';
 
 interface AddressItem {
   id: string;
   label: string;
   recipientName: string;
   phone: string;
+  regionId: string;
+  cityId: string;
   city: string;
   area: string;
   detailedAddress: string;
+  coordinates?: { lat: number; lng: number };
   landmark: string;
   notes?: string;
   isDefault: boolean;
 }
 
+type ExpandableSection = 'addresses' | 'profile' | null;
+
+function toProfileAddressPayload(list: AddressItem[]): UserAddress[] {
+  return list.map((a) => {
+    const resolved = resolveRegionAndCity(a.regionId || a.area, a.cityId || a.city);
+    return {
+      region: resolved.regionId,
+      city: resolved.cityId,
+      detailedAddress: a.detailedAddress,
+      coordinates: a.coordinates || resolved.defaultCenter,
+      isDefault: a.isDefault,
+    };
+  });
+}
+
 export default function AccountPage() {
-  const { user, isAuthenticated, logout, updateUser } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading, logout, updateUser } = useAuth();
   const { totalItems } = useCart();
+  const { totalWished } = useWishlist();
   const { data: walletData, isLoading: isLoadingWallet } = useUserWalletQuery({
     enabled: Boolean(isAuthenticated),
   });
+  const { success: toastSuccess, error: toastError } = useToast();
 
-  // Toast feedback state
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastVisible, setToastVisible] = useState(false);
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setToastVisible(true);
-    setTimeout(() => setToastVisible(false), 2400);
-  };
+  const [openSection, setOpenSection] = useState<ExpandableSection>(null);
 
-  // Modals state
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
-  const [editName, setEditName] = useState(user?.name || '');
-  const [editPhone, setEditPhone] = useState(user?.phone || '');
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   const [isAddAddressOpen, setIsAddAddressOpen] = useState(false);
-  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
-
-  // Address state initialized from authenticated user
-  const [addresses, setAddresses] = useState<AddressItem[]>([]);
-
-  useEffect(() => {
-    if (user) {
-      if (user.addresses && user.addresses.length > 0) {
-        setAddresses(
-          user.addresses.map((a, idx) => ({
-            id: a._id || `addr-${idx}`,
-            label: a.label || 'المنزل',
-            recipientName: user.name,
-            phone: a.phone || user.phone || '',
-            city: a.city || 'دير البلح',
-            area: a.governorate || 'المحافظة الوسطى',
-            detailedAddress: a.detailedAddress,
-            landmark: a.landmark || 'وسط المدينة',
-            notes: a.notes,
-            isDefault: a.isDefault ?? idx === 0,
-          }))
-        );
-      } else {
-        setAddresses([]);
-      }
-    }
-  }, [user]);
-
-  // Add Address Form State
   const [newAddressLabel, setNewAddressLabel] = useState('المنزل');
-  const [newAddressCity, setNewAddressCity] = useState('دير البلح');
+  const [newAddressRegion, setNewAddressRegion] = useState('central');
+  const [newAddressCity, setNewAddressCity] = useState('deir_albalah');
   const [newAddressArea, setNewAddressArea] = useState('');
   const [newAddressDetails, setNewAddressDetails] = useState('');
   const [newAddressLandmark, setNewAddressLandmark] = useState('');
   const [newAddressNotes, setNewAddressNotes] = useState('');
   const [newAddressIsDefault, setNewAddressIsDefault] = useState(false);
 
-  // Real Customer Orders Integration
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+
   const [userOrders, setUserOrders] = useState<BackendOrder[]>([]);
-  const [isLoadingOrders, setIsLoadingOrders] = useState(false);
+  const [ordersLoadedForUser, setOrdersLoadedForUser] = useState<string | null>(null);
+
+  const addresses = useMemo<AddressItem[]>(() => {
+    if (!user?.addresses || user.addresses.length === 0) return [];
+    return user.addresses.map((a, idx) => {
+      const resolved = resolveRegionAndCity(a.region || a.governorate, a.city);
+      return {
+        id: a._id || `addr-${idx}`,
+        label: a.label || 'المنزل',
+        recipientName: user.name,
+        phone: a.phone || user.phone || '',
+        regionId: resolved.regionId,
+        cityId: resolved.cityId,
+        city: resolved.cityName,
+        area: resolved.regionName,
+        detailedAddress: a.detailedAddress,
+        coordinates: a.coordinates || resolved.defaultCenter,
+        landmark: a.landmark || 'وسط المدينة',
+        notes: a.notes,
+        isDefault: a.isDefault ?? idx === 0,
+      };
+    });
+  }, [user]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      setIsLoadingOrders(true);
-      orderService
-        .getCustomerOrders({ limit: 50 })
-        .then((res) => {
-          if (res.success && res.data && Array.isArray(res.data.orders)) {
-            setUserOrders(res.data.orders);
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          setIsLoadingOrders(false);
-        });
-    }
-  }, [isAuthenticated]);
+    if (!isAuthenticated || !user?.id) return;
+    let active = true;
 
-  // Group sub-orders by orderGroupId
+    orderService
+      .getCustomerOrders({ limit: 50 })
+      .then((res) => {
+        if (active && res.success && res.data && Array.isArray(res.data.orders)) {
+          setUserOrders(res.data.orders);
+        }
+      })
+      .catch(() => {
+        if (active) setUserOrders([]);
+      })
+      .finally(() => {
+        if (active) setOrdersLoadedForUser(user.id);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id]);
+
+  const isLoadingOrders = Boolean(isAuthenticated && user?.id && ordersLoadedForUser !== user.id);
+
   const groupedOrders = useMemo(() => {
     const map = new Map<string, BackendOrder[]>();
     for (const o of userOrders) {
@@ -118,68 +166,109 @@ export default function AccountPage() {
       if (!map.has(gid)) map.set(gid, []);
       map.get(gid)!.push(o);
     }
+
     return Array.from(map.entries()).map(([groupId, ords]) => {
-      const totalItems = ords.reduce(
+      const totalItemsCount = ords.reduce(
         (sum, ord) => sum + ord.items.reduce((s, it) => s + it.quantity, 0),
         0
       );
       const subtotal = ords.reduce((sum, ord) => sum + ord.subtotal, 0);
+      const deliveryFee = subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
       const stores = Array.from(
         new Set(
           ords.map((ord) =>
-            typeof ord.storeId === 'object' ? ord.storeId.name : 'متجر معتمد'
+            typeof ord.storeId === 'object' ? ord.storeId.name : 'متجر مشارك'
           )
         )
       );
-      const allCancelled = ords.every((ord) => ord.status === 'cancelled');
-      const allDelivered = ords.every((ord) => ord.status === 'delivered');
-      const status = allCancelled ? 'cancelled' : allDelivered ? 'delivered' : 'pending';
+
+      let stage: BackendOrder['status'] = 'pending';
+      if (ords.every((ord) => ord.status === 'cancelled')) stage = 'cancelled';
+      else if (ords.every((ord) => ord.status === 'delivered')) stage = 'delivered';
+      else if (ords.some((ord) => ord.status === 'in_delivery')) stage = 'in_delivery';
+      else if (ords.some((ord) => ord.status === 'collected')) stage = 'collected';
+      else if (ords.some((ord) => ord.status === 'collecting')) stage = 'collecting';
+
+      const statusBucket =
+        stage === 'cancelled' ? 'cancelled' : stage === 'delivered' ? 'delivered' : 'pending';
+
       return {
         groupId,
-        orders: ords,
-        totalItems,
+        totalItems: totalItemsCount,
         subtotal,
-        total: subtotal + 10,
+        total: subtotal + deliveryFee,
         stores,
-        status,
-        createdAt: ords[0]?.createdAt,
+        stage,
+        status: statusBucket,
       };
     });
   }, [userOrders]);
 
   const totalOrdersCount = groupedOrders.length;
   const activeOrders = groupedOrders.filter((g) => g.status === 'pending');
-  const latestActiveOrder = activeOrders[0] || null;
 
-  // Balance computation
   const withdrawableBalance = walletData?.withdrawableBalance ?? user?.walletBalance ?? 0;
   const storeCreditBalance = walletData?.storeCreditBalance ?? 0;
   const currentBalance = walletData?.balance ?? withdrawableBalance + storeCreditBalance;
 
-  // Handlers
+  const toggleSection = (section: Exclude<ExpandableSection, null>) => {
+    setOpenSection((prev) => (prev === section ? null : section));
+  };
+
+  const persistAddresses = async (nextList: AddressItem[], successMessage: string) => {
+    const payload = toProfileAddressPayload(nextList);
+    updateUser({ addresses: payload });
+    try {
+      const res = await authService.updateProfile({ addresses: payload });
+      if (res.success && res.data?.user?.addresses) {
+        updateUser({ addresses: res.data.user.addresses });
+      }
+      toastSuccess(successMessage);
+    } catch {
+      toastError('تعذر مزامنة العناوين مع الخادم');
+    }
+  };
+
+  const handleOpenEditProfile = () => {
+    if (!user) return;
+    setEditName(user.name);
+    setEditPhone(user.phone || '');
+    setIsEditProfileOpen(true);
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editName.trim()) {
-      showToast('الاسم الكامل مطلوب');
+      toastError('الاسم الكامل مطلوب');
       return;
     }
+
+    const cleanPhone = normalizePhoneDigits(editPhone);
+    if (cleanPhone && !/^\+?[0-9\s()-]{8,20}$/.test(cleanPhone)) {
+      toastError('يرجى إدخال رقم جوال صحيح (8 أرقام على الأقل)');
+      return;
+    }
+
+    setIsSavingProfile(true);
     try {
       const res = await authService.updateProfile({
         name: editName.trim(),
-        phoneNumber: editPhone.trim(),
+        phoneNumber: cleanPhone,
       });
       if (res.success && res.data?.user) {
         updateUser({
           name: editName.trim(),
-          phone: editPhone.trim(),
+          phone: cleanPhone,
         });
         setIsEditProfileOpen(false);
-        showToast('تم حفظ البيانات الشخصية في قاعدة البيانات بنجاح');
+        toastSuccess('تم تحديث بياناتك الشخصية');
       } else {
-        showToast(res.message || 'تعذر تحديث البيانات');
+        toastError(res.message || 'تعذر تحديث البيانات');
       }
     } catch {
-      showToast('تعذر الاتصال بالخادم لحفظ التعديلات');
+      toastError('تعذر الاتصال بالخادم لحفظ التعديلات');
+    } finally {
+      setIsSavingProfile(false);
     }
   };
 
@@ -194,6 +283,7 @@ export default function AccountPage() {
       setPasswordError('كلمة المرور الجديدة غير متطابقة مع التأكيد');
       return;
     }
+
     setIsChangingPassword(true);
     try {
       const res = await authService.changePassword({
@@ -210,7 +300,7 @@ export default function AccountPage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      showToast('تم تحديث كلمة المرور بنجاح');
+      toastSuccess('تم تحديث كلمة المرور بنجاح');
     } catch {
       setPasswordError('تعذر الاتصال بالخادم، يرجى المحاولة لاحقاً');
     } finally {
@@ -218,1045 +308,890 @@ export default function AccountPage() {
     }
   };
 
-  const handleSetDefaultAddress = (id: string) => {
-    setAddresses((prev) =>
-      prev.map((a) => ({
-        ...a,
-        isDefault: a.id === id,
-      }))
-    );
-    showToast('تم تعيين العنوان الافتراضي للتوصيل');
+  const handleSetDefaultAddress = async (id: string) => {
+    const nextList = addresses.map((a) => ({
+      ...a,
+      isDefault: a.id === id,
+    }));
+    await persistAddresses(nextList, 'تم تعيين العنوان الافتراضي للتوصيل');
   };
 
-  const handleDeleteAddress = (id: string) => {
+  const handleDeleteAddress = async (id: string) => {
     if (addresses.length <= 1) {
-      showToast('يجب الاحتفاظ بعنوان واحد على الأقل');
+      toastError('يجب الاحتفاظ بعنوان واحد على الأقل');
       return;
     }
-    setAddresses((prev) => prev.filter((a) => a.id !== id));
-    showToast('تم حذف العنوان بنجاح');
+    const filtered = addresses.filter((a) => a.id !== id);
+    if (filtered.length > 0 && !filtered.some((a) => a.isDefault)) {
+      filtered[0] = { ...filtered[0], isDefault: true };
+    }
+    await persistAddresses(filtered, 'تم حذف العنوان');
   };
 
-  const handleAddNewAddress = (e: React.FormEvent) => {
+  const handleAddNewAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAddressDetails.trim() || !newAddressLandmark.trim()) {
-      showToast('يرجى كتابة الشارع وأقرب معلم بارز للمندوب');
+      toastError('يرجى كتابة الشارع وأقرب معلم بارز للمندوب');
       return;
     }
-    const newId = `addr-${Date.now()}`;
+
+    const resolved = resolveRegionAndCity(newAddressRegion, newAddressCity);
+    const combinedDetailed = [
+      newAddressArea.trim(),
+      newAddressDetails.trim(),
+      newAddressLandmark.trim() ? `بالقرب من ${newAddressLandmark.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('، ');
+
+    if (combinedDetailed.length < 5) {
+      toastError('يرجى كتابة عنوان تفصيلي أوضح (5 أحرف على الأقل)');
+      return;
+    }
+
+    const shouldBeDefault = newAddressIsDefault || addresses.length === 0;
     const newAddr: AddressItem = {
-      id: newId,
+      id: `addr-${Date.now()}`,
       label: newAddressLabel,
-      recipientName: user?.name || 'الزبون',
+      recipientName: user?.name || 'العميل',
       phone: user?.phone || '',
-      city: newAddressCity,
-      area: newAddressArea.trim() || 'المنطقة العامة',
-      detailedAddress: newAddressDetails.trim(),
+      regionId: resolved.regionId,
+      cityId: resolved.cityId,
+      city: resolved.cityName,
+      area: resolved.regionName,
+      detailedAddress: combinedDetailed,
+      coordinates: resolved.defaultCenter,
       landmark: newAddressLandmark.trim(),
       notes: newAddressNotes.trim(),
-      isDefault: newAddressIsDefault || addresses.length === 0,
+      isDefault: shouldBeDefault,
     };
 
-    const updatedAddresses = [...addresses, newAddr];
-    authService.updateProfile({
-      addresses: updatedAddresses.map(a => ({
-        city: a.city,
-        detailedAddress: a.detailedAddress,
-        isDefault: a.isDefault,
-      }))
-    }).catch(() => {});
-    setAddresses((prev) => {
-      if (newAddr.isDefault) {
-        return [...prev.map((a) => ({ ...a, isDefault: false })), newAddr];
-      }
-      return [...prev, newAddr];
-    });
+    const nextList = shouldBeDefault
+      ? [...addresses.map((a) => ({ ...a, isDefault: false })), newAddr]
+      : [...addresses, newAddr];
 
     setIsAddAddressOpen(false);
+    setNewAddressRegion('central');
+    setNewAddressCity('deir_albalah');
     setNewAddressArea('');
     setNewAddressDetails('');
     setNewAddressLandmark('');
     setNewAddressNotes('');
     setNewAddressIsDefault(false);
-    showToast('تمت إضافة العنوان الجديد بنجاح');
+
+    await persistAddresses(nextList, 'تمت إضافة العنوان الجديد');
   };
 
   const handleConfirmLogout = () => {
     setIsLogoutConfirmOpen(false);
-    logout();
-    showToast('تم تسجيل الخروج بنجاح');
+    void logout();
+    toastSuccess('تم تسجيل الخروج بنجاح');
   };
 
+  if (authLoading) {
+    return (
+      <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] py-8 px-3.5 min-[801px]:px-6">
+        <div className="max-w-[var(--container-max)] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
+          <div className="lg:col-span-5 h-64 rounded-2xl bg-white border border-[var(--brand-border)]" />
+          <div className="lg:col-span-7 h-80 rounded-2xl bg-white border border-[var(--brand-border)]" />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <>
-      <main className="w-full max-w-[1240px] mx-auto px-4 py-5 sm:py-7 pb-24 text-right font-almarai space-y-6">
-        {/* ===================================================================
-            GUEST VIEW
-            =================================================================== */}
+    <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+      <main className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي' }]} className="mb-4" />
         {!isAuthenticated || !user ? (
-          <div className="space-y-6 max-w-xl mx-auto py-10 text-center">
-            <div className="bg-white border border-brand-border rounded-[20px] p-7 sm:p-10 shadow-xs space-y-4">
-              <span className="w-14 h-14 rounded-full bg-[var(--brand-primary-soft)] text-brand-primary inline-flex items-center justify-center mx-auto">
-                <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
+          <div className="max-w-lg mx-auto py-8 space-y-4">
+            <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] p-7 sm:p-10 text-center space-y-4">
+              <span className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] inline-flex items-center justify-center mx-auto">
+                <IconUser size={26} aria-hidden="true" />
               </span>
-              <h2 className="text-xl sm:text-2xl font-black text-brand-dark leading-snug m-0">
-                أهلاً بك في سَدِيم
-              </h2>
-              <p className="text-xs sm:text-sm text-brand-muted leading-relaxed m-0 max-w-md mx-auto">
-                تسوّق بحرية تامة مع حق فحص ومعاينة مشترياتك عند الباب قبل الدفع وتوصيل موحد 8 ₪ في المحافظة الوسطى.
+              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
+                حسابك في {SITE_BRAND.name}
+              </h1>
+              <p className="text-[13px] sm:text-sm text-[var(--brand-muted)] m-0 max-w-sm mx-auto leading-relaxed">
+                سجّل دخولك لمتابعة الطلبات، إدارة عناوين التوصيل، والوصول لمحفظتك.
               </p>
               <div className="pt-2 flex items-center justify-center gap-3 flex-wrap">
                 <Link
                   href="/auth/login?redirect=/account"
-                  className="px-6 py-2.5 rounded-[8px] bg-brand-primary hover:brightness-105 text-white text-xs sm:text-sm font-black shadow-xs transition-all active:scale-95 no-underline"
+                  className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold transition-colors no-underline"
                 >
                   تسجيل الدخول
                 </Link>
                 <Link
                   href="/auth/register?redirect=/account"
-                  className="px-5 py-2.5 rounded-[8px] bg-brand-surface border border-brand-border text-brand-dark hover:border-brand-primary text-xs sm:text-sm font-bold transition-all active:scale-95 no-underline"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] text-sm font-bold transition-colors no-underline"
                 >
-                  إنشاء حساب جديد
+                  حساب جديد
                 </Link>
               </div>
             </div>
 
-            <div className="p-4 rounded-[14px] bg-white border border-brand-border shadow-xs flex items-center justify-between flex-wrap gap-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-brand-dark">
-                <span>سلتك ومفضلتك الحالية:</span>
-                <span className="text-brand-primary font-black font-mono">({totalItems} أصناف بالسلة)</span>
-              </div>
+            <div className="p-4 rounded-2xl bg-white border border-[var(--brand-border)] flex items-center justify-between flex-wrap gap-3">
+              <span className="text-[13px] font-bold text-[var(--brand-dark)]">
+                السلة الحالية: <strong className="text-[var(--brand-primary-hover)] tabular-nums">{totalItems}</strong> أصناف
+              </span>
               <div className="flex items-center gap-2">
                 <Link
                   href="/cart"
-                  className="px-3.5 py-1.5 rounded-[8px] bg-brand-surface border border-brand-border text-xs font-bold text-brand-dark hover:text-brand-primary transition-colors active:scale-95 no-underline"
+                  className="inline-flex items-center min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] no-underline transition-colors"
                 >
-                  معاينة السلة ←
+                  السلة
                 </Link>
                 <Link
                   href="/wishlist"
-                  className="px-3.5 py-1.5 rounded-[8px] bg-brand-surface border border-brand-border text-xs font-bold text-brand-dark hover:text-brand-primary transition-colors active:scale-95 no-underline"
+                  className="inline-flex items-center min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] no-underline transition-colors"
                 >
-                  المفضلة ←
+                  المفضلة
                 </Link>
               </div>
             </div>
           </div>
         ) : (
-          /* ===================================================================
-              AUTHENTICATED CONSUMER DASHBOARD (PROPORTIONAL 1240PX SADEEM GRID)
-              =================================================================== */
           <div className="space-y-6">
-            {/* -------------------------------------------------------------
-                TOP IDENTITY CARD & METRIC CAPSULES
-                ------------------------------------------------------------- */}
-            <div className="rounded-[18px] bg-gradient-to-b from-brand-primary/10 via-brand-surface to-white border border-brand-border/80 shadow-xs p-4 sm:p-6 space-y-4">
-              {/* User Identity Top Row */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-[14px] bg-[var(--brand-primary-soft)] border border-brand-primary/30 flex items-center justify-center text-lg sm:text-xl font-black text-brand-primary shrink-0 shadow-2xs">
-                    {user.name.charAt(0)}
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                      <span className="text-[11px] sm:text-xs text-brand-muted font-bold">مرحباً بك،</span>
-                      <h1 className="text-sm sm:text-lg font-black text-brand-dark m-0 truncate">
-                        {user.name}
-                      </h1>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-brand-trust bg-[var(--brand-trust-soft)] px-2 py-0.5 rounded-full border border-[var(--brand-trust-border)]">
-                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                        <span>حساب موثق</span>
-                      </span>
-                    </div>
-
-                    <div className="text-[11px] sm:text-xs text-brand-muted flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                      <span dir="ltr" className="font-mono text-brand-dark font-medium">
-                        {user.phone}
-                      </span>
-                      <span>•</span>
-                      <span>دير البلح (المحافظة الوسطى)</span>
-                      {user.email && (
-                        <>
-                          <span className="hidden sm:inline">•</span>
-                          <span dir="ltr" className="font-mono text-brand-subtle text-[10px] sm:text-[11px] hidden sm:inline">
-                            {user.email}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Edit Profile Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditName(user.name);
-                    setEditPhone(user.phone);
-                    setIsEditProfileOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-[8px] bg-white border border-brand-border text-xs font-black text-brand-dark hover:border-brand-primary hover:text-brand-primary transition-all active:scale-95 cursor-pointer shadow-2xs shrink-0"
+            {/* Compact Identity Header */}
+            <header className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--brand-border)]">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span
+                  className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#F2ECFE] to-[#E2D6FC] border border-[#D4C4FA] text-[var(--brand-primary-hover)] font-alexandria text-lg font-bold grid place-items-center shrink-0"
+                  aria-hidden="true"
                 >
-                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                  <span>تعديل الملف</span>
-                </button>
+                  {user.name.charAt(0)}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0 truncate">
+                      {user.name}
+                    </h1>
+                    {user.role === 'merchant' && (
+                      <Badge variant="primary" size="sm">
+                        تاجر
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--brand-muted)] m-0 mt-0.5 truncate" dir="ltr">
+                    <bdi dir="ltr">{user.phone || user.email}</bdi>
+                  </p>
+                </div>
               </div>
 
-              {/* The 3 Metric Stat Capsules Bar */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-1">
+              {user.role === 'merchant' && (
                 <Link
-                  href="/orders"
-                  className="p-3 sm:p-3.5 rounded-[12px] bg-white border border-brand-border/80 shadow-2xs hover:border-brand-primary transition-all no-underline text-center group active:scale-95"
+                  href="/merchant/dashboard"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-xs font-bold text-[var(--brand-dark)] no-underline transition-colors"
                 >
-                  <span className="w-7 h-7 rounded-[7px] bg-[var(--brand-primary-soft)] text-brand-primary inline-flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                      <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                      <line x1="12" y1="22.08" x2="12" y2="12" />
-                    </svg>
-                  </span>
-                  <div className="text-sm sm:text-lg font-black text-brand-dark font-mono leading-tight">
-                    {isLoadingOrders ? '...' : totalOrdersCount}
-                  </div>
-                  <span className="text-[10px] sm:text-xs text-brand-muted font-bold block mt-0.5">
-                    إجمالي الطلبات
-                  </span>
+                  <IconStore size={15} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                  <span>لوحة التاجر</span>
                 </Link>
+              )}
+            </header>
 
-                <Link
-                  href="/account/wallet"
-                  className="p-3 sm:p-3.5 rounded-[12px] bg-white border border-brand-border/80 shadow-2xs hover:border-brand-primary transition-all no-underline text-center group active:scale-95"
-                >
-                  <span className="w-7 h-7 rounded-[7px] bg-[var(--brand-trust-soft)] text-brand-trust inline-flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="M2 10h20" />
-                      <circle cx="16" cy="14" r="1.5" fill="currentColor" />
-                    </svg>
-                  </span>
-                  <div className="text-sm sm:text-lg font-black text-brand-dark font-mono leading-tight">
-                    {isLoadingWallet ? '...' : currentBalance.toFixed(2)} ₪
-                  </div>
-                  <span className="text-[10px] sm:text-xs text-brand-muted font-bold block mt-0.5">
-                    رصيد المحفظة
-                  </span>
-                </Link>
-
-                <div className="p-3 sm:p-3.5 rounded-[12px] bg-white border border-brand-border/80 shadow-2xs text-center">
-                  <span className="w-7 h-7 rounded-[7px] bg-brand-surface text-brand-dark inline-flex items-center justify-center mb-1">
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                      <circle cx="12" cy="10" r="3" />
-                    </svg>
-                  </span>
-                  <div className="text-sm sm:text-lg font-black text-brand-dark font-mono leading-tight">
-                    {addresses.length}
-                  </div>
-                  <span className="text-[10px] sm:text-xs text-brand-muted font-bold block mt-0.5">
-                    عناوين التوصيل
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* -------------------------------------------------------------
-                ACTIVE SHIPMENT BANNER (FULL WIDTH IF ACTIVE)
-                ------------------------------------------------------------- */}
-            {latestActiveOrder && (
-              <div className="p-4 sm:p-5 rounded-[16px] bg-white border border-brand-primary/30 shadow-xs space-y-3 relative overflow-hidden ring-1 ring-brand-primary/20">
-                <div className="flex items-center justify-between pb-2.5 border-b border-brand-border/70 flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="relative flex h-2.5 w-2.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand-trust" />
+            {/* 2-Column Compact Account Layout */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* START COLUMN (5 cols): Light Lavender Wallet Card */}
+              <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
+                <section className="rounded-2xl bg-gradient-to-br from-white via-[#FCF9FF] to-[#EFE8FE] border border-[#DDD1FA] shadow-[var(--shadow-subtle)] p-5 sm:p-6 space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[var(--brand-primary-hover)]">
+                      <span className="w-8 h-8 rounded-xl bg-white border border-[#E2D6FC] flex items-center justify-center">
+                        <IconWallet size={16} aria-hidden="true" />
+                      </span>
+                      <span>محفظة {SITE_BRAND.name}</span>
                     </span>
-                    <h2 className="text-xs sm:text-sm font-black text-brand-dark m-0">
-                      طردك الموحد قيد التجهيز والتوصيل الميداني
-                    </h2>
-                  </div>
-                  <span className="text-[11px] font-black text-brand-primary bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)] px-2.5 py-0.5 rounded-full font-mono">
-                    طلب #{latestActiveOrder.groupId.slice(-8).toUpperCase()}
-                  </span>
-                </div>
 
-                <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
-                  <div className="space-y-0.5">
-                    <span className="font-bold text-brand-dark block">
-                      {latestActiveOrder.totalItems} منتجات • {latestActiveOrder.stores.join('، ')}
-                    </span>
-                    <span className="text-brand-trust font-medium block">
-                      قيد الفحص والتغليف بمستودع سَدِيم الموحد تمهيداً للتسليم
-                    </span>
-                  </div>
-                  <div className="text-right sm:text-left shrink-0">
-                    <span className="text-base font-black text-brand-primary font-mono block">
-                      {latestActiveOrder.total} ₪
-                    </span>
-                    <span className="text-[10px] text-brand-muted block">
-                      شامل توصيل 10 ₪ موحد
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-brand-border/40">
-                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-brand-trust bg-[var(--brand-trust-soft)] px-2 py-0.5 rounded-[6px] border border-[var(--brand-trust-border)]">
-                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                    <span>حق الفحص والمعاينة عند الباب قبل الاستلام</span>
-                  </span>
-                  <Link
-                    href={`/tracking?orderId=${latestActiveOrder.groupId}`}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] bg-brand-primary hover:brightness-105 text-white text-xs font-black no-underline shadow-2xs transition-all active:scale-95"
-                  >
-                    <span>تتبع الشحنة الموحدة</span>
-                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="15 18 9 12 15 6" />
-                    </svg>
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {/* -------------------------------------------------------------
-                BALANCED 2-COLUMN PROPORTIONAL GRID (ZERO DUPLICATION)
-                ------------------------------------------------------------- */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-              {/* =========================================================
-                  COLUMN 1 (RIGHT): FINANCIAL & DELIVERY HUBS
-                  ========================================================= */}
-              <div className="space-y-6">
-                {/* 1. SADEEM LUXURY WALLET HUB */}
-                <div className="p-5 sm:p-6 rounded-[18px] bg-white border border-brand-border shadow-xs space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-[8px] bg-emerald-50 text-emerald-800 flex items-center justify-center border border-emerald-200">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="2" y="4" width="20" height="16" rx="2" />
-                          <path d="M2 10h20" />
-                          <circle cx="16" cy="14" r="1.5" fill="currentColor" />
-                        </svg>
-                      </div>
-                      <div>
-                        <h2 className="text-sm sm:text-base font-black text-brand-dark m-0">محفظة سَدِيم الموحدة</h2>
-                        <span className="text-[11px] text-brand-muted">إدارة الرصيد والإيداع والسحب الفوري</span>
-                      </div>
-                    </div>
                     <Link
                       href="/account/wallet"
-                      className="text-xs font-bold text-brand-primary hover:underline no-underline inline-flex items-center gap-1"
+                      className="inline-flex items-center gap-0.5 text-xs font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
                     >
-                      <span>كشف الحساب</span>
-                      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="15 18 9 12 15 6" />
-                      </svg>
+                      <span>عرض المحفظة</span>
+                      <IconChevronLeft size={13} aria-hidden="true" />
                     </Link>
                   </div>
 
-                  <div className="p-4 rounded-[14px] bg-brand-surface/80 border border-brand-border/80 flex items-baseline justify-between">
-                    <div>
-                      <span className="text-xs text-brand-muted block font-medium">الرصيد المتاح للاستخدام أو السحب</span>
-                      <div className="flex items-baseline gap-1.5 mt-0.5">
-                        <span className="text-2xl sm:text-3xl font-black text-brand-dark font-mono">
-                          {isLoadingWallet ? '...' : currentBalance.toFixed(2)}
-                        </span>
-                        <span className="text-sm font-black text-brand-primary">₪ شيكل</span>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-brand-trust bg-[var(--brand-trust-soft)] px-2.5 py-1 rounded-full border border-[var(--brand-trust-border)]">
-                      مفعلة للسحب والإيداع
+                  <div>
+                    <span className="text-[11px] font-bold text-[var(--brand-muted)] block">
+                      الرصيد المتاح
                     </span>
+                    <div className="flex items-baseline gap-1.5 mt-1">
+                      <strong className="font-alexandria text-3xl sm:text-4xl font-black text-[var(--brand-dark)] tabular-nums">
+                        {isLoadingWallet ? '...' : currentBalance.toFixed(2)}
+                      </strong>
+                      <span className="text-base font-extrabold text-[var(--brand-primary-hover)]">₪</span>
+                    </div>
+                    {storeCreditBalance > 0 && (
+                      <span className="text-[11px] text-[var(--brand-muted)] block mt-1 tabular-nums">
+                        قابل للسحب: {withdrawableBalance.toFixed(2)} ₪ · رصيد متاجر: {storeCreditBalance.toFixed(2)} ₪
+                      </span>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <Link
                       href="/account/wallet?action=deposit"
-                      className="py-2.5 px-3 rounded-[8px] bg-brand-primary hover:brightness-105 text-white text-xs font-black text-center no-underline shadow-2xs transition-all active:scale-95 inline-flex items-center justify-center gap-1.5"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold no-underline transition-colors"
                     >
-                      <span>+ شحن الرصيد</span>
+                      <IconPlus size={14} aria-hidden="true" />
+                      <span>شحن المحفظة</span>
                     </Link>
                     <Link
-                      href="/account/wallet?action=withdraw"
-                      className="py-2.5 px-3 rounded-[8px] bg-white hover:bg-brand-surface border border-brand-border text-brand-dark text-xs font-black text-center no-underline shadow-2xs transition-all active:scale-95 inline-flex items-center justify-center gap-1.5"
+                      href="/account/wallet"
+                      className="inline-flex items-center justify-center min-h-[42px] rounded-[var(--radius-btn)] bg-white hover:bg-[#FAF8FF] border border-[#DDD1FA] text-[var(--brand-dark)] text-xs font-bold no-underline transition-colors"
                     >
-                      <span>طلب سحب نقدي</span>
+                      سجل الحركات
                     </Link>
                   </div>
-                </div>
+                </section>
 
-                {/* 2. DELIVERY ADDRESSES HUB (DIRECTLY INLINE - NO ENDLESS NESTING) */}
-                <div className="p-5 sm:p-6 rounded-[18px] bg-white border border-brand-border shadow-xs space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-brand-border/60 flex-wrap gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-[8px] bg-[var(--brand-trust-soft)] text-brand-trust flex items-center justify-center border border-[var(--brand-trust-border)]">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                          <circle cx="12" cy="10" r="3" />
-                        </svg>
-                      </div>
-                      <div>
-                        <h2 className="text-sm sm:text-base font-black text-brand-dark m-0">عناوين التوصيل (المحافظة الوسطى)</h2>
-                        <span className="text-[11px] text-brand-muted">مواقع التسليم الميداني المعتمدة لطرد سَدِيم الموحد</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsAddAddressOpen(true)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[8px] bg-brand-primary hover:brightness-105 text-white text-xs font-black transition-all active:scale-95 cursor-pointer shadow-2xs"
-                    >
-                      <span>+ إضافة عنوان</span>
-                    </button>
-                  </div>
-
-                  <div className="space-y-3">
-                    {addresses.map((addr) => (
-                      <div
-                        key={addr.id}
-                        className={`p-3.5 rounded-[14px] border ${
-                          addr.isDefault
-                            ? 'border-brand-primary/40 bg-[var(--brand-primary-soft)]/20 shadow-2xs'
-                            : 'border-brand-border bg-white shadow-2xs'
-                        } space-y-1.5`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-brand-surface text-brand-dark flex items-center justify-center">
-                              {addr.label === 'المنزل' ? (
-                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                                  <polyline points="9 22 9 12 15 12 15 22" />
-                                </svg>
-                              ) : (
-                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                  <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
-                                  <line x1="9" y1="22" x2="9" y2="2" />
-                                </svg>
-                              )}
-                            </span>
-                            <span className="text-xs font-black text-brand-dark">{addr.label}</span>
-                            <span className="text-[10px] font-bold text-brand-muted bg-brand-surface px-2 py-0.5 rounded-[4px] border border-brand-border">
-                              {addr.city}
-                            </span>
-                          </div>
-                          {addr.isDefault && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-brand-trust bg-[var(--brand-trust-soft)] px-2 py-0.5 rounded-full border border-[var(--brand-trust-border)]">
-                              <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="currentColor">
-                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                              </svg>
-                              <span>العنوان الافتراضي</span>
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-brand-dark m-0 font-medium leading-relaxed">
-                          {addr.area} — {addr.detailedAddress}
-                        </p>
-
-                        <div className="text-[11px] text-brand-muted">
-                          معلم بارز للمندوب: <strong className="text-brand-dark font-medium">{addr.landmark}</strong>
-                        </div>
-
-                        {addr.notes && (
-                          <div className="text-[10px] text-amber-900 bg-amber-50/80 p-1.5 rounded-[6px] border border-amber-200/60 m-0">
-                            ملاحظة التسليم: {addr.notes}
-                          </div>
-                        )}
-
-                        <div className="pt-1.5 border-t border-brand-border/40 flex items-center justify-between text-[11px]">
-                          <div>
-                            {!addr.isDefault && (
-                              <button
-                                type="button"
-                                onClick={() => handleSetDefaultAddress(addr.id)}
-                                className="text-brand-primary font-bold hover:underline cursor-pointer"
-                              >
-                                تعيين كافتراضي للتوصيل
-                              </button>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteAddress(addr.id)}
-                            className="inline-flex items-center gap-1 text-stone-400 hover:text-red-600 transition-colors cursor-pointer"
-                          >
-                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                            </svg>
-                            <span>حذف</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
               </div>
 
-              {/* =========================================================
-                  COLUMN 2 (LEFT): ORDERS, SECURITY & GAZA CHARTER
-                  ========================================================= */}
-              <div className="space-y-6">
-                {/* 3. ORDERS, WISHLIST & SECURITY GROUP */}
-                <div className="rounded-[18px] bg-white border border-brand-border shadow-xs overflow-hidden">
-                  <div className="px-5 py-3 bg-brand-surface/50 border-b border-brand-border/60">
-                    <span className="text-xs font-black text-brand-primary">الطلبات والتسوق والأمان</span>
-                  </div>
-                  <div className="divide-y divide-brand-border/60">
-                    {/* Row 1: Orders History */}
+              {/* END COLUMN (7 cols): Closed Settings-Style Menu List */}
+              <div className="lg:col-span-7 space-y-5">
+                {/* Group 1: Shopping */}
+                <section aria-labelledby="acc-shopping-title" className="space-y-2">
+                  <h2
+                    id="acc-shopping-title"
+                    className="text-xs font-extrabold text-[var(--brand-muted)] px-1 m-0"
+                  >
+                    التسوّق والطلبات
+                  </h2>
+                  <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] divide-y divide-[var(--brand-border)] overflow-hidden">
                     <Link
                       href="/orders"
-                      className="group flex items-center justify-between p-4 hover:bg-brand-surface/60 transition-colors no-underline cursor-pointer select-none"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-[10px] bg-[var(--brand-primary-soft)] text-brand-primary flex items-center justify-center shrink-0 border border-[var(--brand-primary-border)]">
-                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                            <line x1="12" y1="22.08" x2="12" y2="12" />
-                          </svg>
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="text-xs sm:text-sm font-black text-brand-dark group-hover:text-brand-primary transition-colors m-0">
-                            سجل طلبياتي وشحناتي
-                          </h3>
-                          <p className="text-[11px] text-brand-muted m-0 truncate">
-                            متابعة الطرود وسجل المعاينات والتسليم الميداني
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] font-bold text-brand-trust bg-[var(--brand-trust-soft)] px-2 py-0.5 rounded-full border border-[var(--brand-trust-border)]">
-                          {activeOrders.length > 0 ? `${activeOrders.length} قيد التجهيز` : `${totalOrdersCount} طلب`}
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <IconPackage size={17} aria-hidden="true" />
                         </span>
-                        <svg className="w-3.5 h-3.5 text-brand-subtle group-hover:text-brand-primary group-hover:-translate-x-0.5 transition-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="15 18 9 12 15 6" />
-                        </svg>
-                      </div>
+                        <span className="min-w-0">
+                          <strong className="text-[13px] sm:text-sm font-bold block">طلباتي</strong>
+                          <small className="text-xs text-[var(--brand-muted)] block">
+                            {isLoadingOrders
+                              ? 'جارٍ التحميل...'
+                              : activeOrders.length > 0
+                              ? `${activeOrders.length} قيد التنفيذ · إجمالي ${totalOrdersCount}`
+                              : `سجل الطلبات والتتبع (${totalOrdersCount})`}
+                          </small>
+                        </span>
+                      </span>
+                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
                     </Link>
 
-                    {/* Row 2: Wishlist */}
+                    <Link
+                      href="/cart"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <IconShoppingCart size={17} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <strong className="text-[13px] sm:text-sm font-bold block">سلة المشتريات</strong>
+                          <small className="text-xs text-[var(--brand-muted)] block tabular-nums">
+                            {totalItems} أصناف حالياً
+                          </small>
+                        </span>
+                      </span>
+                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
+                    </Link>
+
                     <Link
                       href="/wishlist"
-                      className="group flex items-center justify-between p-4 hover:bg-brand-surface/60 transition-colors no-underline cursor-pointer select-none"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-[10px] bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
-                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                          </svg>
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="text-xs sm:text-sm font-black text-brand-dark group-hover:text-brand-primary transition-colors m-0">
-                            قائمتي المفضلة
-                          </h3>
-                          <p className="text-[11px] text-brand-muted m-0 truncate">
-                            المنتجات المحفوظة للشراء لاحقاً
-                          </p>
-                        </div>
-                      </div>
-                      <svg className="w-3.5 h-3.5 text-brand-subtle group-hover:text-brand-primary group-hover:-translate-x-0.5 transition-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="15 18 9 12 15 6" />
-                      </svg>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <IconHeart size={17} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <strong className="text-[13px] sm:text-sm font-bold block">المفضلة</strong>
+                          <small className="text-xs text-[var(--brand-muted)] block tabular-nums">
+                            {totalWished} منتجات محفوظة
+                          </small>
+                        </span>
+                      </span>
+                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
                     </Link>
+                  </div>
+                </section>
 
-                    {/* Row 3: Security & Password */}
-                    <div
+                {/* Group 2: Closed Expandable Account & Security Menu */}
+                <section aria-labelledby="acc-manage-title" className="space-y-2">
+                  <h2
+                    id="acc-manage-title"
+                    className="text-xs font-extrabold text-[var(--brand-muted)] px-1 m-0"
+                  >
+                    إدارة الحساب والأمان
+                  </h2>
+                  <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] divide-y divide-[var(--brand-border)] overflow-hidden">
+                    {/* 1. Delivery Addresses (Closed by default, expands smoothly on click) */}
+                    <div>
+                      <button
+                        type="button"
+                        aria-expanded={openSection === 'addresses'}
+                        onClick={() => toggleSection('addresses')}
+                        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                            <IconMapPin size={17} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <strong className="text-[13px] sm:text-sm font-bold block">عناوين التوصيل</strong>
+                            <small className="text-xs text-[var(--brand-muted)] block">
+                              {addresses.length} عناوين محفوظة
+                            </small>
+                          </span>
+                        </span>
+                        <IconChevronLeft
+                          size={16}
+                          className={`text-[var(--brand-muted)] shrink-0 transition-transform duration-200 ${
+                            openSection === 'addresses' ? '-rotate-90 text-[var(--brand-primary)]' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      {openSection === 'addresses' && (
+                        <div className="px-4 sm:px-5 pb-4 pt-3 bg-[var(--brand-surface-alt)]/55 border-t border-[var(--brand-border)] space-y-2.5">
+                          {addresses.length === 0 ? (
+                            <p className="text-xs text-[var(--brand-muted)] m-0 py-1">
+                              لا توجد عناوين محفوظة حالياً.
+                            </p>
+                          ) : (
+                            addresses.map((addr) => (
+                              <div
+                                key={addr.id}
+                                className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                                  addr.isDefault
+                                    ? 'bg-[#F8F5FE] border-[#D8CBFA]'
+                                    : 'bg-white border-[var(--brand-border)]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <strong className="text-[13px] font-bold text-[var(--brand-dark)]">
+                                    {addr.label} · {addr.city}
+                                  </strong>
+                                  {addr.isDefault && (
+                                    <Badge variant="primary" size="sm">
+                                      <IconCheck size={11} aria-hidden="true" />
+                                      <span>افتراضي</span>
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="m-0 text-[var(--brand-muted)] leading-relaxed">
+                                  {addr.area} — {addr.detailedAddress} ({addr.landmark})
+                                </p>
+                                <div className="flex items-center justify-between pt-1">
+                                  {!addr.isDefault ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleSetDefaultAddress(addr.id)}
+                                      className="text-xs font-bold text-[var(--brand-primary)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                    >
+                                      تعيين كافتراضي
+                                    </button>
+                                  ) : (
+                                    <span />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteAddress(addr.id)}
+                                    aria-label={`حذف عنوان ${addr.label}`}
+                                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--brand-rose)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                  >
+                                    <IconTrash size={13} aria-hidden="true" />
+                                    <span>حذف</span>
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                          )}
+
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setIsAddAddressOpen(true)}
+                            className="w-full bg-white"
+                          >
+                            <IconPlus size={14} aria-hidden="true" />
+                            <span>إضافة عنوان جديد</span>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 2. Personal Details (Closed by default, expands on click) */}
+                    <div>
+                      <button
+                        type="button"
+                        aria-expanded={openSection === 'profile'}
+                        onClick={() => toggleSection('profile')}
+                        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                            <IconUser size={17} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <strong className="text-[13px] sm:text-sm font-bold block">البيانات الشخصية</strong>
+                            <small className="text-xs text-[var(--brand-muted)] block truncate">
+                              {user.name}
+                            </small>
+                          </span>
+                        </span>
+                        <IconChevronLeft
+                          size={16}
+                          className={`text-[var(--brand-muted)] shrink-0 transition-transform duration-200 ${
+                            openSection === 'profile' ? '-rotate-90 text-[var(--brand-primary)]' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      {openSection === 'profile' && (
+                        <div className="px-4 sm:px-5 pb-4 pt-2 bg-[var(--brand-surface-alt)]/55 border-t border-[var(--brand-border)] space-y-3">
+                          <dl className="m-0 text-[13px] divide-y divide-[var(--brand-border)]">
+                            <div className="flex justify-between gap-3 py-2.5">
+                              <dt className="text-[var(--brand-muted)]">الاسم</dt>
+                              <dd className="m-0 font-bold text-[var(--brand-dark)]">{user.name}</dd>
+                            </div>
+                            <div className="flex justify-between gap-3 py-2.5">
+                              <dt className="text-[var(--brand-muted)]">رقم الجوال</dt>
+                              <dd className="m-0 font-mono font-bold text-[var(--brand-dark)]" dir="ltr">
+                                {user.phone || 'غير مسجل'}
+                              </dd>
+                            </div>
+                            {user.email && (
+                              <div className="flex justify-between gap-3 py-2.5">
+                                <dt className="text-[var(--brand-muted)]">البريد الإلكتروني</dt>
+                                <dd className="m-0 font-mono text-xs font-bold text-[var(--brand-dark)]" dir="ltr">
+                                  {user.email}
+                                </dd>
+                              </div>
+                            )}
+                          </dl>
+
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={handleOpenEditProfile}
+                            className="bg-white"
+                          >
+                            <IconEdit size={14} aria-hidden="true" />
+                            <span>تعديل البيانات</span>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 3. Security & Password (Opens BottomSheet directly) */}
+                    <button
+                      type="button"
                       onClick={() => {
                         setPasswordError('');
                         setIsPasswordModalOpen(true);
                       }}
-                      className="group flex items-center justify-between p-4 hover:bg-brand-surface/60 transition-colors cursor-pointer select-none"
+                      className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-[10px] bg-slate-50 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
-                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                          </svg>
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="text-xs sm:text-sm font-black text-brand-dark group-hover:text-brand-primary transition-colors m-0">
-                            الأمان وكلمة المرور
-                          </h3>
-                          <p className="text-[11px] text-brand-muted m-0 truncate">
-                            تحديث كلمة مرور الحساب لحماية المحفظة والبيانات
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0 text-brand-muted text-xs font-bold">
-                        <span>تحديث</span>
-                        <svg className="w-3.5 h-3.5 text-brand-subtle group-hover:text-brand-primary group-hover:-translate-x-0.5 transition-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="15 18 9 12 15 6" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. GAZA CHARTER & SUPPORT HUB */}
-                <div className="p-5 sm:p-6 rounded-[18px] bg-white border border-brand-border shadow-xs space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-[8px] bg-amber-50 text-amber-800 flex items-center justify-center border border-amber-200">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                          <polyline points="9 12 11 14 15 10" />
-                        </svg>
-                      </div>
-                      <div>
-                        <h2 className="text-sm sm:text-base font-black text-brand-dark m-0">ميثاق سَدِيم والدعم الميداني</h2>
-                        <span className="text-[11px] text-brand-muted">معايير التجارة الموثوقة بالمحافظة الوسطى</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex items-start gap-2.5 p-2 rounded-[8px] bg-brand-surface/60">
-                      <span className="text-brand-trust font-black mt-0.5 shrink-0">
-                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <IconLock size={17} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <strong className="text-[13px] sm:text-sm font-bold block">الأمان وكلمة المرور</strong>
+                          <small className="text-xs text-[var(--brand-muted)] block">
+                            تحديث كلمة المرور الخاصة بحسابك
+                          </small>
+                        </span>
                       </span>
-                      <div>
-                        <strong className="text-brand-dark font-black block">حق الفحص والمعاينة عند الباب</strong>
-                        <span className="text-[11px] text-brand-muted">افحص طردك وجرّب منتجك وتأكد منه قبل دفع أي مبلغ للمندوب.</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-2.5 p-2 rounded-[8px] bg-brand-surface/60">
-                      <span className="text-brand-primary font-black mt-0.5 shrink-0">
-                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="1" y="3" width="15" height="13" />
-                          <polygon points="16 8 20 8 23 11 23 16 16 16 8" />
-                          <circle cx="5.5" cy="18.5" r="2.5" />
-                          <circle cx="18.5" cy="18.5" r="2.5" />
-                        </svg>
-                      </span>
-                      <div>
-                        <strong className="text-brand-dark font-black block">طرد موحد برسم 8 ₪ فقط</strong>
-                        <span className="text-[11px] text-brand-muted">مهما تعددت متاجرك في دير البلح والنصيرات والزوايدة والمغازي والبريج.</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-2.5 p-2 rounded-[8px] bg-brand-surface/60">
-                      <span className="text-brand-dark font-black mt-0.5 shrink-0">
-                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="23 4 23 10 17 10" />
-                          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                        </svg>
-                      </span>
-                      <div>
-                        <strong className="text-brand-dark font-black block">استبدال المقاسات خلال 3 أيام</strong>
-                        <span className="text-[11px] text-brand-muted">تنسيق ميداني سريع عبر واتساب لتبديل المقاس عند الحاجة.</span>
-                      </div>
-                    </div>
+                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
+                    </button>
                   </div>
+                </section>
 
-                  <a
-                    href={`https://wa.me/970599123456?text=${encodeURIComponent(
-                      'مرحباً منسق سَدِيم، استفسار بخصوص حسابي وعناوين التوصيل في المحافظة الوسطى'
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 rounded-[8px] bg-brand-surface hover:bg-emerald-50 hover:border-emerald-200 border border-brand-border text-brand-dark text-xs font-black no-underline transition-all active:scale-95 flex items-center justify-center gap-2 shadow-2xs mt-2"
+                {/* Group 3: Support & Policies + Logout */}
+                <section aria-labelledby="acc-support-title" className="space-y-2">
+                  <h2
+                    id="acc-support-title"
+                    className="text-xs font-extrabold text-[var(--brand-muted)] px-1 m-0"
                   >
-                    <svg className="w-4 h-4 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                    </svg>
-                    <span>محادثة منسق العمليات الميداني (واتساب)</span>
-                    <svg className="w-3.5 h-3.5 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="15 18 9 12 15 6" />
-                    </svg>
-                  </a>
-                </div>
-              </div>
-            </div>
+                    الدعم والسياسات
+                  </h2>
+                  <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] divide-y divide-[var(--brand-border)] overflow-hidden">
+                    <Link
+                      href="/returns"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <IconRotateCcw size={17} aria-hidden="true" />
+                        </span>
+                        <strong className="text-[13px] sm:text-sm font-bold">سياسة الاستبدال والاسترجاع</strong>
+                      </span>
+                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
+                    </Link>
 
-            {/* -------------------------------------------------------------
-                DISTINCT & SEPARATED SIGN OUT SECTION
-                ------------------------------------------------------------- */}
-            <div className="pt-4 flex justify-center border-t border-brand-border/40">
-              <button
-                type="button"
-                onClick={() => setIsLogoutConfirmOpen(true)}
-                className="w-full sm:w-auto min-w-[280px] py-3 px-6 rounded-[12px] bg-white hover:bg-red-50 border border-stone-200 hover:border-red-200 text-stone-600 hover:text-red-700 text-xs font-bold transition-all shadow-2xs active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <svg className="w-4 h-4 text-stone-400 group-hover:text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-                <span>تسجيل الخروج من الحساب</span>
-              </button>
+                    <Link
+                      href="/policy"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <IconInfo size={17} aria-hidden="true" />
+                        </span>
+                        <strong className="text-[13px] sm:text-sm font-bold">الشروط والضمان الميداني</strong>
+                      </span>
+                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsLogoutConfirmOpen(true)}
+                      className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-rose-soft)]/50 border-0 cursor-pointer text-start transition-colors text-[var(--brand-rose)]"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-rose-soft)] grid place-items-center shrink-0">
+                          <IconLogOut size={17} aria-hidden="true" />
+                        </span>
+                        <strong className="text-[13px] sm:text-sm font-bold">تسجيل الخروج</strong>
+                      </span>
+                      <IconChevronLeft size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                </section>
+              </div>
             </div>
           </div>
         )}
       </main>
 
-      {/* ===================================================================
-          MODAL 1: EDIT PROFILE MODAL
-          =================================================================== */}
-      {isEditProfileOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[18px] border border-brand-border shadow-lg max-w-sm w-full p-5 space-y-4 text-right font-almarai animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
-              <h3 className="text-sm font-black text-brand-dark m-0">تعديل الملف الشخصي</h3>
-              <button
-                type="button"
-                onClick={() => setIsEditProfileOpen(false)}
-                className="w-7 h-7 rounded-[6px] text-brand-muted hover:text-brand-dark hover:bg-brand-surface flex items-center justify-center cursor-pointer"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  الاسم الكامل
-                </label>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  رقم الهاتف الأساسي
-                </label>
-                <input
-                  type="text"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  dir="ltr"
-                  placeholder="059xxxxxxx"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs font-mono text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsEditProfileOpen(false)}
-                  className="px-3.5 py-1.5 rounded-[8px] border border-brand-border text-xs font-bold text-brand-dark hover:bg-brand-surface cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-[8px] bg-brand-primary text-white text-xs font-black shadow-2xs hover:brightness-105 active:scale-95 cursor-pointer"
-                >
-                  حفظ التعديلات
-                </button>
-              </div>
-            </form>
+      {/* Edit Profile BottomSheet */}
+      <BottomSheet
+        isOpen={isEditProfileOpen}
+        onClose={() => setIsEditProfileOpen(false)}
+        title="تعديل البيانات الشخصية"
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setIsEditProfileOpen(false)}>
+              إلغاء
+            </Button>
+            <Button type="submit" form="edit-profile-form" size="sm" isLoading={isSavingProfile}>
+              حفظ التعديلات
+            </Button>
           </div>
-        </div>
-      )}
-
-      {/* ===================================================================
-          MODAL 2: CHANGE PASSWORD MODAL
-          =================================================================== */}
-      {isPasswordModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[18px] border border-brand-border shadow-lg max-w-sm w-full p-5 space-y-4 text-right font-almarai animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
-              <h3 className="text-sm font-black text-brand-dark m-0">تعديل كلمة المرور</h3>
-              <button
-                type="button"
-                onClick={() => setIsPasswordModalOpen(false)}
-                className="w-7 h-7 rounded-[6px] text-brand-muted hover:text-brand-dark hover:bg-brand-surface flex items-center justify-center cursor-pointer"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleChangePassword} className="space-y-3">
-              {passwordError && (
-                <div className="p-2 rounded-[8px] bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
-                  {passwordError}
-                </div>
-              )}
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  كلمة المرور الحالية
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  required
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  كلمة المرور الجديدة (8 خانات على الأقل)
-                </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  required
-                  minLength={8}
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  تأكيد كلمة المرور الجديدة
-                </label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPasswordModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-[8px] border border-brand-border text-xs font-bold text-brand-dark hover:bg-brand-surface cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={isChangingPassword}
-                  className="px-4 py-1.5 rounded-[8px] bg-brand-primary text-white text-xs font-black shadow-2xs hover:brightness-105 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isChangingPassword ? 'جارٍ التحديث...' : 'تحديث كلمة المرور'}
-                </button>
-              </div>
-            </form>
+        }
+      >
+        <form id="edit-profile-form" onSubmit={handleSaveProfile} className="space-y-4">
+          <div>
+            <label htmlFor="acc-edit-name" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
+              الاسم الكامل
+            </label>
+            <input
+              id="acc-edit-name"
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              required
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
           </div>
-        </div>
-      )}
 
-      {/* ===================================================================
-          MODAL 3: ADD NEW DELIVERY ADDRESS MODAL
-          =================================================================== */}
-      {isAddAddressOpen && (
-        <div className="fixed inset-0 z-55 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[18px] border border-brand-border shadow-lg max-w-sm w-full p-5 space-y-3.5 text-right font-almarai animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-2.5 border-b border-brand-border/60">
-              <h3 className="text-sm font-black text-brand-dark m-0">إضافة عنوان توصيل جديد</h3>
-              <button
-                type="button"
-                onClick={() => setIsAddAddressOpen(false)}
-                className="w-7 h-7 rounded-[6px] text-brand-muted hover:text-brand-dark hover:bg-brand-surface flex items-center justify-center cursor-pointer"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleAddNewAddress} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-bold text-brand-dark block mb-1">
-                    تصنيف العنوان
-                  </label>
-                  <select
-                    value={newAddressLabel}
-                    onChange={(e) => setNewAddressLabel(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                  >
-                    <option value="المنزل">المنزل</option>
-                    <option value="العمل">العمل</option>
-                    <option value="الأهل">بيت الأهل</option>
-                    <option value="أخرى">أخرى</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-brand-dark block mb-1">
-                    المدينة بالوسطى
-                  </label>
-                  <select
-                    value={newAddressCity}
-                    onChange={(e) => setNewAddressCity(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                  >
-                    <option value="دير البلح">دير البلح</option>
-                    <option value="مخيم النصيرات">مخيم النصيرات</option>
-                    <option value="الزوايدة">الزوايدة</option>
-                    <option value="مخيم المغازي">مخيم المغازي</option>
-                    <option value="مخيم البريج">مخيم البريج</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  المنطقة أو الحي
-                </label>
-                <input
-                  type="text"
-                  value={newAddressArea}
-                  onChange={(e) => setNewAddressArea(e.target.value)}
-                  placeholder="مثال: البلد، مخيم 2، شارع السلام"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  تفاصيل الشارع والحي
-                </label>
-                <input
-                  type="text"
-                  value={newAddressDetails}
-                  onChange={(e) => setNewAddressDetails(e.target.value)}
-                  required
-                  placeholder="مثال: شارع السلام، منطقة النخيل"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  أقرب معلم بارز للمندوب (حاسم للتوصيل)
-                </label>
-                <input
-                  type="text"
-                  value={newAddressLandmark}
-                  onChange={(e) => setNewAddressLandmark(e.target.value)}
-                  required
-                  placeholder="مثال: بالقرب من ملعب الدرة / صيدلية القدس"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-brand-dark block mb-1">
-                  ملاحظة للمندوب
-                </label>
-                <input
-                  type="text"
-                  value={newAddressNotes}
-                  onChange={(e) => setNewAddressNotes(e.target.value)}
-                  placeholder="مثال: الطابق الثاني / الاتصال قبل الوصول"
-                  className="w-full px-3 py-2 rounded-[8px] border border-brand-border text-xs text-brand-dark focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="defaultCheck"
-                  checked={newAddressIsDefault}
-                  onChange={(e) => setNewAddressIsDefault(e.target.checked)}
-                  className="rounded text-brand-primary focus:ring-brand-primary cursor-pointer"
-                />
-                <label htmlFor="defaultCheck" className="text-xs text-brand-dark cursor-pointer font-bold">
-                  تعيين هذا العنوان كافتراضي لطلبات سَدِيم
-                </label>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddAddressOpen(false)}
-                  className="px-3.5 py-1.5 rounded-[8px] border border-brand-border text-xs font-bold text-brand-dark hover:bg-brand-surface cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-[8px] bg-brand-primary text-white text-xs font-black shadow-2xs hover:brightness-105 active:scale-95 cursor-pointer"
-                >
-                  إضافة العنوان
-                </button>
-              </div>
-            </form>
+          <div>
+            <label htmlFor="acc-edit-phone" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
+              رقم الجوال
+            </label>
+            <input
+              id="acc-edit-phone"
+              type="tel"
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+              dir="ltr"
+              placeholder="059xxxxxxx"
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm font-mono text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
           </div>
-        </div>
-      )}
+        </form>
+      </BottomSheet>
 
-      {/* ===================================================================
-          MODAL 4: LOGOUT CONFIRMATION SAFETY MODAL
-          =================================================================== */}
-      {isLogoutConfirmOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[20px] border border-brand-border shadow-xl max-w-sm w-full p-5 space-y-4 text-right font-almarai animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center shrink-0 border border-red-100">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-brand-dark m-0">تأكيد تسجيل الخروج</h3>
-                <p className="text-[11px] text-brand-muted m-0 mt-0.5">
-                  هل أنت متأكد من رغبتك في تسجيل الخروج من هذا الجهاز؟
-                </p>
-              </div>
+      {/* Change Password BottomSheet */}
+      <BottomSheet
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        title="تغيير كلمة المرور"
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setIsPasswordModalOpen(false)}>
+              إلغاء
+            </Button>
+            <Button type="submit" form="change-password-form" size="sm" isLoading={isChangingPassword}>
+              تحديث كلمة المرور
+            </Button>
+          </div>
+        }
+      >
+        <form id="change-password-form" onSubmit={handleChangePassword} className="space-y-3.5">
+          {passwordError && (
+            <div className="p-3 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-xs font-bold">
+              {passwordError}
             </div>
+          )}
 
-            <div className="p-3 rounded-[10px] bg-brand-surface border border-brand-border text-xs text-brand-muted leading-relaxed">
-              ستحتاج لإعادة تسجيل الدخول للوصول إلى محفظتك وسجل شحناتك الحية.
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
+          <div>
+            <label htmlFor="acc-cur-pw" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
+              كلمة المرور الحالية
+            </label>
+            <div className="relative">
+              <input
+                id="acc-cur-pw"
+                type={showCurrentPassword ? 'text' : 'password'}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+                placeholder="••••••••"
+                className="w-full h-11 pr-3.5 pl-10 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              />
               <button
                 type="button"
-                onClick={() => setIsLogoutConfirmOpen(false)}
-                className="px-4 py-2 rounded-[8px] bg-brand-surface border border-brand-border text-xs font-bold text-brand-dark hover:border-brand-primary cursor-pointer active:scale-95"
+                onClick={() => setShowCurrentPassword((v) => !v)}
+                aria-label={showCurrentPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--brand-muted)] hover:text-[var(--brand-dark)] bg-transparent border-0 p-1 cursor-pointer"
               >
-                إلغاء التراجع
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmLogout}
-                className="px-4 py-2 rounded-[8px] bg-red-600 hover:bg-red-700 text-white text-xs font-black shadow-2xs transition-all active:scale-95 cursor-pointer"
-              >
-                تأكيد الخروج
+                {showCurrentPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
               </button>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* ===================================================================
-          TOAST FEEDBACK
-          =================================================================== */}
-      {toastVisible && (
-        <div className="fixed bottom-20 sm:bottom-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[8px] bg-brand-dark text-white text-xs font-black shadow-md border border-brand-border animate-in fade-in slide-in-from-bottom-2 duration-150">
-          {toastMsg}
+          <div>
+            <label htmlFor="acc-new-pw" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
+              كلمة المرور الجديدة (8 خانات على الأقل)
+            </label>
+            <div className="relative">
+              <input
+                id="acc-new-pw"
+                type={showNewPassword ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                minLength={8}
+                placeholder="••••••••"
+                className="w-full h-11 pr-3.5 pl-10 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((v) => !v)}
+                aria-label={showNewPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--brand-muted)] hover:text-[var(--brand-dark)] bg-transparent border-0 p-1 cursor-pointer"
+              >
+                {showNewPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="acc-conf-pw" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
+              تأكيد كلمة المرور الجديدة
+            </label>
+            <input
+              id="acc-conf-pw"
+              type={showNewPassword ? 'text' : 'password'}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+              placeholder="••••••••"
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* Add Address BottomSheet */}
+      <BottomSheet
+        isOpen={isAddAddressOpen}
+        onClose={() => setIsAddAddressOpen(false)}
+        title="إضافة عنوان توصيل جديد"
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setIsAddAddressOpen(false)}>
+              إلغاء
+            </Button>
+            <Button type="submit" form="add-address-form" size="sm">
+              إضافة العنوان
+            </Button>
+          </div>
+        }
+      >
+        <form id="add-address-form" onSubmit={handleAddNewAddress} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label htmlFor="addr-label" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+                التصنيف
+              </label>
+              <select
+                id="addr-label"
+                value={newAddressLabel}
+                onChange={(e) => setNewAddressLabel(e.target.value)}
+                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              >
+                <option value="المنزل">المنزل</option>
+                <option value="العمل">العمل</option>
+                <option value="الأهل">بيت الأهل</option>
+                <option value="أخرى">أخرى</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="addr-region" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+                المحافظة
+              </label>
+              <select
+                id="addr-region"
+                value={newAddressRegion}
+                onChange={(e) => {
+                  const nextRegionId = e.target.value;
+                  setNewAddressRegion(nextRegionId);
+                  const gov =
+                    GAZA_REGIONS_CLIENT[nextRegionId as keyof typeof GAZA_REGIONS_CLIENT] ||
+                    GAZA_REGIONS_CLIENT.central;
+                  setNewAddressCity(gov.cities[0].id);
+                }}
+                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              >
+                {Object.values(GAZA_REGIONS_CLIENT)
+                  .filter((gov) => gov.status !== 'closed')
+                  .map((gov) => (
+                    <option key={gov.id} value={gov.id}>
+                      {gov.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="addr-city" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+                المدينة / المخيم
+              </label>
+              <select
+                id="addr-city"
+                value={newAddressCity}
+                onChange={(e) => setNewAddressCity(e.target.value)}
+                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              >
+                {(
+                  GAZA_REGIONS_CLIENT[newAddressRegion as keyof typeof GAZA_REGIONS_CLIENT] ||
+                  GAZA_REGIONS_CLIENT.central
+                ).cities.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="addr-area" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+              المنطقة أو الحي
+            </label>
+            <input
+              id="addr-area"
+              type="text"
+              value={newAddressArea}
+              onChange={(e) => setNewAddressArea(e.target.value)}
+              placeholder="مثال: البلد، مخيم 2، شارع السلام"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="addr-details" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+              تفاصيل الشارع والعقار
+            </label>
+            <input
+              id="addr-details"
+              type="text"
+              value={newAddressDetails}
+              onChange={(e) => setNewAddressDetails(e.target.value)}
+              required
+              placeholder="مثال: شارع السلام، بناية النخيل"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="addr-landmark" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+              أقرب معلم بارز للمندوب
+            </label>
+            <input
+              id="addr-landmark"
+              type="text"
+              value={newAddressLandmark}
+              onChange={(e) => setNewAddressLandmark(e.target.value)}
+              required
+              placeholder="مثال: بالقرب من ملعب الدرة"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="addr-notes" className="text-xs font-bold text-[var(--brand-dark)] block mb-1">
+              ملاحظة للمندوب (اختياري)
+            </label>
+            <input
+              id="addr-notes"
+              type="text"
+              value={newAddressNotes}
+              onChange={(e) => setNewAddressNotes(e.target.value)}
+              placeholder="مثال: الطابق الثاني / الاتصال قبل الوصول"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <label
+            htmlFor="defaultCheck"
+            className="flex items-center gap-2 pt-1 text-xs text-[var(--brand-dark)] cursor-pointer font-bold"
+          >
+            <input
+              type="checkbox"
+              id="defaultCheck"
+              checked={newAddressIsDefault}
+              onChange={(e) => setNewAddressIsDefault(e.target.checked)}
+              className="rounded text-[var(--brand-primary)] focus:ring-[var(--brand-primary)] cursor-pointer"
+            />
+            <span>تعيين هذا العنوان كافتراضي</span>
+          </label>
+        </form>
+      </BottomSheet>
+
+      {/* Logout Confirm BottomSheet */}
+      <BottomSheet
+        isOpen={isLogoutConfirmOpen}
+        onClose={() => setIsLogoutConfirmOpen(false)}
+        title="تسجيل الخروج؟"
+        description="ستحتاج لإعادة تسجيل الدخول للوصول إلى محفظتك وسجل شحناتك."
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setIsLogoutConfirmOpen(false)}>
+              إلغاء
+            </Button>
+            <Button variant="danger" size="sm" onClick={handleConfirmLogout}>
+              تسجيل الخروج
+            </Button>
+          </div>
+        }
+      >
+        <div className="text-xs text-[var(--brand-muted)]">
+          تأكد من حفظ أي تعديلات قبل المتابعة.
         </div>
-      )}
-    </>
+      </BottomSheet>
+    </div>
   );
 }

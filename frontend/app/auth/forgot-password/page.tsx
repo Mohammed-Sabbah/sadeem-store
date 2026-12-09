@@ -4,6 +4,15 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePasswordRecovery } from '@/features/auth/hooks/usePasswordRecovery';
+import { AuthShell } from '@/components/auth/AuthShell';
+import { BrandLoader } from '@/components/ui/BrandLoader';
+import { Button } from '@/components/ui/button';
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconEye,
+  IconEyeOff,
+} from '@/components/ui/icons';
 
 function ForgotPasswordContent() {
   const searchParams = useSearchParams();
@@ -22,7 +31,6 @@ function ForgotPasswordContent() {
     resendOtp,
   } = usePasswordRecovery();
 
-  // Local form states
   const [inputEmail, setInputEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
@@ -48,207 +56,229 @@ function ForgotPasswordContent() {
     await resetPassword(password);
   };
 
+  const activeIdx = step === 'request' ? 0 : step === 'verify' ? 1 : 2;
+
   return (
-    <div className="relative min-h-screen flex flex-col justify-between px-4 py-8 sm:py-12 font-almarai text-right overflow-hidden bg-brand-bg">
-      {/* Ambient Radial Glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-b from-[var(--brand-primary)]/8 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+    <AuthShell
+      backHref={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
+      backLabel="العودة لتسجيل الدخول"
+      title="استعادة كلمة المرور"
+      subtitle={
+        step === 'request'
+          ? 'أدخل بريدك الإلكتروني المسجل وسنرسل لك رمز تحقق من 6 أرقام.'
+          : step === 'verify'
+          ? `أدخل رمز التحقق (OTP) المُرسل إلى ${email}`
+          : step === 'reset'
+          ? 'عيّن كلمة مرور جديدة وآمنة لحسابك.'
+          : 'تم تحديث كلمة المرور بنجاح.'
+      }
+      mode="recovery"
+    >
+      {/* Clean 3-Step Indicator Pills */}
+      <ol className="grid grid-cols-3 gap-2 list-none p-0 m-0 mb-5" aria-label="خطوات الاستعادة">
+        {['1. البريد', '2. الرمز', '3. كلمة المرور'].map((label, idx) => {
+          const isCurrent = idx === activeIdx && step !== 'success';
+          const isDone = idx < activeIdx || step === 'success';
+          return (
+            <li
+              key={label}
+              className={`text-center py-2 px-2 rounded-xl border text-[12px] font-bold transition-colors ${
+                isCurrent
+                  ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
+                  : isDone
+                  ? 'bg-[var(--brand-trust-soft)] border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]'
+                  : 'bg-[#FAF9FE] border-[#EBE7F6] text-[var(--brand-muted)]'
+              }`}
+            >
+              {label}
+            </li>
+          );
+        })}
+      </ol>
 
-      {/* Header Strip */}
-      <header className="w-full max-w-[420px] mx-auto flex items-center justify-between z-10 mb-2 sm:mb-4">
-        <Link
-          href={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-brand-muted hover:text-brand-dark transition-colors no-underline"
+      {errorMsg && (
+        <div
+          role="alert"
+          className="mb-4 px-3.5 py-3 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-[13px] font-bold flex items-center gap-2"
         >
-          <span>←</span>
-          <span>العودة للدخول</span>
-        </Link>
-
-        {/* Compact Logo */}
-        <Link href="/" className="inline-flex items-center gap-1.5 no-underline" title="سَدِيم">
-          <span className="font-almarai font-black text-lg tracking-tight text-brand-dark">
-            سَدِيم
-          </span>
-          <span className="w-2 h-2 rotate-45 bg-brand-primary inline-block rounded-[1px] shadow-[0_0_8px_rgba(184,98,27,0.5)]" />
-        </Link>
-      </header>
-
-      {/* Main Container */}
-      <main className="w-full max-w-[420px] mx-auto my-auto py-2 sm:py-4 z-10">
-        <div className="text-center mb-5 sm:mb-6">
-          <h1 className="text-2xl sm:text-3xl font-black text-brand-dark m-0 tracking-tight">
-            استعادة كلمة المرور
-          </h1>
-          <p className="text-xs sm:text-sm text-brand-muted mt-2 m-0 leading-relaxed">
-            {step === 'request' && 'أدخل بريدك الإلكتروني المسجل لاستلام رمز التحقق'}
-            {step === 'verify' && `أدخل رمز التحقق (OTP) المكوّن من 6 أرقام المُرسل إلى ${email}`}
-            {step === 'reset' && 'عيّن كلمة مرور جديدة وقوية لحسابك'}
-            {step === 'success' && 'تم تحديث كلمة المرور بنجاح'}
-          </p>
+          <IconAlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+          <span>{errorMsg}</span>
         </div>
+      )}
 
-        <div className="bg-white border border-brand-border/80 rounded-[14px] p-6 sm:p-8 shadow-[0_2px_16px_rgba(28,25,23,0.03)]">
-          {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-center gap-2">
-              <span className="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-                !
-              </span>
-              <span>{errorMsg}</span>
-            </div>
-          )}
+      {step === 'request' && (
+        <form onSubmit={handleRequestSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="forgot-email"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
+              البريد الإلكتروني
+            </label>
+            <input
+              id="forgot-email"
+              type="email"
+              dir="ltr"
+              placeholder="name@example.com"
+              value={inputEmail}
+              onChange={(e) => setInputEmail(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+              required
+            />
+          </div>
 
-          {/* Step 1: Request OTP */}
-          {step === 'request' && (
-            <form onSubmit={handleRequestSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                  البريد الإلكتروني
-                </label>
-                <input
-                  type="email"
-                  dir="ltr"
-                  placeholder="name@example.com"
-                  value={inputEmail}
-                  onChange={(e) => setInputEmail(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-lg border border-brand-border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 placeholder:text-brand-subtle"
-                  required
-                />
-              </div>
+          <Button type="submit" variant="glow" size="lg" isLoading={loading} className="w-full">
+            إرسال رمز التحقق
+          </Button>
+        </form>
+      )}
 
+      {step === 'verify' && (
+        <form onSubmit={handleVerifySubmit} className="space-y-4">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF9FE] border border-[#EBE7F6] text-[13px] text-[var(--brand-muted)]">
+            أُرسل الرمز إلى{' '}
+            <strong className="text-[var(--brand-dark)] font-mono" dir="ltr">
+              {email}
+            </strong>
+          </div>
+
+          <div>
+            <label
+              htmlFor="forgot-otp"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
+              رمز التحقق (6 أرقام)
+            </label>
+            <input
+              id="forgot-otp"
+              type="text"
+              dir="ltr"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="123456"
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+              className="w-full min-h-[52px] px-4 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-center text-xl font-extrabold tracking-[0.35em] text-[var(--brand-dark)] outline-none font-mono"
+              required
+            />
+          </div>
+
+          <Button
+            type="submit"
+            variant="glow"
+            size="lg"
+            disabled={otpCode.length !== 6}
+            isLoading={loading}
+            className="w-full"
+          >
+            تأكيد الرمز والمتابعة
+          </Button>
+
+          <div className="text-center text-xs text-[var(--brand-muted)]">
+            {resendCooldown > 0 ? (
+              <span>إعادة إرسال الرمز خلال {resendCooldown} ثانية</span>
+            ) : (
               <button
-                type="submit"
+                type="button"
+                onClick={resendOtp}
                 disabled={loading}
-                className="w-full h-11 bg-brand-primary text-white hover:brightness-105 active:scale-[0.99] rounded-lg text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                className="min-h-[40px] font-bold text-[var(--brand-primary-hover)] hover:underline cursor-pointer bg-transparent border-0"
               >
-                {loading ? 'جاري الإرسال...' : 'إرسال رمز التحقق'}
+                إعادة إرسال رمز التحقق
               </button>
-            </form>
-          )}
+            )}
+          </div>
+        </form>
+      )}
 
-          {/* Step 2: Verify OTP */}
-          {step === 'verify' && (
-            <form onSubmit={handleVerifySubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                  رمز التحقق (6 أرقام)
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  maxLength={6}
-                  placeholder="123456"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                  className="w-full h-12 px-3.5 rounded-lg border border-brand-border bg-white text-center text-lg font-black tracking-widest text-brand-dark outline-none transition-all font-mono focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20"
-                  required
-                />
-              </div>
-
+      {step === 'reset' && (
+        <form onSubmit={handleResetSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="forgot-new-pw"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
+              كلمة المرور الجديدة
+            </label>
+            <div className="relative">
+              <input
+                id="forgot-new-pw"
+                type={showPassword ? 'text' : 'password'}
+                dir="ltr"
+                placeholder="8 خانات على الأقل"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full min-h-[48px] ps-12 pe-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+                required
+              />
               <button
-                type="submit"
-                disabled={loading || otpCode.length !== 6}
-                className="w-full h-11 bg-brand-primary text-white hover:brightness-105 active:scale-[0.99] rounded-lg text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                className="absolute inset-y-0 start-1 w-10 flex items-center justify-center bg-transparent border-0 text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
               >
-                {loading ? 'جاري التحقق...' : 'تأكيد الرمز والمتابعة'}
+                {showPassword ? <IconEyeOff size={18} aria-hidden="true" /> : <IconEye size={18} aria-hidden="true" />}
               </button>
-
-              <div className="pt-2 text-center text-xs text-brand-muted">
-                {resendCooldown > 0 ? (
-                  <span>إعادة إرسال الرمز خلال {resendCooldown} ثانية</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={resendOtp}
-                    disabled={loading}
-                    className="font-bold text-brand-primary hover:text-brand-dark cursor-pointer bg-transparent border-0 underline"
-                  >
-                    إعادة إرسال رمز التحقق
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-
-          {/* Step 3: Reset Password */}
-          {step === 'reset' && (
-            <form onSubmit={handleResetSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                  كلمة المرور الجديدة
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="8 خانات على الأقل"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 pr-3.5 pl-11 rounded-lg border border-brand-border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 placeholder:text-brand-subtle"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-dark cursor-pointer bg-transparent border-0 p-1"
-                  >
-                    {showPassword ? 'إخفاء' : 'إظهار'}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-brand-dark mb-1.5">
-                  تأكيد كلمة المرور الجديدة
-                </label>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="أعد إدخال كلمة المرور"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-lg border border-brand-border bg-white text-xs sm:text-sm text-brand-dark outline-none transition-all font-almarai focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 placeholder:text-brand-subtle"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || password.length < 8}
-                className="w-full h-11 bg-brand-primary text-white hover:brightness-105 active:scale-[0.99] rounded-lg text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
-              >
-                {loading ? 'جاري الحفظ...' : 'حفظ كلمة المرور الجديدة'}
-              </button>
-            </form>
-          )}
-
-          {/* Step 4: Success */}
-          {step === 'success' && (
-            <div className="text-center py-4 space-y-4">
-              <div className="w-12 h-12 rounded-full bg-[var(--brand-trust-soft)] text-brand-trust border border-[var(--brand-trust-border)] flex items-center justify-center mx-auto text-lg font-black">
-                ✓
-              </div>
-              <p className="text-xs sm:text-sm text-brand-muted leading-relaxed max-w-sm mx-auto m-0">
-                تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول بحسابك.
-              </p>
-
-              <Link
-                href={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
-                className="w-full h-11 bg-brand-primary text-white hover:brightness-105 rounded-lg text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all no-underline mt-4"
-              >
-                <span>الانتقال لتسجيل الدخول</span>
-              </Link>
             </div>
-          )}
-        </div>
-      </main>
+          </div>
 
-      <footer className="text-center text-xs text-brand-muted mt-6 z-10">
-        سَدِيم &copy; {new Date().getFullYear()} — منصة التجارة المحلية
-      </footer>
-    </div>
+          <div>
+            <label
+              htmlFor="forgot-confirm-pw"
+              className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5"
+            >
+              تأكيد كلمة المرور الجديدة
+            </label>
+            <input
+              id="forgot-confirm-pw"
+              type={showPassword ? 'text' : 'password'}
+              dir="ltr"
+              placeholder="أعد إدخال كلمة المرور"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+              required
+            />
+          </div>
+
+          <Button
+            type="submit"
+            variant="glow"
+            size="lg"
+            disabled={password.length < 8}
+            isLoading={loading}
+            className="w-full"
+          >
+            حفظ كلمة المرور الجديدة
+          </Button>
+        </form>
+      )}
+
+      {step === 'success' && (
+        <div className="text-center py-6 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] border border-[var(--brand-trust-border)] flex items-center justify-center mx-auto">
+            <IconCheck size={28} aria-hidden="true" />
+          </div>
+          <p className="text-sm text-[var(--brand-muted)] leading-relaxed m-0">
+            تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول بحسابك.
+          </p>
+          <Link
+            href={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
+            className="w-full min-h-[48px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold flex items-center justify-center no-underline transition-colors shadow-[var(--shadow-cta)]"
+          >
+            الانتقال لتسجيل الدخول
+          </Link>
+        </div>
+      )}
+    </AuthShell>
   );
 }
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-brand-bg flex items-center justify-center">تحميل...</div>}>
+    <Suspense
+      fallback={<BrandLoader fullScreen />}
+    >
       <ForgotPasswordContent />
     </Suspense>
   );

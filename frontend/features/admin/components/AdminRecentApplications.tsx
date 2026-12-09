@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { Store } from 'lucide-react';
 import type { AdminStoreItem } from '../types/admin.types';
 import { AdminStoreDetailsModal } from './AdminStoreDetailsModal';
 
@@ -23,36 +24,38 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
   const isBusy = isApproving || isRejecting;
   const [selectedStore, setSelectedStore] = useState<AdminStoreItem | null>(null);
 
-  // When zero pending stores exist, return null to eliminate empty boxes completely
   if (pendingStores.length === 0) {
     return null;
   }
 
   return (
-    <div className="bg-brand-card rounded-2xl border border-brand-primary-border shadow-xs overflow-hidden font-almarai text-right animate-in fade-in">
-      {/* Alert Header */}
-      <div className="p-4 sm:p-5 bg-brand-primary-soft/40 border-b border-brand-primary-border/60 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-brand-primary animate-pulse" />
-          <h3 className="text-sm font-black text-brand-dark">
-            طلبات انضمام معلقة تنتظر المراجعة والاعتماد
-          </h3>
-          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand-primary text-white shadow-2xs">
-            {pendingStores.length} طلب جديد
-          </span>
+    <div className="bg-brand-card rounded-2xl border border-brand-border/75 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden font-almarai text-right">
+      {/* Header */}
+      <div className="px-5 sm:px-6 py-4 border-b border-brand-border/60 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-brand-primary-soft text-brand-primary flex items-center justify-center shrink-0">
+            <Store className="w-4 h-4" strokeWidth={2} />
+          </div>
+          <div>
+            <h3 className="text-[15px] font-bold text-brand-dark m-0">
+              طلبات انضمام المتاجر الجديدة
+            </h3>
+            <p className="text-xs text-brand-muted m-0 mt-0.5">
+              {pendingStores.length} طلب بانتظار المراجعة والاعتماد
+            </p>
+          </div>
         </div>
 
         <Link
           href="/admin/stores"
-          className="text-xs font-bold text-brand-primary hover:text-brand-primary-hover transition-colors inline-flex items-center gap-1"
+          className="text-xs font-bold text-brand-primary hover:underline no-underline shrink-0"
         >
-          <span>إدارة شبكة المتاجر كاملة</span>
-          <span className="text-[10px]">&larr;</span>
+          إدارة المتاجر &larr;
         </Link>
       </div>
 
       {/* Pending Items List */}
-      <div className="divide-y divide-brand-border/40">
+      <div className="divide-y divide-brand-border/50">
         {pendingStores.map((store) => {
           const city = store.address?.city || 'المحافظة الوسطى';
           const ownerPhone = store.ownerId?.phoneNumber || 'غير محدد';
@@ -61,11 +64,11 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
           return (
             <div
               key={store._id}
-              className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-brand-surface/40 transition-colors"
+              className="px-5 sm:px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-brand-bg/50 transition-colors"
             >
               {/* Store Profile Info */}
               <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                <div className="w-12 h-12 rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shrink-0 flex items-center justify-center text-xs font-black text-brand-dark shadow-2xs">
+                <div className="w-11 h-11 rounded-xl bg-brand-bg border border-brand-border/80 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-brand-dark">
                   {store.logo ? (
                     <img
                       src={store.logo}
@@ -80,21 +83,20 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
 
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-black text-brand-dark truncate">
+                    <span className="text-sm font-bold text-brand-dark truncate">
                       {store.name}
                     </span>
-                    <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-brand-primary-soft text-brand-primary border border-brand-primary-border">
-                      طلب جديد
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-brand-primary-soft text-brand-primary">
                       {city}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px] text-brand-muted font-medium flex-wrap">
-                    <span>المالك: <strong className="text-brand-dark">{ownerName}</strong></span>
+                  <div className="flex items-center gap-2 text-xs text-brand-muted flex-wrap">
+                    <span>المالك: {ownerName}</span>
                     <span className="text-brand-border">&bull;</span>
-                    <span>الهاتف: <span dir="ltr" className="font-mono text-brand-dark">{ownerPhone}</span></span>
+                    <span dir="ltr" className="font-mono text-brand-dark">
+                      {ownerPhone}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -104,9 +106,9 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
                 <button
                   type="button"
                   onClick={() => setSelectedStore(store)}
-                  className="px-4 py-2 rounded-xl bg-brand-primary text-white text-xs font-black hover:bg-brand-primary-hover transition-all cursor-pointer active:scale-95 shadow-xs"
+                  className="px-4 py-2 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover transition-colors cursor-pointer"
                 >
-                  معاينة وفحص الطلب
+                  مراجعة الطلب
                 </button>
               </div>
             </div>

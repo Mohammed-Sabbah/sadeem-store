@@ -86,10 +86,10 @@ function AdminProductsContent() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight">
-              رقابة الكتالوج والأصناف
+              إدارة المنتجات
             </h2>
             <p className="text-xs text-brand-muted max-w-xl leading-relaxed">
-              رقابة مركزية موحدة لكافة الأصناف المعروضة في شبكة سَدِيم عبر مختلف متاجر المحافظة الوسطى، مع إمكانية التجميد الفوري.
+              مراجعة واعتماد المنتجات المعروضة في المتاجر وإيقاف أي صنف مخالف عند الحاجة.
             </p>
           </div>
 

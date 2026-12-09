@@ -19,6 +19,7 @@ export function useMerchantJoin() {
     setError,
     setValue,
     clearErrors,
+    trigger,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<MerchantJoinFormValues>({
@@ -29,6 +30,8 @@ export function useMerchantJoin() {
       email: '',
       password: '',
       confirmPassword: '',
+      storeName: '',
+      storeType: 'retail',
       category: '',
       governorate: 'central',
       city: 'deir_albalah',
@@ -54,7 +57,7 @@ export function useMerchantJoin() {
       setValue('lng', undefined as unknown as number, { shouldValidate: true });
       setError('lat', {
         type: 'manual',
-        message: 'موقع المتجر المحدد خارج نطاق المحافظة الوسطى المعتمدة حالياً',
+        message: 'موقع المتجر المحدد خارج نطاق المحافظة الوسطى المتاحة حالياً',
       });
       return;
     }
@@ -73,7 +76,13 @@ export function useMerchantJoin() {
     const res = await authService.registerMerchant(data);
 
     if (!res.success) {
-      setError('root', { message: res.message || 'تعذر إرسال طلب الانضمام، يرجى المحاولة لاحقاً' });
+      const rawMsg = res.message || '';
+      const friendlyMsg = rawMsg.toLowerCase().includes('email')
+        ? 'عذراً، البريد الإلكتروني مسجل مسبقاً'
+        : rawMsg.toLowerCase().includes('phone')
+        ? 'عذراً، رقم الجوال مسجل مسبقاً'
+        : rawMsg || 'تعذر إرسال طلب الانضمام، يرجى المحاولة لاحقاً';
+      setError('root', { message: friendlyMsg });
       return;
     }
 
@@ -94,6 +103,7 @@ export function useMerchantJoin() {
     setShowPassword,
     showConfirmPassword,
     setShowConfirmPassword,
+    trigger,
     watch,
     setValue,
     selectedLat,

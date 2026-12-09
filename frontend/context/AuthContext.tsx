@@ -8,9 +8,11 @@ export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
 export interface UserAddress {
   _id?: string;
   label?: string;
+  region?: string;
   governorate?: string;
   city?: string;
   detailedAddress: string;
+  coordinates?: { lat: number; lng: number };
   phone?: string;
   landmark?: string;
   notes?: string;
@@ -63,17 +65,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await authService.getMe();
       if (res.success && res.data?.user) {
         const u = res.data.user;
+        const w = res.data.wallet;
+        const walletBalance =
+          u.walletBalance ??
+          (w
+            ? Number(w.withdrawableBalance || 0) + Number(w.storeCreditBalance || 0) ||
+              Number(w.balance || 0)
+            : 0);
         const profile: UserProfile = {
           id: (u.id || u._id || '') as string,
           name: u.name,
-          phone: u.phone,
+          phone: u.phoneNumber || u.phone || '',
           email: u.email,
           city: u.city || 'دير البلح',
           address: u.address,
           addresses: u.addresses || [],
           role: normalizeRole(u.role),
           status: u.status || 'active',
-          walletBalance: u.walletBalance || 0,
+          walletBalance,
           ordersCount: u.ordersCount || 0,
           merchantId: u.merchantId,
         };
@@ -116,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const profile: UserProfile = {
       id: ((rawUser.id || rawUser._id || '') as string),
       name: ((rawUser.name || '') as string),
-      phone: ((rawUser.phone || '') as string),
+      phone: ((rawUser.phoneNumber || rawUser.phone || '') as string),
       email: ((rawUser.email || undefined) as string | undefined),
       city: ((rawUser.city || 'دير البلح') as string),
       address: ((rawUser.address || undefined) as string | undefined),

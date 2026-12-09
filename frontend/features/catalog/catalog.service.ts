@@ -7,6 +7,7 @@ export interface ApiCategory {
   _id: string;
   title: string;
   slug: string;
+  image?: string;
   variantAttributes: { name: string; values: string[] }[];
 }
 
@@ -50,11 +51,13 @@ export interface ApiProduct {
     _id: string;
     name: string;
     logo?: string;
+    storeType?: 'retail' | 'restaurant';
     description?: string;
     address?: { governorate?: string; city?: string; detailedAddress?: string };
   };
   isAnonymousVendor?: boolean;
   isFeatured?: boolean;
+  soldCount?: number;
   status?: 'active' | 'inActive';
   approveStatus?: 'pending' | 'approved' | 'rejected';
   variants?: ApiVariant[];
@@ -67,8 +70,13 @@ export interface ApiStore {
   _id: string;
   name: string;
   logo?: string;
+  storeType?: 'retail' | 'restaurant';
   description?: string;
   address?: { governorate?: string; city?: string; detailedAddress?: string };
+  productsCount?: number;
+  ordersCount?: number;
+  categories?: Array<{ _id: string; title: string; slug?: string }>;
+  createdAt?: string;
 }
 
 export interface CatalogProduct extends Product {
@@ -233,8 +241,13 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
 
   const store = typeof product.storeId === 'object' ? product.storeId : null;
 
-  const price = available.price || (product as any).minPrice || 0;
-  const compareAtPrice = available.compareAtPrice ?? (product as any).compareAtPrice ?? null;
+  const cheapestAvailable =
+    variants
+      .filter((v) => (Number(v.stock) || 0) > 0 && Number(v.price) > 0)
+      .sort((a, b) => Number(a.price) - Number(b.price))[0] || available;
+  const price = cheapestAvailable.price || (product as any).minPrice || 0;
+  const compareAtPrice = cheapestAvailable.compareAtPrice ?? available.compareAtPrice ?? (product as any).compareAtPrice ?? null;
+
   const originalPrice = compareAtPrice && compareAtPrice > price ? compareAtPrice : undefined;
   const discountAmount = originalPrice ? Math.round(originalPrice - price) : undefined;
   const totalStock = variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
@@ -250,9 +263,10 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     gallery,
     vendor: {
       id: store?._id || (typeof product.storeId === 'string' ? product.storeId : ''),
-      name: product.isAnonymousVendor ? 'توريد مباشر وموثق عبر سَدِيم' : (store?.name || 'متجر معتمد في سَدِيم'),
+      name: product.isAnonymousVendor ? 'توريد مباشر عبر سَدِيم' : (store?.name || 'متجر محلي'),
       city: product.isAnonymousVendor ? 'المحافظة الوسطى' : formatCity(store?.address?.city),
       verified: true,
+      storeType: store?.storeType || 'retail',
     },
     category: category?.title || '',
     categoryId: category?._id || (typeof product.categoryId === 'string' ? product.categoryId : ''),
@@ -266,6 +280,8 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     variantDefinitions: definitions,
     colorImageMap,
     isSimple,
+    isFeatured: Boolean(product.isFeatured),
+    soldCount: Number(product.soldCount) || 0,
     isAnonymousVendor: Boolean(product.isAnonymousVendor),
     rating: (product as any).ratingsAverage || 0,
     reviewsCount: (product as any).ratingsQuantity || 0,
@@ -282,7 +298,12 @@ function mapCatalogStore(store: ApiStore): CatalogStore {
     verified: true,
     image: (store.logo && store.logo.trim()) || DEFAULT_CATALOG_STORE_IMAGE,
     description: store.description || '',
-    deliveryBadge: 'طرد موحد 8 ₪',
+    productsCount: Number(store.productsCount) || 0,
+    ordersCount: Number(store.ordersCount) || 0,
+    categories: Array.isArray(store.categories) ? store.categories : [],
+    createdAt: store.createdAt,
+    storeType: store.storeType || 'retail',
+    deliveryBadge: store.storeType === 'restaurant' ? 'توصيل مباشر' : 'توصيل 8 ₪',
   };
 }
 

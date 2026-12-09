@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import type { AdminStoreItem } from '../types/admin.types';
+import { readStoreAvailableBalance } from '../utils/storeFilters';
 import { AdminStoreFreezeModal } from './AdminStoreFreezeModal';
 
 interface AdminStoreTableProps {
@@ -116,6 +117,11 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                       className="text-sm font-black text-brand-dark hover:text-brand-primary block text-right tracking-tight cursor-pointer transition-colors"
                     >
                       {store.name}
+                      {store.storeType === 'restaurant' && (
+                        <span className="mr-1.5 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-primary-soft text-brand-primary border border-brand-primary-border">
+                          مطعم مباشر
+                        </span>
+                      )}
                     </button>
                     {store.description && (
                       <p className="text-[11px] text-brand-muted truncate max-w-xs mt-0.5">
@@ -144,7 +150,7 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                   {/* Balance (₪) */}
                   <td className="py-3.5 px-4">
                     <span className="text-xs font-black text-brand-dark bg-brand-surface px-2.5 py-1 rounded-lg border border-brand-border inline-block">
-                      {store.balance ?? 0} ₪
+                      {readStoreAvailableBalance(store.balance)} ₪
                     </span>
                   </td>
 
@@ -304,7 +310,7 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
               {/* Row 2: Financial Dues Highlight + Quick Touch Buttons */}
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-border/40">
                 <span className="text-xs font-bold text-brand-muted">
-                  المستحقات: <strong className="text-brand-dark font-black">{store.balance ?? 0} ₪</strong>
+                  المستحقات: <strong className="text-brand-dark font-black">{readStoreAvailableBalance(store.balance)} ₪</strong>
                 </span>
 
                 <div className="flex items-center gap-1.5 shrink-0">

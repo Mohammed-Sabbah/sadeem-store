@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import { AdminShell } from '@/features/admin/components/AdminShell';
 
 export const metadata: Metadata = {
-  title: 'محطة القيادة والإدارة | سَدِيم',
-  description: 'لوحة التحكم المركزية لمنصة سَدِيم في المحافظة الوسطى',
+  title: 'لوحة الإدارة | سَدِيم',
+  description: 'لوحة إدارة المتاجر والطلبيات والحسابات في منصة سَدِيم',
 };
 
 export default function AdminLayout({

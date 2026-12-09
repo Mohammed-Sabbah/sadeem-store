@@ -59,9 +59,7 @@ const validateRegisterUser = [
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
 
-    ...createAddressesValidator('addresses'),
-    propagateAddressRegionQueryError,
-    validateRequest,
+    ...createAddressesValidator('addresses', 'array', { optional: true }),
 ];
 
 // validateRequest is intentionally omitted here because validateSellerStore appends it in authRoutes.
@@ -85,7 +83,7 @@ const validateSellerRegistration = [
         .matches(/^(?=.*[A-Za-z])(?=.*\d)/)
         .withMessage('Password must contain at least one letter and one number'),
 
-    ...createAddressesValidator('user.addresses', 'array', { requireActiveRegion: true }),
+    ...createAddressesValidator('user.addresses', 'array', { optional: true }),
 ];
 
 const validateLoginUser = [

@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
+import { Package, Plus, Power } from 'lucide-react';
 import type { StoreProfile } from '../types/merchant.types';
 
 interface MerchantDashboardHeaderProps {
@@ -12,33 +14,66 @@ interface MerchantDashboardHeaderProps {
 export default function MerchantDashboardHeader({
   store,
   onOpenAddModal,
+  onToggleStoreStatus,
 }: MerchantDashboardHeaderProps) {
+  const isOpen = store.status === 'active';
+
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 border-b border-brand-border/60 font-almarai text-right select-none">
-      {/* Page Title & Context */}
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <h1 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight m-0">
-            كتالوج المنتجات والمخزون
+    <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 pt-1 font-almarai text-right select-none">
+      <div className="space-y-1">
+        <div className="flex items-center flex-wrap gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
+            متجر {store.name}
           </h1>
-          <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-brand-surface text-brand-muted border border-brand-border">
-            {store.name}
+          <span
+            className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+              isOpen
+                ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/20'
+                : 'bg-amber-50 text-amber-800 border-amber-200/80'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isOpen ? 'bg-brand-trust' : 'bg-amber-500'
+              }`}
+            />
+            <span>{isOpen ? 'يستقبل الطلبات' : 'مغلق مؤقتاً'}</span>
           </span>
         </div>
-        <p className="text-xs text-brand-muted m-0">
-          إدارة مباشرة للأصناف، المقاسات والألوان، وتحديثات الجرد اللحظية
+        <p className="text-xs sm:text-sm text-brand-muted m-0">
+          متابعة المبيعات والطلبيات الجديدة والمستحقات المالية وإدارة المنتجات.
         </p>
       </div>
 
-      {/* Primary Action Button: Add Product */}
-      <button
-        type="button"
-        onClick={onOpenAddModal}
-        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs sm:text-sm font-black transition-all duration-150 shadow-sm active:scale-95 cursor-pointer"
-      >
-        <span className="text-base font-bold leading-none">+</span>
-        <span>إضافة صنف جديد</span>
-      </button>
+      <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+        {onToggleStoreStatus && (
+          <button
+            type="button"
+            onClick={onToggleStoreStatus}
+            className="h-9.5 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-xs font-bold text-brand-dark transition-colors cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <Power className="w-3.5 h-3.5 text-brand-muted" />
+            <span>{isOpen ? 'إغلاق مؤقت' : 'فتح المتجر'}</span>
+          </button>
+        )}
+
+        <Link
+          href="/merchant/orders"
+          className="inline-flex items-center justify-center gap-1.5 h-9.5 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-xs font-bold text-brand-dark transition-colors no-underline"
+        >
+          <Package className="w-3.5 h-3.5 text-brand-muted" />
+          <span>الطلبيات</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={onOpenAddModal}
+          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-9.5 px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>إضافة منتج</span>
+        </button>
+      </div>
     </div>
   );
 }

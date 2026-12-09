@@ -25,10 +25,16 @@ export interface AdminStoreOwner {
   phoneNumber?: string;
 }
 
+export interface AdminStoreBalance {
+  pending?: number;
+  available?: number;
+}
+
 export interface AdminStoreItem {
   _id: string;
   name: string;
   logo?: string;
+  storeType?: 'retail' | 'restaurant';
   description?: string;
   address?: {
     governorate?: string;
@@ -39,7 +45,7 @@ export interface AdminStoreItem {
       lng: number;
     };
   };
-  balance?: number;
+  balance?: number | AdminStoreBalance;
   status: 'active' | 'inActive';
   approveStatus: 'pending' | 'approved' | 'rejected';
   ownerId?: AdminStoreOwner;
@@ -62,9 +68,20 @@ export interface AdminOverviewMetrics {
   totalCategories: number;
   activeCategories: number;
   totalPayableBalance: number;
+  totalPendingStoreBalance: number;
   storesByCity: AdminCityDistribution[];
   pendingWalletRequestsCount: number;
   pendingWalletAmount: number;
+  totalOrders: number;
+  pendingOrders: number;
+  inTransitOrders: number;
+  deliveredOrders: number;
+  cancelledOrders: number;
+  totalSalesRevenue: number;
+  totalCustomers: number;
+  activeDrivers: number;
+  totalDrivers: number;
+  inProgressDeliveries: number;
 }
 
 export interface AdminWalletTransactionItem {
@@ -93,4 +110,37 @@ export interface AdminWalletTransactionItem {
   };
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminBalanceSummary {
+  pending: number;
+  available: number;
+}
+
+export interface AdminUserItem {
+  _id: string;
+  name: string;
+  email: string;
+  phoneNumber?: string;
+  role: 'admin' | 'user' | 'seller' | 'driver';
+  status: 'active' | 'inActive' | 'pendingApproval';
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminDeliveryTask {
+  _id: string;
+  type: 'collection' | 'final';
+  status: 'inprogress' | 'completed' | 'cancelled';
+  orderGroupId?: string | { _id: string; deliveryAddress?: string; totalAmount?: number };
+  orderIds?: Array<
+    string | { _id: string; storeId?: { _id?: string; name?: string } | string; subtotal?: number; status?: string }
+  >;
+  driverId?: { _id: string; name: string; phoneNumber?: string } | string;
+  driverPayment: number;
+  pickupLocations?: string[];
+  deliveryLocation?: string;
+  createdAt: string;
+  completedAt?: string;
+  cancelledAt?: string;
 }

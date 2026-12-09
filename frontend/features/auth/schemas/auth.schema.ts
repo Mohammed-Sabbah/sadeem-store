@@ -76,6 +76,7 @@ export const merchantJoinSchema = z
       .string()
       .trim()
       .min(2, 'يرجى إدخال الاسم التجاري لمتجرك'),
+    storeType: z.enum(['retail', 'restaurant']),
     category: z
       .string()
       .min(1, 'يرجى اختيار تصنيف المتجر من القائمة المعتمدة'),

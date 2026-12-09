@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { ExternalLink, LogOut, Menu } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { ADMIN_NAV_ITEMS } from '../utils/adminNavigation';
 
@@ -21,83 +22,61 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ onOpenMobile }) => {
   }) || { label: 'لوحة الإدارة' };
 
   const handleLogout = async () => {
-    if (confirm('هل أنت متأكد من تسجيل الخروج من لوحة الإدارة؟')) {
-      await logout();
-      router.replace('/auth/login');
-    }
+    await logout();
+    router.replace('/auth/login');
   };
 
   return (
-    <header className="h-16 bg-brand-card border-b border-brand-border/80 px-4 sm:px-6 flex items-center justify-between shrink-0 select-none font-almarai">
+    <header className="h-16 bg-white/85 backdrop-blur-xs border-b border-brand-border/60 px-4 sm:px-6 flex items-center justify-between shrink-0 select-none font-almarai sticky top-0 z-20">
       {/* 1. Right side (RTL): Mobile Trigger & Route Title */}
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobile}
-          className="lg:hidden w-9 h-9 rounded-xl border border-brand-border bg-brand-surface text-brand-dark flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+          className="lg:hidden w-9 h-9 rounded-xl border border-brand-border/80 bg-brand-bg text-brand-dark flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
           aria-label="فتح القائمة الجانبية"
         >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
+          <Menu className="w-4 h-4" />
         </button>
 
         <div className="flex items-center gap-2.5">
-          <h1 className="text-sm sm:text-base font-black text-brand-dark tracking-tight truncate max-w-[150px] sm:max-w-none">
+          <h2 className="text-sm sm:text-base font-bold text-brand-dark tracking-tight truncate max-w-[160px] sm:max-w-none m-0">
             {currentItem.label}
-          </h1>
-
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-0.5 rounded-full bg-brand-primary-soft text-brand-primary border border-brand-primary-border shadow-2xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-primary animate-pulse" />
-            <span>محطة القيادة</span>
-          </span>
-
-          <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-trust" />
-            <span>المحافظة الوسطى نشطة</span>
-          </span>
+          </h2>
         </div>
       </div>
 
       {/* 2. Left side (RTL): Actions, User & Session */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Quick Link to Consumer Storefront */}
+      <div className="flex items-center gap-2 sm:gap-2.5">
         <Link
           href="/"
           target="_blank"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-brand-border bg-brand-surface hover:bg-brand-card text-xs font-bold text-brand-dark transition-all active:scale-95 shadow-2xs group"
-          title="معاينة متجر سَدِيم العام في تبويب مستقل"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-xs font-medium text-brand-dark transition-colors no-underline"
+          title="معاينة المتجر العام"
         >
           <span className="hidden sm:inline">معاينة المتجر</span>
-          <span className="text-[10px] text-brand-muted group-hover:text-brand-primary transition-colors">↗</span>
+          <ExternalLink className="w-3.5 h-3.5 text-brand-muted" />
         </Link>
 
-        {/* User Badge */}
-        <div className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-brand-surface border border-brand-border">
-          <div className="w-7 h-7 rounded-lg bg-brand-primary text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs">
+        {/* User Pill */}
+        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-brand-bg border border-brand-border/60">
+          <div className="w-6 h-6 rounded-lg bg-brand-primary-soft text-brand-primary flex items-center justify-center font-bold text-[11px] shrink-0">
             {user?.name ? user.name.charAt(0) : 'م'}
           </div>
-          <div className="hidden sm:flex flex-col text-right leading-none">
-            <span className="text-xs font-black text-brand-dark truncate max-w-[120px]">
-              {user?.name || 'مسؤول النظام'}
-            </span>
-            <span className="text-[10px] font-bold text-brand-muted mt-0.5">
-              إدارة سَدِيم
-            </span>
-          </div>
+          <span className="hidden sm:inline text-xs font-medium text-brand-dark truncate max-w-[120px]">
+            {user?.name || 'مسؤول النظام'}
+          </span>
         </div>
 
         {/* Logout Button */}
         <button
           type="button"
-          onClick={handleLogout}
-          className="w-9 h-9 rounded-xl border border-brand-border hover:border-red-200 bg-brand-card hover:bg-red-50 text-brand-muted hover:text-red-600 flex items-center justify-center transition-colors cursor-pointer active:scale-95 shadow-2xs"
-          title="تسجيل الخروج من المنصة"
+          onClick={() => void handleLogout()}
+          className="w-9 h-9 rounded-xl border border-brand-border/80 hover:border-red-200 bg-white hover:bg-red-50 text-brand-muted hover:text-red-600 flex items-center justify-center transition-colors cursor-pointer"
+          title="تسجيل الخروج"
           aria-label="تسجيل الخروج"
         >
-          <svg className="w-4 h-4 stroke-[1.75]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
+          <LogOut className="w-4 h-4" />
         </button>
       </div>
     </header>

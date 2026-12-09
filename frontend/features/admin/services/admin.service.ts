@@ -1,5 +1,13 @@
 import { getRequest, postRequest, patchRequest, deleteRequest } from '@/shared/lib/coreApi';
-import type { AdminStoreItem, AdminWalletTransactionItem } from '../types/admin.types';
+import type {
+  AdminBalanceSummary,
+  AdminDeliveryTask,
+  AdminStoreItem,
+  AdminUserItem,
+  AdminWalletTransactionItem,
+} from '../types/admin.types';
+import type { BackendOrder, OrderPagination } from '@/features/orders/types/order.types';
+import { formatDeliveryAddress } from '@/features/orders/services/order.service';
 
 export function generateIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -57,6 +65,238 @@ export const adminService = {
       return { success: res.success, message: res.message };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر تعديل حالة المتجر' };
+    }
+  },
+
+  /**
+   * جلب رصيد متجر محدد وصرف دفعة أرباح للتاجر
+   */
+  async toggleStoreType(storeId: string): Promise<{ success: boolean; message?: string; data?: AdminStoreItem }> {
+    try {
+      const res = await patchRequest<{ store?: AdminStoreItem }>(`/api/stores/${storeId}/type`, {});
+      return { success: res.success, message: res.message, data: res.data?.store };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تغيير نوع المتجر' };
+    }
+  },
+
+  async getStoreBalance(storeId: string): Promise<{ success: boolean; data: AdminBalanceSummary; message?: string }> {
+    try {
+      const res = await getRequest<{ balance: AdminBalanceSummary }>(`/api/stores/${storeId}/balance`);
+      if (res.success && res.data?.balance) {
+        return { success: true, data: res.data.balance };
+      }
+      return { success: false, data: { pending: 0, available: 0 }, message: res.message };
+    } catch (err: any) {
+      return { success: false, data: { pending: 0, available: 0 }, message: err?.message || 'تعذر جلب رصيد المتجر' };
+    }
+  },
+
+  async createStorePayout(
+    storeId: string,
+    amount: number
+  ): Promise<{ success: boolean; message?: string; data?: any }> {
+    try {
+      const res = await postRequest(`/api/stores/${storeId}/payouts`, { amount });
+      return { success: res.success, message: res.message, data: res.data };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر صرف الدفعة للمتجر' };
+    }
+  },
+
+  /**
+   * اعتماد أو رفض خيارات (Variants) منتج
+   */
+  async updateVariantsApproval(
+    productId: string,
+    items: Array<{ variantId: string; approveStatus: 'approved' | 'rejected'; reason?: string }>
+  ): Promise<{ success: boolean; message?: string; data?: any }> {
+    try {
+      const res = await patchRequest(`/api/products/${productId}/variants/approval`, items);
+      return { success: res.success, message: res.message, data: res.data };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث حالة الخيار' };
+    }
+  },
+
+  /**
+   * جلب طلبات المنصة للإدارة وإلغاء مجموعة طلب
+   */
+  async getAdminOrders(params?: {
+    status?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{ success: boolean; orders: BackendOrder[]; pagination: OrderPagination; message?: string }> {
+    try {
+      const query = new URLSearchParams();
+      if (params?.status && params.status !== 'all') query.set('status', params.status);
+      if (params?.search) query.set('search', params.search);
+      if (params?.page) query.set('page', String(params.page));
+      query.set('limit', String(params?.limit || 80));
+      const qs = query.toString() ? `?${query.toString()}` : '';
+
+      const res = await getRequest<any>(`/api/orders/admin${qs}`);
+      const raw = res.data?.orders?.orders || res.data?.orders || [];
+      const pagination: OrderPagination = res.data?.orders?.pagination || {
+        page: 1,
+        limit: raw.length,
+        totalOrders: raw.length,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      };
+      const normalized = Array.isArray(raw)
+        ? raw.map((o: any) => ({
+            ...o,
+            deliveryAddressDetails: o.deliveryAddress && typeof o.deliveryAddress === 'object' ? o.deliveryAddress : null,
+            deliveryAddress: formatDeliveryAddress(o.deliveryAddress),
+          }))
+        : [];
+      return { success: res.success, orders: normalized, pagination, message: res.message };
+    } catch (err: any) {
+      return {
+        success: false,
+        orders: [],
+        pagination: { page: 1, limit: 20, totalOrders: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false },
+        message: err?.message || 'تعذر جلب الطلبات',
+      };
+    }
+  },
+
+  async cancelOrderGroup(orderGroupId: string): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/orders/${orderGroupId}/cancel`, {});
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إلغاء الطلب' };
+    }
+  },
+
+  /**
+   * مهام التوصيل ومناديب التوصيل
+   */
+  async getDeliveryTasks(): Promise<{ success: boolean; data: AdminDeliveryTask[] }> {
+    try {
+      const res = await getRequest<{ deliveryTasks: AdminDeliveryTask[] }>('/api/delivery');
+      return { success: res.success, data: res.data?.deliveryTasks || [] };
+    } catch {
+      return { success: false, data: [] };
+    }
+  },
+
+  async createCollectingTask(payload: {
+    orderIds: string[];
+    driverId: string;
+    amount: number;
+    deliveryLocation: string;
+  }): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await postRequest('/api/delivery/collecting', payload);
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إنشاء مهمة التجميع' };
+    }
+  },
+
+  async createFinalDeliveryTask(payload: {
+    orderGroupId: string;
+    driverId: string;
+    amount: number;
+    pickupLocation: string;
+  }): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await postRequest('/api/delivery/final', payload);
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إنشاء مهمة التوصيل النهائي' };
+    }
+  },
+
+  async cancelDeliveryTask(taskId: string): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/delivery/${taskId}/cancel`, {});
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إلغاء مهمة التوصيل' };
+    }
+  },
+
+  /**
+   * إدارة المستخدمين والمناديب
+   */
+  async getUsers(params?: {
+    role?: 'admin' | 'user' | 'seller' | 'driver';
+    status?: string;
+    search?: string;
+    limit?: number;
+  }): Promise<{ success: boolean; data: AdminUserItem[] }> {
+    try {
+      const query = new URLSearchParams();
+      if (params?.role) query.set('role', params.role);
+      if (params?.status && params.status !== 'all') query.set('status', params.status);
+      if (params?.search) query.set('search', params.search);
+      query.set('limit', String(params?.limit || 100));
+      const qs = query.toString() ? `?${query.toString()}` : '';
+      const res = await getRequest<any>(`/api/users${qs}`);
+      const users = res.data?.users?.users || res.data?.users || [];
+      return { success: res.success, data: Array.isArray(users) ? users : [] };
+    } catch {
+      return { success: false, data: [] };
+    }
+  },
+
+  async createDriver(payload: {
+    name: string;
+    phoneNumber: string;
+    email: string;
+  }): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await postRequest('/api/users/driver', {
+        name: payload.name.trim(),
+        phoneNumber: payload.phoneNumber.replace(/[\s-]/g, ''),
+        email: payload.email.trim(),
+      });
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إضافة المندوب' };
+    }
+  },
+
+  async changeUserStatus(userId: string, status: 'active' | 'inActive'): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/users/user/${userId}/status`, { status });
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث حالة الحساب' };
+    }
+  },
+
+  async changeDriverStatus(driverId: string, status: 'active' | 'inActive'): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/users/driver/${driverId}/status`, { status });
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث حالة المندوب' };
+    }
+  },
+
+  async getDriverBalance(driverId: string): Promise<{ success: boolean; data: AdminBalanceSummary }> {
+    try {
+      const res = await getRequest<any>(`/api/delivery/driver/${driverId}/balance`);
+      const bal = res.data?.balance || res.data || { pending: 0, available: 0 };
+      return { success: res.success, data: { pending: Number(bal.pending || 0), available: Number(bal.available || 0) } };
+    } catch {
+      return { success: false, data: { pending: 0, available: 0 } };
+    }
+  },
+
+  async createDriverPayout(driverId: string, amount: number): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await postRequest(`/api/delivery/driver/${driverId}/payouts`, { amount });
+      return { success: res.success, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر صرف مستحقات المندوب' };
     }
   },
 
@@ -130,6 +370,7 @@ export const adminService = {
    */
   async createCategory(data: {
     title: string;
+    image?: string;
     variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
   }): Promise<{ success: boolean; message?: string; data?: any }> {
     try {
@@ -147,6 +388,7 @@ export const adminService = {
     id: string,
     data: {
       title?: string;
+      image?: string;
       variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
       isActive?: boolean;
     }
@@ -189,7 +431,7 @@ export const adminService = {
 
       const qs = query.toString() ? `?${query.toString()}` : '';
       const res = await getRequest<{ transactions: AdminWalletTransactionItem[]; total: number }>(
-        `/api/wallet/transactions${qs}`
+        `/api/transactions/admin${qs}`
       );
       if (res.success && res.data) {
         return {

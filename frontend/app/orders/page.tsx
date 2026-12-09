@@ -1,11 +1,27 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/types/order.types';
 import { OrderDetailsDrawer } from '@/features/orders/components/OrderDetailsDrawer';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { Button } from '@/components/ui/button';
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconChevronLeft,
+  IconMapPin,
+  IconPackage,
+  IconSearch,
+  IconShoppingBag,
+  IconUser,
+  IconX,
+} from '@/components/ui/icons';
+import { SITE_BRAND } from '@/config/siteConfig';
 
 interface UnifiedStoreGroup {
   storeId: string;
@@ -26,7 +42,10 @@ interface UnifiedStoreGroup {
 interface UnifiedParcel {
   orderGroupId: string;
   date: string;
-  status: 'pending' | 'delivered' | 'cancelled';
+  filterBucket: 'pending' | 'delivered' | 'cancelled';
+  backendStage: BackendOrder['status'];
+  stageIndex: number;
+  canCancel: boolean;
   statusText: string;
   subtotal: number;
   deliveryFee: number;
@@ -43,56 +62,115 @@ const formatPrice = (val: number) => {
   return Number.isInteger(val) ? `${val} ₪` : `${val.toFixed(2)} ₪`;
 };
 
+const PROGRESS_STAGES = [
+  { key: 'confirmed', label: 'تم التأكيد' },
+  { key: 'assembly', label: 'تجميع الشحنة' },
+  { key: 'courier', label: 'مع المندوب' },
+  { key: 'delivered', label: 'تم التسليم' },
+] as const;
+
+function resolveParcelStage(subOrders: BackendOrder[]): {
+  filterBucket: 'pending' | 'delivered' | 'cancelled';
+  backendStage: BackendOrder['status'];
+  stageIndex: number;
+  canCancel: boolean;
+  statusText: string;
+} {
+  if (subOrders.every((o) => o.status === 'cancelled')) {
+    return {
+      filterBucket: 'cancelled',
+      backendStage: 'cancelled',
+      stageIndex: -1,
+      canCancel: false,
+      statusText: 'ملغي · أُعيد المبلغ بالكامل إلى المحفظة',
+    };
+  }
+  if (subOrders.every((o) => o.status === 'delivered')) {
+    return {
+      filterBucket: 'delivered',
+      backendStage: 'delivered',
+      stageIndex: 3,
+      canCancel: false,
+      statusText: 'تم التسليم والمعاينة بنجاح',
+    };
+  }
+  if (subOrders.some((o) => o.status === 'in_delivery')) {
+    return {
+      filterBucket: 'pending',
+      backendStage: 'in_delivery',
+      stageIndex: 2,
+      canCancel: false,
+      statusText: 'الشحنة مع المندوب في الطريق إليك',
+    };
+  }
+  if (subOrders.some((o) => o.status === 'collecting' || o.status === 'collected')) {
+    return {
+      filterBucket: 'pending',
+      backendStage: subOrders.some((o) => o.status === 'collected') ? 'collected' : 'collecting',
+      stageIndex: 1,
+      canCancel: false,
+      statusText: 'يجري تجميع وفحص الأصناف في مركز التجهيز',
+    };
+  }
+  return {
+    filterBucket: 'pending',
+    backendStage: 'pending',
+    stageIndex: 0,
+    canCancel: subOrders.every((o) => o.status === 'pending'),
+    statusText: 'تم تأكيد الطلب وجارٍ تجهيزه من المتاجر',
+  };
+}
+
 export default function OrdersPage() {
   const { user, isAuthenticated, isLoading: authLoading, updateUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'delivered' | 'cancelled'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [backendOrders, setBackendOrders] = useState<BackendOrder[]>([]);
-  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
 
-  // Cancellation state
   const [confirmCancelGroupId, setConfirmCancelGroupId] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelFeedback, setCancelFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const fetchOrders = useCallback(async () => {
-    if (!isAuthenticated) {
-      setIsLoadingOrders(false);
-      return;
-    }
-    setIsLoadingOrders(true);
-    try {
-      const res = await orderService.getCustomerOrders({ limit: 100 });
-      if (res.success && res.data) {
-        setBackendOrders(Array.isArray(res.data.orders) ? res.data.orders : []);
-      } else {
-        setBackendOrders([]);
-      }
-    } catch {
-      setBackendOrders([]);
-    } finally {
-      setIsLoadingOrders(false);
-    }
-  }, [isAuthenticated]);
-
   useEffect(() => {
-    if (!authLoading) {
-      fetchOrders();
-    }
-  }, [authLoading, fetchOrders]);
+    if (authLoading || !isAuthenticated) return;
 
-  // Group sub-orders by orderGroupId
+    let active = true;
+    orderService
+      .getCustomerOrders({ limit: 100 })
+      .then((res) => {
+        if (!active) return;
+        setBackendOrders(res.success && res.data && Array.isArray(res.data.orders) ? res.data.orders : []);
+      })
+      .catch(() => {
+        if (active) setBackendOrders([]);
+      })
+      .finally(() => {
+        if (active) setHasLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, isAuthenticated]);
+
+  const isLoadingOrders = authLoading || (isAuthenticated && !hasLoaded);
+
   const parcels = useMemo<UnifiedParcel[]>(() => {
     const safeOrders = Array.isArray(backendOrders) ? backendOrders : [];
-    const map = new Map<string, {
-      orderGroupId: string;
-      createdAt: string;
-      subtotal: number;
-      deliveryAddress: string;
-      deliveryPhone: string;
-      storesMap: Map<string, UnifiedStoreGroup>;
-      subOrders: BackendOrder[];
-    }>();
+    const map = new Map<
+      string,
+      {
+        orderGroupId: string;
+        createdAt: string;
+        subtotal: number;
+        deliveryAddress: string;
+        deliveryPhone: string;
+        storesMap: Map<string, UnifiedStoreGroup>;
+        subOrders: BackendOrder[];
+      }
+    >();
 
     for (const order of safeOrders) {
       const groupId = order.orderGroupId || order._id;
@@ -113,7 +191,7 @@ export default function OrdersPage() {
       parcelEntry.subtotal += order.subtotal;
 
       const storeId = typeof order.storeId === 'object' ? order.storeId._id : String(order.storeId);
-      const storeName = typeof order.storeId === 'object' ? order.storeId.name : 'متجر معتمد';
+      const storeName = typeof order.storeId === 'object' ? order.storeId.name : 'متجر مشارك';
       const storeLogo = typeof order.storeId === 'object' ? order.storeId.logo : null;
 
       if (!parcelEntry.storesMap.has(storeId)) {
@@ -128,7 +206,7 @@ export default function OrdersPage() {
       const storeGroup = parcelEntry.storesMap.get(storeId)!;
       for (const item of order.items) {
         storeGroup.items.push({
-          id: String(item.variantId || item.productId),
+          id: `${order._id}-${String(item.variantId || item.productId)}`,
           variantId: String(item.variantId),
           title: item.productTitle,
           image: item.image || '/placeholder_product.svg',
@@ -142,28 +220,7 @@ export default function OrdersPage() {
 
     const list: UnifiedParcel[] = [];
     for (const entry of map.values()) {
-      // Determine overall parcel status:
-      // If any sub-order is pending -> parcel is pending
-      // If all sub-orders are cancelled -> cancelled
-      // If all delivered -> delivered
-      const allCancelled = entry.subOrders.every((o) => o.status === 'cancelled');
-      const anyPending = entry.subOrders.some((o) => o.status === 'pending');
-      const allDelivered = entry.subOrders.every((o) => o.status === 'delivered');
-
-      let status: 'pending' | 'delivered' | 'cancelled' = 'pending';
-      let statusText = 'قيد التجهيز والتجميع بمستودع سَدِيم الموحد';
-
-      if (allCancelled) {
-        status = 'cancelled';
-        statusText = 'ملغي · تم استرداد المبلغ بالكامل إلى المحفظة';
-      } else if (allDelivered) {
-        status = 'delivered';
-        statusText = 'تم التسليم والمعاينة بنجاح عند الباب';
-      } else if (anyPending) {
-        status = 'pending';
-        statusText = 'قيد المعالجة والتجهيز بمستودع سَدِيم';
-      }
-
+      const stageMeta = resolveParcelStage(entry.subOrders);
       const stores = Array.from(entry.storesMap.values());
       const allThumbnails: string[] = [];
       let totalItemsCount = 0;
@@ -177,7 +234,7 @@ export default function OrdersPage() {
         }
       }
 
-      const deliveryFee = entry.subtotal > 0 ? 10 : 0;
+      const deliveryFee = entry.subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
       const total = entry.subtotal + deliveryFee;
 
       const dateObj = new Date(entry.createdAt);
@@ -194,8 +251,7 @@ export default function OrdersPage() {
       list.push({
         orderGroupId: entry.orderGroupId,
         date: dateStr,
-        status,
-        statusText,
+        ...stageMeta,
         subtotal: entry.subtotal,
         deliveryFee,
         total,
@@ -211,13 +267,30 @@ export default function OrdersPage() {
     return list;
   }, [backendOrders]);
 
-  // Filtered parcels based on tab
   const filteredParcels = useMemo(() => {
-    if (activeTab === 'all') return parcels;
-    return parcels.filter((p) => p.status === activeTab);
-  }, [parcels, activeTab]);
+    const byTab =
+      activeTab === 'all' ? parcels : parcels.filter((p) => p.filterBucket === activeTab);
+    const cleanedQuery = searchQuery.replace(/^#/, '').trim().toLowerCase();
+    if (!cleanedQuery) return byTab;
 
-  // Convert UnifiedParcel to OrderDetail for the existing drawer
+    return byTab.filter((p) => {
+      const shortCode = p.orderGroupId.slice(-8).toLowerCase();
+      if (
+        shortCode.includes(cleanedQuery) ||
+        p.orderGroupId.toLowerCase().includes(cleanedQuery) ||
+        p.subOrders.some((o) => String(o._id).toLowerCase().includes(cleanedQuery))
+      ) {
+        return true;
+      }
+
+      return p.stores.some(
+        (store) =>
+          store.storeName.toLowerCase().includes(cleanedQuery) ||
+          store.items.some((item) => item.title.toLowerCase().includes(cleanedQuery))
+      );
+    });
+  }, [parcels, activeTab, searchQuery]);
+
   const openDrawerForParcel = (parcel: UnifiedParcel) => {
     const flatItems: OrderItem[] = [];
     for (const store of parcel.stores) {
@@ -236,23 +309,26 @@ export default function OrdersPage() {
       }
     }
 
+    const isDelivered = parcel.filterBucket === 'delivered';
+    const idx = parcel.stageIndex;
+
     const detail: OrderDetail = {
       id: parcel.orderGroupId,
       orderGroupId: parcel.orderGroupId,
       date: parcel.date,
-      status: parcel.status,
+      status: parcel.filterBucket,
       statusText: parcel.statusText,
       itemsCount: parcel.totalItemsCount,
       vendorNames: parcel.stores.map((s) => s.storeName),
       subtotal: parcel.subtotal,
       deliveryFee: parcel.deliveryFee,
       total: parcel.total,
-      paymentMethod: 'محفظة سَدِيم الرقمية',
+      paymentMethod: `محفظة ${SITE_BRAND.name}`,
       destination: {
-        town: 'المحافظة الوسطى',
-        area: 'المحافظة الوسطى',
+        town: SITE_BRAND.defaultRegionLabel,
+        area: SITE_BRAND.defaultRegionLabel,
         detailedAddress: parcel.deliveryAddress,
-        recipientName: user?.name || 'الزبون الكريم',
+        recipientName: user?.name || 'عميلنا الكريم',
         phone: parcel.deliveryPhone,
       },
       items: flatItems,
@@ -260,30 +336,30 @@ export default function OrdersPage() {
         {
           status: 'placed',
           title: 'تم تأكيد وحجز الطلب',
-          description: 'خصم من رصيد محفظة سَدِيم بمعاملة ذرية',
-          isCompleted: true,
-          isCurrent: parcel.status === 'pending',
+          description: `تم السداد من رصيد محفظة ${SITE_BRAND.name}`,
+          isCompleted: idx >= 0 || isDelivered,
+          isCurrent: idx === 0,
         },
         {
           status: 'assembled',
-          title: 'تجميع الطرد الموحد',
-          description: 'فحص الجودة وتغليف شحنة المتاجر بمستودع سَدِيم المركزي',
-          isCompleted: parcel.status === 'delivered',
-          isCurrent: false,
+          title: 'تجميع الشحنة',
+          description: 'استلام وتغليف الأصناف من المتاجر',
+          isCompleted: idx > 1 || isDelivered,
+          isCurrent: idx === 1,
         },
         {
           status: 'out_for_delivery',
           title: 'مع المندوب الميداني',
-          description: 'انطلاق مندوب سَدِيم إلى العنوان المحدد',
-          isCompleted: parcel.status === 'delivered',
-          isCurrent: false,
+          description: `انطلاق مندوب ${SITE_BRAND.name} إلى العنوان المحدد`,
+          isCompleted: idx > 2 || isDelivered,
+          isCurrent: idx === 2,
         },
         {
           status: 'delivered',
-          title: 'المعاينة عند الباب قبل السداد',
-          description: 'حق الزبون الأصيل في فحص وتجربة المنتجات',
-          isCompleted: parcel.status === 'delivered',
-          isCurrent: parcel.status === 'delivered',
+          title: 'المعاينة والاستلام عند الباب',
+          description: 'فحص واستلام الطلبات من المندوب',
+          isCompleted: isDelivered,
+          isCurrent: isDelivered,
         },
       ],
       subOrders: parcel.subOrders,
@@ -302,7 +378,6 @@ export default function OrdersPage() {
     try {
       const res = await orderService.cancelOrder(confirmCancelGroupId);
       if (res.success) {
-        // Optimistically update local orders
         setBackendOrders((prev) =>
           (Array.isArray(prev) ? prev : []).map((o) =>
             o.orderGroupId === confirmCancelGroupId || o._id === confirmCancelGroupId
@@ -319,7 +394,7 @@ export default function OrdersPage() {
 
         setCancelFeedback({
           type: 'success',
-          message: `تم إلغاء الطلب الموحد بنجاح. أُعيد مبلغ (${formatPrice(parcelToCancel?.total || 0)}) كاملاً إلى محفظتك.`,
+          message: `تم إلغاء الطلب بنجاح وأُعيد مبلغ (${formatPrice(parcelToCancel?.total || 0)}) إلى محفظتك.`,
         });
         setConfirmCancelGroupId(null);
       } else {
@@ -337,302 +412,362 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-brand-bg text-brand-dark font-almarai selection:bg-brand-primary-soft selection:text-brand-primary">
-      <div className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
-        
-        {/* Feedback Alert Toast */}
+    <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+      <div className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-5 md:pt-8 pb-24 space-y-5">
+        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي', href: '/account' }, { label: 'طلباتي' }]} />
         {cancelFeedback && (
           <div
-            className={`p-4 rounded-xl border flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in slide-in-from-top-2 duration-200 ${
+            role="status"
+            className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-[13px] font-bold ${
               cancelFeedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-700'
+                ? 'bg-[var(--brand-trust-soft)] border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]'
+                : 'bg-[var(--brand-rose-soft)] border-[var(--brand-rose-border)] text-[var(--brand-rose)]'
             }`}
           >
             <div className="flex items-center gap-2">
-              <span>{cancelFeedback.type === 'success' ? '✓' : '⚠️'}</span>
+              {cancelFeedback.type === 'success' ? (
+                <IconCheck size={16} aria-hidden="true" />
+              ) : (
+                <IconAlertTriangle size={16} aria-hidden="true" />
+              )}
               <span>{cancelFeedback.message}</span>
             </div>
             <button
               type="button"
               onClick={() => setCancelFeedback(null)}
-              className="text-stone-400 hover:text-stone-700 text-sm font-black cursor-pointer bg-transparent border-0"
+              aria-label="إغلاق التنبيه"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-current hover:bg-black/5 cursor-pointer bg-transparent border-0"
             >
-              ✕
+              <IconX size={15} aria-hidden="true" />
             </button>
           </div>
         )}
 
-        {/* Page Header */}
-        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-brand-border/60 pb-5">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-brand-dark tracking-tight m-0">
-              طلباتي وشحناتي الموحدة
-            </h1>
-            <p className="text-xs sm:text-sm text-brand-muted mt-1 m-0">
-              متابعة الطرود المجمعة من متاجر المحافظة الوسطى ومسار المندوب الميداني
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/account/wallet"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-brand-border text-xs font-bold text-brand-dark hover:border-brand-primary transition-all no-underline shadow-2xs"
-            >
-              <svg className="w-4 h-4 text-brand-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-              </svg>
-              <span>المحفظة: {user?.walletBalance ?? 0} ₪</span>
-            </Link>
-          </div>
+        {/* Header */}
+        <header className="pb-4 border-b border-[var(--brand-border)]">
+          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
+            طلباتي
+          </h1>
+          <p className="text-[13px] text-[var(--brand-muted)] mt-1 m-0">
+            متابعة طلباتك من متاجر الوسطى وحالة التوصيل
+          </p>
         </header>
 
-        {/* Status Filter Tabs */}
-        <nav className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" aria-label="فلاتر حالات الطلبات">
-          <button
-            type="button"
-            onClick={() => setActiveTab('all')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
-              activeTab === 'all'
-                ? 'bg-brand-dark text-white border-brand-dark'
-                : 'bg-white text-brand-muted border-brand-border hover:border-brand-primary/40'
-            }`}
-          >
-            كافة الطلبات ({parcels.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('pending')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
-              activeTab === 'pending'
-                ? 'bg-brand-primary text-white border-brand-primary'
-                : 'bg-white text-brand-muted border-brand-border hover:border-brand-primary/40'
-            }`}
-          >
-            قيد التجهيز ({parcels.filter((p) => p.status === 'pending').length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('delivered')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
-              activeTab === 'delivered'
-                ? 'bg-brand-trust text-white border-brand-trust'
-                : 'bg-white text-brand-muted border-brand-border hover:border-brand-primary/40'
-            }`}
-          >
-            المكتملة ({parcels.filter((p) => p.status === 'delivered').length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('cancelled')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
-              activeTab === 'cancelled'
-                ? 'bg-stone-700 text-white border-stone-700'
-                : 'bg-white text-brand-muted border-brand-border hover:border-brand-primary/40'
-            }`}
-          >
-            الملغاة ({parcels.filter((p) => p.status === 'cancelled').length})
-          </button>
-        </nav>
+        {/* Status Filter Pills + Search */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <nav className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="فلاتر حالات الطلبات">
+            {(
+              [
+                { id: 'all', label: 'كافة الطلبات', count: parcels.length },
+                { id: 'pending', label: 'النشطة', count: parcels.filter((p) => p.filterBucket === 'pending').length },
+                { id: 'delivered', label: 'المكتملة', count: parcels.filter((p) => p.filterBucket === 'delivered').length },
+                { id: 'cancelled', label: 'الملغاة', count: parcels.filter((p) => p.filterBucket === 'cancelled').length },
+              ] as const
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-h-[40px] px-4 rounded-[var(--radius-pill)] text-[13px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-muted)] border-[var(--brand-border)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-dark)]'
+                  }`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              );
+            })}
+          </nav>
 
-        {/* Content Body */}
-        {!isAuthenticated && !authLoading ? (
-          <div className="py-16 px-4 text-center rounded-2xl bg-white border border-brand-border/60 flex flex-col items-center justify-center gap-3">
-            <div className="w-14 h-14 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center text-brand-muted">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-            </div>
-            <h3 className="text-base font-black text-brand-dark m-0">سجّل دخولك لمتابعة شحناتك</h3>
-            <p className="text-xs text-brand-muted max-w-sm m-0 leading-relaxed">
-              يرجى تسجيل الدخول إلى حسابك في سَدِيم لتتمكن من استعراض طلباتك ومتابعة مسار المندوب الميداني.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/auth/login?redirect=/orders"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover transition-all no-underline shadow-xs"
+          <div className="relative w-full md:w-72 lg:w-80 shrink-0">
+            <IconSearch
+              size={16}
+              className="text-[var(--brand-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث برقم الطلب، المتجر أو المنتج..."
+              aria-label="ابحث في طلباتك برقم الطلب أو اسم المتجر أو المنتج"
+              className="w-full h-10 pr-10 pl-9 rounded-[var(--radius-pill)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[13px] text-[var(--brand-dark)] placeholder:text-[var(--brand-muted)] focus:outline-none focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 transition-all"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="مسح البحث"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] absolute left-1.5 top-1/2 -translate-y-1/2 cursor-pointer bg-transparent border-0"
               >
-                <span>تسجيل الدخول إلى حسابي</span>
-                <span>←</span>
-              </Link>
+                <IconX size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Orders Body */}
+        {!isAuthenticated && !authLoading ? (
+          <div className="py-14 px-6 text-center rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3 max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+              <IconUser size={26} aria-hidden="true" />
             </div>
+            <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+              سجّل دخولك لمتابعة طلباتك
+            </h2>
+            <p className="text-[13px] text-[var(--brand-muted)] max-w-sm m-0 leading-[1.65]">
+              ادخل إلى حسابك لاستعراض طلباتك ومتابعة مسار التوصيل.
+            </p>
+            <Link
+              href="/auth/login?redirect=/orders"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+            >
+              <span>تسجيل الدخول</span>
+              <IconChevronLeft size={15} aria-hidden="true" />
+            </Link>
           </div>
         ) : isLoadingOrders ? (
-          <div className="py-20 text-center flex flex-col items-center justify-center gap-3">
-            <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-bold text-brand-muted">جاري تحميل طلباتك الموحدة...</span>
+          <div className="space-y-4">
+            {[1, 2].map((i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                className="h-52 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] animate-pulse"
+              />
+            ))}
           </div>
         ) : filteredParcels.length === 0 ? (
-          /* Empty State */
-          <div className="py-16 px-4 text-center rounded-2xl bg-white border border-brand-border/60 flex flex-col items-center justify-center gap-3">
-            <div className="w-14 h-14 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center text-brand-muted">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-              </svg>
+          <div className="py-14 px-6 text-center rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3 max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+              {searchQuery ? (
+                <IconSearch size={26} aria-hidden="true" />
+              ) : (
+                <IconShoppingBag size={26} aria-hidden="true" />
+              )}
             </div>
-            <h3 className="text-base font-black text-brand-dark m-0">لا توجد طلبات في هذا القسم</h3>
-            <p className="text-xs text-brand-muted max-w-sm m-0 leading-relaxed">
-              تصفح متاجر المحافظة الوسطى وأضف مشترياتك في سلة واحدة ليصلك طرد موحد برسم توصيل 10 ₪ ثابت.
-            </p>
-            <div className="pt-2">
+            <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+              {searchQuery ? `لا توجد نتائج مطابقة لـ «${searchQuery}»` : 'لا توجد طلبات في هذا القسم'}
+            </h2>
+            {searchQuery ? (
+              <Button variant="soft" size="md" onClick={() => setSearchQuery('')}>
+                عرض كل الطلبات
+              </Button>
+            ) : (
               <Link
                 href="/explore"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover transition-all no-underline shadow-xs"
+                className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
               >
-                <span>استكشف المنتجات والمتاجر</span>
-                <span>←</span>
+                <span>تصفح المنتجات</span>
+                <IconChevronLeft size={15} aria-hidden="true" />
               </Link>
-            </div>
+            )}
           </div>
         ) : (
-          /* Orders List */
           <div className="space-y-4">
             {filteredParcels.map((parcel) => {
-              const isPending = parcel.status === 'pending';
-              const isDelivered = parcel.status === 'delivered';
-              const isCancelled = parcel.status === 'cancelled';
+              const isPending = parcel.filterBucket === 'pending';
+              const isDelivered = parcel.filterBucket === 'delivered';
+              const isCancelled = parcel.filterBucket === 'cancelled';
+              const displayId = parcel.orderGroupId.slice(-8).toUpperCase();
+              const activeStageIdx = parcel.stageIndex;
 
               return (
                 <article
                   key={parcel.orderGroupId}
-                  className="rounded-xl sm:rounded-2xl bg-white border border-brand-border/80 shadow-2xs hover:border-brand-primary/40 transition-all overflow-hidden flex flex-col"
+                  className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-2xl shadow-[var(--shadow-subtle)] overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]"
                 >
-                  {/* Top Bar: Parcel Header */}
-                  <div className="p-4 sm:p-5 bg-brand-surface/40 border-b border-brand-border/60 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                        </svg>
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs sm:text-sm font-black text-brand-dark">
-                            طرد سَدِيم الموحد
-                          </span>
-                          <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-brand-card border border-brand-border text-brand-muted">
-                            #{parcel.orderGroupId.substring(parcel.orderGroupId.length - 8).toUpperCase()}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-brand-muted block mt-0.5">
-                          {parcel.date} • {parcel.stores.length} متاجر • {parcel.totalItemsCount} أصناف
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Status Badge */}
-                    <div className="flex items-center gap-2">
-                      {isPending && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200/80">
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
-                          </span>
-                          <span>قيد التجهيز</span>
-                        </span>
-                      )}
-                      {isDelivered && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-900 border border-emerald-200/80">
-                          <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                          </svg>
-                          <span>تم التسليم بنجاح</span>
-                        </span>
-                      )}
-                      {isCancelled && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-stone-100 text-stone-600 border border-stone-200">
-                          <span>ملغي ومسترد</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Stores & Items Breakdown */}
-                  <div className="p-4 sm:p-5 space-y-4">
-                    {/* Stores List */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-brand-muted font-bold">المتاجر المجمعة:</span>
-                      {parcel.stores.map((s) => (
+                  {/* Start Zone: Order Identity + Items + Progress */}
+                  <div className="p-4 sm:p-6 space-y-4">
+                    <header className="flex items-center justify-between flex-wrap gap-3 pb-3.5 border-b border-[var(--brand-border)]">
+                      <div className="flex items-center gap-3">
                         <span
-                          key={s.storeId}
-                          className="px-2.5 py-1 rounded-md bg-brand-surface border border-brand-border/70 text-brand-dark font-bold text-[11px]"
+                          className="w-10 h-10 rounded-xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] grid place-items-center shrink-0"
+                          aria-hidden="true"
                         >
-                          {s.storeName}
+                          <IconPackage size={19} />
                         </span>
-                      ))}
-                    </div>
-
-                    {/* Thumbnail Strip */}
-                    <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-none">
-                      {parcel.allThumbnails.slice(0, 5).map((img, idx) => (
-                        <img
-                          key={idx}
-                          src={img}
-                          alt="صورة المنتج"
-                          className="w-12 h-12 rounded-lg object-cover border border-brand-border bg-stone-100 shrink-0"
-                        />
-                      ))}
-                      {parcel.allThumbnails.length > 5 && (
-                        <div className="w-12 h-12 rounded-lg bg-brand-surface border border-brand-border flex items-center justify-center text-[10px] font-bold text-brand-muted shrink-0">
-                          +{parcel.allThumbnails.length - 5}
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="m-0 text-sm sm:text-base font-extrabold text-[var(--brand-dark)] font-mono">
+                              #{displayId}
+                            </p>
+                            {isPending && (
+                              <Badge variant="primary" size="sm">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand-primary)] animate-pulse" />
+                                <span>
+                                  {parcel.backendStage === 'in_delivery'
+                                    ? 'مع المندوب'
+                                    : parcel.backendStage === 'collecting' || parcel.backendStage === 'collected'
+                                    ? 'قيد التجميع'
+                                    : 'قيد التجهيز'}
+                                </span>
+                              </Badge>
+                            )}
+                            {isDelivered && (
+                              <Badge variant="trust" size="sm">
+                                <IconCheck size={11} aria-hidden="true" />
+                                <span>تم التسليم</span>
+                              </Badge>
+                            )}
+                            {isCancelled && (
+                              <Badge variant="discount" size="sm">
+                                <span>ملغي ومسترد</span>
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-xs text-[var(--brand-muted)] block mt-0.5">
+                            {parcel.date} · {parcel.stores.length} متاجر · {parcel.totalItemsCount} أصناف
+                          </span>
                         </div>
-                      )}
+                      </div>
+                    </header>
+
+                    {/* Thumbnails + Primary Item Title */}
+                    <div className="flex items-center gap-3.5">
+                      <ul className="flex items-center gap-1.5 list-none p-0 m-0 shrink-0">
+                        {parcel.allThumbnails.slice(0, 4).map((img, idx) => (
+                          <li key={idx}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={img}
+                              alt="صورة المنتج"
+                              className="w-12 h-12 rounded-xl object-contain border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] p-0.5 block"
+                            />
+                          </li>
+                        ))}
+                        {parcel.allThumbnails.length > 4 && (
+                          <li className="w-12 h-12 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] flex items-center justify-center text-xs font-bold text-[var(--brand-muted)]">
+                            +{parcel.allThumbnails.length - 4}
+                          </li>
+                        )}
+                      </ul>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h2 className="font-alexandria text-sm sm:text-base font-bold text-[var(--brand-dark)] m-0 truncate">
+                          {parcel.stores[0]?.items[0]?.title || `مشتريات ${SITE_BRAND.name}`}
+                        </h2>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {parcel.stores.map((s) => (
+                            <span
+                              key={s.storeId}
+                              className="px-2 py-0.5 rounded-full bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-muted)] font-bold"
+                            >
+                              {s.storeName}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Address & Operational Info */}
-                    <div className="text-xs text-brand-muted space-y-0.5 border-t border-brand-border/40 pt-3">
-                      <div>
-                        <strong className="text-brand-dark">عنوان التسليم:</strong> {parcel.deliveryAddress}
-                      </div>
-                      <div>
-                        <strong className="text-brand-dark">هاتف المستلم:</strong> <span dir="ltr">{parcel.deliveryPhone}</span>
-                      </div>
-                    </div>
+                    {/* Horizontal Progress Track */}
+                    {!isCancelled ? (
+                      <ol className="grid grid-cols-4 gap-1.5 list-none p-0 m-0 pt-2">
+                        {PROGRESS_STAGES.map((stage, idx) => {
+                          const isComplete = idx < activeStageIdx || isDelivered;
+                          const isCurrent = idx === activeStageIdx && !isDelivered;
+                          return (
+                            <li
+                              key={stage.key}
+                              aria-current={isCurrent ? 'step' : undefined}
+                              className="relative flex flex-col items-center text-center gap-1.5"
+                            >
+                              {idx < PROGRESS_STAGES.length - 1 && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`hidden sm:block absolute top-[9px] right-1/2 w-[calc(100%+6px)] h-[2px] ${
+                                    isComplete ? 'bg-[var(--brand-primary)]' : 'bg-[var(--brand-border)]'
+                                  }`}
+                                />
+                              )}
+                              <span
+                                className={`relative z-10 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                                  isComplete
+                                    ? 'bg-[var(--brand-primary)] text-white'
+                                    : isCurrent
+                                    ? 'bg-[var(--brand-primary-soft)] border-[3px] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
+                                    : 'bg-[var(--brand-surface)] border-2 border-[var(--brand-border)] text-[var(--brand-muted)]'
+                                }`}
+                              >
+                                {isComplete ? <IconCheck size={11} aria-hidden="true" /> : null}
+                              </span>
+                              <span
+                                className={`text-[11px] sm:text-xs leading-tight ${
+                                  isCurrent
+                                    ? 'text-[var(--brand-primary-hover)] font-extrabold'
+                                    : isComplete
+                                    ? 'text-[var(--brand-dark)] font-bold'
+                                    : 'text-[var(--brand-muted)]'
+                                }`}
+                              >
+                                {stage.label}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    ) : (
+                      <p className="text-xs font-bold text-[var(--brand-rose)] m-0">
+                        {parcel.statusText}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Bottom Footer: Price & Actions */}
-                  <div className="p-4 sm:p-5 bg-brand-surface/30 border-t border-brand-border/60 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-xs text-brand-muted">إجمالي الفاتورة الموحدة:</span>
-                      <span className="text-base sm:text-lg font-black text-brand-primary font-mono">
-                        {formatPrice(parcel.total)}
-                      </span>
-                      <span className="text-[10px] text-brand-muted font-bold">(شامل توصيل 10 ₪)</span>
+                  {/* End Zone: Financial Total + Destination + Actions */}
+                  <div className="p-4 sm:p-6 bg-[#FAF9FE] border-t lg:border-t-0 lg:border-s border-[var(--brand-border)] flex flex-col justify-between gap-4">
+                    <div className="space-y-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-xs font-bold text-[var(--brand-muted)]">الإجمالي المدفوع</span>
+                        <strong className="text-xl font-black text-[var(--brand-dark)] tabular-nums">
+                          <bdi>{formatPrice(parcel.total)}</bdi>
+                        </strong>
+                      </div>
+
+                      <div className="flex items-start gap-2 text-xs text-[var(--brand-muted)] leading-relaxed">
+                        <IconMapPin size={14} className="text-[var(--brand-primary)] shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {parcel.deliveryAddress}
+                          {parcel.deliveryPhone && (
+                            <>
+                              {' · '}
+                              <bdi dir="ltr">{parcel.deliveryPhone}</bdi>
+                            </>
+                          )}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      {/* Cancel Button (Pending Only) */}
-                      {isPending && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmCancelGroupId(parcel.orderGroupId)}
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold transition-all cursor-pointer active:scale-95"
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/tracking?orderId=${parcel.orderGroupId}`}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline"
                         >
-                          إلغاء الطلب الموحد
-                        </button>
+                          <span>تتبع</span>
+                          <IconChevronLeft size={14} aria-hidden="true" />
+                        </Link>
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openDrawerForParcel(parcel)}
+                        >
+                          التفاصيل
+                        </Button>
+                      </div>
+
+                      {parcel.canCancel && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => setConfirmCancelGroupId(parcel.orderGroupId)}
+                        >
+                          إلغاء الطلب
+                        </Button>
                       )}
-
-                      {/* Track Parcel Link */}
-                      <Link
-                        href={`/tracking?orderId=${parcel.orderGroupId}`}
-                        className="px-3 py-1.5 rounded-lg bg-brand-surface hover:bg-brand-border/40 border border-brand-border text-brand-dark text-xs font-bold transition-all flex items-center gap-1.5 no-underline active:scale-95"
-                      >
-                        <svg className="w-3.5 h-3.5 text-brand-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span>تتبع الشحنة</span>
-                      </Link>
-
-                      {/* View Details Button */}
-                      <button
-                        type="button"
-                        onClick={() => openDrawerForParcel(parcel)}
-                        className="px-4 py-1.5 rounded-lg bg-brand-dark hover:bg-black text-white text-xs font-bold transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
-                      >
-                        <span>تفاصيل الفاتورة</span>
-                        <span>←</span>
-                      </button>
                     </div>
                   </div>
                 </article>
@@ -640,87 +775,50 @@ export default function OrdersPage() {
             })}
           </div>
         )}
-
-        {/* Reassurance Footer Strip */}
-        <footer className="mt-8 p-4 rounded-xl bg-white border border-brand-border/60 flex flex-wrap items-center justify-around gap-4 text-xs text-brand-muted font-bold text-center">
-          <div className="flex items-center gap-1.5 text-brand-dark">
-            <svg className="w-4 h-4 text-brand-trust" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>طرد موحد لكافة المتاجر برسم 10 ₪</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-brand-dark">
-            <svg className="w-4 h-4 text-brand-trust" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
-            <span>حق الفحص والتجربة عند الباب قبل السداد</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-brand-dark">
-            <svg className="w-4 h-4 text-brand-trust" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>استرداد فوري للمحفظة عند الإلغاء</span>
-          </div>
-        </footer>
-
       </div>
 
-      {/* Order Details Drawer */}
       <OrderDetailsDrawer
         order={selectedOrder}
         onClose={() => setSelectedOrder(null)}
       />
 
-      {/* Confirm Cancellation Modal */}
-      {confirmCancelGroupId && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200 select-none font-almarai text-right"
-          onClick={() => setConfirmCancelGroupId(null)}
-        >
-          <div
-            className="w-full max-w-sm bg-white rounded-2xl border border-brand-border p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-brand-dark m-0">تأكيد إلغاء الطلب الموحد</h3>
-                <p className="text-xs text-brand-muted m-0 mt-0.5">عملية فورية ومحمية</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-brand-dark leading-relaxed m-0">
-              هل أنت متأكد من رغبتك في إلغاء هذا الطلب الموحد؟ سيتم إرجاع كامل المبلغ المدفوع فوراً إلى رصيد محفظتك الرقمية في سَدِيم، وإعادة كميات الأصناف لمخزون المتاجر.
-            </p>
-
-            <div className="flex items-center gap-2 pt-2 border-t border-brand-border/60">
-              <button
-                type="button"
-                onClick={handleConfirmCancel}
-                disabled={isCancelling}
-                className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
-              >
-                {isCancelling ? 'جاري الإلغاء والاسترداد...' : 'تأكيد الإلغاء واسترداد المبلغ'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmCancelGroupId(null)}
-                disabled={isCancelling}
-                className="px-3.5 py-2 rounded-lg bg-brand-surface border border-brand-border text-brand-dark text-xs font-bold hover:bg-brand-card transition-all cursor-pointer"
-              >
-                تراجع
-              </button>
-            </div>
+      <BottomSheet
+        isOpen={Boolean(confirmCancelGroupId)}
+        onClose={() => !isCancelling && setConfirmCancelGroupId(null)}
+        title="تأكيد إلغاء الطلب"
+        description="إجراء فوري مع استرداد كامل للمحفظة"
+        size="sm"
+        footer={
+          <div className="flex items-center gap-2 w-full">
+            <Button
+              variant="danger"
+              size="md"
+              className="flex-1"
+              isLoading={isCancelling}
+              onClick={handleConfirmCancel}
+            >
+              تأكيد الإلغاء والاسترداد
+            </Button>
+            <Button
+              variant="outline"
+              size="md"
+              disabled={isCancelling}
+              onClick={() => setConfirmCancelGroupId(null)}
+            >
+              تراجع
+            </Button>
           </div>
+        }
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-[var(--brand-rose-soft)] text-[var(--brand-rose)] flex items-center justify-center shrink-0">
+            <IconAlertTriangle size={20} aria-hidden="true" />
+          </div>
+          <p className="text-[13px] text-[var(--brand-dark)] leading-[1.65] m-0">
+            هل أنت متأكد من رغبتك في إلغاء هذا الطلب؟ سيتم إرجاع كامل المبلغ المدفوع فوراً إلى رصيد محفظتك في {SITE_BRAND.name}.
+          </p>
         </div>
-      )}
-
+      </BottomSheet>
     </div>
   );
 }

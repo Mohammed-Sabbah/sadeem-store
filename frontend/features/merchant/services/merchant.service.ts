@@ -19,6 +19,19 @@ export const merchantService = {
   /**
    * جلب بيانات المتجر وحالة القبول / الاعتماد للتاجر المسجل حالياً
    */
+  async getStoreBalance(): Promise<{ success: boolean; data: { pending: number; available: number }; message?: string }> {
+    try {
+      const res = await getRequest<{ balance: { pending: number; available: number } }>('/api/stores/me/balance');
+      if (res.success && res.data?.balance) {
+        return { success: true, data: res.data.balance };
+      }
+      return { success: false, data: { pending: 0, available: 0 }, message: res.message };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'تعذر جلب رصيد المتجر';
+      return { success: false, data: { pending: 0, available: 0 }, message };
+    }
+  },
+
   async getStoreProfile(): Promise<{ success: boolean; data: StoreProfile | null; message?: string }> {
     try {
       const res = await getRequest<{ store: StoreProfile }>('/api/stores/me');
@@ -155,7 +168,7 @@ export const merchantService = {
       const title = (formData.name || formData.title || '').trim();
       const description = formData.description?.trim() || '';
 
-      // Clean variants projection strictly conforming to backend schema: ['attributes', 'price', 'stock', 'image']
+      // Clean variants projection strictly conforming to backend schema: ['attributes', 'price', 'compareAtPrice', 'stock', 'image']
       const cleanVariants = !formData.isSimple && Array.isArray(formData.variants)
         ? formData.variants.map((v) => {
             const item: Record<string, any> = {
@@ -163,6 +176,13 @@ export const merchantService = {
               price: Number(v.price) || 0,
               stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
             };
+            if (
+              v.compareAtPrice !== null &&
+              v.compareAtPrice !== undefined &&
+              Number(v.compareAtPrice) > 0
+            ) {
+              item.compareAtPrice = Number(v.compareAtPrice);
+            }
             if (
               typeof v.image === 'string' &&
               (v.image.startsWith('http://') || v.image.startsWith('https://') || v.image.startsWith('/'))
@@ -184,6 +204,9 @@ export const merchantService = {
         if (formData.isSimple) {
           fd.append('price', String(initialPrice));
           fd.append('stock', String(initialStock));
+          if (formData.simpleCompareAtPrice && Number(formData.simpleCompareAtPrice) > 0) {
+            fd.append('compareAtPrice', String(Number(formData.simpleCompareAtPrice)));
+          }
         } else {
           fd.append('variants', JSON.stringify(cleanVariants));
         }
@@ -200,7 +223,13 @@ export const merchantService = {
           categoryId: formData.categoryId,
           ...(validUrls.length > 0 ? { images: validUrls } : {}),
           ...(formData.isSimple
-            ? { price: initialPrice, stock: initialStock }
+            ? {
+                price: initialPrice,
+                stock: initialStock,
+                ...(formData.simpleCompareAtPrice && Number(formData.simpleCompareAtPrice) > 0
+                  ? { compareAtPrice: Number(formData.simpleCompareAtPrice) }
+                  : {}),
+              }
             : { variants: cleanVariants }),
         };
       }
@@ -460,6 +489,7 @@ export const merchantService = {
     variants: Array<{
       attributes: Record<string, string>;
       price: number;
+      compareAtPrice?: number | null;
       stock: number;
       image?: string;
     }>
@@ -475,6 +505,7 @@ export const merchantService = {
     updates: Array<{
       variantId: string;
       price?: number;
+      compareAtPrice?: number | null;
       stock?: number;
       status?: 'active' | 'inActive';
       attributes?: Record<string, string>;
@@ -507,8 +538,8 @@ export const merchantService = {
       const existingVariants = currentProdRes.data?.variants || [];
       const existingIdSet = new Set(existingVariants.map((ev) => String(ev._id)));
 
-      const toCreate: Array<{ attributes: Record<string, string>; price: number; stock: number; image?: string }> = [];
-      const toUpdate: Array<{ variantId: string; price?: number; stock?: number; status?: 'active' | 'inActive'; attributes?: Record<string, string>; image?: string }> = [];
+      const toCreate: Array<{ attributes: Record<string, string>; price: number; compareAtPrice?: number | null; stock: number; image?: string }> = [];
+      const toUpdate: Array<{ variantId: string; price?: number; compareAtPrice?: number | null; stock?: number; status?: 'active' | 'inActive'; attributes?: Record<string, string>; image?: string }> = [];
 
       for (const v of variants) {
         const rawId = v._id || v.id || v.dbId;
@@ -522,6 +553,7 @@ export const merchantService = {
           toUpdate.push({
             variantId: String(rawId),
             price: Number(v.price) || 0,
+            compareAtPrice: v.compareAtPrice && Number(v.compareAtPrice) > 0 ? Number(v.compareAtPrice) : null,
             stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
             ...(v.attributes ? { attributes: v.attributes } : {}),
             ...(fallbackImg ? { image: fallbackImg } : {}),
@@ -530,6 +562,7 @@ export const merchantService = {
         } else {
           toCreate.push({
             price: Number(v.price) || 0,
+            ...(v.compareAtPrice && Number(v.compareAtPrice) > 0 ? { compareAtPrice: Number(v.compareAtPrice) } : {}),
             stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
             attributes: v.attributes || {},
             ...(fallbackImg ? { image: fallbackImg } : {}),

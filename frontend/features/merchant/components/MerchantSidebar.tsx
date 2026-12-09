@@ -46,23 +46,10 @@ export default function MerchantSidebar({
     {
       title: 'المحفظة والمستحقات',
       href: '/merchant/wallet',
-      badge: 'قريباً',
       isActive: pathname === '/merchant/wallet',
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-        </svg>
-      ),
-    },
-    {
-      title: 'إعدادات المتجر',
-      href: '/merchant/settings',
-      badge: 'قريباً',
-      isActive: pathname === '/merchant/settings',
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       ),
     },
@@ -124,7 +111,7 @@ export default function MerchantSidebar({
                   {store.name}
                 </h3>
                 <span className="text-[10px] font-medium text-brand-muted block truncate">
-                  📍 {store.address?.city === 'deir_albalah' ? 'دير البلح' : store.address?.city || 'المحافظة الوسطى'}
+                  {store.address?.city === 'deir_albalah' ? 'دير البلح' : store.address?.city || 'المحافظة الوسطى'}
                 </span>
               </div>
               <div className="w-7 h-7 rounded-lg bg-brand-card border border-brand-border text-brand-primary flex items-center justify-center font-black text-xs shrink-0 shadow-2xs">
@@ -132,45 +119,35 @@ export default function MerchantSidebar({
               </div>
             </div>
 
-            {/* Reassuring 24/7 Store Readiness Badge */}
-            <div
-              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-brand-trust-soft text-brand-trust border border-brand-trust/20 select-none shadow-2xs"
-              title="متجرك متاح للطلب على مدار الساعة؛ يتم فرز وتوصيل الطلبيات في مواعيد العمل التشغيلية لسَدِيم"
+            {/* Real Interactive Open / Pause Switch */}
+            <button
+              type="button"
+              onClick={() => void handleToggleStoreStatus()}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                isStoreActive
+                  ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/25 hover:bg-emerald-100/70'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70'
+              }`}
+              title="اضغط لتبديل حالة استقبال الطلبات"
             >
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-brand-trust shadow-xs" />
-                <span>متجر معتمد · يستقبل الطلبات</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isStoreActive ? 'bg-brand-trust' : 'bg-amber-500'
+                  }`}
+                />
+                <span>{isStoreActive ? 'المتجر مفتوح' : 'المتجر مغلق مؤقتاً'}</span>
               </div>
-              <span className="text-[10px] text-brand-trust/80 font-mono font-bold bg-white/70 px-1.5 py-0.2 rounded border border-brand-trust/20">
-                24/7
+              <span className="text-[10px] opacity-80">
+                {isStoreActive ? 'إغلاق' : 'فتح'}
               </span>
-            </div>
+            </button>
           </div>
         )}
 
         {/* 2. Main Navigation Links */}
         <nav className="space-y-1">
-          {navItems.map((item) => {
-            const isClickable = !item.badge;
-
-            if (!isClickable) {
-              return (
-                <div
-                  key={item.title}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold text-brand-muted/60 cursor-not-allowed select-none transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    {item.icon}
-                    <span>{item.title}</span>
-                  </div>
-                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-brand-surface text-brand-muted border border-brand-border">
-                    {item.badge}
-                  </span>
-                </div>
-              );
-            }
-
-            return (
+          {navItems.map((item) => (
               <Link
                 key={item.title}
                 href={item.href}
@@ -198,23 +175,16 @@ export default function MerchantSidebar({
                   </span>
                 )}
               </Link>
-            );
-          })}
+          ))}
         </nav>
       </div>
 
       {/* 3. Bottom Utility & Operational Assurance */}
       <div className="space-y-3 pt-4 border-t border-brand-border/60 shrink-0">
-        {/* Central Gaza Logistics Pillar Badge */}
-        <div className="rounded-xl bg-brand-primary-soft border border-brand-primary-border p-2.5 space-y-1 text-right">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black text-brand-dark">طرد موحد 8 ₪</span>
-            <span className="text-[9px] font-bold text-brand-primary bg-brand-card px-1.5 py-0.2 rounded border border-brand-primary-border/60">
-              الوسطى
-            </span>
-          </div>
+        <div className="rounded-xl bg-brand-surface border border-brand-border p-2.5 space-y-1 text-right">
+          <div className="text-[11px] font-black text-brand-dark">بوابة شركاء سَدِيم</div>
           <p className="text-[10px] text-brand-muted m-0 leading-tight">
-            فحص وتشغيل السلعة إلزامي عند باب الزبون قبل استلام المبلغ
+            إدارة المنتجات والطلبيات ومستحقات المتجر في مكان واحد
           </p>
         </div>
 

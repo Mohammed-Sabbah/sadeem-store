@@ -8,10 +8,11 @@ const {
 } = require('./attributes');
 const createError = require('./error');
 
-const getDefaultVariant = (price, stock, image) => {
+const getDefaultVariant = (price, stock, image, compareAtPrice = null) => {
     return {
         attributes: {},
         price,
+        compareAtPrice: compareAtPrice ?? null,
         stock,
         image
     }
@@ -136,6 +137,7 @@ const prepareProductVariants = (variants, category, requireAttribute, defaultIma
         const variant = {
             attributes: normalized.attributes,
             price: submittedVariant.price,
+            compareAtPrice: submittedVariant.compareAtPrice ?? null,
             stock: submittedVariant.stock,
             image: variantImage,
             isDeleted: false,
@@ -221,3 +223,4 @@ module.exports = {
     parseVariantPayload,
     validateDocuments
 };
+

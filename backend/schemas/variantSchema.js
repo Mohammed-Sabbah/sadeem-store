@@ -29,6 +29,11 @@ function validateVariantFields({
             .toFloat()
             .custom(isMoneyAmount)
             .withMessage('Price must have at most two decimal places'),
+        field('compareAtPrice')
+            .optional({ nullable: true })
+            .isFloat({ min: 0.01 })
+            .withMessage('Compare-at price must be greater than zero')
+            .toFloat(),
         field('stock')
             .if((_, { req }) => !partial || (req.body && req.body.stock !== undefined))
             .isInt({ min: 0 })
@@ -115,7 +120,7 @@ const validateVariantBatchIds = [
 const validateCreateVariant = [
     body().custom((variants, { req }) => {
         validateArrayOfObjects(variants, 'Variants must be a non-empty array');
-        const allowedFields = ['price', 'stock', 'attributes'];
+        const allowedFields = ['price', 'compareAtPrice', 'stock', 'attributes', 'image'];
         if (variants.some((variant) => Object.keys(variant).some((field) => !allowedFields.includes(field)))) {
             throw new Error('Variant contains unsupported fields');
         }
@@ -136,7 +141,7 @@ const validateCreateVariant = [
 const validateVariantPatch = [
     body().custom((updates, { req }) => {
         validateArrayOfObjects(updates, 'Variant updates must be a non-empty array');
-        const allowedFields = ['variantId', 'price', 'stock', 'attributes', 'status', 'image'];
+        const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image'];
         if (req.files?.length > updates.length) {
             throw new Error('Provide no more than one uploaded image per variant');
         }
@@ -160,6 +165,9 @@ const validateVariantPatch = [
             }
             if (variant.price !== undefined && !isMoneyAmount(Number(variant.price))) {
                 throw new Error('Price must have at most two decimal places');
+            }
+            if (variant.compareAtPrice !== undefined && variant.compareAtPrice !== null && (!Number.isFinite(Number(variant.compareAtPrice)) || Number(variant.compareAtPrice) < 0.01)) {
+                throw new Error('Compare-at price must be greater than zero');
             }
             if (variant.stock !== undefined && (!Number.isInteger(Number(variant.stock)) || Number(variant.stock) < 0)) {
                 throw new Error('Stock must be a non-negative whole number');
@@ -214,3 +222,5 @@ module.exports = {
     validateVariantBatchIds,
     validateVariantFields,
 };
+
+

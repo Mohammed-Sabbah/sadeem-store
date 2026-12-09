@@ -12,6 +12,8 @@ interface ProductPricingAndOptionsCardProps {
   hasVariantsUnderTheHood: boolean;
   basePrice: number | '';
   setBasePrice: (val: number | '') => void;
+  baseCompareAtPrice: number | '';
+  setBaseCompareAtPrice: (val: number | '') => void;
   baseStock: number | '';
   setBaseStock: (val: number | '') => void;
   categorySupportsVariants: boolean;
@@ -29,6 +31,8 @@ export function ProductPricingAndOptionsCard({
   hasVariantsUnderTheHood,
   basePrice,
   setBasePrice,
+  baseCompareAtPrice,
+  setBaseCompareAtPrice,
   baseStock,
   setBaseStock,
   categorySupportsVariants,
@@ -97,7 +101,7 @@ export function ProductPricingAndOptionsCard({
 
       {/* Base Pricing & Stock Inputs (Simple Product) */}
       {!hasVariantsUnderTheHood && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-in fade-in">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-in fade-in">
           <div>
             <label className="text-xs font-bold text-brand-dark block mb-1.5">
               سعر البيع (₪) <span className="text-red-500">*</span>
@@ -110,8 +114,39 @@ export function ProductPricingAndOptionsCard({
               value={basePrice}
               onChange={(e) => setBasePrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
               placeholder="مثال: 45"
-              className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all"
+              className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
             />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="text-xs font-bold text-brand-dark">
+                السعر قبل الخصم (₪) <span className="text-brand-muted font-normal">(اختياري)</span>
+              </label>
+              {baseCompareAtPrice !== '' &&
+                basePrice !== '' &&
+                Number(baseCompareAtPrice) > Number(basePrice) && (
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                    خصم {Math.round(((Number(baseCompareAtPrice) - Number(basePrice)) / Number(baseCompareAtPrice)) * 100)}%
+                  </span>
+                )}
+            </div>
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={baseCompareAtPrice}
+              onChange={(e) => setBaseCompareAtPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
+              placeholder="مثال: 60"
+              className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
+            />
+            {baseCompareAtPrice !== '' &&
+              basePrice !== '' &&
+              Number(baseCompareAtPrice) <= Number(basePrice) && (
+                <p className="text-[11px] font-bold text-red-600 mt-1">
+                  يجب أن يكون أكبر من سعر البيع
+                </p>
+              )}
           </div>
 
           <div>
@@ -473,7 +508,7 @@ export function ProductPricingAndOptionsCard({
             {suggestedCount > 0 && (
               <button
                 type="button"
-                onClick={() => handleGenerateCartesian(basePrice, '', baseStock)}
+                onClick={() => handleGenerateCartesian(basePrice, baseCompareAtPrice, baseStock)}
                 className="h-9 px-4 rounded-xl bg-brand-primary text-white text-xs font-black hover:bg-brand-primary-hover active:scale-95 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
               >
                 <span>⚡ توليد جدول الأصناف تلقائياً ({suggestedCount})</span>
@@ -685,7 +720,7 @@ export function ProductPricingAndOptionsCard({
                     </div>
 
                     {/* Inline Inputs & Delete Button */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5">
                         <label className="text-[11px] font-bold text-brand-muted">السعر:</label>
                         <div className="relative">
@@ -698,7 +733,28 @@ export function ProductPricingAndOptionsCard({
                               const val = e.target.value === '' ? '' : parseFloat(e.target.value);
                               handleUpdateVariantRow(idx, { price: val });
                             }}
-                            className="w-20 h-8 px-2 text-xs font-bold rounded-lg border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:border-brand-primary"
+                            className="w-20 h-8 px-2 text-xs font-bold rounded-lg border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:border-brand-primary tabular-nums"
+                          />
+                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-brand-muted">
+                            ₪
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <label className="text-[11px] font-bold text-brand-muted">قبل الخصم:</label>
+                        <div className="relative">
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            placeholder="-"
+                            value={row.compareAtPrice ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : parseFloat(e.target.value);
+                              handleUpdateVariantRow(idx, { compareAtPrice: val });
+                            }}
+                            className="w-20 h-8 px-2 text-xs font-bold rounded-lg border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:border-brand-primary tabular-nums"
                           />
                           <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-brand-muted">
                             ₪

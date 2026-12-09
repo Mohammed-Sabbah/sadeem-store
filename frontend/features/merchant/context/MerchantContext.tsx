@@ -8,6 +8,7 @@ import {
   useToggleProductActiveMutation,
   useDeleteProductMutation,
   useQuickStockMutation,
+  useToggleStoreStatusMutation,
 } from '../queries/useMerchantQueries';
 import { merchantKeys } from '../queries/merchant.keys';
 import { computeMerchantMetrics } from '../utils/merchantMetrics';
@@ -42,6 +43,7 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
   const toggleActiveMutation = useToggleProductActiveMutation();
   const deleteMutation = useDeleteProductMutation();
   const quickStockMutation = useQuickStockMutation();
+  const toggleStoreStatusMutation = useToggleStoreStatusMutation();
 
   const store = profileQuery.data || null;
   const products = productsQuery.data || [];
@@ -106,7 +108,20 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleToggleStoreStatus = async () => {
-    // Permanent active 24/7 store
+    if (!store) return;
+    const nextStatus = store.status === 'active' ? 'inActive' : 'active';
+    try {
+      await toggleStoreStatusMutation.mutateAsync(nextStatus);
+      setFeedbackMessage({
+        type: 'success',
+        text: nextStatus === 'active' ? 'تم فتح المتجر لاستقبال الطلبات' : 'تم إغلاق المتجر مؤقتاً',
+      });
+    } catch {
+      setFeedbackMessage({
+        type: 'error',
+        text: 'تعذر تغيير حالة المتجر، حاول مجدداً',
+      });
+    }
   };
 
   const refreshData = async () => {

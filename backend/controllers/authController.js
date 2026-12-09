@@ -146,6 +146,7 @@ async function registerSeller(req, res, next) {
                     {
                         ownerId: user._id,
                         name: storeInput.name,
+                        storeType: storeInput.storeType || 'retail',
                         logo: storeInput.logo,
                         description: storeInput.description,
                         address: storeInput.address,

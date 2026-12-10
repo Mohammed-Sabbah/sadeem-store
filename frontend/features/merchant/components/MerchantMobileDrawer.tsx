@@ -1,67 +1,51 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { useMerchantContext } from '../context/MerchantContext';
 import MerchantSidebar from './MerchantSidebar';
 
 export default function MerchantMobileDrawer() {
   const { isDrawerOpen, setIsDrawerOpen, drawerTriggerRef } = useMerchantContext();
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   useEffect(() => {
-    if (!isDrawerOpen) {
-      document.body.style.overflow = '';
-      return;
-    }
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isDrawerOpen && !dialog.open) dialog.showModal();
+    if (!isDrawerOpen && dialog.open) dialog.close();
+  }, [isDrawerOpen]);
 
-    document.body.style.overflow = 'hidden';
-
-    const closeBtn = panelRef.current?.querySelector<HTMLElement>('button, a');
-    closeBtn?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsDrawerOpen(false);
-        drawerTriggerRef.current?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isDrawerOpen, setIsDrawerOpen, drawerTriggerRef]);
-
-  const handleClose = () => {
+  const close = () => {
+    const dialog = dialogRef.current;
+    if (dialog?.open) dialog.close();
     setIsDrawerOpen(false);
-    requestAnimationFrame(() => {
-      drawerTriggerRef.current?.focus();
-    });
+    requestAnimationFrame(() => drawerTriggerRef.current?.focus({ preventScroll: true }));
   };
 
-  if (!isDrawerOpen) return null;
-
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       id="merchant-nav-drawer"
-      className="min-[1100px]:hidden fixed inset-0 z-50 font-almarai"
-      role="dialog"
-      aria-modal="true"
-      aria-label="قائمة لوحة التاجر"
+      className={`fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-[min(288px,calc(100%_-_32px))] border-y-0 border-s-0 border-e border-brand-border bg-brand-surface px-[14px] pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(10px,env(safe-area-inset-top))] text-brand-dark shadow-[0_12px_36px_color-mix(in_srgb,var(--brand-dark)_16%,transparent)] overscroll-contain [&::backdrop]:bg-brand-dark/[0.38] min-[1100px]:hidden ${
+        isDrawerOpen ? 'max-[1099px]:grid grid-rows-[auto_minmax(0,1fr)] gap-3' : ''
+      }`}
+      aria-labelledby="merchant-nav-title"
+      onClose={() => setIsDrawerOpen(false)}
+      onClick={(event) => { if (event.target === event.currentTarget) close(); }}
     >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity duration-200 cursor-pointer"
-        onClick={handleClose}
-        aria-hidden="true"
-      />
-
-      <div
-        ref={panelRef}
-        className="fixed top-0 right-0 bottom-0 w-[85%] max-w-[300px] bg-[var(--surface)] h-full z-10 flex flex-col border-l border-[var(--border)] shadow-2xl"
-      >
-        <MerchantSidebar onCloseDrawer={handleClose} isMobileDrawer={true} />
-      </div>
-    </div>
+      <header className="flex min-h-12 items-center justify-between gap-2 [&>strong]:text-[0.95rem]">
+        <strong id="merchant-nav-title">قائمة التاجر</strong>
+        <button
+          type="button"
+          className="inline-grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-[8px] border border-brand-border bg-brand-bg p-0 text-brand-dark hover:bg-brand-primary-soft"
+          onClick={close}
+          aria-label="إغلاق القائمة"
+        >
+          <X aria-hidden="true" />
+        </button>
+      </header>
+      <MerchantSidebar onNavigate={close} />
+    </dialog>
   );
 }

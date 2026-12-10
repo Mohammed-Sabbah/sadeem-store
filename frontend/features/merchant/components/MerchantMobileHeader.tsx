@@ -1,78 +1,63 @@
 'use client';
 
-import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu } from 'lucide-react';
 import { useMerchantContext } from '../context/MerchantContext';
 
-function getPageBreadcrumb(pathname: string | null) {
-  if (!pathname) return null;
-  if (pathname === '/merchant/products/new') {
-    return { parentHref: '/merchant/products', parentLabel: 'المنتجات والمخزون', currentLabel: 'إضافة منتج' };
-  }
-  if (pathname.startsWith('/merchant/products/') && pathname !== '/merchant/products') {
-    return { parentHref: '/merchant/products', parentLabel: 'المنتجات والمخزون', currentLabel: 'تعديل منتج' };
-  }
+function getEditorLabel(pathname: string | null) {
+  if (pathname === '/merchant/products/new') return 'إضافة منتج';
+  if (pathname?.startsWith('/merchant/products/') && pathname !== '/merchant/products') return 'تعديل منتج';
   return null;
 }
+
+const breadcrumbBase =
+  'flex min-w-0 items-center gap-[7px] text-xs font-bold min-[1100px]:text-[0.85rem]';
 
 export default function MerchantMobileHeader() {
   const pathname = usePathname();
   const { store, isDrawerOpen, setIsDrawerOpen, drawerTriggerRef } = useMerchantContext();
-  const breadcrumb = getPageBreadcrumb(pathname);
+  const editorLabel = getEditorLabel(pathname);
+
+  const breadcrumb = (className: string) => editorLabel && (
+    <nav className={`${breadcrumbBase} ${className}`} aria-label="مسار الصفحة">
+      <Link href="/merchant/products" className="truncate text-brand-primary no-underline">
+        <span aria-hidden="true">→ </span>المنتجات والمخزون
+      </Link>
+      <span className="truncate text-brand-muted" aria-hidden="true">‹</span>
+      <span className="truncate" aria-current="page">{editorLabel}</span>
+    </nav>
+  );
 
   return (
-    <header className="min-[1100px]:hidden sticky top-0 z-40 bg-[var(--surface)]/95 backdrop-blur-xl border-b border-[var(--border)] px-4 h-14 flex items-center justify-between gap-3 font-almarai text-right select-none">
-      <div className="flex items-center gap-2.5 min-w-0">
+    <header className="sticky top-0 z-30 flex min-h-[60px] items-center justify-between gap-[10px] border-b border-brand-border bg-brand-surface px-3 py-[6px] min-[700px]:px-6 min-[1100px]:static min-[1100px]:col-span-full min-[1100px]:row-start-1 min-[1100px]:grid min-[1100px]:min-h-[60px] min-[1100px]:grid-cols-[224px_minmax(0,1fr)] min-[1100px]:p-0">
+      <div className="flex min-w-0 items-center gap-[10px] min-[1100px]:hidden">
         <button
           ref={drawerTriggerRef}
           type="button"
           onClick={() => setIsDrawerOpen(true)}
-          className="min-w-[44px] min-h-[44px] rounded-[8px] bg-[var(--canvas)] hover:bg-[var(--soft)] text-[var(--ink)] flex items-center justify-center transition-colors cursor-pointer border border-[var(--border)] shrink-0"
+          className="inline-grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-[8px] border border-brand-border bg-brand-bg p-0 text-brand-dark hover:bg-brand-primary-soft"
           aria-label="فتح قائمة التاجر"
           aria-haspopup="dialog"
           aria-controls="merchant-nav-drawer"
           aria-expanded={isDrawerOpen}
-        >
-          <Menu className="w-5 h-5" aria-hidden="true" />
-        </button>
+        ><Menu aria-hidden="true" /></button>
 
-        <div className="min-w-0">
-          {breadcrumb ? (
-            <nav aria-label="مسار الصفحة" className="flex items-center gap-1.5 text-xs font-bold">
-              <Link
-                href={breadcrumb.parentHref}
-                className="text-[var(--primary)] hover:underline no-underline truncate"
-              >
-                <span aria-hidden="true">→ </span>
-                {breadcrumb.parentLabel}
-              </Link>
-              <span className="text-[var(--muted)]" aria-hidden="true">‹</span>
-              <span className="text-[var(--ink)] truncate" aria-current="page">
-                {breadcrumb.currentLabel}
-              </span>
-            </nav>
-          ) : (
-            <>
-              <strong className="text-[13px] font-extrabold text-[var(--ink)] block truncate leading-tight">
-                {store?.name || 'سَدِيم للشركاء'}
-              </strong>
-              <small className="text-[11px] text-[var(--muted)] block truncate leading-tight">
-                لوحة التاجر
-              </small>
-            </>
-          )}
-        </div>
+        {editorLabel ? breadcrumb('flex-1') : (
+          <div className="flex min-w-0 flex-col items-start gap-0.5">
+            <strong className="max-w-[min(58vw,280px)] truncate text-sm">{store?.name || 'سَدِيم للشركاء'}</strong>
+            <small className="text-[0.7rem] text-brand-muted">لوحة التاجر</small>
+          </div>
+        )}
       </div>
 
-      <Link
-        href="/merchant/dashboard"
-        className="w-8 h-8 rounded-[8px] bg-[var(--primary)] text-[var(--palette-on-primary)] flex items-center justify-center font-black text-sm shrink-0 no-underline"
-        aria-label="سَدِيم — الرئيسية"
-      >
-        س
-      </Link>
+      <Image className="h-9 w-9 object-contain min-[1100px]:hidden" src="/images/sadeem-mark.svg" width={36} height={36} alt="سَدِيم" priority />
+      <Image className="hidden h-11 w-[132px] object-contain min-[1100px]:ms-5 min-[1100px]:me-auto min-[1100px]:block" src="/images/logo/beside-light.png" width={132} height={44} alt="سَدِيم" priority />
+
+      <div className="hidden items-center gap-4 min-[1100px]:flex min-[1100px]:justify-between min-[1100px]:px-7">
+        {editorLabel ? breadcrumb('') : <span className="text-[0.9rem] font-bold">لوحة التاجر</span>}
+      </div>
     </header>
   );
 }

@@ -6,7 +6,7 @@ API prefix is `/api`; all routes are mounted in [`backend/app.js`](../../backend
 
 ## Request/response conventions
 
-- JSON is the default body format. Product, variant and deposit image routes accept multipart uploads as listed in [API endpoints](API_ENDPOINTS.md).
+- JSON is the default body format. Product, variant and deposit image routes accept multipart uploads as listed in [API endpoints](API_ENDPOINTS.md). `/api/delivery` also accepts `application/x-sadeem-bin` binary payloads decoded by [`sadeemBinaryBody`](../../backend/middleware/sadeemBinary.js) and compresses eligible JSON responses with `gzip` via [`gzipJsonResponse`](../../backend/middleware/gzipResponse.js).
 - Auth uses HttpOnly `accessToken`/`refreshToken` cookies; protected route authorization follows route middleware.
 - Validation is route-specific. The validator file in each matrix row defines exact field constraints; handler/controller defines response fields.
 - Successful API responses are direct JSON objects passed through `success`; there is no universal `{data: ...}` server envelope. Errors generally use `{status:"fail", msg}`; validation responses may have an `errors` list.

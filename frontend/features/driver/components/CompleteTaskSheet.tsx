@@ -117,7 +117,11 @@ export function CompleteTaskSheet({
       {
         onSuccess: (res) => {
           if (res.success) {
-            toast.success('تم تسجيل نتائج المهمة بنجاح');
+            toast.success(
+              res.offline
+                ? res.message || 'تم حفظ إتمام المهمة محلياً للمزامنة'
+                : 'تم تسجيل نتائج المهمة بنجاح'
+            );
             onClose();
           } else {
             toast.error(res.message || 'تعذر إتمام المهمة');

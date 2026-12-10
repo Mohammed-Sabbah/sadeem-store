@@ -94,7 +94,11 @@ export default function DriverTaskDetailsPage() {
     startMutation.mutate(undefined, {
       onSuccess: (res) => {
         if (res.success) {
-          toast.success('تم بدء المهمة بنجاح');
+          toast.success(
+            res.offline
+              ? res.message || 'تم حفظ بدء المهمة محلياً للمزامنة'
+              : 'تم بدء المهمة بنجاح'
+          );
         } else {
           toast.error(res.message || 'تعذر بدء المهمة');
         }
@@ -110,7 +114,11 @@ export default function DriverTaskDetailsPage() {
     pickupMutation.mutate(orderId, {
       onSuccess: (res) => {
         if (res.success) {
-          toast.success('تم تأكيد استلام الطلب من المتجر');
+          toast.success(
+            res.offline
+              ? res.message || 'تم حفظ تأكيد الاستلام محلياً للمزامنة'
+              : 'تم تأكيد استلام الطلب من المتجر'
+          );
         } else {
           toast.error(res.message || 'تعذر تأكيد الاستلام');
         }

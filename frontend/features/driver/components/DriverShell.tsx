@@ -8,7 +8,13 @@ import { IconLogOut, IconTruck, IconWallet } from '@/components/ui/icons';
 import { useDriverBalance } from '../queries/useDriverQueries';
 import { formatMoney } from '../utils/driverFormatters';
 
-export function DriverShell({ children }: { children: React.ReactNode }) {
+export function DriverShell({
+  children,
+  topNotice,
+}: {
+  children: React.ReactNode;
+  topNotice?: React.ReactNode;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
@@ -30,9 +36,13 @@ export function DriverShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-stone-200/80">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <Link href="/driver" className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base font-extrabold text-brand-primary tracking-tight">
-              سَدِيم
-            </span>
+            <img
+              src="/images/logo/beside-light.png"
+              alt="سَدِيم"
+              width={92}
+              height={28}
+              className="h-7 w-auto object-contain shrink-0"
+            />
             <span className="text-stone-300">|</span>
             <span className="text-xs font-bold text-stone-600 truncate">
               {user?.name || 'المندوب'}
@@ -82,6 +92,9 @@ export function DriverShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      {/* PWA / Offline Sync Notice */}
+      {topNotice}
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 pb-24 sm:pb-12">

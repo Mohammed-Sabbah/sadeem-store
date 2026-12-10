@@ -111,6 +111,8 @@ const withDrawalRoutes = require('./routes/withdrawal.route');
 const depositRoutes = require('./routes/deposit.route');
 const orderRoutes = require("./routes/order.route")
 const deliveryRoutes = require("./routes/delivery.route")
+const sadeemBinaryBody = require("./middleware/sadeemBinary")
+const gzipJsonResponse = require("./middleware/gzipResponse")
 const hubRoutes = require("./routes/hub.routes")
 const commissionRoutes = require("./routes/commission.route")
 
@@ -126,7 +128,7 @@ app.use('/api/transactions', transactionRoutes);
 app.use('/api/withdrawals', withDrawalRoutes);
 app.use('/api/deposits', depositRoutes);
 app.use('/api/orders', orderRoutes);
-app.use('/api/delivery', deliveryRoutes);
+app.use('/api/delivery', sadeemBinaryBody, gzipJsonResponse, deliveryRoutes);
 app.use('/api/hubs', hubRoutes);
 app.use('/api/admin', commissionRoutes);
 app.use('/api/cart', require('./routes/cart.route'));

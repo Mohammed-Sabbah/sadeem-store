@@ -1,40 +1,28 @@
-'use client';
+import type { Metadata, Viewport } from 'next';
+import React from 'react';
+import { DriverGuard } from '@/features/driver/components/DriverGuard';
 
-import React, { useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import { useAuth } from '@/context/AuthContext';
-import { BrandLoader } from '@/components/ui/BrandLoader';
-import { DriverShell } from '@/features/driver/components/DriverShell';
+export const metadata: Metadata = {
+  title: 'سَدِيم — بوابة المندوب',
+  description: 'تطبيق مناديب التوصيل لمنصة سَدِيم',
+  manifest: '/driver-manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'مندوب سَدِيم',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#03749E',
+  width: 'device-width',
+  initialScale: 1,
+};
 
 export default function DriverLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useAuth();
-
-  useEffect(() => {
-    if (isLoading) return;
-
-    if (!isAuthenticated) {
-      router.replace(`/auth/login?redirect=${encodeURIComponent(pathname)}`);
-      return;
-    }
-
-    if (user?.role !== 'courier') {
-      router.replace('/');
-    }
-  }, [isLoading, isAuthenticated, user, pathname, router]);
-
-  if (isLoading) {
-    return <BrandLoader fullScreen label="جارٍ التحقق من حساب المندوب..." />;
-  }
-
-  if (!isAuthenticated || user?.role !== 'courier') {
-    return null;
-  }
-
-  return <DriverShell>{children}</DriverShell>;
+  return <DriverGuard>{children}</DriverGuard>;
 }

@@ -53,7 +53,11 @@ export function CancelUnavailableSheet({
       {
         onSuccess: (res) => {
           if (res.success) {
-            toast.success('تم تسجيل إلغاء الصنف غير المتوفر');
+            toast.success(
+              res.offline
+                ? res.message || 'تم حفظ الإلغاء محلياً للمزامنة'
+                : 'تم تسجيل إلغاء الصنف غير المتوفر'
+            );
             setVariantId('');
             setReason('');
             onClose();

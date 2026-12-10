@@ -27,6 +27,8 @@ function LoginForm() {
     isSubmitting,
     showPassword,
     setShowPassword,
+    isRecovering,
+    sessionMessage,
   } = useLogin();
 
   return (
@@ -38,6 +40,8 @@ function LoginForm() {
       mode="login"
       redirectQuery={redirectUrl !== '/' ? redirectUrl : ''}
     >
+      {sessionMessage && <p role="status" className="mb-4 text-sm leading-7 text-[var(--brand-muted)]">{sessionMessage}</p>}
+      {isRecovering ? <div role="status" aria-live="polite"><BrandLoader /><p className="text-center text-sm">جارٍ استعادة جلسة التاجر...</p></div> : <>
       {errors.root && (
         <div
           role="alert"
@@ -152,6 +156,7 @@ function LoginForm() {
           إنشاء حساب
         </Link>
       </div>
+      </>}
     </AuthShell>
   );
 }

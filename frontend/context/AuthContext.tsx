@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { authService, type BackendUserDto, type UserResponse } from '@/features/auth/services/auth.service';
+import type { ServiceResult } from '@/shared/types/api.types';
 
 export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
 
@@ -43,7 +44,7 @@ export interface AuthContextType {
   setSessionUser: (user: BackendUserDto | Record<string, unknown>) => void;
   logout: () => Promise<void>;
   updateUser: (fields: Partial<UserProfile>) => void;
-  checkSession: () => Promise<void>;
+  checkSession: () => Promise<ServiceResult<UserResponse>>;
 }
 
 function normalizeRole(role?: string): UserRole {
@@ -98,31 +99,40 @@ const AUTH_STORAGE_KEY = 'sadeem_user_session';
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const sessionCheck = useRef<Promise<ServiceResult<UserResponse>> | null>(null);
 
-  const checkSession = useCallback(async () => {
+  const checkSession = useCallback((): Promise<ServiceResult<UserResponse>> => {
+    if (sessionCheck.current) return sessionCheck.current;
     setIsLoading(true);
-    try {
-      const res = await authService.getMe();
-      if (res.success && res.data?.user) {
-        const profile = mapBackendUserToProfile(
-          res.data.user,
-          res.data.wallet,
-          res.data.store
-        );
+    const pending = (async () => {
+      try {
+        const res = await authService.getMe();
+        if (res.success && res.data?.user) {
+          const profile = mapBackendUserToProfile(
+            res.data.user,
+            res.data.wallet,
+            res.data.store
+          );
 
-        if (profile.status === 'active') {
-          setUser(profile);
+          if (profile.status === 'active') {
+            setUser(profile);
+          } else {
+            setUser(null);
+          }
         } else {
           setUser(null);
         }
-      } else {
+        return res;
+      } catch {
         setUser(null);
+        return { success: false, statusCode: 500, message: 'تعذر الاتصال بالخادم، يرجى المحاولة لاحقاً.' };
+      } finally {
+        setIsLoading(false);
       }
-    } catch {
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
+    })();
+    sessionCheck.current = pending;
+    void pending.finally(() => { sessionCheck.current = null; });
+    return pending;
   }, []);
 
   // Check session on mount and listen to session expiration

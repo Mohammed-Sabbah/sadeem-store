@@ -21,6 +21,14 @@ Derived from route modules mounted in [`backend/app.js`](../../backend/app.js). 
 
 Source: [`routes/authRoutes.js`](../../backend/routes/authRoutes.js), [`controllers/authController.js`](../../backend/controllers/authController.js), [`schemas/userSchema.js`](../../backend/schemas/userSchema.js).
 
+### Session responses and eligibility
+
+`GET /api/auth/me` reads the `accessToken` cookie and returns `200 { user, store? }` (customer responses may also contain `wallet`). `POST /api/auth/login` returns `200 { message: "Login successful", user }` and session cookies. `POST /api/auth/refresh` reads `refreshToken`, rotates the existing token family and cookies, and returns `200 { message: "Access token refreshed" }`. Paths, success bodies and HTTP status/message fields are unchanged.
+
+Auth denials use generic `{ status: "fail", msg }` without stable machine codes. The frontend does not classify session denials by message text: a protected /me 401 with a refresh cookie may attempt one browser recovery; 403 receives generic access-denied feedback. The server never refreshes cookies. Only a verified active, nondeleted seller with an active, approved, nondeleted store enters the merchant workspace.
+
+Sources: [middleware/auth.js](../../backend/middleware/auth.js), [controllers/authController.js](../../backend/controllers/authController.js), [controllers/user.controller.js](../../backend/controllers/user.controller.js).
+
 ## Users
 
 | Method | Path | Access | Handler | Validation |

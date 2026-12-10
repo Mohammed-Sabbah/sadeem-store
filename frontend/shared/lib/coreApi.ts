@@ -1,7 +1,7 @@
 import type { ServiceResult } from '../types/api.types';
 
 // في المتصفح، الطلبات تكون نسبية ('') لتمر عبر Next.js rewrites
-const BASE_URL = typeof window !== 'undefined' ? '' : (process.env.BACKEND_URL || 'http://localhost:5000');
+const BASE_URL = typeof window !== 'undefined' ? '' : (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000');
 const DEFAULT_TIMEOUT_MS = 12000;
 
 function fallbackMessage(status: number): string {
@@ -43,26 +43,17 @@ export interface RequestOptions extends RequestInit {
   _retry?: boolean;
 }
 
-let refreshPromise: Promise<boolean> | null = null;
+let refreshPromise: Promise<ServiceResult<unknown>> | null = null;
 
-async function executeRefreshToken(): Promise<boolean> {
-  try {
-    const url = BASE_URL ? `${BASE_URL}/api/auth/refresh` : '/api/auth/refresh';
-    const res = await fetch(url, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    });
-    if (!res.ok && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('auth:session_expired'));
-    }
-    return res.ok;
-  } catch {
-    return false;
+async function executeRefreshToken(): Promise<ServiceResult<unknown>> {
+  const result = await sendRequest<unknown>('/api/auth/refresh', { method: 'POST', _retry: true });
+  if (!result.success && [400, 401, 403].includes(result.statusCode || 0)) {
+    window.dispatchEvent(new CustomEvent('auth:session_expired'));
   }
+  return result;
 }
 
-async function handleSilentRefresh(): Promise<boolean> {
+async function handleSilentRefresh(): Promise<ServiceResult<unknown>> {
   if (!refreshPromise) {
     refreshPromise = executeRefreshToken().finally(() => {
       refreshPromise = null;
@@ -103,14 +94,6 @@ export async function sendRequest<T>(path: string, options: RequestOptions = {})
 
     clearTimeout(timeoutId);
 
-    // Silent refresh on 401 (if not already retried and not the login/refresh itself)
-    if (res.status === 401 && !_retry && !cleanPath.includes('/api/auth/login') && !cleanPath.includes('/api/auth/refresh')) {
-      const refreshed = await handleSilentRefresh();
-      if (refreshed) {
-        return sendRequest<T>(path, { ...options, _retry: true });
-      }
-    }
-
     const text = await res.text();
     let parsedBody: unknown = null;
     if (text) {
@@ -124,6 +107,14 @@ export async function sendRequest<T>(path: string, options: RequestOptions = {})
       parsedBody && typeof parsedBody === 'object' && !Array.isArray(parsedBody)
         ? (parsedBody as Record<string, unknown>)
         : null;
+
+    // Only the browser rotates cookies; the existing API has no stable denial codes.
+    if (typeof window !== 'undefined' && res.status === 401 && !_retry &&
+        !cleanPath.includes('/api/auth/login') && !cleanPath.includes('/api/auth/refresh')) {
+      const refreshed = await handleSilentRefresh();
+      if (refreshed.success) return sendRequest<T>(path, { ...options, _retry: true });
+      if (cleanPath === '/api/auth/me') return { ...refreshed, data: undefined };
+    }
 
     if (!res.ok) {
       let errorMsg =

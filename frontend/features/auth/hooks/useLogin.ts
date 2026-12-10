@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,6 +13,7 @@ import { authService } from '../services/auth.service';
 import { useAuth } from '@/context/AuthContext';
 import { persistPendingVerification } from './useVerifyPhone';
 import { resolvePostAuthDestination } from '../utils/authRedirect';
+import { merchantReturnPath, merchantSessionMessage, merchantSessionSchema } from '../utils/merchantSession';
 
 function mapLoginErrorMessage(rawMsg: string): string {
   const lower = rawMsg.toLowerCase();
@@ -38,7 +39,11 @@ export function useLogin() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get('redirect') || '/';
-  const { setSessionUser } = useAuth();
+  const { setSessionUser, checkSession } = useAuth();
+  const recoveryPath = searchParams.get('recovery') === 'merchant' ? merchantReturnPath(redirectUrl) : null;
+  const [isRecovering, setIsRecovering] = useState(Boolean(recoveryPath));
+  const [sessionMessage, setSessionMessage] = useState<string | null>(merchantSessionMessage(searchParams.get('session')));
+  const recoveryStarted = useRef(false);
 
   const [showPassword, setShowPassword] = useState(false);
 
@@ -55,7 +60,36 @@ export function useLogin() {
     },
   });
 
+  useEffect(() => {
+    if (!recoveryPath || recoveryStarted.current) return;
+    recoveryStarted.current = true;
+    // Consume the recovery mode before awaiting: reload/back cannot repeat it.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('recovery');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+    const recoveryLocation = window.location.href;
+    void checkSession().then((result) => {
+      if (window.location.href !== recoveryLocation) return;
+      const parsed = result.success ? merchantSessionSchema.safeParse(result.data) : null;
+      if (parsed?.success && parsed.data.user.role === 'seller' &&
+          parsed.data.user.status === 'active' && !parsed.data.user.isDeleted &&
+          parsed.data.store?.approveStatus === 'approved' && parsed.data.store.status === 'active' &&
+          !parsed.data.store.isDeleted) {
+        const destination = new URL(recoveryPath, window.location.origin);
+        destination.searchParams.set('__merchant_recovery', '1');
+        window.location.replace(destination.href);
+        return;
+      }
+      setSessionMessage(merchantSessionMessage(result.statusCode === 403 ? 'access_denied' : null) ||
+        (result.success || result.statusCode === 408 || !result.statusCode || result.statusCode >= 500
+          ? 'تعذر الاتصال بخدمة التاجر. يرجى المحاولة لاحقاً.'
+          : 'تعذر استعادة جلسة التاجر. يرجى تسجيل الدخول مجدداً.'));
+      setIsRecovering(false);
+    });
+  }, [checkSession, recoveryPath]);
+
   const onSubmit = async (data: LoginFormValues) => {
+    setSessionMessage(null);
     const res = await authService.login(data);
 
     if (!res.success) {
@@ -84,15 +118,6 @@ export function useLogin() {
         return;
       }
 
-      // توجيه التاجر المعلق مباشرة لصفحة الانتظار إذا كان المتجر بانتظار موافقة الإدارة
-      if (
-        res.statusCode === 403 &&
-        (msg.toLowerCase().includes('pending') || msg.includes('بانتظار') || msg.includes('موافقة'))
-      ) {
-        router.push('/merchant/pending-approval');
-        return;
-      }
-
       setError('root', { message: mapLoginErrorMessage(msg) });
       return;
     }
@@ -105,7 +130,10 @@ export function useLogin() {
 
       const loggedUser = res.data.user;
       setSessionUser(loggedUser);
-      router.replace(resolvePostAuthDestination(loggedUser.role, redirectUrl));
+      const isSeller = loggedUser.role === 'seller' || loggedUser.role === 'merchant';
+      const destination = isSeller ? merchantReturnPath(redirectUrl) || '/merchant/dashboard' : resolvePostAuthDestination(loggedUser.role, redirectUrl);
+      if (loggedUser.role === 'seller' || loggedUser.role === 'merchant') window.location.replace(destination);
+      else router.replace(destination);
     }
   };
 
@@ -116,5 +144,7 @@ export function useLogin() {
     isSubmitting,
     showPassword,
     setShowPassword,
+    isRecovering,
+    sessionMessage,
   };
 }

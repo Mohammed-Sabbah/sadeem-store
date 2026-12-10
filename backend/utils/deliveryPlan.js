@@ -117,6 +117,45 @@ function buildDeliveryPlans(
     });
 }
 
+function buildRestaurantDeliveryPlan(storeOrder, destinationAddress) {
+    if (!storeOrder || storeOrder.storeType !== 'restaurant') {
+        throw new TypeError('A restaurant store order is required');
+    }
+    if (!storeOrder.storeId || !storeOrder.storePoint || !storeOrder.region ||
+        !destinationAddress?.region) {
+        throw new TypeError('Restaurant and customer locations are required');
+    }
+
+    const origin = createLocation(
+        DELIVERY_LOCATION_KIND.STORE,
+        storeOrder.region,
+        storeOrder.storeId
+    );
+    const destination = createLocation(
+        DELIVERY_LOCATION_KIND.CUSTOMER,
+        destinationAddress.region
+    );
+
+    return {
+        ...storeOrder,
+        deliveryPlan: {
+            mode: DELIVERY_MODE.RESTAURANT_DIRECT,
+            destinationRegionId: destinationAddress.region,
+            routeRegionIds: storeOrder.region === destinationAddress.region
+                ? [storeOrder.region]
+                : [storeOrder.region, destinationAddress.region],
+            legs: [{
+                sequence: 1,
+                type: DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
+                origin,
+                destination,
+                status: DELIVERY_LEG_STATUS.READY,
+            }],
+        },
+    };
+}
+
 module.exports = {
     buildDeliveryPlans,
+    buildRestaurantDeliveryPlan,
 };

@@ -65,10 +65,11 @@ const {
 } = require("./region.service");
 const { isMoneyAmount, roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
-const { buildDeliveryPlans } = require("../utils/deliveryPlan");
+const { buildDeliveryPlans, buildRestaurantDeliveryPlan } = require("../utils/deliveryPlan");
 const { DELIVERY_REGION_ORDER } = require("../constants/delivery-route");
 const {
     cancelTasksForOrders,
+    createRestaurantDeliveryTaskForReadyOrder,
     refreshWaitAllForOrderGroup,
     syncOrderGroupStatus,
     assertDriverCanCancelUnavailableItem,
@@ -754,7 +755,9 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
 
             let plannedStoreOrders;
             if (isRestaurantOrder) {
-                plannedStoreOrders = storeOrders;
+                plannedStoreOrders = [
+                    buildRestaurantDeliveryPlan(storeOrders[0], deliveryAddress),
+                ];
             } else {
                 if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
                     storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
@@ -1188,6 +1191,14 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
                 `Order cannot transition from ${existing.status} to ${nextStatus}`,
                 409
             );
+        }
+
+        if (nextStatus === ORDER_STATUS.READY) {
+            await createRestaurantDeliveryTaskForReadyOrder({
+                orderId: updatedOrder._id,
+                storeId,
+                session,
+            });
         }
 
         await syncOrderGroupStatus(updatedOrder.orderGroupId, session);

@@ -11,6 +11,7 @@ const {
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS,
     ORDER_STATUS,
+    STORE_TYPE,
 } = require("../constants/enums");
 const error = require("../utils/error");
 
@@ -97,7 +98,7 @@ async function calculateTaskDriverEarnings({
             .session(session)
             .lean(),
         Order.find({ orderGroupId: { $in: groupIds } })
-            .select("_id orderGroupId status deliveryPlan")
+            .select("_id orderGroupId storeType status deliveryPlan")
             .session(session)
             .lean(),
         getStagePercentagesByDeliveryType(session),
@@ -122,6 +123,29 @@ async function calculateTaskDriverEarnings({
         const driverPoolCents = Math.round(deliveryFeeCents * 70 / 100);
         const relevantOrders = (ordersByGroup.get(groupId) || [])
             .filter((order) => order.status !== ORDER_STATUS.CANCELLED);
+        const restaurantOrders = relevantOrders.filter(
+            (order) => order.storeType === STORE_TYPE.RESTAURANT
+        );
+        if (restaurantOrders.length > 0) {
+            if (restaurantOrders.length !== 1 ||
+                relevantOrders.length !== 1) {
+                throw error(
+                    "A restaurant delivery task must contain exactly one Restaurant Order",
+                    409
+                );
+            }
+            const restaurantOrder = restaurantOrders[0];
+            const directLeg = restaurantOrder.deliveryPlan?.legs?.find(
+                (leg) => leg.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT
+            );
+            if (directLeg) {
+                allocationByLeg.set(
+                    allocationKey(restaurantOrder._id, directLeg._id),
+                    Math.round(deliveryFeeCents * 70 / 100)
+                );
+            }
+            continue;
+        }
         const externalOrders = relevantOrders.filter(
             (order) => isExternalDeliveryMode(order.deliveryPlan?.mode)
         );

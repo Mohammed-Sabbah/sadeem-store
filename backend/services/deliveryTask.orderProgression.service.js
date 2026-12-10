@@ -243,6 +243,7 @@ async function markNextLegReady(order, completedLeg, session) {
             ![
                 DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
                 DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+                DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
             ].includes(completedLeg.type)
         ) {
             throw error("Order delivery plan is missing a required next leg", 409);

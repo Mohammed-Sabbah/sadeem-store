@@ -26,6 +26,7 @@ const {
     STATUS,
     TRANSACTION_TYPE,
     TRANSACTION_STATUS,
+    STORE_TYPE,
 } = require("../constants/enums");
 const error = require("../utils/error");
 const {
@@ -116,6 +117,11 @@ function getDriverItemCancellationState(task) {
 
 function getTaskStartOrderStatusTransition(type) {
     switch (type) {
+        case DELIVERY_LEG_TYPE.RESTAURANT_DIRECT:
+            return {
+                expected: [ORDER_STATUS.READY],
+                next: ORDER_STATUS.IN_DELIVERY,
+            };
         case DELIVERY_LEG_TYPE.COLLECTING:
             return {
                 expected: [ORDER_STATUS.PENDING],
@@ -282,6 +288,114 @@ async function startOrderLegs(items, type, session) {
             throw error("Order status changed before its delivery task started", 409);
         }
     }
+}
+
+async function createRestaurantDeliveryTaskForReadyOrder({
+    orderId,
+    storeId,
+    session,
+}) {
+    const order = await Order.findOne({
+        _id: orderId,
+        storeId,
+        storeType: "restaurant",
+        status: ORDER_STATUS.READY,
+    })
+        .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+        .session(session);
+    if (!order) {
+        throw error("Restaurant Order is not READY and eligible for delivery", 409);
+    }
+
+    const existingTask = await DeliveryTask.findOne({
+        "items.orderId": order._id,
+        status: {
+            $in: [
+                DELIVERY_TASK_STATUS.PENDING,
+                DELIVERY_TASK_STATUS.ASSIGNED,
+                DELIVERY_TASK_STATUS.IN_PROGRESS,
+            ],
+        },
+    }).session(session).select("_id").lean();
+    if (existingTask) return existingTask;
+
+    assertOrderDeliveryPlan(order);
+    const readyLeg = order.deliveryPlan.legs.find(
+        (leg) =>
+            leg.status === DELIVERY_LEG_STATUS.READY &&
+            leg.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT
+    );
+    if (!readyLeg) {
+        throw error("Restaurant Order has no READY direct delivery leg", 409);
+    }
+
+    const origin = createTaskLocation(readyLeg.origin, order);
+    const destination = createTaskLocation(readyLeg.destination, order);
+    validateLegTypeAndLocations(
+        readyLeg.type,
+        origin,
+        destination,
+        order.deliveryPlan.routeRegionIds
+    );
+    const leg = {
+        orderId: order._id,
+        legId: readyLeg._id,
+        order,
+        type: readyLeg.type,
+        origin,
+        destination,
+        orderGroupId: order.orderGroupId,
+        deliveryMode: order.deliveryPlan.mode,
+    };
+    await resolveTaskLocations([leg], session);
+
+    const orderGroup = await OrderGroup.findById(order.orderGroupId)
+        .select("deliveryFee")
+        .session(session)
+        .lean();
+    if (!orderGroup) throw error("OrderGroup was not found", 404);
+    const driverEarning = roundMoney(roundMoney(orderGroup.deliveryFee) * 70 / 100);
+
+    const verificationTaskId = new mongoose.Types.ObjectId();
+    const code = generateVerificationCode();
+    const protectedCode = protectVerificationCode(
+        code,
+        verificationCodeContext(verificationTaskId, order.orderGroupId)
+    );
+    const store = await Store.findOne({
+        _id: storeId,
+        storeType: "restaurant",
+        isDeleted: false,
+    }).select("ownerId").session(session).lean();
+    if (!store) throw error("Restaurant store was not found", 404);
+
+    const [task] = await DeliveryTask.create([{
+        _id: verificationTaskId,
+        type: DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
+        origin,
+        destination,
+        origins: [origin],
+        destinations: [destination],
+        items: [{
+            orderId: order._id,
+            legId: readyLeg._id,
+            origin,
+            destination,
+            driverEarning,
+        }],
+        verificationCodes: [{
+            orderGroupId: order.orderGroupId,
+            ...protectedCode,
+            usedAt: null,
+        }],
+        driverEarning,
+        driverId: null,
+        status: DELIVERY_TASK_STATUS.PENDING,
+        assignedAt: null,
+        createdBy: store.ownerId,
+    }], { session });
+
+    return { task, verificationCode: code };
 }
 
 async function createDeliveryTask({ orderIds, authenticatedUser }) {
@@ -1370,6 +1484,48 @@ async function completeDeliveryTask({
                         outcome: DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
                     }));
                 }
+            } else if (task.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT) {
+                if (
+                    !mongoose.Types.ObjectId.isValid(orderGroupId) ||
+                    !verificationCode
+                ) {
+                    throw error(
+                        "Submit the OrderGroup ID and verificationCode",
+                        400
+                    );
+                }
+                verificationOrderGroupId = orderGroupId;
+                const groupOrders = await Order.find({
+                    _id: { $in: task.items.map(({ orderId }) => orderId) },
+                    orderGroupId: verificationOrderGroupId,
+                })
+                    .select("_id")
+                    .session(session)
+                    .lean();
+                const groupOrderIds = new Set(
+                    groupOrders.map(({ _id }) => _id.toString())
+                );
+                targetTaskItems = selectTaskItemsForOrderGroup(
+                    task.items,
+                    [...groupOrderIds]
+                );
+                if (targetTaskItems.length === 0) {
+                    throw error("OrderGroup is not part of this restaurant delivery task", 400);
+                }
+                if (requestedOutcomes !== undefined) {
+                    outcomes = requestedOutcomes;
+                    const outcomeIds = new Set(
+                        outcomes.map(({ orderId }) => orderId.toString())
+                    );
+                    targetTaskItems = targetTaskItems.filter(
+                        ({ orderId }) => outcomeIds.has(orderId.toString())
+                    );
+                } else {
+                    outcomes = targetTaskItems.map(({ orderId }) => ({
+                        orderId,
+                        outcome: DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+                    }));
+                }
             } else if (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
                 if (
                     !mongoose.Types.ObjectId.isValid(orderGroupId) ||
@@ -1438,7 +1594,7 @@ async function completeDeliveryTask({
 
             const orderIds = [...new Set(outcomes.map(({ orderId }) => orderId.toString()))];
             const orders = await Order.find({ _id: { $in: orderIds } })
-                .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+                .select("_id orderGroupId storeId storeType status deliveryAddress deliveryPlan")
                 .session(session)
                 .lean();
             const ordersById = new Map(
@@ -1486,7 +1642,8 @@ async function completeDeliveryTask({
             });
 
             if (requiresTaskVerification ||
-                task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+                task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY ||
+                task.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT) {
                 await verifyTaskCompletionCode(
                     task,
                     verificationCode,
@@ -1611,6 +1768,51 @@ async function completeDeliveryTask({
                         }, session);
                     }
                 }
+                if (
+                    item.leg.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT &&
+                    item.order.storeType === STORE_TYPE.RESTAURANT
+                ) {
+                    const orderGroup = await OrderGroup.findById(item.order.orderGroupId)
+                        .select("deliveryFee")
+                        .session(session)
+                        .lean();
+                    if (!orderGroup) throw error("OrderGroup was not found", 404);
+                    const deliveryFee = roundMoney(orderGroup.deliveryFee);
+                    const commissionAmount = roundMoney(deliveryFee * 30 / 100);
+                    if (commissionAmount > 0) {
+                        const commissionKey =
+                            `platform-delivery-commission:${task._id.toString()}:order:${item.orderId.toString()}`;
+                        const existingCommission = await Transaction.findOne({
+                            type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+                            idempotencyKey: commissionKey,
+                        }).session(session);
+                        if (existingCommission) {
+                            if (
+                                roundMoney(existingCommission.amount) !== commissionAmount ||
+                                existingCommission.status !== TRANSACTION_STATUS.APPROVED
+                            ) {
+                                throw error(
+                                    "Existing restaurant delivery commission does not match the stored fee",
+                                    409
+                                );
+                            }
+                        } else {
+                            await createTransaction({
+                                storeId: item.order.storeId,
+                                userId: null,
+                                amount: commissionAmount,
+                                type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
+                                status: TRANSACTION_STATUS.APPROVED,
+                                referenceId: task._id.toString(),
+                                idempotencyKey: commissionKey,
+                                commissionPercentage: 30,
+                                grossEligibleAmount: deliveryFee,
+                                commissionAmount,
+                                storeNetEarnings: roundMoney(deliveryFee - commissionAmount),
+                            }, session);
+                        }
+                    }
+                }
 
                 const taskItemUpdate = await DeliveryTask.updateOne(
                     {
@@ -1733,7 +1935,8 @@ async function completeDeliveryTask({
 
             if (
                 (requiresTaskVerification ||
-                    task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) &&
+                    task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY ||
+                    task.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT) &&
                 targetTaskItems.every((item) => {
                     const updatedItem = updatedTask.items.find(
                         (candidate) =>
@@ -1852,6 +2055,7 @@ async function cancelTasksForOrders({
 
 module.exports = {
     createDeliveryTask,
+    createRestaurantDeliveryTaskForReadyOrder,
     assignDeliveryTask,
     retryFailedDeliveryTask,
     getDeliveryTasks,

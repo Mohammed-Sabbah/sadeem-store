@@ -3,10 +3,10 @@ const User = require("../models/User");
 const Region = require("../models/Region");
 const DeliveryTask = require("../models/delivery.model");
 const Transaction = require("../models/Transaction.model");
-const { RATE_PER_KM, STORE_FEE } = require("../constants/delivery");
+const { calculateDistance, getFarthestPoint, normalizePoint } = require("./gps.service");
+const { RATE_PER_KM, RESTAURANT_RATE_PER_KM, STORE_FEE } = require("../constants/delivery");
 const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
-const { getFarthestPoint, normalizePoint } = require("./gps.service");
 const { createTransaction } = require("./transaction.service");
 const { withWalletIdempotency } = require("./walletIdempotency");
 const {
@@ -56,6 +56,30 @@ const resolveUserPoint = async (address) => {
 const calculateDeliveryFee = async (storesOrders, address) => {
     if (!Array.isArray(storesOrders)) {
         throw new TypeError("stores orders must be an array");
+    }
+    if (storesOrders.length === 1 &&
+        storesOrders[0].storeType === "restaurant") {
+        const restaurantPoint = normalizePoint(
+            storesOrders[0].storePoint,
+            "Restaurant address"
+        );
+        if (!address?.coordinates ||
+            address.coordinates.lat === undefined ||
+            address.coordinates.lat === null ||
+            address.coordinates.lng === undefined ||
+            address.coordinates.lng === null) {
+            throw error("Restaurant delivery requires customer coordinates", 400);
+        }
+        const customerPoint = normalizePoint(
+            address.coordinates,
+            "User address"
+        );
+        if (!Number.isFinite(RESTAURANT_RATE_PER_KM) ||
+            RESTAURANT_RATE_PER_KM < 0) {
+            throw error("RESTAURANT_RATE_PER_KM is invalid", 500);
+        }
+        const distanceKm = calculateDistance(restaurantPoint, customerPoint);
+        return roundMoney(distanceKm * RESTAURANT_RATE_PER_KM);
     }
 
     // divide store orders by region

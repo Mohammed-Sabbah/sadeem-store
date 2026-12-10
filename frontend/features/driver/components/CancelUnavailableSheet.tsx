@@ -1,0 +1,160 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { useToast } from '@/components/ui/toast';
+import { useCancelUnavailableItem } from '../queries/useDriverQueries';
+import type { DeliveryTaskItem } from '../types/driver.types';
+import { formatShortId } from '../utils/driverFormatters';
+
+interface CancelUnavailableSheetProps {
+  taskId: string;
+  taskItem: DeliveryTaskItem | null;
+  onClose: () => void;
+}
+
+export function CancelUnavailableSheet({
+  taskId,
+  taskItem,
+  onClose,
+}: CancelUnavailableSheetProps) {
+  const toast = useToast();
+  const cancelMutation = useCancelUnavailableItem(taskId);
+  const [variantId, setVariantId] = useState('');
+  const [reason, setReason] = useState('');
+
+  const orderItems = taskItem?.orderItems || [];
+
+  useEffect(() => {
+    if (!taskItem) return;
+    setVariantId(orderItems[0]?.variantId || '');
+    setReason('');
+  }, [taskItem?.orderId]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taskItem) return;
+
+    if (!variantId.trim()) {
+      toast.error('يرجى اختيار الصنف غير المتوفر');
+      return;
+    }
+    if (reason.trim().length < 3) {
+      toast.error('يرجى كتابة سبب الإلغاء (3 أحرف على الأقل)');
+      return;
+    }
+
+    cancelMutation.mutate(
+      {
+        orderId: taskItem.orderId,
+        variantId: variantId.trim(),
+        cancellationReason: reason.trim(),
+      },
+      {
+        onSuccess: (res) => {
+          if (res.success) {
+            toast.success(
+              res.offline
+                ? res.message || 'تم حفظ الإلغاء محلياً للمزامنة'
+                : 'تم تسجيل إلغاء الصنف غير المتوفر'
+            );
+            setVariantId('');
+            setReason('');
+            onClose();
+          } else {
+            toast.error(res.message || 'تعذر إلغاء الصنف');
+          }
+        },
+        onError: () => {
+          toast.error('حدث خطأ أثناء إلغاء الصنف');
+        },
+      }
+    );
+  };
+
+  return (
+    <BottomSheet
+      isOpen={Boolean(taskItem)}
+      onClose={onClose}
+      title={`إلغاء صنف غير متوفر (${
+        taskItem?.orderNumber || (taskItem ? formatShortId(taskItem.orderId) : '')
+      })`}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4 font-almarai text-right">
+        {orderItems.length > 0 ? (
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-stone-700">
+              اختر الصنف غير المتوفر في المتجر
+            </label>
+            <div className="space-y-1.5">
+              {orderItems.map((oi) => {
+                const selected = variantId === oi.variantId;
+                return (
+                  <button
+                    key={oi.variantId}
+                    type="button"
+                    onClick={() => setVariantId(oi.variantId)}
+                    className={`w-full text-right px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                      selected
+                        ? 'border-brand-rose bg-brand-rose-soft/50 text-brand-rose font-bold'
+                        : 'border-stone-200 bg-white text-stone-800'
+                    }`}
+                  >
+                    <span className="truncate">{oi.productTitle}</span>
+                    <span className="shrink-0 text-[11px] text-stone-500">
+                      الكمية: {oi.quantity}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-stone-700">
+              معرّف الصنف (Variant ID)
+            </label>
+            <input
+              type="text"
+              value={variantId}
+              onChange={(e) => setVariantId(e.target.value)}
+              placeholder="أدخل معرّف الصنف"
+              dir="ltr"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-mono focus:outline-none focus:border-brand-primary"
+            />
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold text-stone-700">
+            سبب عدم التوفر
+          </label>
+          <textarea
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="مثال: الصنف نفد من المتجر"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs focus:outline-none focus:border-brand-primary resize-none"
+          />
+        </div>
+
+        <div className="flex items-center gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-600"
+          >
+            تراجع
+          </button>
+          <button
+            type="submit"
+            disabled={cancelMutation.isPending}
+            className="flex-2 py-2.5 px-4 rounded-xl bg-brand-rose text-white text-xs font-bold disabled:opacity-60"
+          >
+            {cancelMutation.isPending ? 'جارٍ الإلغاء...' : 'تأكيد إلغاء الصنف'}
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
+  );
+}

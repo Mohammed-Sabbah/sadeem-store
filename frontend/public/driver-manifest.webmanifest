@@ -1,0 +1,32 @@
+{
+  "name": "سَدِيم — بوابة المندوب",
+  "short_name": "مندوب سَدِيم",
+  "description": "تطبيق مناديب التوصيل لمنصة سَدِيم مع دعم العمل على الشبكات الضعيفة",
+  "start_url": "/driver",
+  "scope": "/driver",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#03749E",
+  "background_color": "#F8F9FA",
+  "icons": [
+    {
+      "src": "/images/sadeem-app-icon-squircle-light.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/sadeem-app-icon-squircle-light.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/sadeem_app_icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

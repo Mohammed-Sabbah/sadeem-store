@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
-import { usePathname } from 'next/navigation';
+import React, { useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import { Header } from '@/components/layout/Header';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { Footer } from '@/components/layout/Footer';
@@ -10,6 +11,23 @@ import { isIsolatedPortalPath, isTransactionalPath } from '@/config/siteConfig';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  const isDriverUser = isAuthenticated && user?.role === 'courier';
+  const isDriverRoute = Boolean(pathname?.startsWith('/driver'));
+  const isAuthRoute = Boolean(pathname?.startsWith('/auth'));
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (isDriverUser && !isDriverRoute && !isAuthRoute) {
+      router.replace('/driver');
+    }
+  }, [isLoading, isDriverUser, isDriverRoute, isAuthRoute, router]);
+
+  if (!isLoading && isDriverUser && !isDriverRoute && !isAuthRoute) {
+    return null;
+  }
 
   const isPortal = isIsolatedPortalPath(pathname);
   const isTransactional = isTransactionalPath(pathname);

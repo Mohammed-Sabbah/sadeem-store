@@ -1068,6 +1068,126 @@ function serializeDriverTask(task) {
     return taskData;
 }
 
+async function enrichDriverTasks(serializedTasks) {
+    if (!Array.isArray(serializedTasks) || serializedTasks.length === 0) {
+        return serializedTasks;
+    }
+
+    const orderIds = new Set();
+    const storeIds = new Set();
+    const hubIds = new Set();
+    const hubRegions = new Set();
+
+    const collectLocation = (loc) => {
+        if (!loc) return;
+        if (loc.storeId) storeIds.add(loc.storeId.toString());
+        if (loc.hubId) hubIds.add(loc.hubId.toString());
+        if (loc.kind === DELIVERY_LOCATION_KIND.HUB && loc.regionId) {
+            hubRegions.add(loc.regionId);
+        }
+    };
+
+    for (const task of serializedTasks) {
+        collectLocation(task.origin);
+        collectLocation(task.destination);
+        for (const loc of task.origins || []) collectLocation(loc);
+        for (const loc of task.destinations || []) collectLocation(loc);
+        for (const item of task.items || []) {
+            if (item.orderId) orderIds.add(item.orderId.toString());
+            collectLocation(item.origin);
+            collectLocation(item.destination);
+        }
+    }
+
+    const [orders, stores, hubs] = await Promise.all([
+        orderIds.size > 0
+            ? Order.find({ _id: { $in: [...orderIds] } })
+                .select("orderNumber orderGroupId deliveryPhone userId items.productTitle items.variantId items.quantity items.attributes")
+                .populate("userId", "name phoneNumber")
+                .lean()
+            : [],
+        storeIds.size > 0
+            ? Store.find({ _id: { $in: [...storeIds] } })
+                .select("name address ownerId")
+                .populate("ownerId", "phoneNumber")
+                .lean()
+            : [],
+        hubIds.size > 0 || hubRegions.size > 0
+            ? Hub.find({
+                $or: [
+                    ...(hubIds.size > 0 ? [{ _id: { $in: [...hubIds] } }] : []),
+                    ...(hubRegions.size > 0 ? [{ "address.region": { $in: [...hubRegions] } }] : []),
+                ],
+            })
+                .select("name address")
+                .lean()
+            : [],
+    ]);
+
+    const orderById = new Map(orders.map((o) => [o._id.toString(), o]));
+    const storeById = new Map(stores.map((s) => [s._id.toString(), s]));
+    const hubById = new Map(hubs.map((h) => [h._id.toString(), h]));
+    const hubByRegion = new Map(
+        hubs
+            .filter((h) => h.address?.region)
+            .map((h) => [h.address.region, h])
+    );
+
+    const resolveLocationDetails = (loc) => {
+        if (!loc) return null;
+        if (loc.kind === DELIVERY_LOCATION_KIND.STORE && loc.storeId) {
+            const store = storeById.get(loc.storeId.toString());
+            if (!store) return null;
+            return {
+                storeName: store.name || null,
+                storeAddress: store.address?.detailedAddress || null,
+                storePhone: store.ownerId?.phoneNumber || null,
+            };
+        }
+        if (loc.kind === DELIVERY_LOCATION_KIND.HUB) {
+            const hub =
+                (loc.hubId && hubById.get(loc.hubId.toString())) ||
+                (loc.regionId && hubByRegion.get(loc.regionId));
+            if (!hub) return null;
+            return {
+                hubName: hub.name || null,
+                hubAddress: hub.address?.detailedAddress || null,
+            };
+        }
+        return null;
+    };
+
+    return serializedTasks.map((task) => ({
+        ...task,
+        originDetails: resolveLocationDetails(task.origin || task.origins?.[0]),
+        destinationDetails: resolveLocationDetails(task.destination || task.destinations?.[0]),
+        items: (task.items || []).map((item) => {
+            const order = item.orderId ? orderById.get(item.orderId.toString()) : null;
+            const originDetails = resolveLocationDetails(item.origin);
+            const destinationDetails = resolveLocationDetails(item.destination);
+            return {
+                ...item,
+                orderNumber: order?.orderNumber || null,
+                orderGroupId: order?.orderGroupId ? order.orderGroupId.toString() : null,
+                customer: item.destination?.kind === DELIVERY_LOCATION_KIND.CUSTOMER
+                    ? {
+                        name: order?.userId?.name || null,
+                        phone: order?.deliveryPhone || order?.userId?.phoneNumber || null,
+                    }
+                    : null,
+                orderItems: (order?.items || []).map((oi) => ({
+                    variantId: oi.variantId ? oi.variantId.toString() : "",
+                    productTitle: oi.productTitle || "منتج",
+                    quantity: oi.quantity || 1,
+                    attributes: oi.attributes || {},
+                })),
+                originDetails,
+                destinationDetails,
+            };
+        }),
+    }));
+}
+
 function serializeAdminTask(task) {
     const taskData = taskResponseData(task);
     const verificationCodes = taskData.verificationCodes || [];
@@ -1212,11 +1332,9 @@ async function getDeliveryTasks({ actor, filters = {} }) {
     ]);
 
     return {
-        tasks: tasks.map((task) =>
-            actor.role === ROLE.ADMIN
-                ? serializeAdminTask(task)
-                : serializeDriverTask(task)
-        ),
+        tasks: actor.role === ROLE.DRIVER
+            ? await enrichDriverTasks(tasks.map((task) => serializeDriverTask(task)))
+            : tasks.map((task) => serializeAdminTask(task)),
         pagination: {
             page,
             limit,
@@ -1246,7 +1364,8 @@ async function getDeliveryTask({ taskId, actor }) {
     requireDriver(actor);
     const isAssignedDriver = task.driverId?.toString() === actor._id.toString();
     if (!isAssignedDriver) throw error("Forbidden", 403);
-    return serializeDriverTask(task);
+    const [enrichedTask] = await enrichDriverTasks([serializeDriverTask(task)]);
+    return enrichedTask;
 }
 
 async function completeDeliveryTask({

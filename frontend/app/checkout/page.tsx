@@ -259,8 +259,8 @@ export default function CheckoutPage() {
       ? calculatedDeliveryFee.fee
       : deliveryFee;
   const baseTotal = subtotal + dynamicDeliveryFee;
-  const gatewayFee = paymentMethod === 'jawwal' ? Math.round(baseTotal * 0.03) : 0;
-  const grandTotal = baseTotal + gatewayFee;
+  const gatewayFee = 0;
+  const grandTotal = baseTotal;
   const isWalletSufficient = walletBalance >= grandTotal;
   const shortfallAmount = Math.max(0, grandTotal - walletBalance);
 

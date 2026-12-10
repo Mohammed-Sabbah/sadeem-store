@@ -4,7 +4,14 @@ export type WalletTransactionType =
   | 'purchase'
   | 'refund'
   | 'driver_earning'
-  | 'driver_payout';
+  | 'driver_payout'
+  | 'store_order_amount'
+  | 'store_earning'
+  | 'platform_commission'
+  | 'platform_commission_refund'
+  | 'store_earning_refund'
+  | 'store_order_refund'
+  | 'store_payout';
 
 export type WalletTransactionStatus =
   | 'pending'

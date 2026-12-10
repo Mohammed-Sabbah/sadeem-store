@@ -39,7 +39,7 @@ async function transferLock<T>(work: () => T): Promise<T> {
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
-  const owner = user?.id || null;
+  const owner = user?.role === 'customer' ? user.id : null;
   const [state, setState] = useState<CartState>(() => loadingState(null));
   const [isQuickCartOpen, setIsQuickCartOpen] = useState(false);
   const openQuickCart = useCallback(() => setIsQuickCartOpen(true), []);

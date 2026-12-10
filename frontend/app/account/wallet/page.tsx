@@ -51,7 +51,14 @@ const TX_TYPE_LABELS: Record<WalletTransactionType, string> = {
   purchase: 'شراء من المتجر',
   refund: 'استرداد للمحفظة',
   driver_earning: 'أرباح توصيل',
-  driver_payout: 'صرف مستحقات',
+  driver_payout: 'صرف مستحقات المندوب',
+  store_order_amount: 'قيمة طلب للمتجر',
+  store_earning: 'أرباح متجر',
+  platform_commission: 'عمولة المنصة',
+  platform_commission_refund: 'استرداد عمولة المنصة',
+  store_earning_refund: 'عكس أرباح متجر',
+  store_order_refund: 'استرداد طلب متجر',
+  store_payout: 'صرف مستحقات المتجر',
 };
 
 const TX_STATUS_LABELS: Record<WalletTransactionStatus, string> = {

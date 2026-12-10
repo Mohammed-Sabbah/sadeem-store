@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import Link from 'next/link';
 import type { AdminStoreItem } from '../types/admin.types';
 import {
@@ -33,6 +34,7 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
   const { data: balance = { pending: 0, available: 0 }, isLoading: isLoadingBalance } =
     useAdminStoreBalanceQuery(isOpen && store ? store._id : null);
   const payoutMutation = useAdminStorePayoutMutation();
+  const payoutIdempRef = useRef<{ signature: string; key: string } | null>(null);
 
   const handleClose = () => {
     setConfirmAction(null);
@@ -69,11 +71,19 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
   const handlePayoutSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canPay) return;
+    const roundedAmount = Number(numericPayout.toFixed(2));
+    const signature = `${store._id}:${roundedAmount}`;
+    if (payoutIdempRef.current?.signature !== signature) {
+      payoutIdempRef.current = { signature, key: generateIdempotencyKey() };
+    }
     payoutMutation.mutate(
-      { storeId: store._id, amount: Number(numericPayout.toFixed(2)) },
+      { storeId: store._id, amount: roundedAmount, idempotencyKey: payoutIdempRef.current.key },
       {
         onSuccess: (res) => {
-          if (res.success) setPayoutAmount('');
+          if (res.success) {
+            payoutIdempRef.current = null;
+            setPayoutAmount('');
+          }
         },
       }
     );

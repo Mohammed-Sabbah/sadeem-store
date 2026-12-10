@@ -531,8 +531,15 @@ export function useAdminStorePayoutMutation() {
   const queryClient = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: ({ storeId, amount }: { storeId: string; amount: number }) =>
-      adminService.createStorePayout(storeId, amount),
+    mutationFn: ({
+      storeId,
+      amount,
+      idempotencyKey,
+    }: {
+      storeId: string;
+      amount: number;
+      idempotencyKey?: string;
+    }) => adminService.createStorePayout(storeId, amount, idempotencyKey),
     onSuccess: (res, vars) => {
       if (res.success) {
         toast.success('تم تسجيل صرف الدفعة للمتجر بنجاح');

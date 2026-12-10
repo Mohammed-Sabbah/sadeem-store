@@ -41,7 +41,10 @@ export default function AdminCouriersPage() {
     mutationFn: () => adminService.createDriver({ name, phoneNumber }),
     onSuccess: (res) => {
       if (res.success) {
-        toast.success('تمت إضافة المندوب بنجاح (كلمة المرور المبدئية: 123456789)');
+        const pwdNote = res.temporaryPassword
+          ? ` (كلمة المرور المؤقتة: ${res.temporaryPassword})`
+          : '';
+        toast.success(`تمت إضافة المندوب بنجاح${pwdNote}`);
         setIsAddOpen(false);
         setName('');
         setPhoneNumber('');
@@ -244,7 +247,7 @@ export default function AdminCouriersPage() {
           </div>
 
           <p className="text-[11px] text-brand-muted m-0">
-            يُنشأ الحساب بكلمة مرور مبدئية <code className="font-mono">123456789</code> ليتمكن المندوب من الدخول وتغييرها.
+            يُنشئ الخادم كلمة مرور مؤقتة عشوائية وتظهر لك فور الإنشاء لتسليمها للمندوب.
           </p>
         </form>
       </BottomSheet>

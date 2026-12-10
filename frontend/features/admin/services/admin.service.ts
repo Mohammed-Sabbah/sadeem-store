@@ -1,4 +1,4 @@
-import { getRequest, postRequest, patchRequest, deleteRequest } from '@/shared/lib/coreApi';
+import { getRequest, postRequest, patchRequest, deleteRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
   AdminBalanceSummary,
   AdminDeliveryTask,
@@ -9,12 +9,7 @@ import type {
 import type { BackendOrder, OrderPagination } from '@/features/orders/types/order.types';
 import { formatDeliveryAddress } from '@/features/orders/services/order.service';
 
-export function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-  return 'idemp_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now();
-}
+export { generateIdempotencyKey };
 
 export const adminService = {
   /**
@@ -86,10 +81,15 @@ export const adminService = {
 
   async createStorePayout(
     storeId: string,
-    amount: number
+    amount: number,
+    idempotencyKey: string = generateIdempotencyKey()
   ): Promise<{ success: boolean; message?: string; data?: any }> {
     try {
-      const res = await postRequest(`/api/stores/${storeId}/payouts`, { amount });
+      const res = await postRequest(
+        `/api/stores/${storeId}/payouts`,
+        { amount },
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      );
       return { success: res.success, message: res.message, data: res.data };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر صرف الدفعة للمتجر' };
@@ -241,15 +241,17 @@ export const adminService = {
   async createDriver(payload: {
     name: string;
     phoneNumber: string;
-
-  }): Promise<{ success: boolean; message?: string }> {
+  }): Promise<{ success: boolean; message?: string; temporaryPassword?: string }> {
     try {
-      const res = await postRequest('/api/users/driver', {
+      const res = await postRequest<{ temporaryPassword?: string }>('/api/users/driver', {
         name: payload.name.trim(),
         phoneNumber: payload.phoneNumber.replace(/[\s-]/g, ''),
-
       });
-      return { success: res.success, message: res.message };
+      return {
+        success: res.success,
+        message: res.message,
+        temporaryPassword: res.data?.temporaryPassword,
+      };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر إضافة المندوب' };
     }

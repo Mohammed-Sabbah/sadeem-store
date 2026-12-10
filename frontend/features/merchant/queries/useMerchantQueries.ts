@@ -466,8 +466,9 @@ export function useSaveProductStudioMutation() {
                     ? Number(row.compareAtPrice)
                     : undefined,
                 stock: Number(row.stock),
-                status: variantStatus,
-                images: row.image ? [row.image] : undefined,
+                ...(row.image && (row.image.startsWith('http://') || row.image.startsWith('https://'))
+                  ? { image: row.image }
+                  : {}),
               });
             }
           }

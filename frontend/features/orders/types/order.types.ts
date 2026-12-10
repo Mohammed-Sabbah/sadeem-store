@@ -116,11 +116,6 @@ export interface OrderDestination {
   phone: string;
 }
 
-export interface OrderCourier {
-  name: string;
-  phone: string;
-  vehicle?: string;
-}
 
 export interface OrderTimelineStep {
   status: 'placed' | 'assembled' | 'out_for_delivery' | 'delivered';
@@ -144,7 +139,6 @@ export interface OrderDetail {
   total: number;
   paymentMethod: string;
   destination: OrderDestination;
-  courier?: OrderCourier;
   items: OrderItem[];
   timeline: OrderTimelineStep[];
   subOrders?: BackendOrder[];

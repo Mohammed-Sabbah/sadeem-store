@@ -1,7 +1,7 @@
 export interface CategoryAttributeDraft {
   name: string;
   key: string;
-  type: 'String' | 'Number' | 'Boolean';
+  type: 'string' | 'number' | 'boolean';
   values: string[];
 }
 

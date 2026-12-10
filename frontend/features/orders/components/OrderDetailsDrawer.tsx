@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Drawer } from '@/components/ui/drawer';
-import { IconCheck, IconChevronLeft, IconCopy, IconPhone } from '@/components/ui/icons';
+import { IconCheck, IconChevronLeft, IconCopy } from '@/components/ui/icons';
 import type { OrderDetail } from '../types/order.types';
 
 interface OrderDetailsDrawerProps {
@@ -89,28 +89,20 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
         </div>
       </div>
 
-      {/* Active Courier Strip */}
+      {/* Order Status Strip */}
       {isActive ? (
-        <div className="p-3 rounded-[var(--radius-md)] bg-[var(--brand-surface-alt)]/60 border border-[var(--brand-border)] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--brand-trust)]/60 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[var(--brand-trust)]" />
-            </span>
-            <span className="text-xs font-bold text-[var(--brand-dark)] truncate">
-              {order.courier ? `مع الكابتن ${order.courier.name} باتجاه عنوانك` : order.statusText}
-            </span>
-          </div>
-
-          {order.courier && (
-            <a
-              href={`tel:${order.courier.phone}`}
-              className="min-h-[36px] px-3 rounded-[var(--radius-btn)] bg-[var(--brand-trust)] text-white text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 no-underline shrink-0 shadow-[var(--shadow-subtle)]"
-            >
-              <IconPhone size={13} />
-              <span>اتصال</span>
-            </a>
-          )}
+        <div className="p-3 rounded-[var(--radius-md)] bg-[var(--brand-surface-alt)]/60 border border-[var(--brand-border)] flex items-center gap-2">
+          <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--brand-trust)]/60 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[var(--brand-trust)]" />
+          </span>
+          <span className="text-xs font-bold text-[var(--brand-dark)] truncate">
+            {order.statusText}
+          </span>
+        </div>
+      ) : order.status === 'cancelled' ? (
+        <div className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-xs font-bold text-[var(--brand-rose)]">
+          {order.statusText}
         </div>
       ) : (
         <div className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] flex items-center gap-2 text-xs font-bold text-[var(--brand-trust)]">

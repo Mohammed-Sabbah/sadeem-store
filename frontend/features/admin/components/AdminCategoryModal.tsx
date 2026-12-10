@@ -43,7 +43,9 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
           (initialCategory.variantAttributes || []).map((a: any) => ({
             name: a.name || '',
             key: a.key || '',
-            type: a.type || 'String',
+            type: (['string', 'number', 'boolean'].includes(String(a.type || '').toLowerCase())
+              ? String(a.type).toLowerCase()
+              : 'string') as 'string' | 'number' | 'boolean',
             values: Array.isArray(a.values) ? a.values : [],
           }))
         );
@@ -71,7 +73,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
   const handleAddAttribute = () => {
     setAttributes((prev) => [
       ...prev,
-      { name: '', key: '', type: 'String', values: [] },
+      { name: '', key: '', type: 'string', values: [] },
     ]);
   };
 
@@ -310,9 +312,9 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
                         onChange={(e) => handleAttributeChange(idx, 'type', e.target.value)}
                         className="w-full sm:w-36 h-9 px-2 text-xs font-bold rounded-lg border border-brand-border bg-brand-card text-brand-dark cursor-pointer focus:outline-none focus:ring-1 focus:ring-brand-primary"
                       >
-                        <option value="String">نص (خيارات أو كتابة)</option>
-                        <option value="Number">رقم (أبعاد وأوزان)</option>
-                        <option value="Boolean">منطقي (نعم / لا)</option>
+                        <option value="string">نص (خيارات أو كتابة)</option>
+                        <option value="number">رقم (أبعاد وأوزان)</option>
+                        <option value="boolean">منطقي (نعم / لا)</option>
                       </select>
 
                       <button

@@ -200,10 +200,14 @@ export const merchantService = {
         : Math.max(0, Math.floor(Number(formData.variants[0]?.stock) || 0));
 
       const hasFiles = Array.isArray(formData.imageFiles) && formData.imageFiles.length > 0;
+      if (!hasFiles) {
+        return { success: false, message: 'يرجى رفع صورة واحدة على الأقل للمنتج' };
+      }
+
       const title = (formData.name || formData.title || '').trim();
       const description = formData.description?.trim() || '';
 
-      // Clean variants projection strictly conforming to backend schema: ['attributes', 'price', 'compareAtPrice', 'stock', 'image']
+      // Clean variants projection conforming to backend create schema: ['attributes', 'price', 'compareAtPrice', 'stock']
       const cleanVariants = !formData.isSimple && Array.isArray(formData.variants)
         ? formData.variants.map((v) => {
             const item: Record<string, any> = {
@@ -218,56 +222,27 @@ export const merchantService = {
             ) {
               item.compareAtPrice = Number(v.compareAtPrice);
             }
-            if (
-              typeof v.image === 'string' &&
-              (v.image.startsWith('http://') || v.image.startsWith('https://') || v.image.startsWith('/'))
-            ) {
-              item.image = v.image;
-            }
             return item;
           })
         : [];
 
-      let body: FormData | Record<string, any>;
+      const fd = new FormData();
+      fd.append('title', title);
+      if (description) fd.append('description', description);
+      fd.append('categoryId', formData.categoryId);
 
-      if (hasFiles) {
-        const fd = new FormData();
-        fd.append('title', title);
-        if (description) fd.append('description', description);
-        fd.append('categoryId', formData.categoryId);
-
-        if (formData.isSimple) {
-          fd.append('price', String(initialPrice));
-          fd.append('stock', String(initialStock));
-          if (formData.simpleCompareAtPrice && Number(formData.simpleCompareAtPrice) > 0) {
-            fd.append('compareAtPrice', String(Number(formData.simpleCompareAtPrice)));
-          }
-        } else {
-          fd.append('variants', JSON.stringify(cleanVariants));
+      if (formData.isSimple) {
+        fd.append('price', String(initialPrice));
+        fd.append('stock', String(initialStock));
+        if (formData.simpleCompareAtPrice && Number(formData.simpleCompareAtPrice) > 0) {
+          fd.append('compareAtPrice', String(Number(formData.simpleCompareAtPrice)));
         }
-
-        formData.imageFiles!.forEach((file) => fd.append('images', file));
-        body = fd;
       } else {
-        const validUrls = (formData.images || []).filter(
-          (u) => typeof u === 'string' && (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/'))
-        );
-        body = {
-          title,
-          description,
-          categoryId: formData.categoryId,
-          ...(validUrls.length > 0 ? { images: validUrls } : {}),
-          ...(formData.isSimple
-            ? {
-                price: initialPrice,
-                stock: initialStock,
-                ...(formData.simpleCompareAtPrice && Number(formData.simpleCompareAtPrice) > 0
-                  ? { compareAtPrice: Number(formData.simpleCompareAtPrice) }
-                  : {}),
-              }
-            : { variants: cleanVariants }),
-        };
+        fd.append('variants', JSON.stringify(cleanVariants));
       }
+
+      formData.imageFiles!.forEach((file) => fd.append('images', file));
+      const body = fd;
 
       // 1. Create Base Product & Variants atomically in single transaction
       const res = await postRequest<{ product: any; message?: string }>('/api/products', body, { timeoutMs: 60000 });

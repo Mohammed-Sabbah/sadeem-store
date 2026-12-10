@@ -6,7 +6,7 @@ const Store = require('../models/Store');
 const Otp = require('../models/otp.model');
 const { OTP_PURPOSE } = Otp;
 const RefreshToken = require('../models/refreshToken.model');
-const { ROLE, STATUS, APPROVE_STATUS } = require('../constants/enums');
+const { ROLE, STATUS, APPROVE_STATUS, STORE_TYPE } = require('../constants/enums');
 const {
     setAuthCookies,
     clearAuthCookies,
@@ -178,12 +178,17 @@ async function registerSeller(req, res, next) {
                 session
             );
 
+            const storeType = storeInput.storeType === STORE_TYPE.RESTAURANT
+                ? STORE_TYPE.RESTAURANT
+                : STORE_TYPE.GENERAL;
             const [store] = await Store.create(
                 [
                     {
                         ownerId: user._id,
                         name: storeInput.name,
-                        storeType: storeInput.storeType || 'retail',
+                        storeType,
+                        openingTime: storeType === STORE_TYPE.RESTAURANT ? storeInput.openingTime : null,
+                        closingTime: storeType === STORE_TYPE.RESTAURANT ? storeInput.closingTime : null,
                         logo: storeInput.logo,
                         description: storeInput.description,
                         address: storeInput.address,

@@ -1,5 +1,5 @@
 const Variant = require('../models/Variant');
-const { STATUS, ATTRIBUTE_VALUE_TYPE } = require('../constants/enums');
+const { STATUS, ATTRIBUTE_VALUE_TYPE, STORE_TYPE } = require('../constants/enums');
 const {
     normalizeAttributeKey,
     getAttributeDefinitionKey,
@@ -104,8 +104,14 @@ async function hasActiveVariants(productId) {
     });
 }
 
-const prepareProductVariants = (variants, category, requireAttribute, defaultImage) => {
+const prepareProductVariants = (variants, category, requireAttribute, defaultImage, { storeType = STORE_TYPE.GENERAL } = {}) => {
     const variantsToCreate = []
+    const isRestaurant = storeType === STORE_TYPE.RESTAURANT;
+    const requiredAttributesForStore = isRestaurant
+        ? (category.variantAttributes || []).filter(
+            (def) => getNormalizedAttributeDefinitionKey(def) !== 'color'
+        )
+        : (category.variantAttributes || []);
 
     for (const submittedVariant of variants) {
         const normalized = normalizeAttributes(
@@ -123,7 +129,7 @@ const prepareProductVariants = (variants, category, requireAttribute, defaultIma
 
         if (
             shouldRequire &&
-            category.variantAttributes.length > 0 &&
+            requiredAttributesForStore.length > 0 &&
             Object.keys(normalized.attributes).length === 0
         ) {
             return { variantsToCreate: [], err: { code: 400, msg: 'Variant attributes are required for this category' } };

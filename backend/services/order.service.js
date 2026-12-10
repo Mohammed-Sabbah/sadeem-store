@@ -25,12 +25,15 @@ const {
     DELIVERY_LEG_TYPE,
     DELIVERY_LEG_STATUS,
     DELIVERY_TASK_STATUS,
+    STORE_TYPE,
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
+const { withMongoTransaction } = require("../config/db");
 const { escapeRegex } = require("../utils")
+const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
-const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status";
+const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType";
 
 const attachOrderGroupSummaries = async (orders) => {
     const orderGroupIds = [
@@ -185,7 +188,7 @@ const divideByStore = async (items, session) => {
         isDeleted: false,
         approveStatus: APPROVE_STATUS.APPROVED,
     })
-        .select("_id ownerId address.region address.coordinates")
+        .select("_id ownerId storeType openingTime closingTime address.region address.coordinates")
         .session(session)
         .lean();
 
@@ -212,7 +215,10 @@ const divideByStore = async (items, session) => {
             store._id.toString(),
             {
                 region: store.address.region,
-                storePoint: store.address.coordinates
+                storePoint: store.address.coordinates,
+                storeType: getStoreType(store),
+                openingTime: store.openingTime,
+                closingTime: store.closingTime,
             }
         ])
     );
@@ -231,6 +237,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
         const [createdOrder] = await Order.create([{
             orderNumber: await generateOrderNumber(session),
             storeId: order.storeId,
+            storeType: order.storeType || STORE_TYPE.GENERAL,
             userId,
             orderGroupId,
             items: order.items,
@@ -262,6 +269,21 @@ const calculateOrderTotals = async ({ items, deliveryAddress, session }) => {
     await assertRegionsAreActive([deliveryAddress?.region], session);
     const { orderItems } = await validateOrderItems(items, session);
     const storeOrders = await divideByStore(orderItems, session);
+    const hasRestaurant = storeOrders.some(
+        (storeOrder) => storeOrder.storeType === STORE_TYPE.RESTAURANT
+    );
+    const hasGeneral = storeOrders.some(
+        (storeOrder) => storeOrder.storeType !== STORE_TYPE.RESTAURANT
+    );
+    if (hasRestaurant && hasGeneral) {
+        throw error("Cannot mix restaurant and general store items in one order", 400);
+    }
+    if (hasRestaurant && storeOrders.length > 1) {
+        throw error("Restaurant orders must contain items from one restaurant only", 400);
+    }
+    if (hasRestaurant) {
+        assertStoreIsOpen(storeOrders[0]);
+    }
     const deliveryFee = await calculateDeliveryFee(storeOrders, deliveryAddress);
     const totals = calculateTotalOrdersAmount(storeOrders, deliveryFee);
 
@@ -654,7 +676,7 @@ const listOrders = async ({
                 .sort({ [sortField]: sortDirection, _id: -1 })
                 .skip(skip)
                 .limit(limit)
-                .populate("storeId", "name logo")
+                .populate("storeId", "name logo storeType")
                 .populate("userId", "name phoneNumber")
                 .lean(),
             Order.countDocuments(query),
@@ -697,7 +719,7 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     }
 
     const order = await Order.findOne(filter)
-        .populate("storeId", "name logo")
+        .populate("storeId", "name logo storeType")
         .populate("userId", "name phoneNumber")
         .lean();
 
@@ -727,55 +749,62 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
         let createdOrders;
             const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
                 await calculateOrderTotals({ items, deliveryAddress, session });
-            if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
-                storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
-                throw error("Delivery is not available for one or more selected regions", 409);
-            }
-
-            const hasExternalOrders = storeOrders.some(
-                ({ region }) => region !== deliveryAddress.region
-            );
-            const activeHubRegionIds = new Set();
-            let finalCollectionRegionId;
-            if (hasExternalOrders) {
-                const activeHubs = await Hub.find({ isActive: true })
-                    .select("address.region")
-                    .session(session)
-                    .lean();
-                for (const hub of activeHubs) {
-                    if (hub.address?.region) activeHubRegionIds.add(hub.address.region);
-                }
-
-                const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
-                    deliveryAddress.region
-                );
-                const customerwardHubRegionIds = DELIVERY_REGION_ORDER
-                    .slice(0, destinationIndex + 1)
-                    .reverse();
-                const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
-                    .slice(destinationIndex + 1);
-                finalCollectionRegionId = customerwardHubRegionIds
-                    .find((regionId) => activeHubRegionIds.has(regionId)) ||
-                    oppositeDirectionHubRegionIds
-                        .find((regionId) => activeHubRegionIds.has(regionId));
-                if (!finalCollectionRegionId) {
-                    throw error("No active Hub is available for external delivery", 409);
-                }
-            }
+            const isRestaurantOrder = storeOrders.length === 1 &&
+                storeOrders[0].storeType === STORE_TYPE.RESTAURANT;
 
             let plannedStoreOrders;
-            try {
-                plannedStoreOrders = buildDeliveryPlans(
-                    storeOrders,
-                    deliveryAddress.region,
-                    activeHubRegionIds,
-                    finalCollectionRegionId
-                );
-            } catch (planError) {
-                if (planError instanceof TypeError) {
-                    throw error(planError.message, 409);
+            if (isRestaurantOrder) {
+                plannedStoreOrders = storeOrders;
+            } else {
+                if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
+                    storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
+                    throw error("Delivery is not available for one or more selected regions", 409);
                 }
-                throw planError;
+
+                const hasExternalOrders = storeOrders.some(
+                    ({ region }) => region !== deliveryAddress.region
+                );
+                const activeHubRegionIds = new Set();
+                let finalCollectionRegionId;
+                if (hasExternalOrders) {
+                    const activeHubs = await Hub.find({ isActive: true })
+                        .select("address.region")
+                        .session(session)
+                        .lean();
+                    for (const hub of activeHubs) {
+                        if (hub.address?.region) activeHubRegionIds.add(hub.address.region);
+                    }
+
+                    const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
+                        deliveryAddress.region
+                    );
+                    const customerwardHubRegionIds = DELIVERY_REGION_ORDER
+                        .slice(0, destinationIndex + 1)
+                        .reverse();
+                    const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
+                        .slice(destinationIndex + 1);
+                    finalCollectionRegionId = customerwardHubRegionIds
+                        .find((regionId) => activeHubRegionIds.has(regionId)) ||
+                        oppositeDirectionHubRegionIds
+                            .find((regionId) => activeHubRegionIds.has(regionId));
+                    if (!finalCollectionRegionId) {
+                        throw error("No active Hub is available for external delivery", 409);
+                    }
+                }
+
+                try {
+                    plannedStoreOrders = buildDeliveryPlans(
+                        storeOrders,
+                        deliveryAddress.region,
+                        activeHubRegionIds,
+                        finalCollectionRegionId
+                    );
+                } catch (planError) {
+                    if (planError instanceof TypeError) {
+                        throw error(planError.message, 409);
+                    }
+                    throw planError;
+                }
             }
             if (expectedSubtotal !== undefined &&
                 (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
@@ -786,6 +815,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             const [orderGroup] = await OrderGroup.create(
                 [{
                     userId,
+                    storeType: isRestaurantOrder ? STORE_TYPE.RESTAURANT : STORE_TYPE.GENERAL,
                     deliveryAddress,
                     deliveryPhone,
                     paymentMethod,
@@ -876,7 +906,19 @@ const cancelOrderItem = async ({
                 });
             } else {
                 const localOrder = order.deliveryPlan?.mode === DELIVERY_MODE.LOCAL_ONLY;
-                if (localOrder) {
+                if (order.storeType === STORE_TYPE.RESTAURANT) {
+                    if (order.status !== ORDER_STATUS.PENDING) {
+                        throw error("Restaurant order items cannot be cancelled after preparation has started", 409);
+                    }
+                    const lockResult = await Order.updateOne(
+                        { _id: order._id, status: ORDER_STATUS.PENDING },
+                        { $currentDate: { updatedAt: true } },
+                        { session, timestamps: false }
+                    );
+                    if (lockResult.matchedCount !== 1) {
+                        throw error("Order status changed before item cancellation", 409);
+                    }
+                } else if (localOrder) {
                     if (![ORDER_STATUS.PENDING, ORDER_STATUS.IN_DELIVERY].includes(order.status)) {
                         throw error("Order items cannot be cancelled in the current local delivery state", 409);
                     }
@@ -1095,7 +1137,70 @@ const cancelOrderItem = async ({
     });
 }
 
-const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
+const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => {
+    const allowedTransitions = {
+        [ORDER_STATUS.PREPARING]: ORDER_STATUS.PENDING,
+        [ORDER_STATUS.READY]: ORDER_STATUS.PREPARING,
+    };
+    const expectedStatus = allowedTransitions[nextStatus];
+    if (!expectedStatus) {
+        throw error("Unsupported restaurant order status transition", 400);
+    }
+    if (!storeId) {
+        throw error("Store authentication is required", 401);
+    }
+
+    await withMongoTransaction(async (session) => {
+        const store = await Store.findOne({ _id: storeId, isDeleted: false })
+            .select("storeType")
+            .session(session)
+            .lean();
+        if (!store) {
+            throw error("Store not found", 404);
+        }
+        if (getStoreType(store) !== STORE_TYPE.RESTAURANT) {
+            throw error("Only restaurant stores can perform this order status transition", 403);
+        }
+
+        const updatedOrder = await Order.findOneAndUpdate(
+            {
+                _id: orderId,
+                storeId,
+                storeType: STORE_TYPE.RESTAURANT,
+                status: expectedStatus,
+            },
+            { $set: { status: nextStatus } },
+            { session, new: true, runValidators: true }
+        );
+
+        if (!updatedOrder) {
+            const existing = await Order.findById(orderId)
+                .select("storeId storeType status")
+                .session(session)
+                .lean();
+            if (!existing || existing.storeId.toString() !== storeId.toString()) {
+                throw error("Order Not Found", 404);
+            }
+            if (existing.storeType !== STORE_TYPE.RESTAURANT) {
+                throw error("This status transition is only supported for restaurant orders", 409);
+            }
+            throw error(
+                `Order cannot transition from ${existing.status} to ${nextStatus}`,
+                409
+            );
+        }
+
+        await syncOrderGroupStatus(updatedOrder.orderGroupId, session);
+    });
+
+    return listOrder({
+        orderId,
+        actor: { role: ROLE.SELLER },
+        storeId,
+    });
+};
+
+const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
     const operationKey = idempotencyKey ||
         `order-cancel:${String(orderGroupId)}`;
     return withWalletIdempotency({
@@ -1105,6 +1210,7 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
         payload: {
             orderGroupId: String(orderGroupId),
             role: user?.role || "",
+            storeId: storeId ? String(storeId) : "",
         },
     }, async (session, key) => {
         let cancelledOrder;
@@ -1119,6 +1225,11 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
                         throw error("Authenticated customer not found", 401);
                     }
                     userId = user._id
+                    break;
+                case ROLE.SELLER:
+                    if (!storeId) {
+                        throw error("Store authentication is required", 401);
+                    }
                     break;
                 default:
                     throw error("Invalid User Role", 403)
@@ -1136,6 +1247,16 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
 
             if (!existingOrderGroup || !subOrders) {
                 throw error("Order Not Found")
+            }
+            if (userRole === ROLE.SELLER) {
+                const isOwnRestaurantGroup =
+                    existingOrderGroup.storeType === STORE_TYPE.RESTAURANT &&
+                    subOrders.length === 1 &&
+                    subOrders[0].storeType === STORE_TYPE.RESTAURANT &&
+                    subOrders[0].storeId.toString() === storeId.toString();
+                if (!isOwnRestaurantGroup) {
+                    throw error("Order Not Found", 404);
+                }
             }
             const subOrderIds = subOrders.map(({ _id }) => _id);
             const sharedTasks = await DeliveryTask.find({
@@ -1183,6 +1304,7 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
                 {
                     ...orderFilters,
                     _id: orderGroupIdForCancellation,
+                    status: ORDER_GROUP_STATUS.PENDING,
                 },
                 {
                     $set: {
@@ -1198,7 +1320,7 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
                 { session, new: true }
             )
             if (!orderGroup)
-                throw error("Order Not Found")
+                throw error("OrderGroup cancellation is not allowed in the current delivery state", 409)
 
             // refund order
             await refundOrder({
@@ -1212,11 +1334,26 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
             await increaseVariantsStock(allItems, session)
 
             // cancel orders 
-            for (const order of subOrders) {
-                order.status = ORDER_STATUS.CANCELLED
-                order.paymentStatus = PAYMENT_STATUS.REFUNDED
-                order.cancelledAt = cancelledAt
-                order.cancellationReason = "OrderGroup cancelled"
+            for (const subOrder of subOrders) {
+                const order = await Order.findOneAndUpdate(
+                    {
+                        _id: subOrder._id,
+                        status: ORDER_STATUS.PENDING,
+                    },
+                    {
+                        $set: {
+                            status: ORDER_STATUS.CANCELLED,
+                            paymentStatus: PAYMENT_STATUS.REFUNDED,
+                            cancelledAt,
+                            cancelledBy: String(user._id),
+                            cancellationReason: "OrderGroup cancelled",
+                        },
+                    },
+                    { session, new: true }
+                );
+                if (!order) {
+                    throw error("Order status changed before cancellation could complete", 409);
+                }
                 for (const item of order.items) {
                     if (item.status === STATUS.ACTIVE) {
                         item.status = STATUS.IN_ACTIVE;
@@ -1263,12 +1400,36 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
     });
 }
 
+const cancelRestaurantStoreOrder = async ({ orderId, storeId, user, idempotencyKey }) => {
+    if (!storeId) {
+        throw error("Store authentication is required", 401);
+    }
+    const order = await Order.findOne({ _id: orderId, storeId })
+        .select("_id orderGroupId storeType status")
+        .lean();
+    if (!order) {
+        throw error("Order Not Found", 404);
+    }
+    if (order.storeType !== STORE_TYPE.RESTAURANT) {
+        throw error("Only restaurant stores can cancel an order through this route", 403);
+    }
+
+    return cancelOrder({
+        user,
+        storeId,
+        orderGroupId: order.orderGroupId,
+        idempotencyKey: idempotencyKey || `order-cancel:${order.orderGroupId.toString()}`,
+    });
+};
+
 module.exports = {
     listOrders,
     listOrder,
     calculateOrderTotal,
     createOrder,
+    updateRestaurantOrderStatus,
     cancelOrder,
+    cancelRestaurantStoreOrder,
     cancelOrderItem,
     divideByRegion
 }

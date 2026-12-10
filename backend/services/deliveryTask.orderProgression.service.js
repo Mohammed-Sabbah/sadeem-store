@@ -48,6 +48,12 @@ function getOrderGroupStatus(orders) {
     )) {
         return ORDER_GROUP_STATUS.COLLECTED;
     }
+    if (activeOrders.every(({ status }) => status === ORDER_STATUS.READY)) {
+        return ORDER_GROUP_STATUS.READY;
+    }
+    if (activeOrders.some(({ status }) => status === ORDER_STATUS.PREPARING)) {
+        return ORDER_GROUP_STATUS.PREPARING;
+    }
     return ORDER_GROUP_STATUS.PENDING;
 }
 

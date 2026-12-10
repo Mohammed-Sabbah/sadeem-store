@@ -9,7 +9,9 @@ const {
     DELIVERY_MODE,
     DELIVERY_LEG_TYPE,
     DELIVERY_LEG_STATUS,
-    DELIVERY_LOCATION_KIND
+    DELIVERY_LOCATION_KIND,
+    STORE_TYPE,
+    STORE_TYPE_VALUES,
 } = require("../constants/enums")
 const { addressSchema } = require("./address")
 
@@ -167,6 +169,11 @@ const orderSchema = new mongoose.Schema({
         ref: "Store",
         required: true,
         index: true
+    },
+    storeType: {
+        type: String,
+        enum: STORE_TYPE_VALUES,
+        default: STORE_TYPE.GENERAL,
     },
     userId: {
         type: mongoose.Schema.Types.ObjectId,

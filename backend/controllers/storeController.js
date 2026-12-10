@@ -5,6 +5,7 @@ const { STATUS, APPROVE_STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { withMongoTransaction } = require('../config/db');
 const { buildAdminStoresFilter, escapeRegex } = require('../utils/adminStoreFilters');
+const { getStoreType, isStoreOpenNow } = require('../utils/storeHours');
 const storeBalanceService = require('../services/storeBalance.service');
 const storeService = require('../services/store.service');
 const sellerDashboardService = require('../services/sellerDashboard.service');
@@ -14,7 +15,10 @@ async function getMyStore(req, res, next) {
     try {
         const store = req.store
         if (!store) return error(res, 404, "Store Not Found")
-        return success(res, 200, { store })
+        const storeObj = store.toObject ? store.toObject() : { ...store };
+        storeObj.storeType = getStoreType(storeObj);
+        storeObj.isOpen = isStoreOpenNow(storeObj);
+        return success(res, 200, { store: storeObj })
     } catch (err) {
         next(err)
     }
@@ -25,6 +29,7 @@ async function updateMyStore(req, res, next) {
         const store = await storeService.updateStoreProfile({
             storeId: req.store._id,
             ownerId: req.user._id,
+            storeType: req.store.storeType,
             updates: req.body,
         });
         if (!store) return error(res, 404, 'Store not found');
@@ -110,7 +115,7 @@ async function getPublicStore(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus ownerId')
+            .select('name logo description address status approveStatus storeType openingTime closingTime ownerId')
             .populate({
                 path: 'ownerId',
                 select: '_id status isDeleted',
@@ -123,6 +128,8 @@ async function getPublicStore(req, res, next) {
         }
 
         const { ownerId: _owner, ...publicStore } = store;
+        publicStore.storeType = getStoreType(publicStore);
+        publicStore.isOpen = isStoreOpenNow(publicStore);
         return success(res, 200, { store: publicStore });
     } catch (err) {
         return next(err);
@@ -327,7 +334,7 @@ async function getPublicStores(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus ownerId')
+            .select('name logo description address status approveStatus storeType openingTime closingTime ownerId')
             .populate({
                 path: 'ownerId',
                 select: '_id status isDeleted',
@@ -337,7 +344,11 @@ async function getPublicStores(req, res, next) {
 
         const activeStores = stores
             .filter((store) => Boolean(store.ownerId))
-            .map(({ ownerId: _owner, ...store }) => store);
+            .map(({ ownerId: _owner, ...store }) => ({
+                ...store,
+                storeType: getStoreType(store),
+                isOpen: isStoreOpenNow(store),
+            }));
 
         return success(res, 200, { stores: activeStores });
     } catch (err) {

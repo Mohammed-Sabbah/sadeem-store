@@ -1,5 +1,11 @@
 const { body, param, query } = require('express-validator');
-const { APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../constants/enums');
+const {
+    APPROVE_STATUS_VALUES,
+    STATUS_VALUES,
+    STORE_TYPE,
+    STORE_TYPE_VALUES,
+} = require('../constants/enums');
+const { isValidTimeFormat } = require('../utils/storeHours');
 const validateRequest = require('./validateRequest');
 const {
     createAddressesValidator,
@@ -29,6 +35,40 @@ const validateSellerStore = [
         .trim()
         .matches(/^\+?[0-9\s()-]{8,20}$/)
         .withMessage('Store phone number is invalid'),
+    body('store.storeType')
+        .optional()
+        .isIn(STORE_TYPE_VALUES)
+        .withMessage(`Store type must be one of: ${STORE_TYPE_VALUES.join(', ')}`),
+    body('store.openingTime')
+        .if((_, { req }) => req.body?.store?.storeType === STORE_TYPE.RESTAURANT)
+        .isString()
+        .withMessage('Opening time is required for restaurants')
+        .bail()
+        .trim()
+        .custom(isValidTimeFormat)
+        .withMessage('Opening time must be in HH:mm 24-hour format'),
+    body('store.closingTime')
+        .if((_, { req }) => req.body?.store?.storeType === STORE_TYPE.RESTAURANT)
+        .isString()
+        .withMessage('Closing time is required for restaurants')
+        .bail()
+        .trim()
+        .custom(isValidTimeFormat)
+        .withMessage('Closing time must be in HH:mm 24-hour format'),
+    body('store').custom((store) => {
+        if (!store || typeof store !== 'object') return true;
+        const storeType = store.storeType || STORE_TYPE.GENERAL;
+        if (storeType === STORE_TYPE.RESTAURANT) {
+            if (isValidTimeFormat(store.openingTime) && isValidTimeFormat(store.closingTime) &&
+                store.openingTime.trim() === store.closingTime.trim()) {
+                throw new Error('Opening time and closing time cannot be identical');
+            }
+        } else if (store.openingTime !== undefined && store.openingTime !== null && store.openingTime !== '' ||
+            store.closingTime !== undefined && store.closingTime !== null && store.closingTime !== '') {
+            throw new Error('Working hours are only supported for restaurant stores');
+        }
+        return true;
+    }),
     ...createAddressesValidator("store.address", "object", { requireActiveRegion: true }),
     propagateAddressRegionQueryError,
     body('store').customSanitizer((store, { req }) => {
@@ -38,9 +78,14 @@ const validateSellerStore = [
         delete storeFields.categoryIdIsObjectId;
         const userInput = req.body.user || {};
         const address = storeInput.address || {};
+        const storeType = storeInput.storeType || STORE_TYPE.GENERAL;
+        const isRestaurant = storeType === STORE_TYPE.RESTAURANT;
 
         return {
             ...storeFields,
+            storeType,
+            openingTime: isRestaurant ? String(storeInput.openingTime || '').trim() : null,
+            closingTime: isRestaurant ? String(storeInput.closingTime || '').trim() : null,
             address: {
                 ...address,
                 isDefault: address.isDefault ?? false,
@@ -103,6 +148,10 @@ const validateAdminStoresQuery = [
         .optional()
         .isIn(APPROVE_STATUS_VALUES)
         .withMessage('Store approval status is invalid'),
+    query('storeType')
+        .optional()
+        .isIn(STORE_TYPE_VALUES)
+        .withMessage('Store type is invalid'),
     query('createdFrom')
         .optional()
         .isISO8601()
@@ -158,7 +207,7 @@ const storeAddressUpdateValidators = createAddressesValidator(
 
 const validateUpdateMyStore = [
     body().custom((value) => {
-        const allowedFields = ['name', 'logo', 'description', 'address'];
+        const allowedFields = ['name', 'logo', 'description', 'address', 'openingTime', 'closingTime'];
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Store data must be an object');
         }
@@ -167,6 +216,11 @@ const validateUpdateMyStore = [
         }
         if (Object.keys(value).length === 0) {
             throw new Error('Provide at least one store field to update');
+        }
+        if (value.openingTime !== undefined && value.closingTime !== undefined &&
+            typeof value.openingTime === 'string' && typeof value.closingTime === 'string' &&
+            value.openingTime.trim() === value.closingTime.trim()) {
+            throw new Error('Opening time and closing time cannot be identical');
         }
         return true;
     }),
@@ -196,6 +250,22 @@ const validateUpdateMyStore = [
         .trim()
         .isLength({ max: 3000 })
         .withMessage('Store description must be at most 3000 characters'),
+    body('openingTime')
+        .optional()
+        .isString()
+        .withMessage('Opening time must be a string')
+        .bail()
+        .trim()
+        .custom(isValidTimeFormat)
+        .withMessage('Opening time must be in HH:mm 24-hour format'),
+    body('closingTime')
+        .optional()
+        .isString()
+        .withMessage('Closing time must be a string')
+        .bail()
+        .trim()
+        .custom(isValidTimeFormat)
+        .withMessage('Closing time must be in HH:mm 24-hour format'),
     body('address').optional().custom((address) => {
         const allowedFields = ['region', 'city', 'detailedAddress', 'coordinates', 'isDefault'];
         if (!address || typeof address !== 'object' || Array.isArray(address) ||

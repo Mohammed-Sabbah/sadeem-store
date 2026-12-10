@@ -1,3 +1,5 @@
+const { STORE_TYPE } = require('../constants/enums');
+
 function escapeRegex(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -9,6 +11,11 @@ function buildAdminStoresFilter(filters, searchMatches = {}) {
     if (filters.city) mongoFilter['address.city'] = filters.city;
     if (filters.status) mongoFilter.status = filters.status;
     if (filters.approveStatus) mongoFilter.approveStatus = filters.approveStatus;
+    if (filters.storeType === STORE_TYPE.RESTAURANT) {
+        mongoFilter.storeType = STORE_TYPE.RESTAURANT;
+    } else if (filters.storeType === STORE_TYPE.GENERAL) {
+        mongoFilter.storeType = { $ne: STORE_TYPE.RESTAURANT };
+    }
 
     const textFilters = {
         name: 'name',

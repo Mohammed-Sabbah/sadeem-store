@@ -17,6 +17,11 @@ const APPROVE_STATUS = {
     REJECTED: "rejected",
 }
 
+const STORE_TYPE = {
+    GENERAL: 'general',
+    RESTAURANT: 'restaurant',
+};
+
 const ATTRIBUTE_VALUE_TYPE = {
     STRING: 'string',
     NUMBER: 'number',
@@ -69,6 +74,8 @@ const WALLET_STATUS = {
 // Order 
 const ORDER_STATUS = {
     PENDING: "pending",
+    PREPARING: "preparing",
+    READY: "ready",
     COLLECTING: "collecting",
     COLLECTED: "collected",
     IN_DELIVERY: "in_delivery",
@@ -145,6 +152,7 @@ const DELIVERY_TASK_ITEM_OUTCOME = {
 const ROLE_VALUES = Object.values(ROLE);
 const STATUS_VALUES = Object.values(STATUS);
 const APPROVE_STATUS_VALUES = Object.values(APPROVE_STATUS);
+const STORE_TYPE_VALUES = Object.values(STORE_TYPE);
 const ATTRIBUTE_VALUE_TYPE_VALUES = Object.values(ATTRIBUTE_VALUE_TYPE);
 
 // Wallet Enums
@@ -176,6 +184,7 @@ module.exports = {
     ROLE,
     STATUS,
     APPROVE_STATUS,
+    STORE_TYPE,
     ATTRIBUTE_VALUE_TYPE,
     WALLET_STATUS,
     TRANSACTION_TYPE,
@@ -196,6 +205,7 @@ module.exports = {
     ROLE_VALUES,
     STATUS_VALUES,
     APPROVE_STATUS_VALUES,
+    STORE_TYPE_VALUES,
     ATTRIBUTE_VALUE_TYPE_VALUES,
     WALLET_STATUS_VALUES,
     TRANSACTION_TYPE_VALUES,

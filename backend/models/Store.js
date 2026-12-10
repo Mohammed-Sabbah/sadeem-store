@@ -1,6 +1,14 @@
 const mongoose = require('mongoose');
-const { STATUS, STATUS_VALUES, APPROVE_STATUS_VALUES, APPROVE_STATUS } = require('../constants/enums');
+const {
+    STATUS,
+    STATUS_VALUES,
+    APPROVE_STATUS_VALUES,
+    APPROVE_STATUS,
+    STORE_TYPE,
+    STORE_TYPE_VALUES,
+} = require('../constants/enums');
 const { addressSchema } = require('./address');
+const { isValidTimeFormat } = require('../utils/storeHours');
 
 const storeBalanceSchema = new mongoose.Schema(
     {
@@ -40,6 +48,39 @@ const storeSchema = new mongoose.Schema(
             type: String,
             default: '',
         },
+        storeType: {
+            type: String,
+            enum: STORE_TYPE_VALUES,
+            default: STORE_TYPE.GENERAL,
+        },
+        openingTime: {
+            type: String,
+            default: null,
+            trim: true,
+            validate: {
+                validator(value) {
+                    if (value === null || value === undefined || value === '') {
+                        return this.storeType !== STORE_TYPE.RESTAURANT;
+                    }
+                    return isValidTimeFormat(value);
+                },
+                message: 'Opening time must be in HH:mm 24-hour format and is required for restaurants',
+            },
+        },
+        closingTime: {
+            type: String,
+            default: null,
+            trim: true,
+            validate: {
+                validator(value) {
+                    if (value === null || value === undefined || value === '') {
+                        return this.storeType !== STORE_TYPE.RESTAURANT;
+                    }
+                    return isValidTimeFormat(value);
+                },
+                message: 'Closing time must be in HH:mm 24-hour format and is required for restaurants',
+            },
+        },
         address: {
             type: addressSchema,
             required: true,
@@ -68,6 +109,19 @@ const storeSchema = new mongoose.Schema(
         timestamps: true,
     }
 );
+
+storeSchema.pre('validate', function validateRestaurantHours(next) {
+    if (this.storeType === STORE_TYPE.RESTAURANT) {
+        if (!isValidTimeFormat(this.openingTime) || !isValidTimeFormat(this.closingTime)) {
+            this.invalidate('openingTime', 'Restaurants must have valid openingTime and closingTime in HH:mm format');
+        } else if (this.openingTime === this.closingTime) {
+            this.invalidate('closingTime', 'Opening time and closing time cannot be identical');
+        }
+    } else if (this.openingTime || this.closingTime) {
+        this.invalidate('openingTime', 'Working hours are only supported for restaurant stores');
+    }
+    next();
+});
 
 storeSchema.pre('init', function (document) {
     if (typeof document.balance === 'number') {

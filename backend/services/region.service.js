@@ -36,4 +36,5 @@ async function assertStoresHaveActiveRegions(stores, session) {
 module.exports = {
     findRegionsByIds,
     assertStoresHaveActiveRegions,
+    assertRegionsAreActive,
 };

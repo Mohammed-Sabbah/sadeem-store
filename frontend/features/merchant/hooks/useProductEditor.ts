@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMerchantContext } from '../context/MerchantContext';
 import type { ProductItem, ProductVariant } from '../types/merchant.types';
 import type { ProductEditorMode, VariantRowState } from '../types/product-studio.types';
@@ -23,6 +23,8 @@ interface UseProductEditorOptions {
 
 export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const router = useRouter();
+  const returnQuery = useSearchParams().get('returnQuery');
+  const listHref = `/merchant/products${returnQuery ? `?${returnQuery}` : ''}`;
   const { store, isLoading: isAuthLoading } = useMerchantContext();
   const toast = useToast();
 
@@ -52,7 +54,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const matrixHook = useVariantMatrix();
 
   // TanStack Query Hooks (Server State & Mutations)
-  const productDetailQuery = useMerchantProductDetailQuery(mode === 'edit' ? productId : undefined);
+  const productDetailQuery = useMerchantProductDetailQuery(mode === 'edit' ? productId : undefined, returnQuery || undefined);
   const saveMutation = useSaveProductStudioMutation();
   const deleteMutation = useDeleteProductMutation();
 
@@ -399,7 +401,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
           ? `تم حفظ ونشر الصنف «${cleanTitle}» بنجاح.`
           : 'تم حفظ وتحديث الصنف وكافة توليفاته بنجاح.'
       );
-      router.push('/merchant/dashboard');
+      router.push(listHref);
     } catch (err: any) {
       console.error('Error saving product via mutation:', err);
       const msg = err.message || 'حدث خطأ أثناء حفظ الصنف، يرجى المحاولة لاحقاً';
@@ -415,7 +417,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     try {
       await deleteMutation.mutateAsync(productId);
       toast.trust('تم الحذف', 'تم حذف الصنف من الكتالوج بنجاح.');
-      router.push('/merchant/dashboard');
+      router.push(listHref);
     } catch (err: any) {
       setErrorMessage(err.message || 'حدث خطأ أثناء محاولة حذف الصنف');
     } finally {
@@ -427,6 +429,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     mode,
     productId,
     isLoadingProduct,
+    productLoadError: productDetailQuery.error,
+    retryProduct: productDetailQuery.refetch,
     product,
     title,
     setTitle,

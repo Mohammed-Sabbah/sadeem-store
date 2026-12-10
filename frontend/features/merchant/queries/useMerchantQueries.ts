@@ -78,12 +78,13 @@ export function useMerchantProductsQuery() {
 /**
  * 3. Single Product Detail Query
  */
-export function useMerchantProductDetailQuery(productId: string | undefined | null) {
+export function useMerchantProductDetailQuery(productId: string | undefined | null, listQuery?: string) {
   return useQuery<ProductItem | null>({
     queryKey: merchantKeys.productDetail(productId || ''),
     queryFn: async () => {
       if (!productId) return null;
-      const res = await merchantService.getProductById(productId);
+      const res = await merchantService.getProductById(productId, listQuery);
+      if (!res.success) throw new Error(res.message || 'تعذر جلب المنتج');
       return res.data || null;
     },
     enabled: Boolean(productId),

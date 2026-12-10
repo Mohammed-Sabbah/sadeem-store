@@ -400,16 +400,28 @@ export const merchantService = {
   /**
    * جلب تفاصيل منتج محدد مع أصنافه ومتغيراته
    */
-  async getProductById(productId: string): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
+  async getProductById(productId: string, listQuery?: string): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
     try {
-      // 1. فحص قائمة منتجات التاجر أولاً لتفادي خطأ 404 إذا كان المنتج بانتظار الموافقة (pending)
-      const myProds = await this.getMyProducts();
-      if (myProds.success && myProds.data) {
-        const found = myProds.data.find((p) => String(p._id) === String(productId));
-        if (found) {
-          return { success: true, data: found };
-        }
+      // When opened from the list, reload the same validated server page.
+      const source = new URLSearchParams(listQuery || '');
+      const page = Number(source.get('page'));
+      const params = new URLSearchParams({ page: String(Number.isInteger(page) && page > 0 && page <= 1000000 ? page : 1), limit: '20' });
+      const values: Record<string, string[]> = {
+        status: ['active', 'inActive'], approveStatus: ['pending', 'approved', 'rejected'],
+        stockStatus: ['in_stock', 'low_stock', 'out_of_stock'], sortBy: ['createdAt', 'title', 'price', 'stock'], sortOrder: ['asc', 'desc'],
+      };
+      for (const [key, options] of Object.entries(values)) {
+        const value = source.get(key);
+        if (value && options.includes(value)) params.set(key, value);
       }
+      if (source.get('stock') === 'alert-out') params.set('stockStatus', 'out_of_stock');
+      const search = source.get('search')?.trim().slice(0, 100);
+      if (search) params.set('search', search);
+      const sellerPage = await getRequest<{ products: unknown[] }>(`/api/products/seller?${params}`);
+      if (!sellerPage.success || !sellerPage.data) return { success: false, message: sellerPage.message || 'تعذر جلب المنتج' };
+      const found = sellerPage.data.products.map((item) => this.mapProductItem(item))
+        .find((item) => String(item._id) === String(productId));
+      if (found) return { success: true, data: found };
 
       // 2. المحاولة البديلة عبر المسار العام
       const res = await getRequest<{ product: any }>(`/api/products/${productId}`);

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import type { ProductItem } from '../../types/merchant.types';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 
@@ -32,6 +33,9 @@ export function ProductEditorialHeader({
   successMessage,
   onClearSuccess,
 }: ProductEditorialHeaderProps) {
+  const returnQuery = useSearchParams().get('returnQuery');
+  const listHref = `/merchant/products${returnQuery ? `?${returnQuery}` : ''}`;
+
   const isRejected = mode === 'edit' && product?.approveStatus === 'rejected';
 
   return (
@@ -40,9 +44,9 @@ export function ProductEditorialHeader({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-3 border-b border-brand-border/60">
         <div className="flex items-center gap-3">
           <Link
-            href="/merchant/dashboard"
+            href={listHref}
             className="w-9 h-9 rounded-xl border border-brand-border/80 flex items-center justify-center text-brand-muted hover:text-brand-dark hover:bg-brand-surface transition-colors shrink-0 shadow-2xs"
-            title="العودة للوحة التاجر"
+            title="العودة للمنتجات"
           >
             ←
           </Link>

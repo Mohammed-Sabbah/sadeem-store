@@ -27,6 +27,7 @@ export interface SellerProduct {
   title: string;
   description: string;
   image: string;
+  images?: string[];
   categoryId: string | {
     _id: string;
     title: string;

@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'trust' | 'warning' | 'secondary' | 'soft' | 'outline' | 'ghost' | 'danger' | 'glow';
+  variant?: 'primary' | 'trust' | 'warning' | 'secondary' | 'hoverPrimary' | 'soft' | 'outline' | 'ghost' | 'danger' | 'glow';
   size?: 'sm' | 'md' | 'lg' | 'icon';
   isLoading?: boolean;
 }
@@ -23,6 +23,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         'bg-brand-warning-soft text-brand-warning hover:bg-brand-warning hover:text-white border border-brand-warning-border',
       secondary:
         'bg-brand-surface text-brand-dark hover:bg-brand-primary-soft border border-brand-border',
+      hoverPrimary:
+        'bg-brand-surface text-brand-dark hover:bg-brand-primary hover:text-white hover:border-brand-primary border border-brand-border',
       soft:
         'bg-brand-primary-soft text-brand-primary-hover hover:bg-brand-primary-hover-soft border border-brand-primary-border',
       outline:

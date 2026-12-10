@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 
 interface ProductStickyBottomBarProps {
@@ -21,12 +22,15 @@ export function ProductStickyBottomBar({
   isSubmitting,
   onSubmit,
 }: ProductStickyBottomBarProps) {
+  const returnQuery = useSearchParams().get('returnQuery');
+  const listHref = `/merchant/products${returnQuery ? `?${returnQuery}` : ''}`;
+
   if (mode === 'create') {
     return (
       <footer className="fixed bottom-0 left-0 right-0 lg:right-68 bg-white/95 backdrop-blur-md border-t border-brand-border/80 px-4 sm:px-8 py-3.5 z-20 shadow-lg font-almarai text-right">
         <div className="w-full max-w-[1500px] mx-auto flex items-center justify-between gap-4">
           <Link
-            href="/merchant/dashboard"
+            href={listHref}
             className="px-4 py-2.5 rounded-xl text-xs font-bold text-brand-muted hover:text-brand-dark border border-brand-border hover:bg-brand-surface transition-all"
           >
             إلغاء والعودة

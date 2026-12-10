@@ -22,6 +22,7 @@ export interface DrawerProps {
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   dismissOnBackdrop?: boolean;
+  showCloseButton?: boolean;
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -39,6 +40,7 @@ export function Drawer({
   footer,
   size = 'lg',
   dismissOnBackdrop = true,
+  showCloseButton = true,
   children,
   className,
   bodyClassName,
@@ -166,14 +168,14 @@ export function Drawer({
               )}
             </div>
 
-            <button
+            {showCloseButton && <button
               type="button"
               onClick={() => onCloseRef.current()}
               className="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 md:w-9 md:h-9 -m-1.5 md:m-0 rounded-full flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] transition-colors cursor-pointer shrink-0 border-0 bg-transparent"
               aria-label="إغلاق"
             >
               <IconX size={18} />
-            </button>
+            </button>}
           </div>
         </div>
 

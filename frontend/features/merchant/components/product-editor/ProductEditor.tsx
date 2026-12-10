@@ -28,6 +28,14 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
     );
   }
 
+  if (mode === 'edit' && editor.productLoadError) {
+    return <div role="alert" className="max-w-md mx-auto py-16 text-center space-y-4">
+      <h1>تعذر تحميل المنتج</h1>
+      <p>{editor.productLoadError instanceof Error ? editor.productLoadError.message : 'حاول مرة أخرى.'}</p>
+      <button type="button" className="min-h-11 px-4 border rounded-lg" onClick={() => void editor.retryProduct()}>إعادة المحاولة</button>
+    </div>;
+  }
+
   const enabledVariantsCount = editor.matrix.variantsRows.filter(
     (r) => (r.status ? r.status === 'active' : r.isEnabled !== false)
   ).length;

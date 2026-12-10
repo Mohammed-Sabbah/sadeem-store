@@ -778,12 +778,16 @@ async function cancelDeliveryTask({ taskId, actor }) {
                         if (order.status !== expectedOrderStatus) {
                             throw error("Order status changed before its delivery task was cancelled", 409);
                         }
-                        order.status = [
-                            DELIVERY_LEG_TYPE.COLLECTING,
-                            DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
-                        ].includes(task.type)
-                            ? ORDER_STATUS.PENDING
-                            : ORDER_STATUS.COLLECTED;
+                        if (task.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT) {
+                            order.status = ORDER_STATUS.READY;
+                        } else {
+                            order.status = [
+                                DELIVERY_LEG_TYPE.COLLECTING,
+                                DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                            ].includes(task.type)
+                                ? ORDER_STATUS.PENDING
+                                : ORDER_STATUS.COLLECTED;
+                        }
                     }
                 }
                 await order.save({ session });
@@ -1676,6 +1680,8 @@ async function completeDeliveryTask({
                                         ? { status: ORDER_STATUS.COLLECTED }
                                         : item.leg.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
                                             ? { status: ORDER_STATUS.PENDING }
+                                        : item.leg.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT
+                                            ? { status: ORDER_STATUS.READY }
                                         : {}),
                             },
                         },

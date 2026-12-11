@@ -87,6 +87,62 @@ const {
 } = require("./storeBalance.service");
 
 // Helpers
+const resolveExternalDeliveryRouting = async ({
+    storeOrders,
+    destinationRegionId,
+    session,
+}) => {
+    const hasExternalOrders = storeOrders.some(
+        ({ region }) => region !== destinationRegionId
+    );
+    const activeHubRegionIds = new Set();
+
+    if (!hasExternalOrders) {
+        return {
+            activeHubRegionIds,
+            finalCollectionRegionId: null,
+        };
+    }
+
+    const activeHubs = await Hub.find({ isActive: true })
+        .select("address.region")
+        .session(session)
+        .lean();
+
+    for (const hub of activeHubs) {
+        if (hub.address?.region) {
+            activeHubRegionIds.add(hub.address.region);
+        }
+    }
+
+    const destinationIndex = DELIVERY_REGION_ORDER.indexOf(destinationRegionId);
+    let finalCollectionRegionId = null;
+
+    if (activeHubRegionIds.has(destinationRegionId)) {
+        finalCollectionRegionId = destinationRegionId;
+    } else {
+        const customerwardHubRegionIds = DELIVERY_REGION_ORDER
+            .slice(0, destinationIndex + 1)
+            .reverse();
+        const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
+            .slice(destinationIndex + 1);
+
+        finalCollectionRegionId = customerwardHubRegionIds
+            .find((regionId) => activeHubRegionIds.has(regionId)) ||
+            oppositeDirectionHubRegionIds
+                .find((regionId) => activeHubRegionIds.has(regionId));
+    }
+
+    if (!finalCollectionRegionId) {
+        throw error("No active Hub is available for external delivery", 409);
+    }
+
+    return {
+        activeHubRegionIds,
+        finalCollectionRegionId,
+    };
+};
+
 const validateOrderItems = async (items, session) => {
     if (!Array.isArray(items) || items.length === 0) {
         throw error("Can't create an empty order");
@@ -769,36 +825,14 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                     throw error("Delivery is not available for one or more selected regions", 409);
                 }
 
-                const hasExternalOrders = storeOrders.some(
-                    ({ region }) => region !== deliveryAddress.region
-                );
-                const activeHubRegionIds = new Set();
-                let finalCollectionRegionId;
-                if (hasExternalOrders) {
-                    const activeHubs = await Hub.find({ isActive: true })
-                        .select("address.region")
-                        .session(session)
-                        .lean();
-                    for (const hub of activeHubs) {
-                        if (hub.address?.region) activeHubRegionIds.add(hub.address.region);
-                    }
-
-                    const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
-                        deliveryAddress.region
-                    );
-                    const customerwardHubRegionIds = DELIVERY_REGION_ORDER
-                        .slice(0, destinationIndex + 1)
-                        .reverse();
-                    const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
-                        .slice(destinationIndex + 1);
-                    finalCollectionRegionId = customerwardHubRegionIds
-                        .find((regionId) => activeHubRegionIds.has(regionId)) ||
-                        oppositeDirectionHubRegionIds
-                            .find((regionId) => activeHubRegionIds.has(regionId));
-                    if (!finalCollectionRegionId) {
-                        throw error("No active Hub is available for external delivery", 409);
-                    }
-                }
+                const {
+                    activeHubRegionIds,
+                    finalCollectionRegionId,
+                } = await resolveExternalDeliveryRouting({
+                    storeOrders,
+                    destinationRegionId: deliveryAddress.region,
+                    session,
+                });
 
                 try {
                     plannedStoreOrders = buildDeliveryPlans(

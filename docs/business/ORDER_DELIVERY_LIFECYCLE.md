@@ -6,7 +6,7 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 
 1. Validate active destination Region; load every submitted Variant, Product and active Category; require active/approved/not-deleted Product and Variant and sufficient stock. Prices and item snapshots come from server data.
 2. Group items by Store and require each Store and seller active/approved/not deleted. Calculate the backend fee.
-3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.
+3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Final collection prefers an active Hub in the customer region; if none exists, the checkout service falls back to the nearest active Hub on the regional route. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.
 4. Create OrderGroup and wallet purchase, create child Orders and pending Store earnings, decrement variant stock, and consume cart revision within a MongoDB transaction. Jawwal Pay fails with 501.
 5. For each child Order, create a `STORE_NEW_ORDER` notification addressed to that Store's active seller owner in the same checkout transaction. The notification key is `STORE_NEW_ORDER:<Order ID>`, so rollback or retry cannot leave a partial notification set.
 

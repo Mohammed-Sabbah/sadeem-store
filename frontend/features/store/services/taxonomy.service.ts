@@ -1,4 +1,5 @@
 import { getRequest } from '@/shared/lib/coreApi';
+import { withNormalizedAttributeType } from '@/shared/lib/attributeUtils';
 
 export interface CategoryVariantAttribute {
   key?: string;
@@ -65,7 +66,12 @@ export const taxonomyService = {
   fetchCategories: async (): Promise<CategoryItem[]> => {
     const res = await getRequest<{ categories: CategoryItem[] }>('/api/categories');
     if (res.success && res.data?.categories) {
-      return res.data.categories;
+      // Normalize legacy capitalized attribute types ('String', ...) at the fetch boundary
+      // so every consumer compares and validates against canonical lowercase types.
+      return res.data.categories.map((category) => ({
+        ...category,
+        variantAttributes: (category.variantAttributes || []).map(withNormalizedAttributeType),
+      }));
     }
     return [];
   },

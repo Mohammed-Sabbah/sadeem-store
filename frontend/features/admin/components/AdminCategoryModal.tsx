@@ -6,6 +6,7 @@ import {
   cleanAttributeKey,
   validateCategoryDraft,
 } from '../utils/categoryAdminUtils';
+import { normalizeAttributeType } from '@/shared/lib/attributeUtils';
 
 interface AdminCategoryModalProps {
   isOpen: boolean;
@@ -43,9 +44,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
           (initialCategory.variantAttributes || []).map((a: any) => ({
             name: a.name || '',
             key: a.key || '',
-            type: (['string', 'number', 'boolean'].includes(String(a.type || '').toLowerCase())
-              ? String(a.type).toLowerCase()
-              : 'string') as 'string' | 'number' | 'boolean',
+            type: normalizeAttributeType(a.type),
             values: Array.isArray(a.values) ? a.values : [],
           }))
         );
@@ -147,7 +146,8 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
     const cleanedAttributes = attributes.map((a) => ({
       name: a.name.trim(),
       key: cleanAttributeKey(a.key || a.name),
-      type: a.type,
+      // Never write legacy capitalized types back to the API
+      type: normalizeAttributeType(a.type),
       values: Array.isArray(a.values) ? a.values : [],
     }));
 

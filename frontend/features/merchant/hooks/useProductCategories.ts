@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { taxonomyService, type CategoryItem } from '@/features/store/services/taxonomy.service';
+import { withNormalizedAttributeType } from '@/shared/lib/attributeUtils';
 
 export function useProductCategories(initialCategoryId?: string) {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -45,7 +46,9 @@ export function useProductCategories(initialCategoryId?: string) {
   }, [categories, categoryId]);
 
   const categoryAttributes = useMemo(() => {
-    return activeCategory?.variantAttributes || [];
+    // Types are already normalized in taxonomyService.fetchCategories; keep this
+    // mapping as a guard so editor consumers always see canonical lowercase types.
+    return (activeCategory?.variantAttributes || []).map(withNormalizedAttributeType);
   }, [activeCategory]);
 
   const categorySupportsVariants = categoryAttributes.length > 0;

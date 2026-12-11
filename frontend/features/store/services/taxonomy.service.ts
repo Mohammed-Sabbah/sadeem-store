@@ -1,4 +1,5 @@
 import { getRequest } from '@/shared/lib/coreApi';
+import { GAZA_REGIONS_CLIENT } from '@/shared/lib/geolocation';
 
 export interface CategoryVariantAttribute {
   key?: string;
@@ -61,6 +62,48 @@ export interface RegionsResponse {
   list?: RegionItem[];
 }
 
+export const clientRegionFallbacks: RegionItem[] = Object.values(GAZA_REGIONS_CLIENT).map(
+  (region, order) => ({
+    ...region,
+    code: region.id,
+    isActive: region.status !== 'closed',
+    isDeliveryAllowed: true,
+    order,
+  })
+);
+
+function normalizeRegion(region: Partial<RegionItem>): RegionItem | null {
+  const code = region.code || region.id;
+  const name = region.name;
+  if (!code || !name || !region.center || !Array.isArray(region.cities)) return null;
+
+  const isActive = typeof region.isActive === 'boolean'
+    ? region.isActive
+    : region.status === 'hub';
+
+  return {
+    ...region,
+    id: region.id || code,
+    code,
+    name,
+    status: isActive ? 'hub' : 'delivery_only',
+    isActive,
+    isHub: isActive,
+    isDeliveryAllowed: true,
+    center: region.center,
+    cities: region.cities,
+  };
+}
+
+export function mergeRegionsWithClientFallback(regions: RegionItem[]): RegionItem[] {
+  const merged = new Map(clientRegionFallbacks.map((region) => [region.code, region]));
+  regions.forEach((region) => {
+    const normalized = normalizeRegion(region);
+    if (normalized) merged.set(normalized.code, normalized);
+  });
+  return Array.from(merged.values());
+}
+
 export const taxonomyService = {
   fetchCategories: async (): Promise<CategoryItem[]> => {
     const res = await getRequest<{ categories: CategoryItem[] }>('/api/categories');
@@ -78,31 +121,12 @@ export const taxonomyService = {
     const query = scope ? `?scope=${scope}` : '';
     const res = await getRequest<RegionsResponse>(`/api/regions${query}`);
     if (res.success && res.data) {
-      if (res.data.list && res.data.list.length > 0) {
-        return res.data.list.map((r) => {
-          const code = r.code || r.id || '';
-          const status = (r.status || (r.isActive ? 'hub' : 'closed')) as RegionStatus;
-          return {
-            ...r,
-            code,
-            status,
-            isHub: status === 'hub',
-            isDeliveryAllowed: status !== 'closed',
-          };
-        });
-      }
-      if (res.data.regions) {
-        return Object.values(res.data.regions).map((r) => ({
-          code: r.id,
-          name: r.name,
-          status: (r.status || (r.isActive ? 'hub' : 'closed')) as RegionStatus,
-          isActive: r.status !== 'closed',
-          isHub: r.status === 'hub',
-          isDeliveryAllowed: r.status !== 'closed',
-          center: r.center,
-          cities: r.cities,
-        }));
-      }
+      const source = res.data.list?.length
+        ? res.data.list
+        : Object.values(res.data.regions || {});
+      return source.map((region) => normalizeRegion(region)).filter(
+        (region): region is RegionItem => region !== null
+      );
     }
     return [];
   },

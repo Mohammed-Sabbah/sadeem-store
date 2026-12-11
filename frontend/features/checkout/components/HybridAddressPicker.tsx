@@ -9,6 +9,7 @@ import {
   type MatchedLocation,
   type Coordinates,
 } from '@/shared/lib/geolocation';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 export interface AddressFormData {
   recipientName: string;
@@ -34,6 +35,7 @@ export function HybridAddressPicker({
   onAddressChange,
   isSubmitting = false,
 }: HybridAddressPickerProps) {
+  const { regions } = useRegionCatalog();
   const [recipientName, setRecipientName] = useState(initialData?.recipientName || '');
   const [phone, setPhone] = useState(initialData?.phone || '');
   const [governorateId, setGovernorateId] = useState(initialData?.governorateId || 'central');
@@ -52,8 +54,8 @@ export function HybridAddressPicker({
   onAddressChangeRef.current = onAddressChange;
 
   const currentGov =
-    GAZA_REGIONS_CLIENT[governorateId as keyof typeof GAZA_REGIONS_CLIENT] ||
-    GAZA_REGIONS_CLIENT.central;
+    regions.find((region) => region.code === governorateId || region.name === governorateId) ||
+    regions[0] || GAZA_REGIONS_CLIENT.central;
 
   const currentCity = currentGov.cities.find((c) => c.id === cityId) || currentGov.cities[0];
 
@@ -62,7 +64,7 @@ export function HybridAddressPicker({
     onAddressChangeRef.current({
       recipientName,
       phone: normalizePhoneDigits(phone),
-      governorateId: currentGov.id,
+      governorateId: currentGov.code || currentGov.id || 'central',
       governorateName: currentGov.name,
       cityId: currentCity.id,
       cityName: currentCity.name,
@@ -78,8 +80,8 @@ export function HybridAddressPicker({
   const notifyChange = (updated: Partial<AddressFormData>) => {
     const finalGovId = updated.governorateId ?? governorateId;
     const finalGov =
-      GAZA_REGIONS_CLIENT[finalGovId as keyof typeof GAZA_REGIONS_CLIENT] ||
-      GAZA_REGIONS_CLIENT.central;
+      regions.find((region) => region.code === finalGovId || region.name === finalGovId) ||
+      regions[0] || GAZA_REGIONS_CLIENT.central;
     const finalCityId = updated.cityId ?? cityId;
     const finalCity = finalGov.cities.find((c) => c.id === finalCityId) || finalGov.cities[0];
     const nextPhone = updated.phone !== undefined ? updated.phone : phone;
@@ -103,14 +105,7 @@ export function HybridAddressPicker({
     setGpsError(null);
 
     try {
-      const match = await getCurrentGpsPosition();
-      const govConfig = GAZA_REGIONS_CLIENT[match.governorateId as keyof typeof GAZA_REGIONS_CLIENT];
-      if (govConfig && govConfig.status === 'closed') {
-        setGpsError(
-          `موقعك الحالي يقع في «${match.governorateName}» (خارج نطاق التغطية حالياً). التوصيل متاح حالياً للمحافظة الوسطى وخان يونس.`
-        );
-        return;
-      }
+      const match = await getCurrentGpsPosition(regions);
 
       setMatchedInfo(match);
       setGovernorateId(match.governorateId);
@@ -251,9 +246,8 @@ export function HybridAddressPicker({
               onChange={(e) => {
                 const newGovId = e.target.value;
                 setGovernorateId(newGovId);
-                const gov =
-                  GAZA_REGIONS_CLIENT[newGovId as keyof typeof GAZA_REGIONS_CLIENT] ||
-                  GAZA_REGIONS_CLIENT.central;
+                const gov = regions.find((region) => region.code === newGovId) || regions[0];
+                if (!gov) return;
                 const newCityId = gov.cities[0].id;
                 setCityId(newCityId);
                 setIsGpsVerified(false);
@@ -267,16 +261,14 @@ export function HybridAddressPicker({
               }}
               disabled={isSubmitting}
             >
-              {Object.values(GAZA_REGIONS_CLIENT).map((gov) => {
-                const isClosed = gov.status === 'closed';
+              {regions.map((gov) => {
                 return (
                   <option
-                    key={gov.id}
-                    value={gov.id}
-                    disabled={isClosed}
-                    className={isClosed ? 'text-gray-400 bg-gray-50' : 'font-bold'}
+                    key={gov.code}
+                    value={gov.code}
+                    className="font-bold"
                   >
-                    {gov.name} {isClosed ? '(قريباً - خارج التغطية)' : ''}
+                    {gov.name}
                   </option>
                 );
               })}
@@ -294,6 +286,7 @@ export function HybridAddressPicker({
                 const newCityId = e.target.value;
                 setCityId(newCityId);
                 const city = currentGov.cities.find((c) => c.id === newCityId) || currentGov.cities[0];
+                if (!city) return;
                 setIsGpsVerified(false);
                 setCoordinates(city.center);
                 notifyChange({

@@ -8,6 +8,7 @@ import {
   isInsideGaza,
   getCurrentGpsPosition,
   matchNearestGazaCity,
+  type LocationRegion,
 } from '@/shared/lib/geolocation';
 
 export interface LocationSelectPayload {
@@ -24,6 +25,7 @@ interface StoreMapPickerInnerProps {
   initialLng?: number;
   onLocationSelect: (payload: LocationSelectPayload | null) => void;
   allowedHubIds?: string[];
+  regions?: LocationRegion[];
   error?: string;
 }
 
@@ -32,6 +34,7 @@ export default function StoreMapPickerInner({
   initialLng,
   onLocationSelect,
   allowedHubIds = ['central'],
+  regions,
   error,
 }: StoreMapPickerInnerProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -78,7 +81,7 @@ export default function StoreMapPickerInner({
       return false;
     }
 
-    const matched = matchNearestGazaCity(lat, lng);
+    const matched = matchNearestGazaCity(lat, lng, regions);
 
     // 2. Dynamic Scope Check: Check against active hub governorates from DB
     const isAllowedHub = allowedHubIds.includes(matched.governorateId);
@@ -181,7 +184,7 @@ export default function StoreMapPickerInner({
     setBoundsError(null);
 
     try {
-      const pos = await getCurrentGpsPosition();
+      const pos = await getCurrentGpsPosition(regions);
 
       // Dynamic Scope Check: Check if physically in an active hub governorate
       if (!allowedHubIds.includes(pos.governorateId)) {
@@ -226,7 +229,7 @@ export default function StoreMapPickerInner({
   };
 
   const matchedCity = currentCoords
-    ? matchNearestGazaCity(currentCoords.lat, currentCoords.lng)
+    ? matchNearestGazaCity(currentCoords.lat, currentCoords.lng, regions)
     : null;
 
   return (

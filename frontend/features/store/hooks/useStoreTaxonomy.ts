@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { taxonomyService, type CategoryItem, type RegionItem, type CityItem } from '../services/taxonomy.service';
+import { taxonomyService, type CategoryItem, type CityItem } from '../services/taxonomy.service';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import { calculateHaversineDistance } from '@/shared/lib/geolocation';
 
 export function useStoreTaxonomy() {
@@ -16,17 +17,13 @@ export function useStoreTaxonomy() {
   });
 
   const {
-    data: regions = [],
+    regions,
     isLoading: isLoadingRegions,
     isError: isRegionsError,
-  } = useQuery<RegionItem[]>({
-    queryKey: ['store-regions-unified'],
-    queryFn: () => taxonomyService.fetchRegions(),
-    staleTime: 10 * 60 * 1000,
-  });
+  } = useRegionCatalog();
 
   // 1. المحافظات ذات المركز النشط المتاحة لتسجيل المتاجر (status === 'hub')
-  const hubGovernorates = regions.filter((r) => r.status === 'hub');
+  const hubGovernorates = regions.filter((r) => r.isActive);
 
   // 2. المحافظات المتاحة لتوصيل واستقبال طلبات الزبائن (status !== 'closed')
   const deliveryGovernorates = regions.filter((r) => r.status !== 'closed');
@@ -46,7 +43,7 @@ export function useStoreTaxonomy() {
 
   const findNearestCity = (lat: number, lng: number) => {
     let bestCity: CityItem | null = null;
-    let bestGov: RegionItem | null = null;
+    let bestGov: (typeof regions)[number] | null = null;
     let minDistance = Infinity;
 
     regions.forEach((reg) => {

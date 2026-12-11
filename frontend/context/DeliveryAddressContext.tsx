@@ -14,6 +14,7 @@ import { useCart } from '@/context/CartContext';
 import { authService } from '@/features/auth/services/auth.service';
 import { orderService } from '@/features/orders/services/order.service';
 import { resolveRegionAndCity, normalizePhoneDigits } from '@/shared/lib/geolocation';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -87,6 +88,7 @@ const DeliveryAddressContext = createContext<DeliveryAddressContextValue | undef
 export function DeliveryAddressProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, updateUser } = useAuth();
   const { items } = useCart();
+  const { regions } = useRegionCatalog();
   const ownerKey = user?.id || 'guest';
 
   const [addedByOwner, setAddedByOwner] = useState<Record<string, SavedDeliveryAddress[]>>({});
@@ -114,7 +116,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
     if (!user) return [];
     if (user.addresses && user.addresses.length > 0) {
       return user.addresses.map((a, idx) => {
-        const resolved = resolveRegionAndCity(a.region || a.governorate, a.city);
+        const resolved = resolveRegionAndCity(a.region || a.governorate, a.city, regions);
         const rawCoords = (a as { coordinates?: { lat?: number; lng?: number } }).coordinates;
         const hasValidCoords =
           rawCoords &&
@@ -141,7 +143,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
       });
     }
     if (user.address) {
-      const resolved = resolveRegionAndCity('central', user.city);
+      const resolved = resolveRegionAndCity('central', user.city, regions);
       return [
         {
           id: 'user-addr-profile',
@@ -159,7 +161,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
       ];
     }
     return [];
-  }, [user]);
+  }, [user, regions]);
 
   const addedAddresses = useMemo(
     () => addedByOwner[ownerKey] || [],
@@ -234,7 +236,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
             region: a.governorateId,
             city: a.cityId,
             detailedAddress: a.details,
-            coordinates: a.coordinates || resolveRegionAndCity(a.governorateId, a.cityId).defaultCenter,
+            coordinates: a.coordinates || resolveRegionAndCity(a.governorateId, a.cityId, regions).defaultCenter,
             isDefault: idx === 0,
           }));
 
@@ -245,7 +247,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
         }).catch(() => {});
       }
     },
-    [ownerKey, selectAddress, isAuthenticated, user, userAddresses, updateUser]
+    [ownerKey, selectAddress, isAuthenticated, user, userAddresses, updateUser, regions]
   );
 
   // Build valid order items payload for backend calculate-total
@@ -317,10 +319,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
           if (!active) return;
           if (res.success && res.data?.totals && typeof res.data.totals.deliveryFee === 'number') {
             setFeeCalcError(null);
-            setCalculatedFee({
-              key: feeCalculationKey,
-              fee: res.data.totals.deliveryFee,
-            });
+            setCalculatedFee({ key: feeCalculationKey, fee: res.data.totals.deliveryFee });
           } else {
             lastFeeKeyRef.current = '';
             setFeeCalcError(res.message || 'تعذر احتساب أجرة التوصيل من الخادم');
@@ -409,7 +408,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
       return;
     }
 
-    const resolved = resolveRegionAndCity(pickerData.governorateId, pickerData.cityId);
+    const resolved = resolveRegionAndCity(pickerData.governorateId, pickerData.cityId, regions);
 
     const newAddr: SavedDeliveryAddress = {
       id: `addr-${Date.now()}`,

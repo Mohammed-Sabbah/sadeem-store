@@ -8,6 +8,14 @@ export interface Coordinates {
   lng: number;
 }
 
+export interface LocationRegion {
+  id?: string;
+  code?: string;
+  name: string;
+  center: Coordinates;
+  cities: Array<{ id: string; name: string; center: Coordinates }>;
+}
+
 export interface MatchedLocation {
   governorateId: string;
   governorateName: string;
@@ -131,7 +139,11 @@ export function isInsideGaza(lat: number, lng: number): boolean {
 /**
  * مطابقة إحداثية الـ GPS مع أقرب مدينة ومحافظة في غزة
  */
-export function matchNearestGazaCity(lat: number, lng: number): {
+export function matchNearestGazaCity(
+  lat: number,
+  lng: number,
+  regions: LocationRegion[] = Object.values(GAZA_REGIONS_CLIENT)
+): {
   governorateId: string;
   governorateName: string;
   cityId: string;
@@ -144,12 +156,14 @@ export function matchNearestGazaCity(lat: number, lng: number): {
   let matchedCityId = 'deir_albalah';
   let matchedCityName = 'دير البلح';
 
-  Object.values(GAZA_REGIONS_CLIENT).forEach((gov) => {
+  regions.forEach((gov) => {
+    const governorateId = gov.id || gov.code;
+    if (!governorateId) return;
     gov.cities.forEach((city) => {
       const dist = calculateHaversineDistance(lat, lng, city.center.lat, city.center.lng);
       if (dist < minDistance) {
         minDistance = dist;
-        matchedGovId = gov.id;
+        matchedGovId = governorateId;
         matchedGovName = gov.name;
         matchedCityId = city.id;
         matchedCityName = city.name;
@@ -169,7 +183,9 @@ export function matchNearestGazaCity(lat: number, lng: number): {
 /**
  * استخراج موقع الجهاز عبر المتصفح وفحصه ضد حراس الأمان
  */
-export function getCurrentGpsPosition(): Promise<MatchedLocation> {
+export function getCurrentGpsPosition(
+  regions: LocationRegion[] = Object.values(GAZA_REGIONS_CLIENT)
+): Promise<MatchedLocation> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !navigator.geolocation) {
       return reject(new Error('متصفحك لا يدعم خاصية تحديد الموقع الجغرافي (GPS)'));
@@ -189,7 +205,7 @@ export function getCurrentGpsPosition(): Promise<MatchedLocation> {
         }
 
         // 2. مطابقة أقرب مدينة
-        const matched = matchNearestGazaCity(latitude, longitude);
+        const matched = matchNearestGazaCity(latitude, longitude, regions);
 
         resolve({
           governorateId: matched.governorateId,
@@ -245,7 +261,8 @@ export function normalizePhoneDigits(value: string): string {
  */
 export function resolveRegionAndCity(
   regionOrName?: string,
-  cityOrName?: string
+  cityOrName?: string,
+  regions: LocationRegion[] = Object.values(GAZA_REGIONS_CLIENT)
 ): {
   regionId: string;
   regionName: string;
@@ -253,7 +270,7 @@ export function resolveRegionAndCity(
   cityName: string;
   defaultCenter: Coordinates;
 } {
-  const allRegions = Object.values(GAZA_REGIONS_CLIENT);
+  const allRegions = regions;
   const cleanRegion = (regionOrName || '').trim();
   const cleanCity = (cityOrName || '').trim();
 
@@ -268,15 +285,22 @@ export function resolveRegionAndCity(
   }
 
   if (!matchedRegion) {
-    matchedRegion = GAZA_REGIONS_CLIENT.central;
+    matchedRegion =
+      allRegions.find((region) => region.id === 'central' || region.code === 'central') ||
+      allRegions[0] ||
+      GAZA_REGIONS_CLIENT.central;
   }
 
-  const matchedCity =
-    matchedRegion.cities.find((c) => c.id === cleanCity || c.name === cleanCity) ||
-    matchedRegion.cities[0];
+  const matchedCity = matchedRegion.cities.find(
+    (c) => c.id === cleanCity || c.name === cleanCity
+  ) || matchedRegion.cities[0] || {
+    id: matchedRegion.id || matchedRegion.code || 'central',
+    name: matchedRegion.name,
+    center: matchedRegion.center,
+  };
 
   return {
-    regionId: matchedRegion.id,
+    regionId: matchedRegion.id || matchedRegion.code || 'central',
     regionName: matchedRegion.name,
     cityId: matchedCity.id,
     cityName: matchedCity.name,

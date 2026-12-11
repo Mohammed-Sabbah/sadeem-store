@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
 import { normalizePalestinianPhoneClient } from '@/features/auth/schemas/auth.schema';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import {
   GAZA_REGIONS_CLIENT,
   resolveRegionAndCity,
@@ -60,9 +61,9 @@ interface AddressItem {
 
 type ExpandableSection = 'addresses' | 'profile' | null;
 
-function toProfileAddressPayload(list: AddressItem[]): UserAddress[] {
+function toProfileAddressPayload(list: AddressItem[], regions: Parameters<typeof resolveRegionAndCity>[2]): UserAddress[] {
   return list.map((a) => {
-    const resolved = resolveRegionAndCity(a.regionId || a.area, a.cityId || a.city);
+    const resolved = resolveRegionAndCity(a.regionId || a.area, a.cityId || a.city, regions);
     return {
       region: resolved.regionId,
       city: resolved.cityId,
@@ -75,6 +76,7 @@ function toProfileAddressPayload(list: AddressItem[]): UserAddress[] {
 
 export default function AccountPage() {
   const { user, isAuthenticated, isLoading: authLoading, logout, updateUser } = useAuth();
+  const { regions } = useRegionCatalog();
   const { openAddressModal } = useDeliveryAddress();
   const { totalItems } = useCart();
   const { totalWished } = useWishlist();
@@ -117,7 +119,7 @@ export default function AccountPage() {
   const addresses = useMemo<AddressItem[]>(() => {
     if (!user?.addresses || user.addresses.length === 0) return [];
     return user.addresses.map((a, idx) => {
-      const resolved = resolveRegionAndCity(a.region || a.governorate, a.city);
+      const resolved = resolveRegionAndCity(a.region || a.governorate, a.city, regions);
       return {
         id: a._id || `addr-${idx}`,
         label: a.label || 'المنزل',
@@ -134,7 +136,7 @@ export default function AccountPage() {
         isDefault: a.isDefault ?? idx === 0,
       };
     });
-  }, [user]);
+  }, [user, regions]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) return;
@@ -219,7 +221,7 @@ export default function AccountPage() {
 
   const persistAddresses = async (nextList: AddressItem[], successMessage: string) => {
     const previousAddresses = user?.addresses || [];
-    const payload = toProfileAddressPayload(nextList);
+    const payload = toProfileAddressPayload(nextList, regions);
     updateUser({ addresses: payload });
     try {
       const res = await authService.updateProfile({ addresses: payload });
@@ -346,7 +348,7 @@ export default function AccountPage() {
       return;
     }
 
-    const resolved = resolveRegionAndCity(newAddressRegion, newAddressCity);
+    const resolved = resolveRegionAndCity(newAddressRegion, newAddressCity, regions);
     const combinedDetailed = [
       newAddressArea.trim(),
       newAddressDetails.trim(),
@@ -1060,17 +1062,14 @@ export default function AccountPage() {
                 onChange={(e) => {
                   const nextRegionId = e.target.value;
                   setNewAddressRegion(nextRegionId);
-                  const gov =
-                    GAZA_REGIONS_CLIENT[nextRegionId as keyof typeof GAZA_REGIONS_CLIENT] ||
-                    GAZA_REGIONS_CLIENT.central;
+                    const gov = regions.find((region) => region.code === nextRegionId) || regions[0];
+                    if (!gov) return;
                   setNewAddressCity(gov.cities[0].id);
                 }}
                 className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
-                {Object.values(GAZA_REGIONS_CLIENT)
-                  .filter((gov) => gov.status !== 'closed')
-                  .map((gov) => (
-                    <option key={gov.id} value={gov.id}>
+                {regions.map((gov) => (
+                    <option key={gov.code} value={gov.code}>
                       {gov.name}
                     </option>
                   ))}
@@ -1088,7 +1087,7 @@ export default function AccountPage() {
                 className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 {(
-                  GAZA_REGIONS_CLIENT[newAddressRegion as keyof typeof GAZA_REGIONS_CLIENT] ||
+                  regions.find((region) => region.code === newAddressRegion) || regions[0] ||
                   GAZA_REGIONS_CLIENT.central
                 ).cities.map((c) => (
                   <option key={c.id} value={c.id}>

@@ -51,6 +51,7 @@ export default function MerchantJoinPage() {
     categories,
     allGovernorates,
     hubGovernorates,
+    regions,
     getCitiesForGovernorate,
     isLoading: isLoadingTaxonomy,
   } = useStoreTaxonomy();
@@ -573,6 +574,7 @@ export default function MerchantJoinPage() {
                         initialLat={selectedLat}
                         initialLng={selectedLng}
                         allowedHubIds={allowedHubIds}
+                        regions={regions}
                         onLocationSelect={(payload) => {
                           if (payload) {
                             setLocation(
@@ -595,18 +597,27 @@ export default function MerchantJoinPage() {
                           </label>
                           <select
                             {...register('governorate')}
+                            onChange={(event) => {
+                              const selectedRegion = allGovernorates.find(
+                                (region) => region.code === event.target.value
+                              );
+                              setValue('governorate', event.target.value, { shouldValidate: true });
+                              if (selectedRegion?.cities[0]) {
+                                setValue('city', selectedRegion.cities[0].id, { shouldValidate: true });
+                              }
+                            }}
                             className={`${inputBaseClass} bg-white border-[var(--brand-border)] focus:border-[var(--brand-primary)] font-bold`}
                           >
                             {allGovernorates.length > 0 ? (
                               allGovernorates.map((gov) => {
-                                const isHub = gov.status === 'hub';
-                                const isDeliveryOnly = gov.status === 'delivery_only';
+                                const isHub = gov.isActive;
+                                const isDeliveryOnly = !gov.isActive;
                                 let labelSuffix = '(قريباً)';
                                 if (isHub) labelSuffix = '(متاحة حالياً)';
                                 else if (isDeliveryOnly) labelSuffix = '(توصيل فقط حالياً)';
 
                                 return (
-                                  <option key={gov.code} value={gov.code} disabled={!isHub}>
+                                  <option key={gov.code} value={gov.code} disabled={!gov.isActive}>
                                     {gov.name} {labelSuffix}
                                   </option>
                                 );

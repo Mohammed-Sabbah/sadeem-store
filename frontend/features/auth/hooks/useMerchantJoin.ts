@@ -5,15 +5,17 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  merchantJoinSchema,
+  createMerchantJoinSchema,
   normalizePalestinianPhoneClient,
   type MerchantJoinFormValues,
 } from '../schemas/auth.schema';
 import { authService } from '../services/auth.service';
 import { persistPendingVerification } from './useVerifyPhone';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 export function useMerchantJoin() {
   const router = useRouter();
+  const { regions } = useRegionCatalog();
   const [submitted, setSubmitted] = useState(false);
   const [registeredStoreName, setRegisteredStoreName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
@@ -30,7 +32,7 @@ export function useMerchantJoin() {
     watch,
     formState: { errors, isSubmitting },
   } = useForm<MerchantJoinFormValues>({
-    resolver: zodResolver(merchantJoinSchema),
+    resolver: zodResolver(createMerchantJoinSchema(regions)),
     defaultValues: {
       name: '',
       phone: '',

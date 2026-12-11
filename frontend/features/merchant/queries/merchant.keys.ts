@@ -5,6 +5,7 @@ export const merchantKeys = {
   collectingQueue: (limit = 5) => [...merchantKeys.all, 'collecting-queue', limit] as const,
   balance: () => [...merchantKeys.all, 'balance'] as const,
   products: () => [...merchantKeys.all, 'products'] as const,
+  productCategories: () => [...merchantKeys.all, 'product-categories'] as const,
   productList: (query: string) => [...merchantKeys.products(), query] as const,
   productDetail: (id: string) => [...merchantKeys.all, 'product', id] as const,
 };

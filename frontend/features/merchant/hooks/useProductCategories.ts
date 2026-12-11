@@ -1,45 +1,24 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { taxonomyService, type CategoryItem } from '@/features/store/services/taxonomy.service';
 import { withNormalizedAttributeType } from '@/shared/lib/attributeUtils';
+import { merchantKeys } from '../queries/merchant.keys';
 
-export function useProductCategories(initialCategoryId?: string) {
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
-  const [categoryId, setCategoryId] = useState(initialCategoryId || '');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+const EMPTY_CATEGORIES: CategoryItem[] = [];
 
-  useEffect(() => {
-    let isMounted = true;
-    taxonomyService
-      .fetchCategories()
-      .then((cats) => {
-        if (!isMounted) return;
-        setCategories(cats);
-        if (cats.length > 0 && !categoryId) {
-          setCategoryId(cats[0]._id);
-        }
-      })
-      .catch((err) => {
-        console.error('Error fetching categories:', err);
-        if (isMounted) setErrorMessage('تعذر جلب الأقسام من قاعدة البيانات');
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingCategories(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // Sync if initialCategoryId is provided later (e.g. edit mode after fetch)
-  useEffect(() => {
-    if (initialCategoryId && initialCategoryId !== categoryId) {
-      setCategoryId(initialCategoryId);
-    }
-  }, [initialCategoryId]);
+export function useProductCategories(initialCategoryId?: string, autoSelect = true) {
+  const query = useQuery({
+    queryKey: merchantKeys.productCategories(),
+    queryFn: taxonomyService.fetchCategoriesStrict,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const categories = query.data ?? EMPTY_CATEGORIES;
+  const [chosenCategoryId, setCategoryId] = useState<string | undefined>(initialCategoryId);
+  const categoryId = chosenCategoryId ?? (autoSelect ? categories[0]?._id ?? '' : '');
 
   const activeCategory = useMemo(() => {
     return categories.find((c) => c._id === categoryId);
@@ -55,12 +34,13 @@ export function useProductCategories(initialCategoryId?: string) {
 
   return {
     categories,
-    isLoadingCategories,
+    isLoadingCategories: query.isPending || query.isFetching,
+    isCategoriesError: query.isError,
+    retryCategories: query.refetch,
     categoryId,
     setCategoryId,
     activeCategory,
     categoryAttributes,
     categorySupportsVariants,
-    errorMessage,
   };
 }

@@ -11,6 +11,8 @@ interface Props {
   onCategoryChange: (value: string) => void;
   categories: CategoryItem[];
   isLoadingCategories: boolean;
+  isCategoriesError: boolean;
+  onRetryCategories: () => void;
   hasOptions: boolean;
   description: string;
   setDescription: (value: string) => void;
@@ -18,7 +20,7 @@ interface Props {
 
 export function ProductDetailsFields({
   mode, title, setTitle, categoryId, onCategoryChange, categories,
-  isLoadingCategories, hasOptions, description, setDescription,
+  isLoadingCategories, isCategoriesError, onRetryCategories, hasOptions, description, setDescription,
 }: Props) {
   return (
     <>
@@ -58,7 +60,17 @@ export function ProductDetailsFields({
             )}
           </div>
           {isLoadingCategories ? (
-            <div className="h-11 rounded-xl bg-brand-surface/40 animate-pulse border border-brand-border/60" />
+            <p role="status" className="min-h-11 flex items-center text-xs text-brand-muted">جارٍ تحميل الأقسام...</p>
+          ) : isCategoriesError ? (
+            <div role="alert" className="text-xs text-red-700">
+              <p>تعذر تحميل الأقسام. بقيت بيانات المنتج كما هي.</p>
+              <button type="button" onClick={onRetryCategories} className="min-h-11 px-3 font-bold underline focus-visible:outline-2 focus-visible:outline-brand-primary">إعادة المحاولة</button>
+            </div>
+          ) : categories.length === 0 ? (
+            <div role="status" className="text-xs text-brand-muted">
+              <p>لا توجد أقسام متاحة حالياً.</p>
+              <button type="button" onClick={onRetryCategories} className="min-h-11 px-3 font-bold underline focus-visible:outline-2 focus-visible:outline-brand-primary">إعادة المحاولة</button>
+            </div>
           ) : (
             <div className="relative">
               <select
@@ -68,6 +80,9 @@ export function ProductDetailsFields({
                 onChange={(e) => onCategoryChange(e.target.value)}
                 className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
+                {!categories.some((c) => c._id === categoryId) && (
+                  <option value={categoryId}>{categoryId ? 'القسم المحدد غير متاح، اختر قسماً آخر' : 'اختر القسم'}</option>
+                )}
                 {categories.map((c) => (
                   <option key={c._id} value={c._id}>
                     {c.title}

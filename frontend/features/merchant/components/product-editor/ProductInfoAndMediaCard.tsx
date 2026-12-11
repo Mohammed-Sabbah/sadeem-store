@@ -17,6 +17,8 @@ interface ProductInfoAndMediaCardProps {
   onCategoryChange: (newId: string) => void;
   categories: CategoryItem[];
   isLoadingCategories: boolean;
+  isCategoriesError: boolean;
+  onRetryCategories: () => void;
   hasOptions: boolean;
   description: string;
   setDescription: (value: string) => void;
@@ -39,6 +41,8 @@ export function ProductInfoAndMediaCard({
   onCategoryChange,
   categories,
   isLoadingCategories,
+  isCategoriesError,
+  onRetryCategories,
   hasOptions,
   description,
   setDescription,
@@ -110,6 +114,8 @@ export function ProductInfoAndMediaCard({
         onCategoryChange={onCategoryChange}
         categories={categories}
         isLoadingCategories={isLoadingCategories}
+        isCategoriesError={isCategoriesError}
+        onRetryCategories={onRetryCategories}
         hasOptions={hasOptions}
         description={description}
         setDescription={setDescription}

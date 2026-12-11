@@ -94,6 +94,8 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           onCategoryChange={editor.handleCategoryChange}
           categories={editor.categories}
           isLoadingCategories={editor.isLoadingCategories}
+          isCategoriesError={editor.isCategoriesError}
+          onRetryCategories={editor.retryCategories}
           hasOptions={editor.hasOptions || (mode === 'create' && editor.matrix.variantsRows.length > 0)}
           description={editor.description}
           setDescription={editor.setDescription}

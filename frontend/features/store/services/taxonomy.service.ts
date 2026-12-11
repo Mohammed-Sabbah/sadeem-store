@@ -62,19 +62,22 @@ export interface RegionsResponse {
   list?: RegionItem[];
 }
 
+const fetchCategories = async (strict: boolean): Promise<CategoryItem[]> => {
+  const res = await getRequest<{ categories: CategoryItem[] }>('/api/categories');
+  if (res.success && Array.isArray(res.data?.categories)) {
+    // Normalize legacy capitalized attribute types at the fetch boundary.
+    return res.data.categories.map((category) => ({
+      ...category,
+      variantAttributes: (category.variantAttributes || []).map(withNormalizedAttributeType),
+    }));
+  }
+  if (strict) throw new Error(res.message || 'تعذر تحميل الأقسام');
+  return [];
+};
+
 export const taxonomyService = {
-  fetchCategories: async (): Promise<CategoryItem[]> => {
-    const res = await getRequest<{ categories: CategoryItem[] }>('/api/categories');
-    if (res.success && res.data?.categories) {
-      // Normalize legacy capitalized attribute types ('String', ...) at the fetch boundary
-      // so every consumer compares and validates against canonical lowercase types.
-      return res.data.categories.map((category) => ({
-        ...category,
-        variantAttributes: (category.variantAttributes || []).map(withNormalizedAttributeType),
-      }));
-    }
-    return [];
-  },
+  fetchCategories: () => fetchCategories(false),
+  fetchCategoriesStrict: () => fetchCategories(true),
 
   /**
    * المسار الموحد لجلب المحافظات من /api/regions

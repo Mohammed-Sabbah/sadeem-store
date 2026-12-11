@@ -76,7 +76,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   }, [mode, recoveryKey]);
 
   // Sub-hooks
-  const categoriesHook = useProductCategories();
+  const categoriesHook = useProductCategories(undefined, mode === 'create');
   const mediaHook = useProductMedia();
   const matrixHook = useVariantMatrix();
 
@@ -341,6 +341,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       return;
     }
 
+    if (mode === 'create' && (categoriesHook.isLoadingCategories || categoriesHook.isCategoriesError || !categoriesHook.activeCategory)) {
+      setErrorMessage('تعذر التحقق من القسم. حمّل الأقسام واختر قسماً متاحاً قبل الحفظ.');
+      return;
+    }
+
     if (!categoriesHook.categoryId) {
       setErrorMessage('يرجى اختيار قسم الصنف.');
       toast.error('القسم مطلوب', 'اختر قسماً من القائمة يطابق نوع الصنف.');
@@ -524,6 +529,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     setIsProductActive,
     categories: categoriesHook.categories,
     isLoadingCategories: categoriesHook.isLoadingCategories,
+    isCategoriesError: categoriesHook.isCategoriesError,
+    retryCategories: categoriesHook.retryCategories,
     categoryId: categoriesHook.categoryId,
     handleCategoryChange,
     activeCategory: categoriesHook.activeCategory,

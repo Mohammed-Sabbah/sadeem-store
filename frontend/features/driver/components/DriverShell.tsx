@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { IconLogOut, IconTruck, IconWallet } from '@/components/ui/icons';
 import { useDriverBalance } from '../queries/useDriverQueries';
 import { formatMoney } from '../utils/driverFormatters';
+import NotificationBell from '@/features/notifications/components/NotificationBell';
 
 export function DriverShell({
   children,
@@ -50,6 +51,7 @@ export function DriverShell({
           </Link>
 
           <div className="flex items-center gap-3 shrink-0">
+            <NotificationBell pollUnread={true} align="start" />
             <nav className="hidden sm:flex items-center gap-1">
               <Link
                 href="/driver"

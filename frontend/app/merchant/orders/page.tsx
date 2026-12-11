@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder, BackendOrderItem } from '@/features/orders/types/order.types';
@@ -15,6 +16,9 @@ const formatPrice = (val: number) => {
 
 export default function MerchantOrdersPage() {
   const { user } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedOrderId = searchParams.get('orderId');
   const { data: storeProfile } = useMerchantProfileQuery();
   const isRestaurantStore = storeProfile?.storeType === 'restaurant';
   const [orders, setOrders] = useState<BackendOrder[]>([]);
@@ -55,6 +59,21 @@ export default function MerchantOrdersPage() {
   useEffect(() => {
     fetchStoreOrders();
   }, [fetchStoreOrders]);
+
+  useEffect(() => {
+    if (!requestedOrderId || isLoading) return;
+    const requestedOrder = orders.find((order) => order._id === requestedOrderId);
+    if (requestedOrder) {
+      setSelectedOrder(requestedOrder);
+    }
+  }, [requestedOrderId, isLoading, orders]);
+
+  const closeSelectedOrder = useCallback(() => {
+    setSelectedOrder(null);
+    if (requestedOrderId) {
+      router.replace('/merchant/orders');
+    }
+  }, [requestedOrderId, router]);
 
   // Metrics
   const metrics = useMemo(() => {
@@ -503,7 +522,7 @@ export default function MerchantOrdersPage() {
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200 font-almarai text-right select-none"
-          onClick={() => setSelectedOrder(null)}
+          onClick={closeSelectedOrder}
         >
           <div
             className="w-full max-w-lg bg-white rounded-2xl border border-brand-border shadow-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
@@ -527,7 +546,7 @@ export default function MerchantOrdersPage() {
 
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
+                onClick={closeSelectedOrder}
                 className="w-8 h-8 rounded-lg border border-brand-border bg-brand-surface text-brand-muted hover:text-brand-dark flex items-center justify-center transition-all cursor-pointer"
               >
                 ✕
@@ -650,7 +669,7 @@ export default function MerchantOrdersPage() {
               )}
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
+                onClick={closeSelectedOrder}
                 className="px-4 py-2 rounded-lg bg-brand-dark text-white text-xs font-bold hover:bg-black transition-all cursor-pointer"
               >
                 إغلاق

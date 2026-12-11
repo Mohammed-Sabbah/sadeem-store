@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
 import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
 import RestaurantHoursModal from './RestaurantHoursModal';
+import NotificationBell from '@/features/notifications/components/NotificationBell';
 
 interface MerchantSidebarProps {
   onCloseDrawer?: () => void;
@@ -103,6 +104,12 @@ export default function MerchantSidebar({
             >
               ✕
             </button>
+          )}
+          {!isMobileDrawer && (
+            <NotificationBell pollUnread={true} align="start" />
+          )}
+          {isMobileDrawer && (
+            <NotificationBell pollUnread={false} align="start" />
           )}
         </div>
 

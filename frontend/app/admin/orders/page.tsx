@@ -206,7 +206,7 @@ export default function AdminOrdersPage() {
         throw new Error('لا توجد طلبات مؤهلة لإنشاء مهمة توصيل');
       }
 
-      const created = await adminService.createDeliveryTasks(targetOrderIds);
+      const created = await adminService.createDeliveryTask(targetOrderIds);
       if (!created.success) {
         return { success: false, message: created.message };
       }
@@ -315,22 +315,20 @@ export default function AdminOrdersPage() {
           <button
             type="button"
             onClick={() => setViewTab('orders')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer border-0 transition-colors ${
-              viewTab === 'orders'
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer border-0 transition-colors ${viewTab === 'orders'
                 ? 'bg-brand-dark text-white'
                 : 'bg-transparent text-brand-muted hover:text-brand-dark'
-            }`}
+              }`}
           >
             الطلبات ({orderGroups.length})
           </button>
           <button
             type="button"
             onClick={() => setViewTab('tasks')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer border-0 transition-colors ${
-              viewTab === 'tasks'
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer border-0 transition-colors ${viewTab === 'tasks'
                 ? 'bg-brand-dark text-white'
                 : 'bg-transparent text-brand-muted hover:text-brand-dark'
-            }`}
+              }`}
           >
             مهام التوصيل ({tasks.length})
           </button>
@@ -358,11 +356,10 @@ export default function AdminOrdersPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors ${
-                    statusFilter === tab.id
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors ${statusFilter === tab.id
                       ? 'bg-brand-primary text-white border-brand-primary'
                       : 'bg-brand-surface text-brand-muted border-brand-border hover:text-brand-dark'
-                  }`}
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -447,23 +444,23 @@ export default function AdminOrdersPage() {
 
                       {group.isRestaurant
                         ? (group.pendingTaskId || group.status === 'ready') && (
-                            <button
-                              type="button"
-                              onClick={() => openAssignModal('restaurant', group)}
-                              className="h-9 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer transition-colors"
-                            >
-                              إسناد مندوب للتوصيل
-                            </button>
-                          )
+                          <button
+                            type="button"
+                            onClick={() => openAssignModal('restaurant', group)}
+                            className="h-9 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            إسناد مندوب للتوصيل
+                          </button>
+                        )
                         : group.pendingOrderIds.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => openAssignModal('collecting', group)}
-                              className="h-9 px-3.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer transition-colors"
-                            >
-                              تكليف مندوب تجميع
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => openAssignModal('collecting', group)}
+                            className="h-9 px-3.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            تكليف مندوب تجميع
+                          </button>
+                        )}
 
                       {group.canAssignFinal && (
                         <button
@@ -618,8 +615,8 @@ export default function AdminOrdersPage() {
           assignModal?.kind === 'collecting'
             ? 'تكليف مندوب لتجميع الطلب'
             : assignModal?.kind === 'restaurant' || assignModal?.kind === 'task'
-            ? 'إسناد مهمة التوصيل إلى مندوب'
-            : 'تكليف مندوب بالتوصيل النهائي للزبون'
+              ? 'إسناد مهمة التوصيل إلى مندوب'
+              : 'تكليف مندوب بالتوصيل النهائي للزبون'
         }
         size="md"
         footer={

@@ -197,6 +197,13 @@ function assertOrderDeliveryPlan(order) {
         ) {
             throw error("Local Order delivery plan snapshot is invalid", 409);
         }
+        validateLegTypeAndLocations(
+            leg.type,
+            leg.origin,
+            leg.destination,
+            routeRegionIds
+        );
+        return;
     } else if (plan.mode === DELIVERY_MODE.RESTAURANT_DIRECT) {
         const [leg] = legs;
         if (

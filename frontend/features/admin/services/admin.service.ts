@@ -181,23 +181,27 @@ export const adminService = {
     }
   },
 
-  async createDeliveryTasks(orderIds: string[]): Promise<{
+  async createDeliveryTask(orderIds: string[]): Promise<{
     success: boolean;
-    data?: { tasks?: AdminDeliveryTask[]; createdTasks?: AdminDeliveryTask[] };
+    data?: { deliveryTask?: AdminDeliveryTask; tasks?: AdminDeliveryTask[] };
     message?: string;
   }> {
     try {
       const res = await postRequest<{
-        tasks?: AdminDeliveryTask[];
-        createdTasks?: AdminDeliveryTask[];
-        deliveryTasks?: AdminDeliveryTask[];
+        deliveryTask?: AdminDeliveryTask;
       }>('/api/delivery', { orderIds });
-      const created =
-        res.data?.createdTasks || res.data?.deliveryTasks || res.data?.tasks || [];
-      return { success: res.success, data: { tasks: created }, message: res.message };
+      const deliveryTask = res.data?.deliveryTask;
+      return {
+        success: res.success,
+        data: deliveryTask
+          ? { deliveryTask, tasks: [deliveryTask] }
+          : { tasks: [] },
+        message: res.message,
+      };
     } catch (err: unknown) {
       return {
         success: false,
+        data: { tasks: [] },
         message: err instanceof Error ? err.message : 'تعذر إنشاء مهمة التوصيل',
       };
     }
@@ -246,7 +250,7 @@ export const adminService = {
     deliveryLocation: string;
   }): Promise<{ success: boolean; message?: string }> {
     try {
-      const created = await this.createDeliveryTasks(payload.orderIds);
+      const created = await this.createDeliveryTask(payload.orderIds);
       const firstPendingTask = created.data?.tasks?.find((t) => t.status === 'pending');
       if (firstPendingTask) {
         return await this.assignDeliveryTask(firstPendingTask._id, payload.driverId);
@@ -266,7 +270,7 @@ export const adminService = {
   }): Promise<{ success: boolean; message?: string }> {
     try {
       if (payload.orderIds && payload.orderIds.length > 0) {
-        const created = await this.createDeliveryTasks(payload.orderIds);
+        const created = await this.createDeliveryTask(payload.orderIds);
         const firstPendingTask = created.data?.tasks?.find((t) => t.status === 'pending');
         if (firstPendingTask) {
           return await this.assignDeliveryTask(firstPendingTask._id, payload.driverId);

@@ -44,6 +44,7 @@ Generated `.next/`, `node_modules/`, build output and local environment files ar
 | Catalog | `features/catalog/`, `app/product/`, `app/store/`, `components/home/` | Product/store browsing and category UI |
 | Orders | `features/orders/`, `app/orders/`, `app/merchant/orders/` | Customer and seller order views |
 | Merchant | `features/merchant/`, `app/merchant/` | Store dashboard and product editing |
+| Notifications | `features/notifications/` | Shared polling unread-count badge, paginated dropdown, read state and role navigation |
 | Admin | `features/admin/`, `app/admin/` | Admin store/product/category/wallet UI |
 | Wallet | `features/wallet/`, `app/account/wallet/` | Wallet, deposit/withdrawal and transaction UI |
 | Shared app | `shared/lib/coreApi.ts`, `components/layout/`, `context/` | API transport, app shell and client state |

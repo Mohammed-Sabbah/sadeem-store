@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useMerchantContext } from '../context/MerchantContext';
+import NotificationBell from '@/features/notifications/components/NotificationBell';
 
 export default function MerchantMobileHeader() {
   const { store, setIsDrawerOpen } = useMerchantContext();
@@ -45,17 +46,20 @@ export default function MerchantMobileHeader() {
         </div>
       </div>
 
-      {/* Left side: Guest Storefront preview */}
-      <Link
-        href="/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-dark bg-brand-surface hover:bg-brand-border/60 border border-brand-border px-2.5 py-1.5 rounded-lg transition-all active:scale-95 no-underline shadow-2xs"
-        title="معاينة كمتسوق"
-      >
-        <span>معاينة</span>
-        <span className="text-brand-muted text-[10px]">↗</span>
-      </Link>
+      {/* Left side: Notifications and guest storefront preview */}
+      <div className="flex items-center gap-2">
+        <NotificationBell pollUnread={false} align="end" />
+        <Link
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-dark bg-brand-surface hover:bg-brand-border/60 border border-brand-border px-2.5 py-1.5 rounded-lg transition-all active:scale-95 no-underline shadow-2xs"
+          title="معاينة كمتسوق"
+        >
+          <span>معاينة</span>
+          <span className="text-brand-muted text-[10px]">↗</span>
+        </Link>
+      </div>
     </header>
   );
 }

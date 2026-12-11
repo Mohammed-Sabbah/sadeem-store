@@ -115,6 +115,7 @@ const sadeemBinaryBody = require("./middleware/sadeemBinary")
 const gzipJsonResponse = require("./middleware/gzipResponse")
 const hubRoutes = require("./routes/hub.routes")
 const commissionRoutes = require("./routes/commission.route")
+const notificationRoutes = require("./routes/notification.route")
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -133,6 +134,7 @@ app.use('/api/hubs', hubRoutes);
 app.use('/api/admin', commissionRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
+app.use('/api/notifications', notificationRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -8,6 +8,7 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 2. Group items by Store and require each Store and seller active/approved/not deleted. Calculate the backend fee.
 3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.
 4. Create OrderGroup and wallet purchase, create child Orders and pending Store earnings, decrement variant stock, and consume cart revision within a MongoDB transaction. Jawwal Pay fails with 501.
+5. For each child Order, create a `STORE_NEW_ORDER` notification addressed to that Store's active seller owner in the same checkout transaction. The notification key is `STORE_NEW_ORDER:<Order ID>`, so rollback or retry cannot leave a partial notification set.
 
 ```mermaid
 stateDiagram-v2
@@ -28,6 +29,7 @@ Order statuses are persisted lowercase. Each delivery plan leg separately uses `
 
 - Admin `POST /api/delivery` accepts Order IDs; service chooses exactly one READY leg per Order and rejects incompatible legs or duplicate active tasks. For local delivery, task must cover every active Order in each included OrderGroup. External final delivery must also include every active Order.
 - Admin `PATCH /:id/assign` requires an active driver. Assigned driver starts via `PATCH /:id/start`; start advances the leg and Order state.
+- A real assignment or reassignment to a different driver creates a `DELIVERY_TASK_ASSIGNED` notification in the same delivery MongoDB transaction. Repeating the same driver assignment creates no notification. Each assignment event receives a unique `assignmentEventId`, and the notification `eventKey` is `DELIVERY_TASK_ASSIGNED:<assignmentEventId>`.
 - Local delivery requires pickup confirmation before completion. Collection and hub-transfer completion require a task code. Final delivery uses an OrderGroup-specific code. Verification secrets are hidden at rest/read and are not serialized to driver task responses; driver task read responses (`getDeliveryTasks` / `getDeliveryTask`) are enriched via `enrichDriverTasks` with `orderNumber`, `orderGroupId`, `orderItems`, customer contact, and store/hub details.
 - Successful item completion marks leg complete, updates Order (and then OrderGroup) status, makes next leg ready, and records the item's driver earning. For external plans, final legs stay gated until all active Orders have reached the same final collection Hub (`WAIT_ALL`).
 - Failed outcomes return the leg to READY and reset the relevant Order status; task becomes failed when no items remain pending and at least one failed. Admin retry creates another task for failed Orders.

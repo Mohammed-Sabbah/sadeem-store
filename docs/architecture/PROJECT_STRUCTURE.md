@@ -33,6 +33,7 @@ Generated `.next/`, `node_modules/`, build output and local environment files ar
 | Customer wallet | `walletController`, `walletService`, deposit/withdrawal services | Wallet, Transaction, WalletIdempotency | Separate withdrawable and store-credit balances; see financial reference |
 | Store ledger | `storeBalance.service`, `transaction.service` | Store.balance, Transaction | Pending gross; available net after delivery/commission |
 | Admin settings | `commission.controller`, `deliveryEarningsConfig.service` | PlatformCommissionConfig, DeliveryEarningsConfig | Admin-only settings; commission is snapshotted at settlement |
+| Notifications | `notification.controller`, `notification.service`, `notification.route` | Notification | Polling retrieval/read state; transaction-aware creation is invoked from delivery assignment and checkout order creation |
 
 ## Frontend module registry
 

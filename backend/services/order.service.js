@@ -26,9 +26,12 @@ const {
     DELIVERY_LEG_STATUS,
     DELIVERY_TASK_STATUS,
     STORE_TYPE,
+    NOTIFICATION_TYPE,
+    NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
 const { withMongoTransaction } = require("../config/db");
+const { createNotification } = require("./notification.service");
 const { escapeRegex } = require("../utils")
 const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
@@ -220,6 +223,7 @@ const divideByStore = async (items, session) => {
                 storeType: getStoreType(store),
                 openingTime: store.openingTime,
                 closingTime: store.closingTime,
+                ownerId: store.ownerId,
             }
         ])
     );
@@ -841,6 +845,30 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 deliveryAddress,
                 deliveryPhone
             }, session)
+
+            const ownerByStoreId = new Map(
+                plannedStoreOrders.map((storeOrder) => [
+                    storeOrder.storeId.toString(),
+                    storeOrder.ownerId,
+                ])
+            );
+            for (const order of subOrders) {
+                const storeOwnerId = ownerByStoreId.get(order.storeId.toString());
+                if (!storeOwnerId) {
+                    throw error("Store owner could not be resolved", 409);
+                }
+                await createNotification({
+                    recipientId: storeOwnerId,
+                    recipientRole: ROLE.SELLER,
+                    type: NOTIFICATION_TYPE.STORE_NEW_ORDER,
+                    reference: {
+                        model: NOTIFICATION_REFERENCE_MODEL.ORDER,
+                        id: order._id,
+                    },
+                    eventKey: `STORE_NEW_ORDER:${order._id.toString()}`,
+                    session,
+                });
+            }
 
             for (const order of subOrders) {
                 await createStoreEarning({ order, session });

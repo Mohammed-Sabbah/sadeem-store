@@ -158,6 +158,20 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 
 Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`commission.route.js`](../../backend/routes/commission.route.js), [`controllers/commission.controller.js`](../../backend/controllers/commission.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
 
+## Notifications
+
+| Method | Path | Access | Handler | Validation / notes |
+|---|---|---|---|---|
+| GET | `/api/notifications` | Driver or seller | `getNotifications` | Optional `limit` (1–100, default 20) and opaque `cursor` |
+| GET | `/api/notifications/unread-count` | Driver or seller | `getUnreadCount` | Counts only the authenticated user's unread notifications |
+| PATCH | `/api/notifications/:id/read` | Driver or seller | `markNotificationRead` | Ownership-scoped; invalid or inaccessible IDs return `404` |
+
+Source: [`routes/notification.route.js`](../../backend/routes/notification.route.js), [`controllers/notification.controller.js`](../../backend/controllers/notification.controller.js), [`services/notification.service.js`](../../backend/services/notification.service.js).
+
+Notification list responses use `{ notifications, pagination: { nextCursor, hasMore } }` inside the project's direct success response envelope. Each notification exposes `_id`, `type`, `title`, `message`, `reference: { model, id }`, `isRead`, `readAt`, and `createdAt`. Supported types are `DELIVERY_TASK_ASSIGNED` and `STORE_NEW_ORDER`. Reference models are `DeliveryTask` and `Order` respectively.
+
+The cursor is an opaque base64url-encoded JSON value containing `createdAt` (ISO 8601) and `id` (MongoDB ObjectId). Clients should pass `nextCursor` unchanged; unread count is returned directly as `{ unreadCount }`; mark-read is returned directly as `{ notification }`.
+
 ## Route gaps worth noting
 
 - There is no `/api/wallet/transactions`, `/api/wallet/user/transactions`, or `/api/products/mine` route.

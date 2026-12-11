@@ -5,6 +5,7 @@ const Order = require("../models/order.model");
 const Store = require("../models/Store");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction.model");
+const { createNotification } = require("./notification.service");
 const { roundMoney } = require("../utils/wallet");
 const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
@@ -27,6 +28,8 @@ const {
     TRANSACTION_TYPE,
     TRANSACTION_STATUS,
     STORE_TYPE,
+    NOTIFICATION_TYPE,
+    NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums");
 const error = require("../utils/error");
 const {
@@ -1065,6 +1068,7 @@ async function assignDeliveryTask({ taskId, driverId, actor }) {
         throw error("A valid Driver ID is required", 400);
     }
 
+    const assignmentEventId = new mongoose.Types.ObjectId();
     return withMongoTransaction(async (session) => {
         let assignedTask;
             await assertEligibleDriver(driverId, session);
@@ -1078,6 +1082,10 @@ async function assignDeliveryTask({ taskId, driverId, actor }) {
             ) {
                 throw error("Only an unstarted task can be assigned or reassigned", 409);
             }
+            if (task.driverId && task.driverId.toString() === String(driverId)) {
+                assignedTask = task;
+                return assignedTask;
+            }
             const now = new Date();
             const result = await DeliveryTask.updateOne(
                 {
@@ -1090,6 +1098,7 @@ async function assignDeliveryTask({ taskId, driverId, actor }) {
                         status: DELIVERY_TASK_STATUS.ASSIGNED,
                         driverId,
                         assignedAt: now,
+                        assignmentEventId,
                     },
                 },
                 { session, runValidators: true }
@@ -1098,6 +1107,17 @@ async function assignDeliveryTask({ taskId, driverId, actor }) {
                 throw error("Task assignment changed before it could be saved", 409);
             }
             assignedTask = await findTaskOrThrow(task._id, session);
+            await createNotification({
+                recipientId: driverId,
+                recipientRole: ROLE.DRIVER,
+                type: NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED,
+                reference: {
+                    model: NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK,
+                    id: task._id,
+                },
+                eventKey: `DELIVERY_TASK_ASSIGNED:${assignmentEventId.toString()}`,
+                session,
+            });
         return assignedTask;
     });
 }

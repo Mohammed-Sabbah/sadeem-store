@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+function createMatrix() {
+  const state = [];
+  let index = 0;
+  const react = {
+    useState(initial) {
+      const slot = index++;
+      if (!(slot in state)) state[slot] = initial;
+      return [state[slot], (value) => { state[slot] = typeof value === 'function' ? value(state[slot]) : value; }];
+    },
+    useCallback: (callback) => callback,
+  };
+  const code = ts.transpileModule(readFileSync(new URL('./useVariantMatrix.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, {
+    exports, Date, Math,
+    require(name) {
+      if (name === 'react') return react;
+      if (name === '@/components/ui/toast') return { useToast: () => ({ error() {}, trust() {} }) };
+      if (name === '@/shared/lib/attributeUtils') return { getAttributeDisplayName: (key) => key };
+      throw new Error(name);
+    },
+  });
+  return () => { index = 0; return exports.useVariantMatrix(); };
+}
+
+test('applied selections detect pending changes and revert without restoring deleted rows', () => {
+  const render = createMatrix();
+  let matrix = render();
+  matrix.setActiveOptionKeys(['color']);
+  matrix.setSelectedAttributeValues({ color: ['red', 'blue'] });
+  matrix = render();
+  matrix.handleGenerateCartesian(10, '', 3);
+  matrix = render();
+  matrix.handleRemoveVariantRow(0);
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, false);
+  matrix.setSelectedAttributeValues({ color: ['blue', 'green'] });
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, true);
+  matrix.revertOptions();
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, false);
+  assert.equal(matrix.variantsRows.length, 1);
+  assert.equal(matrix.variantsRows[0].attributes.color, 'blue');
+});
+
+test('updates keep manual rows and details, including when selections are emptied', () => {
+  const render = createMatrix();
+  let matrix = render();
+  matrix.setActiveOptionKeys(['color']);
+  matrix.setSelectedAttributeValues({ color: ['red'] });
+  matrix = render();
+  matrix.handleGenerateCartesian(10, '', 3);
+  matrix = render();
+  matrix.handleAddSingleCustomVariant({ color: 'custom' }, 25, 2, 'image');
+  matrix.setSelectedAttributeValues({ color: ['red', 'blue'] });
+  matrix = render();
+  matrix.handleGenerateCartesian(10, '', 3);
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, false);
+  assert.equal(matrix.variantsRows.length, 3);
+  assert.equal(matrix.variantsRows.find((row) => row.attributes.color === 'custom').image, 'image');
+  matrix.setActiveOptionKeys([]);
+  matrix.setSelectedAttributeValues({});
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, true);
+  matrix.handleGenerateCartesian();
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, false);
+  assert.equal(matrix.variantsRows.length, 1);
+  assert.equal(matrix.variantsRows[0].attributes.color, 'custom');
+});
+
+test('manual-only creation establishes an empty applied selection', () => {
+  const render = createMatrix();
+  let matrix = render();
+  matrix.handleAddSingleCustomVariant({ color: 'red' }, 10, 1);
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, false);
+  matrix.setActiveOptionKeys(['color']);
+  matrix.setSelectedAttributeValues({ color: ['blue'] });
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, true);
+  matrix.revertOptions();
+  matrix = render();
+  assert.equal(matrix.hasPendingOptions, false);
+  assert.equal(matrix.variantsRows.length, 1);
+});

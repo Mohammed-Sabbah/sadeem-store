@@ -202,7 +202,8 @@ export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseC
       return acc.flatMap((base) => values.map((value) => ({ ...base, [key]: value })));
     }, []);
     const kept = combos.filter((combo) => variantsRows.some((row) => sameCombination(row.attributes, combo))).length;
-    return { total: combos.length, kept, missing: combos.length - kept, removed: variantsRows.length - kept };
+    const removed = variantsRows.filter((row) => row.source !== 'manual' && !combos.some((combo) => sameCombination(row.attributes, combo))).length;
+    return { total: combos.length, kept, missing: combos.length - kept, removed };
   }, [activeOptionKeys, complete, selectedAttributeValues, variantsRows]);
 
   const status = !plan
@@ -217,7 +218,7 @@ export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseC
           : 'كل التوليفات المختارة موجودة في الجدول بالفعل.'
       : !hasRows
         ? `${plan.total} توليفة جاهزة للتوليد.`
-        : `تحديث التوليفات: يبقى ${plan.kept} كما هو، يُضاف ${plan.missing}، يُحذف ${plan.removed}.`;
+        : `تحديث التوليفات: يبقى ${plan.kept} كما هو، يُضاف ${plan.missing}، يُحذف ${plan.removed} من التوليفات المولدة. تبقى التوليفات المضافة يدوياً.`;
 
   const showGenerate = mode === 'create' || !hasRows || (plan?.missing ?? 0) > 0;
 
@@ -230,22 +231,26 @@ export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseC
         })}
       </div>
 
-      <p className="text-xs leading-relaxed text-brand-muted" role="status">{status}</p>
+      <p className="text-xs leading-relaxed text-brand-muted" role="status">
+        {mode === 'create' && matrix.hasPendingOptions ? 'تغيّرت الخيارات. حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل إضافة المنتج. ' : ''}{status}
+      </p>
 
       <div className="flex flex-wrap gap-2">
         {showGenerate && (
           <Button
             type="button"
             size="sm"
-            disabled={!complete}
+            className="min-h-11"
+            disabled={!complete && !(mode === 'create' && matrix.hasPendingOptions && activeOptionKeys.length === 0)}
             onClick={() => matrix.handleGenerateCartesian(basePrice, baseCompareAtPrice, baseStock, { keepRemoved: mode === 'edit' })}
           >
             {mode === 'edit'
               ? hasRows ? `إضافة التوليفات (${plan?.missing ?? 0})` : 'توليد التوليفات'
-              : hasRows ? 'تحديث التوليفات' : 'توليد التوليفات'}
+              : hasRows || matrix.hasPendingOptions ? 'تحديث التوليفات' : 'توليد التوليفات'}
           </Button>
         )}
-        {!hasRows && <Button type="button" size="sm" variant="outline" onClick={onAdd}>إضافة توليفة يدوياً</Button>}
+        {mode === 'create' && matrix.hasPendingOptions && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={matrix.revertOptions}>التراجع عن تغييرات الخيارات</Button>}
+        {!hasRows && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={onAdd}>إضافة توليفة يدوياً</Button>}
       </div>
     </div>
   );

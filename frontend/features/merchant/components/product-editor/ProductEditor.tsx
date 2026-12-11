@@ -21,6 +21,11 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
   const editor = useProductEditor({ mode, productId });
   const [createVariantMode, setCreateVariantMode] = useState(false);
   const save = (event?: React.FormEvent) => {
+    if (mode === 'create' && createVariantMode && editor.matrix.hasPendingOptions) {
+      event?.preventDefault();
+      editor.setErrorMessage('حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل إضافة المنتج.');
+      return;
+    }
     if (mode === 'create' && createVariantMode && editor.categorySupportsVariants && editor.matrix.variantsRows.length === 0) {
       event?.preventDefault();
       editor.setErrorMessage('أضف صنفاً واحداً على الأقل، أو أوقف خيارات المنتج قبل الحفظ.');
@@ -131,6 +136,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           enabledVariantsCount={enabledVariantsCount}
           isDirty={editor.isDirty}
           isSubmitting={editor.isSubmitting}
+          hasPendingOptions={mode === 'create' && createVariantMode && editor.matrix.hasPendingOptions}
         />
       </form>
 

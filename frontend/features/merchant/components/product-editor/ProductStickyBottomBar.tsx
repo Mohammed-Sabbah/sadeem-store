@@ -13,6 +13,7 @@ interface ProductStickyBottomBarProps {
   enabledVariantsCount: number;
   isDirty: boolean;
   isSubmitting: boolean;
+  hasPendingOptions?: boolean;
 }
 
 export function ProductStickyBottomBar({
@@ -21,6 +22,7 @@ export function ProductStickyBottomBar({
   enabledVariantsCount,
   isDirty,
   isSubmitting,
+  hasPendingOptions = false,
 }: ProductStickyBottomBarProps) {
   const returnQuery = useSearchParams().get('returnQuery');
   const listHref = productListHref(returnQuery);
@@ -63,7 +65,7 @@ export function ProductStickyBottomBar({
           <Button
             type="submit"
             isLoading={isSubmitting}
-            disabled={isEdit && !isDirty}
+            disabled={(isEdit && !isDirty) || hasPendingOptions}
             className="flex-1 sm:flex-none"
           >
             {isEdit ? 'حفظ التعديلات' : 'إضافة المنتج'}

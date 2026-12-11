@@ -11,6 +11,23 @@ interface UseVariantMatrixOptions {
   initialRows?: VariantRowState[];
 }
 
+type OptionSnapshot = { keys: string[]; values: Record<string, string[]> };
+
+function snapshotOptions(keys: string[], values: Record<string, string[]>): OptionSnapshot {
+  return { keys: [...keys], values: Object.fromEntries(keys.map((key) => [key, [...(values[key] || [])]])) };
+}
+
+function sameOptions(a: OptionSnapshot, b: OptionSnapshot) {
+  const keys = [...a.keys].sort();
+  const otherKeys = [...b.keys].sort();
+  return keys.length === otherKeys.length && keys.every((key, index) => {
+    if (key !== otherKeys[index]) return false;
+    const values = [...(a.values[key] || [])].sort();
+    const other = [...(b.values[key] || [])].sort();
+    return values.length === other.length && values.every((value, i) => value === other[i]);
+  });
+}
+
 export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   const toast = useToast();
 
@@ -19,6 +36,15 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
     options.initialSelectedValues || {}
   );
   const [variantsRows, setVariantsRows] = useState<VariantRowState[]>(options.initialRows || []);
+  const [appliedOptions, setAppliedOptions] = useState<OptionSnapshot | null>(null);
+  const hasPendingOptions = appliedOptions !== null && !sameOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues));
+
+  const revertOptions = useCallback(() => {
+    if (!appliedOptions) return;
+    const snapshot = snapshotOptions(appliedOptions.keys, appliedOptions.values);
+    setActiveOptionKeys(snapshot.keys);
+    setSelectedAttributeValues(snapshot.values);
+  }, [appliedOptions]);
 
   // Bulk Apply Tools
   const [bulkPrice, setBulkPrice] = useState('');
@@ -36,6 +62,12 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       );
 
       if (activeKeysWithValues.length === 0) {
+        if (options.keepRemoved !== true && appliedOptions && activeOptionKeys.length === 0) {
+          setVariantsRows((rows) => rows.filter((row) => row.source === 'manual'));
+          setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
+          toast.trust('تم التحديث', 'حُذفت التوليفات المولدة وبقيت التوليفات المضافة يدوياً.');
+          return;
+        }
         toast.error('تنبيه', 'يرجى تحديد خيار واحد على الأقل مع قيمه لتوليد التوليفات');
         return;
       }
@@ -88,7 +120,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
         );
 
       const keepRemoved = options.keepRemoved === true;
-      const nextRows: VariantRowState[] = keepRemoved ? [...variantsRows] : [];
+      const nextRows: VariantRowState[] = keepRemoved ? [...variantsRows] : variantsRows.filter((row) => row.source === 'manual');
       const sourceRows = keepRemoved ? nextRows : variantsRows;
       let addedCount = 0;
 
@@ -96,11 +128,12 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
         const existing = sourceRows.find((row) => matchesCombination(row, combo));
 
         if (existing) {
-          if (!keepRemoved) nextRows.push(existing);
+          if (!keepRemoved && existing.source !== 'manual') nextRows.push(existing);
         } else {
           addedCount += 1;
           nextRows.push({
             id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            source: 'generated',
             attributes: combo,
             price: resolvedPrice,
             compareAtPrice: defaultCompareAtPrice !== '' ? Number(defaultCompareAtPrice) : '',
@@ -118,6 +151,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       }
 
       setVariantsRows(nextRows);
+      if (!keepRemoved) setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
       toast.trust(
         'تم التحديث',
         keepRemoved
@@ -125,7 +159,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           : `تم تحديث جدول الأصناف (${nextRows.length} توليفة)`
       );
     },
-    [activeOptionKeys, selectedAttributeValues, variantsRows, toast]
+    [activeOptionKeys, selectedAttributeValues, variantsRows, toast, appliedOptions]
   );
 
   const handleApplyBulkPrice = useCallback(() => {
@@ -181,7 +215,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
     );
   }, []);
 
-  const handleUpdateRowField = useCallback((idx: number, field: keyof VariantRowState, val: any) => {
+  const handleUpdateRowField = useCallback(<K extends keyof VariantRowState>(idx: number, field: K, val: VariantRowState[K]) => {
     setVariantsRows((prev) =>
       prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r))
     );
@@ -217,6 +251,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
         ...prev,
         {
           id: `var_single_${Date.now()}`,
+          source: 'manual',
           attributes,
           price: price !== '' ? Number(price) : '',
           compareAtPrice: compareAtPrice !== '' ? Number(compareAtPrice) : '',
@@ -227,22 +262,26 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           image,
         },
       ]);
+      setAppliedOptions((current) => current ?? snapshotOptions(activeOptionKeys, selectedAttributeValues));
       toast.trust('تمت الإضافة', 'تمت إضافة التوليفة بنجاح إلى الجدول');
       return true;
     },
-    [variantsRows, toast]
+    [variantsRows, toast, activeOptionKeys, selectedAttributeValues]
   );
 
   const resetMatrix = useCallback(() => {
     setActiveOptionKeys([]);
     setSelectedAttributeValues({});
     setVariantsRows([]);
+    setAppliedOptions(null);
   }, []);
 
   return {
     activeOptionKeys,
     setActiveOptionKeys,
     selectedAttributeValues,
+    hasPendingOptions,
+    revertOptions,
     setSelectedAttributeValues,
     variantsRows,
     setVariantsRows,

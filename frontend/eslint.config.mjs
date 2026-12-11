@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Node-based unit tests use CommonJS require on purpose.
+    "**/*.test.cjs",
   ]),
 ]);
 

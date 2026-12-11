@@ -1,0 +1,1 @@
+export const MERCHANT_INVENTORY_PAGE_SIZE = 10;

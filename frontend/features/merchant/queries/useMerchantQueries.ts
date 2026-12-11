@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/shared/lib/coreApi';
+import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
 import { merchantKeys } from './merchant.keys';
 import { merchantService } from '../services/merchant.service';
 import type {
@@ -16,7 +17,7 @@ import type {
   ProductVariant,
 } from '../types/merchant.types';
 
-function shouldRetryMerchantQuery(failureCount: number, error: unknown): boolean {
+export function shouldRetryMerchantQuery(failureCount: number, error: unknown): boolean {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
     return false;
   }
@@ -179,6 +180,7 @@ export function useDeleteProductMutation() {
       }
     },
     onSettled: (_data, _err, productId) => {
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
       queryClient.removeQueries({ queryKey: merchantKeys.productDetail(productId) });
     },
@@ -295,6 +297,8 @@ export interface SaveProductStudioPayload {
   cleanTitle: string;
   description: string;
   categoryId?: string;
+  /** Category attribute key -> canonical type ('string'|'number'|'boolean'), used to send typed values. */
+  attributeTypes?: Record<string, string>;
   hasOptions: boolean;
   basePrice: number | '';
   baseCompareAtPrice: number | '';
@@ -319,6 +323,7 @@ export function useSaveProductStudioMutation() {
         cleanTitle,
         description,
         categoryId,
+        attributeTypes,
         hasOptions,
         basePrice,
         baseCompareAtPrice,
@@ -368,7 +373,7 @@ export function useSaveProductStudioMutation() {
             : variantsRows.map((r) => {
                 const rowActive = r.status ? r.status === 'active' : r.isEnabled !== false;
                 return {
-                  attributes: r.attributes,
+                  attributes: coerceAttributesForSave(r.attributes, attributeTypes),
                   price: Number(r.price),
                   compareAtPrice:
                     r.compareAtPrice !== '' && r.compareAtPrice !== undefined
@@ -473,7 +478,7 @@ export function useSaveProductStudioMutation() {
             compareAtPrice?: number | null;
             stock?: number;
             status?: 'active' | 'inActive';
-            attributes?: Record<string, string>;
+            attributes?: Record<string, string | number | boolean>;
             image?: string;
           }> = [];
           const toCreateList: any[] = [];
@@ -484,7 +489,7 @@ export function useSaveProductStudioMutation() {
             if (row.dbId) {
               toUpdateList.push({
                 variantId: row.dbId,
-                attributes: row.attributes,
+                attributes: coerceAttributesForSave(row.attributes, attributeTypes),
                 price: Number(row.price),
                 compareAtPrice:
                   row.compareAtPrice !== '' && row.compareAtPrice !== undefined
@@ -496,7 +501,7 @@ export function useSaveProductStudioMutation() {
               });
             } else {
               toCreateList.push({
-                attributes: row.attributes,
+                attributes: coerceAttributesForSave(row.attributes, attributeTypes),
                 price: Number(row.price),
                 compareAtPrice:
                   row.compareAtPrice !== '' && row.compareAtPrice !== undefined
@@ -522,8 +527,12 @@ export function useSaveProductStudioMutation() {
         return { productId, title: cleanTitle };
       }
     },
-    onSuccess: (result) => {
+    onSettled: () => {
+      // Earlier editor steps may persist even when a later step fails.
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
+    },
+    onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
       if (result.productId) {
         void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(result.productId) });

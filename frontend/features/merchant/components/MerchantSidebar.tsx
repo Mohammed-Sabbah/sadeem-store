@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ClipboardList, ExternalLink, Home, LayoutGrid, LogOut, Store, Wallet } from 'lucide-react';
+import { ClipboardList, ExternalLink, Home, LayoutGrid, LogOut, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
 
@@ -16,7 +16,6 @@ const LINKS = [
   { title: 'المنتجات والمخزون', href: '/merchant/products', icon: LayoutGrid },
   { title: 'طلبات المتجر', href: '/merchant/orders', icon: ClipboardList },
   { title: 'المحفظة والمستحقات', href: '/merchant/wallet', icon: Wallet },
-  { title: 'بيانات المتجر', href: '/merchant/store', icon: Store },
 ];
 
 interface MerchantSidebarProps { onNavigate?: () => void }

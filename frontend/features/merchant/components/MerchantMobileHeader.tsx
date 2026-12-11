@@ -2,7 +2,9 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { productListHref } from '../utils/productReturn';
 import { Menu } from 'lucide-react';
 import { useMerchantContext } from '../context/MerchantContext';
 
@@ -15,19 +17,24 @@ function getEditorLabel(pathname: string | null) {
 const breadcrumbBase =
   'flex min-w-0 items-center gap-[7px] text-xs font-bold min-[1100px]:text-[0.85rem]';
 
+function ProductBreadcrumb({ label, className }: { label: string; className: string }) {
+  const href = productListHref(useSearchParams().get('returnQuery'));
+  return <nav className={`${breadcrumbBase} ${className}`} aria-label="مسار الصفحة">
+    <Link href={href} className="inline-flex min-h-11 min-w-11 items-center gap-1 text-brand-primary underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-primary">
+      <span>المنتجات والمخزون</span>
+    </Link>
+    <span className="truncate text-brand-muted" aria-hidden="true">‹</span>
+    <span className="truncate" aria-current="page">{label}</span>
+  </nav>;
+}
+
 export default function MerchantMobileHeader() {
   const pathname = usePathname();
   const { store, isDrawerOpen, setIsDrawerOpen, drawerTriggerRef } = useMerchantContext();
   const editorLabel = getEditorLabel(pathname);
 
   const breadcrumb = (className: string) => editorLabel && (
-    <nav className={`${breadcrumbBase} ${className}`} aria-label="مسار الصفحة">
-      <Link href="/merchant/products" className="truncate text-brand-primary no-underline">
-        <span aria-hidden="true">→ </span>المنتجات والمخزون
-      </Link>
-      <span className="truncate text-brand-muted" aria-hidden="true">‹</span>
-      <span className="truncate" aria-current="page">{editorLabel}</span>
-    </nav>
+    <Suspense fallback={<span className="min-h-11" />}><ProductBreadcrumb label={editorLabel} className={className} /></Suspense>
   );
 
   return (

@@ -10,8 +10,10 @@ import { MerchantListToolbar, MerchantTable } from './MerchantListPresentation';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { merchantInventoryService } from '../services/merchantInventory.service';
+import { MERCHANT_INVENTORY_PAGE_SIZE } from '../services/inventory.constants';
 import type { SellerProduct, SellerVariant } from '../services/product.service';
 import { merchantKeys } from '../queries/merchant.keys';
+import { shouldRetryMerchantQuery, useMerchantDashboardQuery } from '../queries/useMerchantQueries';
 import { merchantService } from '../services/merchant.service';
 
 const stockLabels: Record<string, string> = { in_stock: 'متوفر', low_stock: 'مخزون منخفض', out_of_stock: 'نافد' };
@@ -38,7 +40,7 @@ function filters(params: URLSearchParams) {
     };
 }
 function listQuery(f: ReturnType<typeof filters>) {
-    const p = new URLSearchParams({ page: String(f.page), limit: '20', sortBy: f.sortBy, sortOrder: f.sortOrder });
+    const p = new URLSearchParams({ page: String(f.page), limit: String(MERCHANT_INVENTORY_PAGE_SIZE), sortBy: f.sortBy, sortOrder: f.sortOrder });
     for (const key of ['search', 'status', 'approveStatus', 'stockStatus'] as const)
         if (f[key])
             p.set(key, f[key]);
@@ -225,6 +227,14 @@ function InventoryContent() {
     const heading = useRef<HTMLHeadingElement>(null);
     const query = listQuery(f);
     const result = useQuery({ queryKey: merchantKeys.productList(query), queryFn: () => merchantInventoryService.list(query), enabled: !unsupported });
+    const dashboard = useMerchantDashboardQuery();
+    const outQuery = 'stockStatus=out_of_stock&limit=1';
+    const outCount = useQuery({ queryKey: merchantKeys.productList(outQuery), queryFn: () => merchantInventoryService.list(outQuery), staleTime: 30_000, retry: shouldRetryMerchantQuery });
+    function summaryValue(value: number | undefined, loading: boolean, error: boolean) {
+        if (loading) return <span role="status" className="text-xs font-normal text-brand-muted">جارٍ التحميل…</span>;
+        if (error || value === undefined) return <span role="status" className="text-xs font-normal text-brand-muted">تعذر التحميل</span>;
+        return value.toLocaleString('ar');
+    }
     function change(values: Record<string, string>, resetPage = true) {
         if (searchTimer.current) clearTimeout(searchTimer.current);
         setSaved(false);
@@ -260,9 +270,9 @@ function InventoryContent() {
           <Link className={primaryAction} href={editorLink('new')}>+ إضافة منتج</Link>
           </header>
     <dl className="m-0 mb-5 grid grid-cols-3 rounded-xl border border-brand-border bg-brand-surface [&>div+div]:border-s [&>div+div]:border-brand-border max-[700px]:mb-3" aria-label="ملخص المنتجات والمخزون">
-      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">إجمالي المنتجات</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{!hasFilters && result.data ? result.data.count : <span aria-label="غير متاح مع الفلاتر الحالية">—</span>}</dd></div>
-      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">منتجات نافدة</dt><dd className="mt-[5px] text-base font-normal text-brand-muted max-[700px]:mt-0.5"><span aria-label="غير متاح في البيانات الحالية">—</span></dd></div>
-      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">قطع بالمخزون</dt><dd className="mt-[5px] text-base font-normal text-brand-muted max-[700px]:mt-0.5"><span aria-label="غير متاح في البيانات الحالية">—</span></dd></div>
+      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">إجمالي المنتجات</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(dashboard.data?.products.inventory.totalProducts, dashboard.isLoading, dashboard.isError)}</dd></div>
+      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">منتجات نافدة بالكامل</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(outCount.data?.count, outCount.isLoading, outCount.isError)}</dd></div>
+      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">قطع بالمخزون</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(dashboard.data?.products.inventory.totalPhysicalStockUnits, dashboard.isLoading, dashboard.isError)}</dd></div>
     </dl>
     {unsupported ? <section className={boxedState}>
           <h2 className={stateHeading}>تنبيه المتغيرات غير متاح هنا بعد</h2>

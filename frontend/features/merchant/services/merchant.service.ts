@@ -1,6 +1,7 @@
 import { getRequest, postRequest, patchRequest, deleteRequest, getOrThrow, ApiError } from '@/shared/lib/coreApi';
 import { taxonomyService } from '@/features/store/services/taxonomy.service';
 import { getAttributeKey } from '@/shared/lib/attributeUtils';
+import { MERCHANT_INVENTORY_PAGE_SIZE } from './inventory.constants';
 import {
   StoreProfileResponseSchema,
   MerchantDashboardResponseSchema,
@@ -405,7 +406,7 @@ export const merchantService = {
       // When opened from the list, reload the same validated server page.
       const source = new URLSearchParams(listQuery || '');
       const page = Number(source.get('page'));
-      const params = new URLSearchParams({ page: String(Number.isInteger(page) && page > 0 && page <= 1000000 ? page : 1), limit: '20' });
+      const params = new URLSearchParams({ page: String(Number.isInteger(page) && page > 0 && page <= 1000000 ? page : 1), limit: String(MERCHANT_INVENTORY_PAGE_SIZE) });
       const values: Record<string, string[]> = {
         status: ['active', 'inActive'], approveStatus: ['pending', 'approved', 'rejected'],
         stockStatus: ['in_stock', 'low_stock', 'out_of_stock'], sortBy: ['createdAt', 'title', 'price', 'stock'], sortOrder: ['asc', 'desc'],
@@ -509,7 +510,7 @@ export const merchantService = {
   async batchCreateVariants(
     productId: string,
     variants: Array<{
-      attributes: Record<string, string>;
+      attributes: Record<string, string | number | boolean>;
       price: number;
       compareAtPrice?: number | null;
       stock: number;
@@ -530,7 +531,7 @@ export const merchantService = {
       compareAtPrice?: number | null;
       stock?: number;
       status?: 'active' | 'inActive';
-      attributes?: Record<string, string>;
+      attributes?: Record<string, string | number | boolean>;
       image?: string;
     }>
   ): Promise<{ success: boolean; data?: any; message?: string }> {
@@ -560,8 +561,8 @@ export const merchantService = {
       const existingVariants = currentProdRes.data?.variants || [];
       const existingIdSet = new Set(existingVariants.map((ev) => String(ev._id)));
 
-      const toCreate: Array<{ attributes: Record<string, string>; price: number; compareAtPrice?: number | null; stock: number; image?: string }> = [];
-      const toUpdate: Array<{ variantId: string; price?: number; compareAtPrice?: number | null; stock?: number; status?: 'active' | 'inActive'; attributes?: Record<string, string>; image?: string }> = [];
+      const toCreate: Array<{ attributes: Record<string, string | number | boolean>; price: number; compareAtPrice?: number | null; stock: number; image?: string }> = [];
+      const toUpdate: Array<{ variantId: string; price?: number; compareAtPrice?: number | null; stock?: number; status?: 'active' | 'inActive'; attributes?: Record<string, string | number | boolean>; image?: string }> = [];
 
       for (const v of variants) {
         const rawId = v._id || v.id || v.dbId;
@@ -728,7 +729,7 @@ export const merchantService = {
 
   async addCustomVariant(
     productId: string,
-    data: { attributes: Record<string, string>; price: number; stock: number; image?: string }
+    data: { attributes: Record<string, string | number | boolean>; price: number; stock: number; image?: string }
   ): Promise<{ success: boolean; data?: any; message?: string }> {
     return this.batchCreateVariants(productId, [data]);
   },

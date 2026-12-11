@@ -1,6 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Drawer } from '@/components/ui/drawer';
+import { Button } from '@/components/ui/button';
 
 interface ProductGalleryPickerModalProps {
   isOpen: boolean;
@@ -19,23 +21,44 @@ export function ProductGalleryPickerModal({
   onSelectImage,
   onClearImage,
 }: ProductGalleryPickerModalProps) {
-  if (!isOpen) return null;
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = contentRef.current?.closest<HTMLElement>('[role="dialog"]');
+    const buttons = () => Array.from(dialog?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
+    (contentRef.current?.querySelector<HTMLButtonElement>('button') || buttons()[0])?.focus();
+
+    const trapFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const focusable = buttons();
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', trapFocus);
+    return () => {
+      document.removeEventListener('keydown', trapFocus);
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [isOpen]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-brand-border text-right font-almarai">
-        <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
-          <h3 className="text-xs font-black text-brand-dark">اختر صورة لهذا الصنف من المعرض</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-brand-muted hover:text-brand-dark text-xs p-1 cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="space-y-3">
+    <Drawer isOpen={isOpen} onClose={onClose} title="اختر صورة لهذا الصنف من المعرض" size="sm" className="[&_button]:min-h-11 [&_button]:min-w-11" footer={
+      <div className="flex items-center justify-between gap-2">
+        {currentImage ? <Button type="button" variant="danger" onClick={() => { onClearImage(); onClose(); }}>إلغاء تخصيص الصورة</Button> : <span />}
+        <Button type="button" variant="outline" onClick={onClose}>إغلاق</Button>
+      </div>
+    }>
+        <div ref={contentRef} className="space-y-3">
           {images.length === 0 ? (
             <div className="p-4 rounded-xl bg-brand-canvas text-center text-xs text-brand-muted font-bold">
               لا توجد صور مرفوعة في المعرض بعد. أضف صوراً أولاً في قسم صور المنتج.
@@ -46,11 +69,13 @@ export function ProductGalleryPickerModal({
                 <button
                   key={i}
                   type="button"
+                  aria-label={`اختيار الصورة ${new Intl.NumberFormat('ar').format(i + 1)}${currentImage === imgUrl ? '، المختارة حالياً' : ''}`}
+                  aria-pressed={currentImage === imgUrl}
                   onClick={() => {
                     onSelectImage(imgUrl);
                     onClose();
                   }}
-                  className={`relative aspect-square rounded-xl overflow-hidden border-2 cursor-pointer transition-all hover:scale-102 ${
+                  className={`relative aspect-square rounded-xl overflow-hidden border-2 cursor-pointer transition-all hover:scale-102 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary ${
                     currentImage === imgUrl
                       ? 'border-brand-primary ring-2 ring-brand-primary/30'
                       : 'border-brand-border hover:border-brand-primary/60'
@@ -67,31 +92,6 @@ export function ProductGalleryPickerModal({
             </div>
           )}
         </div>
-
-        <div className="flex items-center justify-between pt-3 border-t border-brand-border/60 text-xs font-bold">
-          {currentImage ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClearImage();
-                onClose();
-              }}
-              className="text-red-600 hover:underline cursor-pointer"
-            >
-              إلغاء تخصيص الصورة
-            </button>
-          ) : (
-            <span />
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-xl border border-brand-border bg-brand-canvas text-brand-dark text-xs font-bold hover:bg-brand-canvas-alt transition-colors cursor-pointer"
-          >
-            إغلاق
-          </button>
-        </div>
-      </div>
-    </div>
+    </Drawer>
   );
 }

@@ -51,7 +51,9 @@ export default function MerchantDashboardPage() {
     const activeOrders = storeOrders.filter(
       (o) => !['delivered', 'cancelled'].includes(o.status)
     );
-    const pendingCount = storeOrders.filter((o) => o.status === 'pending').length;
+    const pendingCount = storeOrders.filter((o) =>
+      ['pending', 'preparing', 'ready'].includes(o.status)
+    ).length;
     const inDeliveryCount = storeOrders.filter((o) =>
       ['collecting', 'collected', 'in_delivery'].includes(o.status)
     ).length;

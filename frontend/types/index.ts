@@ -11,7 +11,10 @@ export interface Product {
     city: string;
     verified: boolean;
     id: string;
-
+    storeType?: 'general' | 'restaurant';
+    openingTime?: string | null;
+    closingTime?: string | null;
+    isOpen?: boolean;
   };
   category: string;
   rating?: number;
@@ -42,7 +45,10 @@ export interface Store {
   categories?: Array<{ _id: string; title: string; slug?: string }>;
   createdAt?: string;
   deliveryBadge?: string;
-
+  storeType?: 'general' | 'restaurant';
+  openingTime?: string | null;
+  closingTime?: string | null;
+  isOpen?: boolean;
 }
 
 export interface CartItem {

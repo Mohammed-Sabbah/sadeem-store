@@ -111,13 +111,25 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
 
                   {/* Store Name & Description */}
                   <td className="py-3.5 px-4">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetails(store)}
-                      className="text-sm font-black text-brand-dark hover:text-brand-primary block text-right tracking-tight cursor-pointer transition-colors"
-                    >
-                      {store.name}
-                    </button>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => onViewDetails(store)}
+                        className="text-sm font-black text-brand-dark hover:text-brand-primary block text-right tracking-tight cursor-pointer transition-colors"
+                      >
+                        {store.name}
+                      </button>
+                      {store.storeType === 'restaurant' && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+                          مطعم
+                        </span>
+                      )}
+                    </div>
+                    {store.storeType === 'restaurant' && store.openingTime && store.closingTime && (
+                      <p className="text-[10.5px] font-mono text-amber-800 mt-0.5 m-0" dir="ltr">
+                        {store.openingTime} - {store.closingTime}
+                      </p>
+                    )}
                     {store.description && (
                       <p className="text-[11px] text-brand-muted truncate max-w-xs mt-0.5">
                         {store.description}

@@ -94,6 +94,13 @@ export const authService = {
       },
       store: {
         name: data.storeName.trim(),
+        storeType: data.storeType || 'general',
+        ...(data.storeType === 'restaurant'
+          ? {
+              openingTime: data.openingTime?.trim(),
+              closingTime: data.closingTime?.trim(),
+            }
+          : {}),
         address: {
           region: data.governorate,
           city: data.city,

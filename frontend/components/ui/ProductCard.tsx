@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
+import { isRestaurantOpenNow, isRestaurantStore } from '@/features/store/utils/restaurantHours';
 import {
   IconHeart,
   IconShoppingBag,
@@ -285,7 +286,7 @@ export function ProductCard({
 
         {/* Store / Vendor Row */}
         <p
-          className="m-0 text-[11px] leading-[1.6] text-brand-muted truncate"
+          className="m-0 text-[11px] leading-[1.6] text-brand-muted truncate flex items-center gap-1"
           title={
             product.isAnonymousVendor
               ? 'توريد مباشر عبر سَدِيم'
@@ -297,10 +298,19 @@ export function ProductCard({
               توريد مباشر عبر سَدِيم
             </span>
           ) : (
-            <span>
-              {product.vendor?.name || 'متجر محلي'}
-              {product.vendor?.city ? ` · ${product.vendor.city}` : ''}
-            </span>
+            <>
+              {isRestaurantStore(product.vendor) && (
+                <span
+                  className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isRestaurantOpenNow(product.vendor) ? 'bg-emerald-500' : 'bg-rose-500'
+                  }`}
+                />
+              )}
+              <span className="truncate">
+                {product.vendor?.name || 'متجر محلي'}
+                {product.vendor?.city ? ` · ${product.vendor.city}` : ''}
+              </span>
+            </>
           )}
         </p>
 
@@ -399,6 +409,13 @@ export function ProductCard({
             >
               نفد
             </button>
+          ) : isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor) ? (
+            <Link
+              href={productHref}
+              className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-rose-200 bg-rose-50 text-rose-700 text-[11px] sm:text-xs font-bold no-underline"
+            >
+              مغلق
+            </Link>
           ) : hasOptions ? (
             <Link
               href={productHref}

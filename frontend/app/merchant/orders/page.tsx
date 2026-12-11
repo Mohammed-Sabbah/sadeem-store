@@ -6,6 +6,8 @@ import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder, BackendOrderItem } from '@/features/orders/types/order.types';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+import { useMerchantProfileQuery } from '@/features/merchant/queries/useMerchantQueries';
+import RestaurantOrderActions from '@/features/merchant/components/RestaurantOrderActions';
 
 const formatPrice = (val: number) => {
   return Number.isInteger(val) ? `${val} ₪` : `${val.toFixed(2)} ₪`;
@@ -13,6 +15,8 @@ const formatPrice = (val: number) => {
 
 export default function MerchantOrdersPage() {
   const { user } = useAuth();
+  const { data: storeProfile } = useMerchantProfileQuery();
+  const isRestaurantStore = storeProfile?.storeType === 'restaurant';
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'delivered' | 'cancelled'>('all');
@@ -330,7 +334,6 @@ export default function MerchantOrdersPage() {
       ) : (
         <div className="space-y-3">
           {filteredOrders.map((ord) => {
-            const isPending = ord.status === 'pending';
             const isDelivered = ord.status === 'delivered';
             const isCancelled = ord.status === 'cancelled';
             const activeItemsCount = ord.items.filter((it) => it.status === 'active').length;
@@ -361,13 +364,33 @@ export default function MerchantOrdersPage() {
 
                   {/* Status Badge */}
                   <div>
-                    {isPending && (
+                    {ord.status === 'pending' && (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200">
                         <span className="relative flex h-2 w-2">
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                           <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
                         </span>
-                        <span>قيد التجهيز</span>
+                        <span>{isRestaurantStore ? 'طلب جديد (بانتظار القبول)' : 'قيد التجهيز'}</span>
+                      </span>
+                    )}
+                    {ord.status === 'preparing' && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-50 text-orange-800 border border-orange-200">
+                        <span>قيد التحضير بالمطعم</span>
+                      </span>
+                    )}
+                    {ord.status === 'ready' && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                        <span>جاهز للاستلام من المندوب</span>
+                      </span>
+                    )}
+                    {(ord.status === 'collecting' || ord.status === 'collected') && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                        <span>{ord.status === 'collected' ? 'تم التجميع' : 'قيد التجميع'}</span>
+                      </span>
+                    )}
+                    {ord.status === 'in_delivery' && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                        <span>مع المندوب للتوصيل</span>
                       </span>
                     )}
                     {isDelivered && (
@@ -420,7 +443,7 @@ export default function MerchantOrdersPage() {
                 </div>
 
                 {/* Bottom Footer */}
-                <div className="pt-2 border-t border-brand-border/60 flex items-center justify-between gap-3">
+                <div className="pt-2 border-t border-brand-border/60 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-xs text-brand-muted">المجموع لمتجرك:</span>
                     <span className="text-base font-black text-brand-primary font-mono">
@@ -429,14 +452,44 @@ export default function MerchantOrdersPage() {
                     <span className="text-[10px] text-brand-muted">({activeItemsCount} أصناف نشطة)</span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedOrder(ord)}
-                    className="px-3.5 py-1.5 rounded-lg bg-brand-dark hover:bg-black text-white text-xs font-bold transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
-                  >
-                    <span>معاينة وتجهيز الأصناف</span>
-                    <span>←</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(isRestaurantStore || ord.storeType === 'restaurant') && (
+                      <RestaurantOrderActions
+                        order={ord}
+                        onStatusUpdated={(orderId, nextStatus) => {
+                          setOrders((prev) =>
+                            prev.map((o) =>
+                              o._id === orderId ? { ...o, status: nextStatus } : o
+                            )
+                          );
+                          setSelectedOrder((prev) =>
+                            prev && prev._id === orderId ? { ...prev, status: nextStatus } : prev
+                          );
+                          setActionFeedback({
+                            type: 'success',
+                            message:
+                              nextStatus === 'preparing'
+                                ? 'تم قبول الطلب وبدء التحضير'
+                                : nextStatus === 'ready'
+                                ? 'تم تحديد الطلب كجاهز للاستلام وإنشاء مهمة التوصيل'
+                                : 'تم إلغاء الطلب ورد المبلغ للزبون',
+                          });
+                        }}
+                        onError={(message) =>
+                          setActionFeedback({ type: 'error', message })
+                        }
+                      />
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrder(ord)}
+                      className="px-3.5 py-1.5 rounded-lg bg-brand-dark hover:bg-black text-white text-xs font-bold transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>معاينة وتجهيز الأصناف</span>
+                      <span>←</span>
+                    </button>
+                  </div>
                 </div>
               </article>
             );
@@ -574,7 +627,27 @@ export default function MerchantOrdersPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3 sm:p-4 border-t border-brand-border/60 bg-brand-surface/40 flex items-center justify-end">
+            <div className="p-3 sm:p-4 border-t border-brand-border/60 bg-brand-surface/40 flex flex-wrap items-center justify-between gap-2">
+              {(isRestaurantStore || selectedOrder.storeType === 'restaurant') ? (
+                <RestaurantOrderActions
+                  order={selectedOrder}
+                  onStatusUpdated={(orderId, nextStatus) => {
+                    setOrders((prev) =>
+                      prev.map((o) =>
+                        o._id === orderId ? { ...o, status: nextStatus } : o
+                      )
+                    );
+                    setSelectedOrder((prev) =>
+                      prev && prev._id === orderId ? { ...prev, status: nextStatus } : prev
+                    );
+                  }}
+                  onError={(message) =>
+                    setActionFeedback({ type: 'error', message })
+                  }
+                />
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}

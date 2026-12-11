@@ -45,17 +45,42 @@ export const merchantService = {
   },
 
   /**
-   * تبديل جاهزية المتجر (نشط يستقبل الطلبيات / مغلق مؤقتاً)
+   * تبديل جاهزية المتجر (مفتوح يستقبل الطلبيات / متوقف مؤقتاً) عبر PATCH /api/stores/me
    */
   async toggleStoreStatus(status: 'active' | 'inActive'): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
     try {
-      const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me/status', { status });
+      const isTemporarilyPaused = status === 'inActive';
+      const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me', { isTemporarilyPaused });
       if (res.success && res.data?.store) {
         return { success: true, data: res.data.store };
       }
       return { success: false, message: res.message || 'تعذر تغيير حالة المتجر' };
     } catch (err: any) {
       return { success: false, message: err?.message || 'خطأ أثناء الاتصال بالخادم' };
+    }
+  },
+
+  /**
+   * تحديث بيانات المتجر وساعات عمل المطعم (PATCH /api/stores/me)
+   */
+  async updateStoreProfile(payload: {
+    name?: string;
+    description?: string;
+    openingTime?: string;
+    closingTime?: string;
+    isTemporarilyPaused?: boolean;
+  }): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
+    try {
+      const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me', payload);
+      if (res.success && res.data?.store) {
+        return { success: true, data: res.data.store };
+      }
+      return { success: false, message: res.message || 'تعذر تحديث بيانات المتجر' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'خطأ أثناء الاتصال بالخادم',
+      };
     }
   },
 

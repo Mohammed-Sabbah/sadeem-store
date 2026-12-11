@@ -218,7 +218,7 @@ export function CompleteTaskSheet({
           })}
         </div>
 
-        {/* Verification Code (COLLECTING, HUB_TRANSFER, FINAL_DELIVERY) */}
+        {/* Verification Code (COLLECTING, HUB_TRANSFER, FINAL_DELIVERY, RESTAURANT_DIRECT) */}
         {needsCode && (
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
@@ -236,7 +236,9 @@ export function CompleteTaskSheet({
               className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm font-extrabold tracking-[0.25em] text-center focus:outline-none focus:border-brand-primary"
             />
             <p className="text-[11px] text-stone-500">
-              {needsOrderGroup
+              {task.type === 'RESTAURANT_DIRECT'
+                ? 'اطلب كود التحقق الخاص بطلب المطعم لإتمام التوصيل المباشر.'
+                : needsOrderGroup
                 ? 'اطلب كود التسليم النهائي من الزبون لإتمام التسليم.'
                 : 'اطلب كود الاستلام من مسؤول مركز التجميع (Hub).'}
             </p>

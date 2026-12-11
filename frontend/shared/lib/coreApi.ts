@@ -2,7 +2,7 @@ import type { ServiceResult } from '../types/api.types';
 
 // في المتصفح، الطلبات تكون نسبية ('') لتمر عبر Next.js rewrites
 const BASE_URL = typeof window !== 'undefined' ? '' : (process.env.BACKEND_URL || 'http://localhost:5000');
-const DEFAULT_TIMEOUT_MS = 12000;
+const DEFAULT_TIMEOUT_MS = 30000;
 
 function fallbackMessage(status: number): string {
   if (status === 400) return 'البيانات المُرسلة غير صحيحة';

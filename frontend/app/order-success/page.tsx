@@ -38,6 +38,7 @@ interface StoreLinkItem {
 interface OrderSummaryState {
   orderId: string;
   stage: OrderStage;
+  isRestaurant: boolean;
   isRefunded: boolean;
   customerName: string;
   address: string;
@@ -54,6 +55,8 @@ function resolveGroupStage(orders: BackendOrder[]): OrderStage {
   if (orders.every((o) => o.status === 'cancelled')) return 'cancelled';
   if (orders.every((o) => o.status === 'delivered')) return 'delivered';
   if (orders.some((o) => o.status === 'in_delivery')) return 'in_delivery';
+  if (orders.some((o) => o.status === 'ready')) return 'ready';
+  if (orders.some((o) => o.status === 'preparing')) return 'preparing';
   if (orders.some((o) => o.status === 'collected')) return 'collected';
   if (orders.some((o) => o.status === 'collecting')) return 'collecting';
   return 'pending';
@@ -76,6 +79,18 @@ function getStageStatus(stage: OrderStage): {
         heading: 'طلبك في الطريق إليك',
         subline: 'الشحنة مع المندوب الآن',
         stepIndex: 2,
+      };
+    case 'ready':
+      return {
+        heading: 'طلبك جاهز في المطعم',
+        subline: 'بانتظار استلام المندوب لتوصيله إليك مباشرة',
+        stepIndex: 1,
+      };
+    case 'preparing':
+      return {
+        heading: 'المطعم يحضّر طلبك الآن',
+        subline: 'يتم إعداد وجبتك حالياً وسيتم إشعارك فور جاهزيتها للتوصيل',
+        stepIndex: 1,
       };
     case 'collecting':
     case 'collected':
@@ -136,10 +151,14 @@ function mapOrdersToSummary(
     SITE_BRAND.unifiedDeliveryFeeIls
   );
   const stage = resolveGroupStage(groupOrders);
+  const isRestaurant = groupOrders.some(
+    (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
+  );
 
   return {
     orderId: gid,
     stage,
+    isRestaurant,
     isRefunded: groupOrders.every((o) => o.paymentStatus === 'refunded') || stage === 'cancelled',
     customerName: fallbackName || 'عميلنا الكريم',
     address: first.deliveryAddress || SITE_BRAND.defaultRegionLabel,
@@ -324,7 +343,7 @@ function OrderSuccessContent() {
     `مرحباً ${SITE_BRAND.name}، بخصوص طلبي #${cleanDisplayId}`
   )}`;
 
-  const steps = ['تم التأكيد', 'التجهيز والتجميع', 'التوصيل'];
+  const steps = ['تم التأكيد', summary.isRestaurant ? 'التحضير بالمطعم' : 'التجهيز والتجميع', 'التوصيل'];
 
   return (
     <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] py-6 sm:py-10 pb-24 px-3.5 min-[801px]:px-6 print:bg-white print:py-0">

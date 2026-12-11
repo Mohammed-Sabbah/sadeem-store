@@ -38,6 +38,7 @@ type BackendParcelStage = BackendOrder['status'];
 interface TrackingData {
   orderId: string;
   stage: BackendParcelStage;
+  isRestaurant: boolean;
   createdAt: string;
   deliveredAt?: string | null;
   customerName: string;
@@ -53,6 +54,8 @@ function resolveGroupStage(orders: BackendOrder[]): BackendParcelStage {
   if (orders.every((o) => o.status === 'cancelled')) return 'cancelled';
   if (orders.every((o) => o.status === 'delivered')) return 'delivered';
   if (orders.some((o) => o.status === 'in_delivery')) return 'in_delivery';
+  if (orders.some((o) => o.status === 'ready')) return 'ready';
+  if (orders.some((o) => o.status === 'preparing')) return 'preparing';
   if (orders.some((o) => o.status === 'collected')) return 'collected';
   if (orders.some((o) => o.status === 'collecting')) return 'collecting';
   return 'pending';
@@ -70,14 +73,28 @@ function getStageMeta(stage: BackendParcelStage): {
         stepIndex: 3,
         progressPct: 100,
         badgeText: 'تم التسليم',
-        headline: 'تم تسليم الشحنة بنجاح',
+        headline: 'تم تسليم الطلب بنجاح',
       };
     case 'in_delivery':
       return {
         stepIndex: 2,
         progressPct: 75,
         badgeText: 'في الطريق إليك',
-        headline: 'الشحنة مع المندوب الآن',
+        headline: 'الطلب مع المندوب الآن',
+      };
+    case 'ready':
+      return {
+        stepIndex: 1,
+        progressPct: 60,
+        badgeText: 'جاهز للاستلام',
+        headline: 'الطلب جاهز في المطعم وبانتظار استلام المندوب',
+      };
+    case 'preparing':
+      return {
+        stepIndex: 1,
+        progressPct: 45,
+        badgeText: 'قيد التحضير',
+        headline: 'يقوم المطعم بتحضير وجبتك الآن',
       };
     case 'collected':
     case 'collecting':
@@ -98,8 +115,8 @@ function getStageMeta(stage: BackendParcelStage): {
       return {
         stepIndex: 0,
         progressPct: 25,
-        badgeText: 'قيد التجهيز',
-        headline: 'تم تأكيد الطلب وجارٍ تجهيزه',
+        badgeText: 'بانتظار التأكيد',
+        headline: 'تم استلام الطلب وجارٍ تجهيزه',
       };
   }
 }
@@ -133,9 +150,14 @@ function buildTrackingData(
     SITE_BRAND.unifiedDeliveryFeeIls
   );
 
+  const isRestaurant = groupOrders.some(
+    (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
+  );
+
   return {
     orderId: gid,
     stage: resolveGroupStage(groupOrders),
+    isRestaurant,
     createdAt: first.createdAt,
     deliveredAt: groupOrders.find((o) => o.deliveredAt)?.deliveredAt,
     customerName: fallbackUserName || 'عميلنا الكريم',
@@ -321,7 +343,7 @@ function TrackingContent() {
 
   const steps = [
     { key: 'confirmed', label: 'تم التأكيد' },
-    { key: 'collecting', label: 'تجميع الشحنة' },
+    { key: 'collecting', label: tracking.isRestaurant ? 'التحضير بالمطعم' : 'تجميع الشحنة' },
     { key: 'delivery', label: 'مع المندوب' },
     { key: 'delivered', label: 'تم التسليم' },
   ];

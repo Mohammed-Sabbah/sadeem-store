@@ -534,7 +534,10 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
                     usedAt: null,
                 });
                 rawVerificationCodes.push({ code });
-            } else if (taskLegs[0].type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+            } else if ([
+                DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+                DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
+            ].includes(taskLegs[0].type)) {
                 const orderGroupIds = [...new Set(
                     taskLegs.map(({ orderGroupId }) => orderGroupId.toString())
                 )];
@@ -1326,7 +1329,10 @@ function serializeAdminTask(task) {
         throw error("Stored verification code cannot be retrieved for this task", 409);
     }
 
-    if (taskData.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY) {
+    if ([
+        DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+        DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
+    ].includes(taskData.type)) {
         if (availableCodes.length) {
             taskData.verificationCodes = availableCodes.map((record) => ({
                 orderGroupId: record.orderGroupId.toString(),

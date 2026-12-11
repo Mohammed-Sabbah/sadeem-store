@@ -80,6 +80,11 @@ test('COLLECTING, HUB_TRANSFER, and FINAL_DELIVERY verification rules match back
   assert.equal(requiresVerificationCode(finalTask), true);
   assert.equal(requiresOrderGroupIdForCompletion(finalTask), true);
   assert.equal(canReportUnavailableItem(finalTask), false);
+
+  const restaurantTask = makeTask({ type: 'RESTAURANT_DIRECT', status: 'inprogress' });
+  assert.equal(requiresVerificationCode(restaurantTask), true);
+  assert.equal(requiresOrderGroupIdForCompletion(restaurantTask), true);
+  assert.equal(canReportUnavailableItem(restaurantTask), false);
 });
 
 test('canStartTask is true only when task status is assigned', () => {

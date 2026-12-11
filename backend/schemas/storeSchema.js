@@ -207,7 +207,15 @@ const storeAddressUpdateValidators = createAddressesValidator(
 
 const validateUpdateMyStore = [
     body().custom((value) => {
-        const allowedFields = ['name', 'logo', 'description', 'address', 'openingTime', 'closingTime'];
+        const allowedFields = [
+            'name',
+            'logo',
+            'description',
+            'address',
+            'openingTime',
+            'closingTime',
+            'isTemporarilyPaused',
+        ];
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Store data must be an object');
         }
@@ -266,6 +274,10 @@ const validateUpdateMyStore = [
         .trim()
         .custom(isValidTimeFormat)
         .withMessage('Closing time must be in HH:mm 24-hour format'),
+    body('isTemporarilyPaused')
+        .optional()
+        .isBoolean({ strict: true })
+        .withMessage('isTemporarilyPaused must be a boolean'),
     body('address').optional().custom((address) => {
         const allowedFields = ['region', 'city', 'detailedAddress', 'coordinates', 'isDefault'];
         if (!address || typeof address !== 'object' || Array.isArray(address) ||

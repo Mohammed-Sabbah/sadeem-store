@@ -93,6 +93,9 @@ export const merchantJoinSchema = z
       .string()
       .trim()
       .min(2, 'يرجى إدخال الاسم التجاري لمتجرك'),
+    storeType: z.enum(['general', 'restaurant']),
+    openingTime: z.string().trim().optional(),
+    closingTime: z.string().trim().optional(),
 
     category: z
       .string()
@@ -130,7 +133,38 @@ export const merchantJoinSchema = z
       message: 'الموقع المحدد على الخريطة لا يتطابق مع المحافظة المختارة',
       path: ['lat'],
     }
-  );
+  )
+  .superRefine((data, ctx) => {
+    if (data.storeType !== 'restaurant') return;
+    const hhmmRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
+    if (!data.openingTime || !hhmmRegex.test(data.openingTime)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'يرجى تحديد وقت فتح المطعم بصيغة HH:mm (مثال 09:00)',
+        path: ['openingTime'],
+      });
+    }
+    if (!data.closingTime || !hhmmRegex.test(data.closingTime)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'يرجى تحديد وقت إغلاق المطعم بصيغة HH:mm (مثال 23:00)',
+        path: ['closingTime'],
+      });
+    }
+    if (
+      data.openingTime &&
+      data.closingTime &&
+      hhmmRegex.test(data.openingTime) &&
+      hhmmRegex.test(data.closingTime) &&
+      data.openingTime === data.closingTime
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'وقت الإغلاق يجب أن يختلف عن وقت الفتح',
+        path: ['closingTime'],
+      });
+    }
+  });
 
 export type MerchantJoinFormValues = z.infer<typeof merchantJoinSchema>;
 

@@ -1,7 +1,11 @@
 'use client';
 
 import React from 'react';
-import type { AdminStoreTab, AdminStoreMetrics } from '../utils/storeFilters';
+import type {
+  AdminStoreTab,
+  AdminStoreTypeFilter,
+  AdminStoreMetrics,
+} from '../utils/storeFilters';
 
 interface AdminStoreFilterBarProps {
   searchQuery: string;
@@ -10,6 +14,8 @@ interface AdminStoreFilterBarProps {
   onTabChange: (tab: AdminStoreTab) => void;
   selectedCity: string;
   onCityChange: (city: string) => void;
+  selectedStoreType?: AdminStoreTypeFilter;
+  onStoreTypeChange?: (storeType: AdminStoreTypeFilter) => void;
   metrics: AdminStoreMetrics;
   filteredCount: number;
 }
@@ -30,6 +36,8 @@ export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
   onTabChange,
   selectedCity,
   onCityChange,
+  selectedStoreType = 'all',
+  onStoreTypeChange,
   metrics,
   filteredCount,
 }) => {
@@ -67,7 +75,7 @@ export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
         </div>
 
         {/* City Filter Select */}
-        <div className="sm:w-48 shrink-0">
+        <div className="sm:w-44 shrink-0">
           <select
             value={selectedCity}
             onChange={(e) => onCityChange(e.target.value)}
@@ -80,6 +88,21 @@ export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
             ))}
           </select>
         </div>
+
+        {/* Store Type Filter Select */}
+        {onStoreTypeChange && (
+          <div className="sm:w-36 shrink-0">
+            <select
+              value={selectedStoreType}
+              onChange={(e) => onStoreTypeChange(e.target.value as AdminStoreTypeFilter)}
+              className="w-full h-10 px-3 text-xs font-bold rounded-xl border border-brand-border bg-brand-card text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary cursor-pointer transition-all"
+            >
+              <option value="all">كل الأنشطة</option>
+              <option value="general">متاجر عامة</option>
+              <option value="restaurant">مطاعم</option>
+            </select>
+          </div>
+        )}
 
         {/* Count Tag */}
         <div className="text-[11px] font-bold text-brand-muted self-center sm:self-auto shrink-0">

@@ -99,6 +99,10 @@ const storeSchema = new mongoose.Schema(
             enum: APPROVE_STATUS_VALUES,
             default: APPROVE_STATUS.PENDING,
         },
+        isTemporarilyPaused: {
+            type: Boolean,
+            default: false,
+        },
         isDeleted: {
             type: Boolean,
             default: false,

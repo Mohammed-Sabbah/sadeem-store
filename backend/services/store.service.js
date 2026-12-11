@@ -4,7 +4,15 @@ const createError = require('../utils/error');
 const { getStoreType, isValidTimeFormat } = require('../utils/storeHours');
 
 async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
-    const editableFields = ['name', 'logo', 'description', 'address', 'openingTime', 'closingTime'];
+    const editableFields = [
+        'name',
+        'logo',
+        'description',
+        'address',
+        'openingTime',
+        'closingTime',
+        'isTemporarilyPaused',
+    ];
     const storeUpdates = Object.fromEntries(
         editableFields
             .filter((field) => updates[field] !== undefined)

@@ -18,7 +18,11 @@ function formatMoney(n: number) {
 function statusBadge(status: BackendOrder['status']) {
   switch (status) {
     case 'pending':
-      return { text: 'بانتظار التجميع', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+      return { text: 'قيد الانتظار', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+    case 'preparing':
+      return { text: 'قيد التحضير بالمطعم', cls: 'bg-orange-50 text-orange-800 border-orange-200' };
+    case 'ready':
+      return { text: 'جاهز بالمطعم', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
     case 'collecting':
       return { text: 'قيد التجميع', cls: 'bg-brand-primary-soft text-brand-primary border-brand-primary-border' };
     case 'collected':
@@ -33,23 +37,42 @@ function statusBadge(status: BackendOrder['status']) {
   }
 }
 
+function getAdminTaskTypeLabel(type: AdminDeliveryTask['type']): string {
+  switch (type) {
+    case 'RESTAURANT_DIRECT':
+      return 'توصيل مطعم مباشر';
+    case 'LOCAL_DELIVERY':
+      return 'توصيل محلي مباشر';
+    case 'COLLECTING':
+      return 'مهمة تجميع من المتاجر';
+    case 'HUB_TRANSFER':
+      return 'نقل بين المراكز';
+    case 'FINAL_DELIVERY':
+      return 'مهمة توصيل نهائي للزبون';
+    default:
+      return 'مهمة توصيل';
+  }
+}
+
 export default function AdminOrdersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const [viewTab, setViewTab] = useState<'orders' | 'tasks'>('orders');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'collected' | 'in_delivery' | 'delivered' | 'cancelled'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'preparing' | 'ready' | 'collected' | 'in_delivery' | 'delivered' | 'cancelled'
+  >('all');
   const [search, setSearch] = useState('');
 
   // Assign driver modal state
   const [assignModal, setAssignModal] = useState<{
-    kind: 'collecting' | 'final';
+    kind: 'collecting' | 'final' | 'restaurant' | 'task';
     orderGroupId: string;
     orderIds: string[];
+    taskId?: string;
     defaultLocation: string;
   } | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState('');
-  const [driverWage, setDriverWage] = useState('8');
   const [taskLocation, setTaskLocation] = useState('');
   const [confirmCancelGroupId, setConfirmCancelGroupId] = useState<string | null>(null);
 
@@ -94,21 +117,50 @@ export default function AdminOrdersPage() {
           groupOrders.some((o) => o.status === 'collected') &&
           groupOrders.every((o) => o.status === 'collected' || o.status === 'cancelled');
         const hasPending = groupOrders.some((o) => o.status === 'pending');
+        const hasPreparing = groupOrders.some((o) => o.status === 'preparing');
+        const hasReady = groupOrders.some((o) => o.status === 'ready');
+        const isRestaurant = groupOrders.some(
+          (o) =>
+            o.storeType === 'restaurant' ||
+            (typeof o.storeId === 'object' && o.storeId?.storeType === 'restaurant')
+        );
 
         let displayStatus: BackendOrder['status'] = first.status;
         if (allCancelled) displayStatus = 'cancelled';
         else if (allDelivered) displayStatus = 'delivered';
         else if (groupOrders.some((o) => o.status === 'in_delivery')) displayStatus = 'in_delivery';
+        else if (hasReady) displayStatus = 'ready';
+        else if (hasPreparing) displayStatus = 'preparing';
         else if (allCollected) displayStatus = 'collected';
         else if (groupOrders.some((o) => o.status === 'collecting')) displayStatus = 'collecting';
         else if (hasPending) displayStatus = 'pending';
 
         const subtotal = groupOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+        const groupOrderIdSet = new Set(groupOrders.map((o) => o._id));
+        const pendingTaskForGroup = tasks.find(
+          (t) =>
+            t.status === 'pending' &&
+            ((Array.isArray(t.items) &&
+              t.items.some((it) => {
+                const id = typeof it.orderId === 'object' ? it.orderId?._id : it.orderId;
+                return Boolean(id && groupOrderIdSet.has(id));
+              })) ||
+              (Array.isArray(t.orderIds) &&
+                t.orderIds.some((oid) => {
+                  const id = typeof oid === 'object' ? oid?._id : oid;
+                  return Boolean(id && groupOrderIdSet.has(id));
+                })))
+        );
 
         return {
           groupId,
           orders: groupOrders,
-          pendingOrderIds: groupOrders.filter((o) => o.status === 'pending').map((o) => o._id),
+          isRestaurant,
+          pendingTaskId: pendingTaskForGroup?._id,
+          pendingOrderIds: isRestaurant
+            ? groupOrders.filter((o) => o.status === 'ready').map((o) => o._id)
+            : groupOrders.filter((o) => o.status === 'pending').map((o) => o._id),
+          collectedOrderIds: groupOrders.filter((o) => o.status === 'collected').map((o) => o._id),
           customerName: first.userId?.name || 'عميل',
           phone: first.deliveryPhone || first.userId?.phoneNumber || '',
           address: first.deliveryAddress || '',
@@ -133,7 +185,7 @@ export default function AdminOrdersPage() {
         }
         return true;
       });
-  }, [orders, statusFilter, search]);
+  }, [orders, tasks, statusFilter, search]);
 
   const invalidateOrderData = () => {
     void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.orders });
@@ -143,25 +195,31 @@ export default function AdminOrdersPage() {
   const assignMutation = useMutation({
     mutationFn: async () => {
       if (!assignModal) throw new Error('لا توجد بيانات مهمة');
-      const amt = Number(driverWage);
       if (!selectedDriverId) throw new Error('اختر مندوب التوصيل أولاً');
-      if (!Number.isFinite(amt) || amt < 0) throw new Error('أجرة المندوب غير صالحة');
-      if (!taskLocation.trim()) throw new Error('اكتب موقع الاستلام أو التسليم');
 
-      if (assignModal.kind === 'collecting') {
-        return adminService.createCollectingTask({
-          orderIds: assignModal.orderIds,
-          driverId: selectedDriverId,
-          amount: amt,
-          deliveryLocation: taskLocation.trim(),
-        });
+      if (assignModal.taskId) {
+        return adminService.assignDeliveryTask(assignModal.taskId, selectedDriverId);
       }
-      return adminService.createFinalDeliveryTask({
-        orderGroupId: assignModal.orderGroupId,
-        driverId: selectedDriverId,
-        amount: amt,
-        pickupLocation: taskLocation.trim(),
-      });
+
+      const targetOrderIds = assignModal.orderIds;
+      if (!targetOrderIds.length) {
+        throw new Error('لا توجد طلبات مؤهلة لإنشاء مهمة توصيل');
+      }
+
+      const created = await adminService.createDeliveryTasks(targetOrderIds);
+      if (!created.success) {
+        return { success: false, message: created.message };
+      }
+
+      const pendingTask = created.data?.tasks?.find((t) => t.status === 'pending');
+      if (pendingTask) {
+        return adminService.assignDeliveryTask(pendingTask._id, selectedDriverId);
+      }
+
+      return {
+        success: false,
+        message: 'تم إنشاء المهمة ولكن تعذر إيجاد مهمة معلّقة لإسنادها تلقائياً — راجع تبويب مهام التوصيل',
+      };
     },
     onSuccess: (res) => {
       if (res.success) {
@@ -203,25 +261,41 @@ export default function AdminOrdersPage() {
   });
 
   const openAssignModal = (
-    kind: 'collecting' | 'final',
+    kind: 'collecting' | 'final' | 'restaurant',
     group: (typeof orderGroups)[number]
   ) => {
     setAssignModal({
       kind,
       orderGroupId: group.groupId,
-      orderIds: group.pendingOrderIds,
+      orderIds:
+        kind === 'final' ? group.collectedOrderIds : group.pendingOrderIds,
+      taskId: group.pendingTaskId,
       defaultLocation:
         kind === 'collecting'
           ? 'نقطة التجميع الرئيسية — الوسطى'
           : group.stores.join('، ') || 'المتجر',
     });
     setSelectedDriverId(activeDrivers[0]?._id || '');
-    setDriverWage('8');
     setTaskLocation(
       kind === 'collecting'
         ? 'نقطة التجميع الرئيسية — الوسطى'
         : group.stores.join('، ') || 'المتجر'
     );
+  };
+
+  const openTaskAssignModal = (task: AdminDeliveryTask) => {
+    setAssignModal({
+      kind: 'task',
+      orderGroupId:
+        typeof task.orderGroupId === 'object'
+          ? task.orderGroupId?._id || ''
+          : task.orderGroupId || task._id,
+      orderIds: [],
+      taskId: task._id,
+      defaultLocation: task.deliveryLocation || task.pickupLocations?.[0] || '',
+    });
+    setSelectedDriverId(activeDrivers[0]?._id || '');
+    setTaskLocation(task.deliveryLocation || task.pickupLocations?.[0] || '');
   };
 
   return (
@@ -271,8 +345,10 @@ export default function AdminOrdersPage() {
               {(
                 [
                   { id: 'all', label: 'الكل' },
-                  { id: 'pending', label: 'بانتظار التجميع' },
-                  { id: 'collected', label: 'جاهز للتوصيل' },
+                  { id: 'pending', label: 'قيد الانتظار' },
+                  { id: 'preparing', label: 'قيد التحضير' },
+                  { id: 'ready', label: 'جاهز بالمطعم' },
+                  { id: 'collected', label: 'تم التجميع' },
                   { id: 'in_delivery', label: 'مع المندوب' },
                   { id: 'delivered', label: 'مكتمل' },
                   { id: 'cancelled', label: 'ملغى' },
@@ -325,6 +401,11 @@ export default function AdminOrdersPage() {
                         <span className="font-mono text-sm font-black text-brand-dark" dir="ltr">
                           #{group.groupId.slice(-8).toUpperCase()}
                         </span>
+                        {group.isRestaurant && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                            مطعم مباشر
+                          </span>
+                        )}
                         <span
                           className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}
                         >
@@ -364,15 +445,25 @@ export default function AdminOrdersPage() {
                         {formatMoney(group.subtotal)}
                       </strong>
 
-                      {group.pendingOrderIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => openAssignModal('collecting', group)}
-                          className="h-9 px-3.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer transition-colors"
-                        >
-                          تكليف مندوب تجميع
-                        </button>
-                      )}
+                      {group.isRestaurant
+                        ? (group.pendingTaskId || group.status === 'ready') && (
+                            <button
+                              type="button"
+                              onClick={() => openAssignModal('restaurant', group)}
+                              className="h-9 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              إسناد مندوب للتوصيل
+                            </button>
+                          )
+                        : group.pendingOrderIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => openAssignModal('collecting', group)}
+                              className="h-9 px-3.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              تكليف مندوب تجميع
+                            </button>
+                          )}
 
                       {group.canAssignFinal && (
                         <button
@@ -448,17 +539,25 @@ export default function AdminOrdersPage() {
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-black text-brand-dark">
-                          {task.type === 'collection' ? 'مهمة تجميع من المتاجر' : 'مهمة توصيل نهائي للزبون'}
+                          {getAdminTaskTypeLabel(task.type)}
                         </span>
                         {task.status === 'completed' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust-border">
                             <IconCheck size={11} aria-hidden="true" />
                             <span>منجزة</span>
                           </span>
-                        ) : task.status === 'cancelled' ? (
+                        ) : task.status === 'cancelled' || task.status === 'failed' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">
                             <IconX size={11} aria-hidden="true" />
-                            <span>ملغاة</span>
+                            <span>{task.status === 'failed' ? 'فاشلة' : 'ملغاة'}</span>
+                          </span>
+                        ) : task.status === 'pending' ? (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">
+                            بانتظار إسناد مندوب
+                          </span>
+                        ) : task.status === 'assigned' ? (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                            مسندة للمندوب
                           </span>
                         ) : (
                           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
@@ -469,27 +568,40 @@ export default function AdminOrdersPage() {
                       <p className="text-xs text-brand-muted m-0">
                         المندوب: <strong className="text-brand-dark">{driverName}</strong>
                         {driverPhone ? ` · ${driverPhone}` : ''} · الأجرة:{' '}
-                        <strong className="text-brand-dark tabular-nums">{formatMoney(task.driverPayment)}</strong>
+                        <strong className="text-brand-dark tabular-nums">
+                          {formatMoney(Number(task.driverEarning ?? task.driverPayment ?? 0))}
+                        </strong>
                       </p>
                       {(task.deliveryLocation || task.pickupLocations?.[0]) && (
                         <p className="text-[11px] text-brand-muted m-0">
-                          {task.type === 'collection'
-                            ? `الوجهة: ${task.deliveryLocation}`
+                          {task.type === 'COLLECTING'
+                            ? `الوجهة: ${task.deliveryLocation || ''}`
                             : `الاستلام: ${task.pickupLocations?.[0] || ''} → ${task.deliveryLocation || ''}`}
                         </p>
                       )}
                     </div>
 
-                    {task.status === 'inprogress' && (
-                      <button
-                        type="button"
-                        disabled={cancelTaskMutation.isPending}
-                        onClick={() => cancelTaskMutation.mutate(task._id)}
-                        className="h-9 px-3.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold cursor-pointer self-start sm:self-auto"
-                      >
-                        إلغاء المهمة
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                      {task.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => openTaskAssignModal(task)}
+                          className="h-9 px-3.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer"
+                        >
+                          إسناد لمندوب
+                        </button>
+                      )}
+                      {['pending', 'assigned', 'inprogress'].includes(task.status) && (
+                        <button
+                          type="button"
+                          disabled={cancelTaskMutation.isPending}
+                          onClick={() => cancelTaskMutation.mutate(task._id)}
+                          className="h-9 px-3.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold cursor-pointer"
+                        >
+                          إلغاء المهمة
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -505,6 +617,8 @@ export default function AdminOrdersPage() {
         title={
           assignModal?.kind === 'collecting'
             ? 'تكليف مندوب لتجميع الطلب'
+            : assignModal?.kind === 'restaurant' || assignModal?.kind === 'task'
+            ? 'إسناد مهمة التوصيل إلى مندوب'
             : 'تكليف مندوب بالتوصيل النهائي للزبون'
         }
         size="md"
@@ -544,35 +658,15 @@ export default function AdminOrdersPage() {
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="assign-wage" className="block font-bold text-brand-dark">
-                  أجرة المندوب عن هذه المهمة (₪)
-                </label>
-                <input
-                  id="assign-wage"
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={driverWage}
-                  onChange={(e) => setDriverWage(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-brand-border bg-white text-xs font-bold text-brand-dark"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="assign-loc" className="block font-bold text-brand-dark">
-                  {assignModal?.kind === 'collecting'
-                    ? 'نقطة تسليم التجميع'
-                    : 'مكان الاستلام للتوصيل النهائي'}
-                </label>
-                <input
-                  id="assign-loc"
-                  type="text"
-                  value={taskLocation}
-                  onChange={(e) => setTaskLocation(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-brand-border bg-white text-xs text-brand-dark"
-                />
-              </div>
+              {taskLocation && (
+                <div className="p-3 rounded-xl bg-brand-surface border border-brand-border text-brand-muted">
+                  <strong className="text-brand-dark block mb-0.5">نطاق التوصيل:</strong>
+                  <span>{taskLocation}</span>
+                </div>
+              )}
+              <p className="text-[11px] text-brand-muted m-0">
+                يتم احتساب أجرة المندوب تلقائياً وفق خطة التوصيل وإعدادات العمولات في الخادم.
+              </p>
             </>
           )}
         </div>

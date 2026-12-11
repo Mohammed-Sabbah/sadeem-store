@@ -41,6 +41,10 @@ function getCurrentLocalMinutes(now = new Date()) {
 }
 
 function isStoreOpenNow(store, now = new Date()) {
+    if (store?.isTemporarilyPaused) {
+        return false;
+    }
+
     if (!isRestaurantStore(store)) {
         return true;
     }
@@ -61,6 +65,9 @@ function isStoreOpenNow(store, now = new Date()) {
 }
 
 function assertStoreIsOpen(store, now = new Date()) {
+    if (store?.isTemporarilyPaused) {
+        throw createError('Store is temporarily paused', 409);
+    }
     if (isRestaurantStore(store) && !isStoreOpenNow(store, now)) {
         throw createError('Restaurant is currently closed', 409);
     }

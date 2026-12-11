@@ -115,7 +115,7 @@ async function getPublicStore(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus storeType openingTime closingTime ownerId')
+            .select('name logo description address status approveStatus storeType openingTime closingTime isTemporarilyPaused ownerId')
             .populate({
                 path: 'ownerId',
                 select: '_id status isDeleted',
@@ -334,7 +334,7 @@ async function getPublicStores(req, res, next) {
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus storeType openingTime closingTime ownerId')
+            .select('name logo description address status approveStatus storeType openingTime closingTime isTemporarilyPaused ownerId')
             .populate({
                 path: 'ownerId',
                 select: '_id status isDeleted',

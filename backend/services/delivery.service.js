@@ -4,7 +4,14 @@ const Region = require("../models/Region");
 const DeliveryTask = require("../models/delivery.model");
 const Transaction = require("../models/Transaction.model");
 const { calculateDistance, getFarthestPoint, normalizePoint } = require("./gps.service");
-const { RATE_PER_KM, RESTAURANT_RATE_PER_KM, STORE_FEE } = require("../constants/delivery");
+const {
+    RATE_PER_KM,
+    RESTAURANT_RATE_PER_KM,
+    MIN_FEE,
+    MAX_FEE,
+    MAX_RESTAURANT_DISTANCE_KM,
+    STORE_FEE,
+} = require("../constants/delivery");
 const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
 const { createTransaction } = require("./transaction.service");
@@ -79,7 +86,11 @@ const calculateDeliveryFee = async (storesOrders, address) => {
             throw error("RESTAURANT_RATE_PER_KM is invalid", 500);
         }
         const distanceKm = calculateDistance(restaurantPoint, customerPoint);
-        return roundMoney(distanceKm * RESTAURANT_RATE_PER_KM);
+        if (Number.isFinite(MAX_RESTAURANT_DISTANCE_KM) && distanceKm > MAX_RESTAURANT_DISTANCE_KM) {
+            throw error("Delivery address is outside the restaurant's delivery range", 400);
+        }
+        const computed = roundMoney(distanceKm * RESTAURANT_RATE_PER_KM);
+        return Math.max(MIN_FEE, Math.min(MAX_FEE, computed));
     }
 
     // divide store orders by region
@@ -126,7 +137,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         regions.reduce((total, region) => total + region.deliveryFee, 0)
     );
 
-    return totalFee;
+    return Math.max(MIN_FEE, Math.min(MAX_FEE, totalFee));
 };
 
 const lockDriverPayouts = async (driverId, session) => {

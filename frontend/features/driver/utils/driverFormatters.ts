@@ -147,6 +147,12 @@ export function getTaskTypeMeta(type: DeliveryLegType): {
         shortLabel: 'نهائي',
         badgeClass: 'bg-brand-trust-soft text-brand-trust border-brand-trust-border',
       };
+    case 'RESTAURANT_DIRECT':
+      return {
+        label: 'توصيل مطعم مباشر',
+        shortLabel: 'مطعم مباشر',
+        badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+      };
   }
 }
 
@@ -255,14 +261,19 @@ export function requiresVerificationCode(task: DriverDeliveryTask): boolean {
   return (
     task.type === 'COLLECTING' ||
     task.type === 'HUB_TRANSFER' ||
-    task.type === 'FINAL_DELIVERY'
+    task.type === 'FINAL_DELIVERY' ||
+    task.type === 'RESTAURANT_DIRECT'
   );
 }
 
 export function requiresOrderGroupIdForCompletion(
   task: DriverDeliveryTask
 ): boolean {
-  return task.type === 'LOCAL_DELIVERY' || task.type === 'FINAL_DELIVERY';
+  return (
+    task.type === 'LOCAL_DELIVERY' ||
+    task.type === 'FINAL_DELIVERY' ||
+    task.type === 'RESTAURANT_DIRECT'
+  );
 }
 
 export function getPendingTaskItems(

@@ -27,6 +27,16 @@ export function resolveCategoryImage(title: string, slug?: string, explicitImage
   if (text.includes('شاحن') || text.includes('الكترون') || text.includes('إلكترون') || text.includes('تقن') || text.includes('باور')) {
     return '/images/seed/powerbank.webp';
   }
+  if (
+    text.includes('وجبات') ||
+    text.includes('مطاعم') ||
+    text.includes('مطعم') ||
+    text.includes('سريع') ||
+    text.includes('restaurant') ||
+    text.includes('meal')
+  ) {
+    return '/images/meals/shawarma.jpg';
+  }
   if (text.includes('مؤونة') || text.includes('زيت') || text.includes('غذاء') || text.includes('طعام') || text.includes('بلدي') || text.includes('تمور') || text.includes('food')) {
     return '/images/seed/olive-oil.png';
   }

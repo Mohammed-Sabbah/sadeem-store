@@ -5,13 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCart } from '@/context/CartContext';
+import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { cartOptions } from '@/features/cart/cart.types';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { HybridAddressPicker, type AddressFormData } from '@/features/checkout/components/HybridAddressPicker';
 import { orderService } from '@/features/orders/services/order.service';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import { walletService } from '@/features/wallet/services/wallet.service';
@@ -22,7 +22,6 @@ import {
 } from '@/shared/lib/geolocation';
 import {
   IconAlertTriangle,
-  IconCheck,
   IconChevronDown,
   IconChevronLeft,
   IconMapPin,
@@ -35,28 +34,23 @@ import {
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
 
-interface SavedAddress {
-  id: string;
-  tag: string;
-  recipientName: string;
-  phone: string;
-  governorateId: string;
-  governorateName: string;
-  cityId: string;
-  city: string;
-  details: string;
-  coordinates?: { lat: number; lng: number };
-  isGpsVerified?: boolean;
-  isDefault?: boolean;
-}
-
 const DELIVERY_PHONE_REGEX = /^\+?[0-9\s()-]{8,20}$/;
 
 export default function CheckoutPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const orderIdempRef = useRef<{ signature: string; key: string } | null>(null);
-  const { items, subtotal, deliveryFee, revision, canCheckout, status, error: cartError, refreshCart } = useCart();
+  const submitLockRef = useRef(false);
+  const { items, subtotal, revision, canCheckout, status, error: cartError, refreshCart } = useCart();
+  const {
+    savedAddresses,
+    selectedAddress: activeSelectedAddress,
+    deliveryFee: dynamicDeliveryFee,
+    isCalculatingFee,
+    feeCalcError,
+    retryFeeCalculation,
+    openAddressModal,
+  } = useDeliveryAddress();
   const { user, isAuthenticated, isLoading, updateUser } = useAuth();
 
   // Route guard: Must be authenticated to checkout
@@ -66,100 +60,20 @@ export default function CheckoutPage() {
     }
   }, [isLoading, isAuthenticated, router]);
 
-  // Derive user addresses cleanly without synchronous setState in useEffect
-  const userAddresses = useMemo<SavedAddress[]>(() => {
-    if (!user) return [];
-    if (user.addresses && user.addresses.length > 0) {
-      return user.addresses.map((a, idx) => {
-        const resolved = resolveRegionAndCity(a.region || a.governorate, a.city);
-        const rawCoords = (a as { coordinates?: { lat?: number; lng?: number } }).coordinates;
-        const hasValidCoords =
-          rawCoords &&
-          typeof rawCoords.lat === 'number' &&
-          Number.isFinite(rawCoords.lat) &&
-          typeof rawCoords.lng === 'number' &&
-          Number.isFinite(rawCoords.lng);
-
-        return {
-          id: a._id || `user-addr-${idx}`,
-          tag: a.label || 'المنزل',
-          recipientName: user.name,
-          phone: a.phone || user.phone || '',
-          governorateId: resolved.regionId,
-          governorateName: resolved.regionName,
-          cityId: resolved.cityId,
-          city: resolved.cityName,
-          details: a.detailedAddress || '',
-          coordinates: hasValidCoords
-            ? { lat: rawCoords.lat as number, lng: rawCoords.lng as number }
-            : resolved.defaultCenter,
-          isDefault: a.isDefault,
-        };
-      });
-    }
-    if (user.address) {
-      const resolved = resolveRegionAndCity('central', user.city);
-      return [
-        {
-          id: 'user-addr-profile',
-          tag: 'عنوان الملف الشخصي',
-          recipientName: user.name,
-          phone: user.phone || '',
-          governorateId: resolved.regionId,
-          governorateName: resolved.regionName,
-          cityId: resolved.cityId,
-          city: resolved.cityName,
-          details: user.address,
-          coordinates: resolved.defaultCenter,
-          isDefault: true,
-        },
-      ];
-    }
-    return [];
-  }, [user]);
-
-  const [addedAddresses, setAddedAddresses] = useState<SavedAddress[]>([]);
-  const [manualAddressId, setManualAddressId] = useState<string>('');
   const [customDeliveryPhone, setCustomDeliveryPhone] = useState<string | null>(null);
-  const [addressDrawerOpen, setAddressDrawerOpen] = useState<boolean>(false);
-  const [drawerMode, setDrawerMode] = useState<'list' | 'add'>('list');
-  const [pickerData, setPickerData] = useState<AddressFormData | null>(null);
-  const [addressFormError, setAddressFormError] = useState<string | null>(null);
-
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [draftPhone, setDraftPhone] = useState('');
+  const [phoneModalError, setPhoneModalError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'jawwal' | 'wallet'>('wallet');
   const [orderError, setOrderError] = useState<string | null>(null);
   const [billSheetOpen, setBillSheetOpen] = useState(false);
   const [fetchedWalletBalance, setFetchedWalletBalance] = useState<number | null>(null);
-  const [calculatedDeliveryFee, setCalculatedDeliveryFee] = useState<{
-    key: string;
-    fee: number;
-  } | null>(null);
 
-  const savedAddresses = useMemo(() => {
-    const merged: SavedAddress[] = [...addedAddresses];
-    const seen = new Set(
-      addedAddresses.map(
-        (a) => `${a.governorateId}:${a.cityId}:${a.details.trim()}`
-      )
-    );
-    for (const ua of userAddresses) {
-      const sig = `${ua.governorateId}:${ua.cityId}:${ua.details.trim()}`;
-      if (!seen.has(sig)) {
-        seen.add(sig);
-        merged.push(ua);
-      }
-    }
-    return merged;
-  }, [addedAddresses, userAddresses]);
-
-  const defaultAddressId = useMemo(() => {
-    const def = savedAddresses.find((m) => m.isDefault);
-    return def ? def.id : savedAddresses[0]?.id || '';
-  }, [savedAddresses]);
-
-  const selectedAddressId = manualAddressId || defaultAddressId;
-  const activeSelectedAddress =
-    savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0] || null;
+  const isRestaurantOrder = useMemo(
+    () => items.some((it) => it.product.vendor?.storeType === 'restaurant'),
+    [items]
+  );
+  const restaurantVendor = isRestaurantOrder ? items[0]?.product.vendor || null : null;
 
   const activeDeliveryPhone =
     customDeliveryPhone !== null
@@ -191,78 +105,25 @@ export default function CheckoutPage() {
     };
   }, []);
 
-  // Build valid order items payload for total calculation & submission
-  const validOrderItems = useMemo(() => {
-    const aggregated = new Map<string, number>();
-    for (const it of items) {
-      const vId = (it.selectedVariantId || it.product.variantId || '').toLowerCase();
-      if (/^[0-9a-f]{24}$/.test(vId)) {
-        aggregated.set(vId, (aggregated.get(vId) || 0) + it.quantity);
-      }
-    }
-    return Array.from(aggregated.entries()).map(([variantId, quantity]) => ({
-      variantId,
-      quantity,
-    }));
-  }, [items]);
-
-  const feeCalculationKey = useMemo(() => {
-    if (!activeSelectedAddress || validOrderItems.length === 0) return '';
-    return JSON.stringify({
-      items: validOrderItems,
-      region: activeSelectedAddress.governorateId,
-      city: activeSelectedAddress.cityId,
-      coordinates: activeSelectedAddress.coordinates,
-    });
-  }, [activeSelectedAddress, validOrderItems]);
-
-  // Fetch backend-calculated delivery fee whenever items or selected address change
-  useEffect(() => {
-    if (!isAuthenticated || !activeSelectedAddress || validOrderItems.length === 0 || !feeCalculationKey) {
-      return;
-    }
-
-    let active = true;
-    orderService
-      .calculateOrderTotal({
-        items: validOrderItems,
-        deliveryAddress: {
-          region: activeSelectedAddress.governorateId,
-          city: activeSelectedAddress.cityId,
-          ...(activeSelectedAddress.coordinates
-            ? { coordinates: activeSelectedAddress.coordinates }
-            : {}),
-        },
-      })
-      .then((res) => {
-        if (!active) return;
-        if (res.success && res.data?.totals && typeof res.data.totals.deliveryFee === 'number') {
-          setCalculatedDeliveryFee({
-            key: feeCalculationKey,
-            fee: res.data.totals.deliveryFee,
-          });
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, [isAuthenticated, activeSelectedAddress, validOrderItems, feeCalculationKey]);
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [countdown, setCountdown] = useState<number>(3);
   const [timerId, setTimerId] = useState<NodeJS.Timeout | null>(null);
 
-  const dynamicDeliveryFee =
-    calculatedDeliveryFee && calculatedDeliveryFee.key === feeCalculationKey
-      ? calculatedDeliveryFee.fee
-      : deliveryFee;
-  const baseTotal = subtotal + dynamicDeliveryFee;
+  const hasCalculatedFee = Boolean(activeSelectedAddress && dynamicDeliveryFee !== null);
+  const baseTotal = subtotal + (dynamicDeliveryFee ?? 0);
   const gatewayFee = 0;
   const grandTotal = baseTotal;
   const isWalletSufficient = walletBalance >= grandTotal;
   const shortfallAmount = Math.max(0, grandTotal - walletBalance);
+  const canConfirmOrder = Boolean(
+    activeSelectedAddress &&
+      hasCalculatedFee &&
+      !isCalculatingFee &&
+      !feeCalcError &&
+      canCheckout &&
+      !isSubmitting &&
+      (paymentMethod !== 'wallet' || isWalletSufficient)
+  );
 
   useEffect(() => {
     return () => {
@@ -270,55 +131,17 @@ export default function CheckoutPage() {
     };
   }, [timerId]);
 
-  const handleSaveNewAddress = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setAddressFormError(null);
-    if (!pickerData || !pickerData.recipientName.trim()) {
-      setAddressFormError('يرجى إدخال الاسم الكامل للمستلم');
-      return;
-    }
-
-    const cleanPhone = normalizePhoneDigits(pickerData.phone || '');
-    if (!DELIVERY_PHONE_REGEX.test(cleanPhone)) {
-      setAddressFormError('يرجى إدخال رقم جوال صحيح للتوصيل (8 أرقام على الأقل)');
-      return;
-    }
-
-    const cleanDetails = pickerData.detailedAddress.trim();
-    if (cleanDetails.length < 5) {
-      setAddressFormError('يرجى كتابة العنوان بالتفصيل (5 أحرف على الأقل)');
-      return;
-    }
-
-    const resolved = resolveRegionAndCity(pickerData.governorateId, pickerData.cityId);
-
-    const newAddr: SavedAddress = {
-      id: `addr-${Date.now()}`,
-      tag: pickerData.tag || 'المنزل',
-      recipientName: pickerData.recipientName.trim(),
-      phone: cleanPhone,
-      governorateId: resolved.regionId,
-      governorateName: resolved.regionName,
-      cityId: resolved.cityId,
-      city: resolved.cityName,
-      details: cleanDetails,
-      coordinates: pickerData.coordinates ?? resolved.defaultCenter,
-      isGpsVerified: pickerData.isGpsVerified,
-      isDefault: false,
-    };
-
-    setAddedAddresses((prev) => [newAddr, ...prev]);
-    setManualAddressId(newAddr.id);
-    setCustomDeliveryPhone(cleanPhone);
-    setAddressDrawerOpen(false);
-    setDrawerMode('list');
-    setOrderError(null);
-  };
-
   const executeOrderPlacement = async () => {
     setOrderError(null);
-    if (!canCheckout || revision === null || !user || !activeSelectedAddress) {
-      setOrderError('راجع السلة والعنوان قبل تأكيد الطلب');
+    if (!canCheckout || revision === null || !user || !activeSelectedAddress || dynamicDeliveryFee === null) {
+      setOrderError(
+        !activeSelectedAddress
+          ? 'لازم تحدد عنوان التوصيل أولاً لحساب أجرة التوصيل'
+          : dynamicDeliveryFee === null
+          ? 'يرجى الانتظار حتى يتم احتساب أجرة التوصيل من الخادم'
+          : 'راجع السلة والعنوان قبل تأكيد الطلب'
+      );
+      submitLockRef.current = false;
       setIsSubmitting(false);
       return;
     }
@@ -331,18 +154,21 @@ export default function CheckoutPage() {
 
     if (detailedAddress.trim().length < 5) {
       setOrderError('يرجى كتابة العنوان التفصيلي للتوصيل (5 أحرف على الأقل)');
+      submitLockRef.current = false;
       setIsSubmitting(false);
       return;
     }
 
     if (!DELIVERY_PHONE_REGEX.test(normalizedDeliveryPhone)) {
       setOrderError('يرجى التأكد من كتابة رقم هاتف صحيح للتوصيل (8 أرقام على الأقل)');
+      submitLockRef.current = false;
       setIsSubmitting(false);
       return;
     }
 
     if (!items || items.length === 0) {
       setOrderError('سلة الشراء فارغة. يرجى إضافة منتجات للمتابعة.');
+      submitLockRef.current = false;
       setIsSubmitting(false);
       return;
     }
@@ -354,6 +180,7 @@ export default function CheckoutPage() {
         setOrderError(
           `الصنف "${it.product.title}" يفتقر لتحديد المتغير (المقاس/اللون). يرجى حذفه وإعادة اختياره من المتجر.`
         );
+        submitLockRef.current = false;
         setIsSubmitting(false);
         return;
       }
@@ -361,6 +188,7 @@ export default function CheckoutPage() {
         setOrderError(
           `الصنف "${it.product.title}" يحتوي على معرف غير صالح. يرجى حذفه وإعادة اختياره.`
         );
+        submitLockRef.current = false;
         setIsSubmitting(false);
         return;
       }
@@ -384,6 +212,13 @@ export default function CheckoutPage() {
       typeof coords.lng === 'number' &&
       Number.isFinite(coords.lng);
 
+    if (isRestaurantOrder && !hasValidCoords) {
+      setOrderError('توصيل المطاعم يتطلب تحديد إحداثيات موقعك على الخريطة');
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+
     const orderPayload = {
       ownerId: user.id,
       cartRevision: revision,
@@ -406,10 +241,41 @@ export default function CheckoutPage() {
       orderIdempRef.current = { signature: payloadSignature, key: generateIdempotencyKey() };
     }
 
+    const submitStartedAt = Date.now();
     const res = await orderService.placeOrder(orderPayload, orderIdempRef.current.key);
 
     if (!res.success || !res.data) {
+      // On slow internet / abort timeout (408) or transient network failure (500), the backend may have completed the transaction.
+      // Check recent customer orders first before showing an error or flipping the UI to an empty cart.
+      if (res.statusCode === 408 || res.statusCode === 500) {
+        try {
+          const checkRes = await orderService.getCustomerOrders({ limit: 5 });
+          const matchedRecent = checkRes.success && checkRes.data?.orders?.find((ord) => {
+            const createdMs = new Date(ord.createdAt).getTime();
+            return Number.isFinite(createdMs) && createdMs >= submitStartedAt - 15000;
+          });
+          if (matchedRecent) {
+            const gid = matchedRecent.orderGroupId || matchedRecent._id;
+            orderIdempRef.current = null;
+            queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+            await refreshCart();
+            submitLockRef.current = false;
+            router.push(`/order-success?orderId=${gid}`);
+            return;
+          }
+        } catch {
+          // Fall through to helpful retry message keeping idempotency key intact
+        }
+        setOrderError(
+          'الاتصال بالإنترنت بطيء ولم تصل استجابة التأكيد بعد. لا تقلق: لن يتم الخصم مرتين — يمكنك إعادة المحاولة أو مراجعة «طلباتي».'
+        );
+        submitLockRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
+
       setOrderError(res.message || 'تعذر تأكيد الطلب، يرجى التحقق من الرصيد أو المحاولة مجدداً');
+      submitLockRef.current = false;
       setIsSubmitting(false);
       await refreshCart();
       return;
@@ -439,13 +305,21 @@ export default function CheckoutPage() {
 
     queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
     await refreshCart();
+    submitLockRef.current = false;
     router.push(`/order-success?orderId=${realOrderId}`);
   };
 
   const handleStartOrder = () => {
+    if (submitLockRef.current || isSubmitting) return;
     setOrderError(null);
     if (!activeSelectedAddress) {
-      setOrderError('يرجى إضافة عنوان التوصيل أولاً');
+      setOrderError('لازم تحدد عنوان التوصيل أولاً لحساب أجرة التوصيل');
+      return;
+    }
+    if (isCalculatingFee || dynamicDeliveryFee === null) {
+      setOrderError(
+        feeCalcError || 'يرجى الانتظار حتى يتم حساب أجرة التوصيل من الخادم'
+      );
       return;
     }
     if (activeSelectedAddress.details.trim().length < 5) {
@@ -460,6 +334,7 @@ export default function CheckoutPage() {
       setOrderError('راجع السلة قبل تأكيد الطلب');
       return;
     }
+    submitLockRef.current = true;
     setIsSubmitting(true);
     setCountdown(3);
 
@@ -470,7 +345,7 @@ export default function CheckoutPage() {
       if (remaining <= 0) {
         clearInterval(interval);
         setTimerId(null);
-        executeOrderPlacement();
+        void executeOrderPlacement();
       }
     }, 1000);
 
@@ -482,6 +357,7 @@ export default function CheckoutPage() {
       clearInterval(timerId);
       setTimerId(null);
     }
+    submitLockRef.current = false;
     setIsSubmitting(false);
     setCountdown(3);
   };
@@ -551,6 +427,33 @@ export default function CheckoutPage() {
       </div>
 
       {/* Main Checkout Grid */}
+      {isRestaurantOrder && (
+        <div className="mb-4 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-bold text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            طلب مطعم مباشر{restaurantVendor?.name ? ` من ${restaurantVendor.name}` : ''} — التوصيل مباشرةً من المطعم إلى موقعك
+          </span>
+          <span className="text-[11px] font-extrabold text-amber-700">
+            يُرجى التأكد من دقة الموقع لحساب رسوم المسافة
+          </span>
+        </div>
+      )}
+
+      {feeCalcError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-[12px] border border-rose-200 bg-rose-50 px-4 py-2.5 text-[12px] font-bold text-rose-800 flex items-center justify-between gap-2 flex-wrap"
+        >
+          <span>{feeCalcError}</span>
+          <button
+            type="button"
+            onClick={retryFeeCalculation}
+            className="px-3 py-1 rounded-lg bg-rose-700 text-white text-[11px] font-bold cursor-pointer border-0"
+          >
+            إعادة حساب التوصيل
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18.5rem,36%,25.5rem)] items-start gap-5 min-[801px]:gap-6">
         {/* Start Column: Address + Product Review */}
         <div className="space-y-4 min-w-0">
@@ -572,11 +475,7 @@ export default function CheckoutPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => {
-                      setAddressFormError(null);
-                      setDrawerMode('list');
-                      setAddressDrawerOpen(true);
-                    }}
+                    onClick={() => openAddressModal('list')}
                   >
                     تغيير
                   </Button>
@@ -584,11 +483,7 @@ export default function CheckoutPage() {
                 <Button
                   variant={!activeSelectedAddress ? 'soft' : 'ghost'}
                   size="sm"
-                  onClick={() => {
-                    setAddressFormError(null);
-                    setDrawerMode('add');
-                    setAddressDrawerOpen(true);
-                  }}
+                  onClick={() => openAddressModal('add')}
                 >
                   <IconPlus size={14} aria-hidden="true" />
                   <span>إضافة عنوان</span>
@@ -628,33 +523,29 @@ export default function CheckoutPage() {
                   )}
                 </div>
 
-                {/* Delivery Phone (Editable inline so user can verify/update before confirming) */}
-                <div className="pt-2 border-t border-[var(--brand-border)] flex flex-col sm:flex-row sm:items-center gap-2">
-                  <label
-                    htmlFor="checkout-delivery-phone"
-                    className="text-xs font-bold text-[var(--brand-dark)] shrink-0"
-                  >
-                    رقم جوال التوصيل <span className="text-[var(--brand-primary)]">*</span>
-                  </label>
-                  <div className="flex-1 min-w-0">
-                    <input
-                      id="checkout-delivery-phone"
-                      type="tel"
-                      dir="ltr"
-                      value={activeDeliveryPhone}
-                      onChange={(e) => setCustomDeliveryPhone(e.target.value)}
-                      placeholder="059xxxxxxx أو 056xxxxxxx"
-                      className={`w-full min-h-[40px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border bg-[var(--brand-surface)] text-[var(--brand-dark)] text-right tabular-nums focus:outline-none transition-colors ${
-                        activeDeliveryPhone && !isDeliveryPhoneValid
-                          ? 'border-[var(--brand-rose)] focus:border-[var(--brand-rose)]'
-                          : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)]'
-                      }`}
-                    />
+                {/* Delivery Phone (Read-only display; opens edit modal on click) */}
+                <div className="pt-2.5 border-t border-[var(--brand-border)] flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-xs">
+                    <span className="text-[var(--brand-muted)] font-bold block">رقم جوال التوصيل</span>
+                    <strong className="text-[13px] font-extrabold text-[var(--brand-dark)] font-mono" dir="ltr">
+                      {activeDeliveryPhone || 'غير محدد'}
+                    </strong>
                   </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setDraftPhone(activeDeliveryPhone);
+                      setPhoneModalError(null);
+                      setPhoneModalOpen(true);
+                    }}
+                  >
+                    تعديل رقم الجوال
+                  </Button>
                 </div>
                 {!isDeliveryPhoneValid && (
                   <p className="m-0 text-[11px] font-bold text-[var(--brand-rose)]">
-                    أدخل رقم جوال صحيح (8 أرقام على الأقل، مثال: 0599123456)
+                    رقم الجوال الحالي غير صالح — اضغط «تعديل رقم الجوال» لتحديثه (8 أرقام على الأقل).
                   </p>
                 )}
               </div>
@@ -741,10 +632,24 @@ export default function CheckoutPage() {
               </dd>
             </div>
 
-            <div className="flex items-baseline justify-between">
-              <dt className="text-[var(--brand-muted)]">أجرة التوصيل</dt>
-              <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums">
-                <bdi>{dynamicDeliveryFee.toLocaleString('en-US')} ₪</bdi>
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-[var(--brand-muted)]">
+                {isRestaurantOrder ? 'أجرة التوصيل (حسب المسافة)' : 'أجرة التوصيل'}
+              </dt>
+              <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums text-left">
+                {dynamicDeliveryFee !== null ? (
+                  <bdi>{dynamicDeliveryFee.toLocaleString('en-US')} ₪</bdi>
+                ) : !activeSelectedAddress ? (
+                  <span className="text-xs text-amber-700 font-bold">
+                    لازم تحدد عنواناً لحساب التوصيل
+                  </span>
+                ) : isCalculatingFee ? (
+                  <span className="text-xs text-[var(--brand-muted)]">جارٍ الحساب...</span>
+                ) : feeCalcError ? (
+                  <span className="text-xs text-rose-700 font-bold">تعذر الحساب</span>
+                ) : (
+                  <span className="text-xs text-[var(--brand-muted)]">بانتظار الحساب...</span>
+                )}
               </dd>
             </div>
 
@@ -758,7 +663,9 @@ export default function CheckoutPage() {
             )}
 
             <div className="flex items-baseline justify-between pt-3 border-t border-[var(--brand-border)] font-extrabold">
-              <dt className="text-[var(--brand-dark)] text-sm sm:text-base">الإجمالي المستحق</dt>
+              <dt className="text-[var(--brand-dark)] text-sm sm:text-base">
+                {dynamicDeliveryFee !== null ? 'الإجمالي المستحق' : 'مجموع المنتجات (قبل التوصيل)'}
+              </dt>
               <dd className="m-0 text-xl sm:text-[22px] font-extrabold text-[var(--brand-dark)] tabular-nums">
                 <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
               </dd>
@@ -888,15 +795,18 @@ export default function CheckoutPage() {
             variant="glow"
             size="lg"
             onClick={handleStartOrder}
-            disabled={
-              !activeSelectedAddress ||
-              !canCheckout ||
-              isSubmitting ||
-              (paymentMethod === 'wallet' && !isWalletSufficient)
-            }
+            disabled={!canConfirmOrder}
             className="hidden min-[801px]:flex w-full"
           >
-            <span>تأكيد الدفع ({grandTotal.toLocaleString('en-US')} ₪)</span>
+            <span>
+              {!activeSelectedAddress
+                ? 'حدّد عنوان التوصيل أولاً'
+                : isCalculatingFee
+                ? 'جارٍ حساب التوصيل...'
+                : dynamicDeliveryFee === null
+                ? 'بانتظار حساب التوصيل...'
+                : `تأكيد الدفع (${grandTotal.toLocaleString('en-US')} ₪)`}
+            </span>
           </Button>
 
           <p className="m-0 text-[12px] text-[var(--brand-muted)] leading-relaxed inline-flex items-center gap-1.5">
@@ -961,120 +871,77 @@ export default function CheckoutPage() {
           variant="glow"
           size="md"
           onClick={handleStartOrder}
-          disabled={
-            !activeSelectedAddress ||
-            !canCheckout ||
-            isSubmitting ||
-            (paymentMethod === 'wallet' && !isWalletSufficient)
-          }
+          disabled={!canConfirmOrder}
           className="min-w-[140px]"
         >
-          تأكيد الطلب
+          {!activeSelectedAddress
+            ? 'حدّد العنوان أولاً'
+            : isCalculatingFee
+            ? 'جارٍ الحساب...'
+            : 'تأكيد الطلب'}
         </Button>
       </aside>
 
-      {/* ADAPTIVE ADDRESS MANAGEMENT */}
+      {/* EDIT DELIVERY PHONE MODAL */}
       <BottomSheet
-        isOpen={addressDrawerOpen}
-        onClose={() => setAddressDrawerOpen(false)}
-        title={drawerMode === 'add' ? 'إضافة عنوان توصيل جديد' : 'عناوين التوصيل'}
+        isOpen={phoneModalOpen}
+        onClose={() => setPhoneModalOpen(false)}
+        title="تعديل رقم جوال التوصيل"
       >
-        {drawerMode === 'list' ? (
-          <div className="flex flex-col gap-3.5 text-right">
-            <p className="m-0 text-[13px] text-[var(--brand-muted)] leading-relaxed">
-              اختر عنوان التوصيل لطلبك الحالي:
-            </p>
-
-            <div className="space-y-2.5">
-              {savedAddresses.map((addr) => {
-                const isSelected = selectedAddressId === addr.id;
-                return (
-                  <button
-                    key={addr.id}
-                    type="button"
-                    onClick={() => {
-                      setManualAddressId(addr.id);
-                      setCustomDeliveryPhone(null);
-                      setAddressDrawerOpen(false);
-                    }}
-                    className={`w-full text-right p-3.5 rounded-[12px] border transition-colors cursor-pointer flex flex-col gap-1 ${
-                      isSelected
-                        ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)]'
-                        : 'bg-[var(--brand-surface)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="neutral" size="sm">
-                          {addr.tag}
-                        </Badge>
-                        {addr.isDefault && (
-                          <span className="text-[11px] text-[var(--brand-primary-hover)] font-bold">
-                            الافتراضي
-                          </span>
-                        )}
-                      </div>
-                      {isSelected && (
-                        <IconCheck size={16} className="text-[var(--brand-primary-hover)]" aria-hidden="true" />
-                      )}
-                    </div>
-
-                    <div className="text-[13px] font-extrabold text-[var(--brand-dark)]">
-                      {addr.recipientName} · <bdi dir="ltr">{addr.phone}</bdi>
-                    </div>
-                    <div className="text-xs text-[var(--brand-muted)]">
-                      {addr.governorateName} · {addr.city} — {addr.details}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <Button
-              variant="secondary"
-              size="md"
-              className="w-full"
-              onClick={() => setDrawerMode('add')}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const normalized = normalizePhoneDigits(draftPhone);
+            if (!DELIVERY_PHONE_REGEX.test(normalized)) {
+              setPhoneModalError('يرجى إدخال رقم جوال صحيح (8 أرقام على الأقل، مثال: 0599123456)');
+              return;
+            }
+            setCustomDeliveryPhone(normalized);
+            setPhoneModalOpen(false);
+            setOrderError(null);
+          }}
+          className="space-y-4 text-right"
+        >
+          <div>
+            <label
+              htmlFor="modal-delivery-phone"
+              className="block text-xs font-bold text-[var(--brand-dark)] mb-1.5"
             >
-              <IconPlus size={15} aria-hidden="true" />
-              <span>إضافة عنوان جديد</span>
-            </Button>
-          </div>
-        ) : (
-          <form onSubmit={handleSaveNewAddress} className="flex flex-col gap-4 text-right">
-            <HybridAddressPicker
-              initialData={{
-                recipientName: user?.name || '',
-                phone: user?.phone || '',
-                governorateId: 'central',
-                cityId: 'deir_albalah',
+              رقم الجوال للتواصل عند التسليم
+            </label>
+            <input
+              id="modal-delivery-phone"
+              type="tel"
+              dir="ltr"
+              autoFocus
+              value={draftPhone}
+              onChange={(e) => {
+                setDraftPhone(e.target.value);
+                setPhoneModalError(null);
               }}
-              onAddressChange={(data) => setPickerData(data)}
+              placeholder="059xxxxxxx أو 056xxxxxxx"
+              className="w-full min-h-[44px] px-3.5 text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] text-right font-mono tabular-nums focus:outline-none focus:border-[var(--brand-primary)]"
             />
-
-            {addressFormError && (
-              <p role="alert" className="m-0 text-xs font-bold text-[var(--brand-rose)]">
-                {addressFormError}
+            {phoneModalError && (
+              <p role="alert" className="mt-1.5 mb-0 text-xs font-bold text-[var(--brand-rose)]">
+                {phoneModalError}
               </p>
             )}
-
-            <div className="flex gap-2 pt-2 border-t border-[var(--brand-border)]">
-              <Button type="submit" variant="primary" size="md" className="flex-1">
-                استخدم هذا العنوان
-              </Button>
-              {savedAddresses.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="md"
-                  onClick={() => setDrawerMode('list')}
-                >
-                  رجوع
-                </Button>
-              )}
-            </div>
-          </form>
-        )}
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" variant="primary" size="md" className="flex-1">
+              حفظ الرقم
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={() => setPhoneModalOpen(false)}
+            >
+              إلغاء
+            </Button>
+          </div>
+        </form>
       </BottomSheet>
 
       {/* MOBILE BILL SHEET */}
@@ -1093,7 +960,15 @@ export default function CheckoutPage() {
           <div className="flex justify-between text-[var(--brand-dark)]">
             <span>أجرة التوصيل:</span>
             <strong className="tabular-nums">
-              <bdi>{dynamicDeliveryFee.toLocaleString('en-US')} ₪</bdi>
+              {dynamicDeliveryFee !== null ? (
+                <bdi>{dynamicDeliveryFee.toLocaleString('en-US')} ₪</bdi>
+              ) : !activeSelectedAddress ? (
+                <span className="text-xs text-amber-700">لازم تحدد عنواناً لحساب التوصيل</span>
+              ) : isCalculatingFee ? (
+                <span className="text-xs text-[var(--brand-muted)]">جارٍ الحساب...</span>
+              ) : (
+                <span className="text-xs text-rose-700">تعذر الحساب</span>
+              )}
             </strong>
           </div>
           {gatewayFee > 0 && (
@@ -1106,7 +981,9 @@ export default function CheckoutPage() {
           )}
 
           <div className="border-t border-[var(--brand-border)] pt-3 flex justify-between items-center">
-            <span className="text-sm font-extrabold text-[var(--brand-dark)]">الإجمالي المستحق</span>
+            <span className="text-sm font-extrabold text-[var(--brand-dark)]">
+              {dynamicDeliveryFee !== null ? 'الإجمالي المستحق' : 'مجموع المنتجات (قبل التوصيل)'}
+            </span>
             <strong className="text-xl font-extrabold text-[var(--brand-dark)] tabular-nums">
               <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
             </strong>
@@ -1120,14 +997,13 @@ export default function CheckoutPage() {
               setBillSheetOpen(false);
               handleStartOrder();
             }}
-            disabled={
-              !activeSelectedAddress ||
-              !canCheckout ||
-              isSubmitting ||
-              (paymentMethod === 'wallet' && !isWalletSufficient)
-            }
+            disabled={!canConfirmOrder}
           >
-            تأكيد وحجز الطلب الآن
+            {!activeSelectedAddress
+              ? 'حدّد عنوان التوصيل أولاً'
+              : dynamicDeliveryFee === null
+              ? 'بانتظار حساب التوصيل...'
+              : 'تأكيد وحجز الطلب الآن'}
           </Button>
         </div>
       </BottomSheet>

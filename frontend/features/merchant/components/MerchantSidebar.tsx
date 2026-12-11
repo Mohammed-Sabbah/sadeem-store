@@ -1,10 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
+import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import RestaurantHoursModal from './RestaurantHoursModal';
 
 interface MerchantSidebarProps {
   onCloseDrawer?: () => void;
@@ -18,8 +20,10 @@ export default function MerchantSidebar({
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { store, metrics, handleToggleStoreStatus } = useMerchantContext();
+  const [hoursModalOpen, setHoursModalOpen] = useState(false);
 
-  const isStoreActive = store?.status === 'active';
+  const isStoreActive = store?.status === 'active' && !store?.isTemporarilyPaused;
+  const isRestaurant = store?.storeType === 'restaurant';
 
   const navItems = [
     {
@@ -119,29 +123,49 @@ export default function MerchantSidebar({
               </div>
             </div>
 
-            {/* Real Interactive Open / Pause Switch */}
-            <button
-              type="button"
-              onClick={() => void handleToggleStoreStatus()}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                isStoreActive
-                  ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/25 hover:bg-emerald-100/70'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70'
-              }`}
-              title="اضغط لتبديل حالة استقبال الطلبات"
-            >
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isStoreActive ? 'bg-brand-trust' : 'bg-amber-500'
-                  }`}
+            {isRestaurant ? (
+              <div className="space-y-2">
+                <RestaurantStatusBadge store={store} showHours={true} size="sm" />
+                <button
+                  type="button"
+                  onClick={() => setHoursModalOpen(true)}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100/70 transition-colors cursor-pointer"
+                >
+                  <span>تعديل ساعات العمل</span>
+                  <span dir="ltr" className="font-mono text-[10px]">
+                    {store.openingTime || '—'} - {store.closingTime || '—'}
+                  </span>
+                </button>
+                <RestaurantHoursModal
+                  store={store}
+                  isOpen={hoursModalOpen}
+                  onClose={() => setHoursModalOpen(false)}
                 />
-                <span>{isStoreActive ? 'المتجر مفتوح' : 'المتجر مغلق مؤقتاً'}</span>
               </div>
-              <span className="text-[10px] opacity-80">
-                {isStoreActive ? 'إغلاق' : 'فتح'}
-              </span>
-            </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleToggleStoreStatus()}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  isStoreActive
+                    ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/25 hover:bg-emerald-100/70'
+                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70'
+                }`}
+                title="اضغط لتبديل حالة استقبال الطلبات"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isStoreActive ? 'bg-brand-trust' : 'bg-amber-500'
+                    }`}
+                  />
+                  <span>{isStoreActive ? 'المتجر مفتوح' : 'المتجر مغلق مؤقتاً'}</span>
+                </div>
+                <span className="text-[10px] opacity-80">
+                  {isStoreActive ? 'إغلاق' : 'فتح'}
+                </span>
+              </button>
+            )}
           </div>
         )}
 

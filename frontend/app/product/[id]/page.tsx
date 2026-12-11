@@ -33,6 +33,11 @@ import {
   type CatalogProduct,
 } from '@/features/catalog/catalog.service';
 import type { Product } from '@/types';
+import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import {
+  isRestaurantOpenNow,
+  isRestaurantStore,
+} from '@/features/store/utils/restaurantHours';
 import {
   getAttributeKey,
   getAttributeDisplayName,
@@ -413,6 +418,10 @@ function ProductDetailInner({ id }: { id: string }) {
 
   const handleAddToCart = async () => {
     if (!product || isAdding) return;
+    if (isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor)) {
+      toastError('المطعم مغلق حالياً', 'لا يمكن إضافة وجبات من مطعم مغلق في الوقت الحالي');
+      return;
+    }
     if (isOutOfStock) {
       toastError('غير متوفر حالياً', 'هذا الخيار نفد من المخزون مؤقتاً');
       return;
@@ -602,6 +611,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     <span>{product.vendor?.name || 'متجر محلي'}</span>
                   </Link>
                   <span>· {product.vendor?.city || SITE_BRAND.defaultRegionLabel}</span>
+                  <RestaurantStatusBadge store={product.vendor} size="sm" />
                 </>
               )}
             </p>
@@ -855,10 +865,20 @@ function ProductDetailInner({ id }: { id: string }) {
           {/* Availability + Quantity + Primary Add CTA */}
           <div className="pt-3 border-t border-[var(--brand-border)]">
             {!isOutOfStock ? (
-              <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-trust)] mb-2.5 m-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand-trust)]" />
-                <span>متوفر وجاهز للتوصيل ({currentStock} قطعة)</span>
-              </p>
+              isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor) ? (
+                <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-[8px] px-3 py-2 mb-2.5 m-0">
+                  المطعم مغلق حالياً — يمكنك الطلب مجدداً ضمن ساعات العمل الموضّحة أعلاه.
+                </p>
+              ) : (
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-trust)] mb-2.5 m-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand-trust)]" />
+                  <span>
+                    {isRestaurantStore(product.vendor)
+                      ? 'متوفر للتحضير والتوصيل المباشر'
+                      : `متوفر وجاهز للتوصيل (${currentStock} قطعة)`}
+                  </span>
+                </p>
+              )
             ) : (
               <p className="text-xs font-bold text-[var(--brand-rose)] mb-2.5 m-0">
                 نفد المخزون مؤقتاً لهذا الخيار
@@ -866,7 +886,7 @@ function ProductDetailInner({ id }: { id: string }) {
             )}
 
             <div className="flex flex-wrap min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-2.5 min-[801px]:gap-2">
-              {!isOutOfStock && (
+              {!isOutOfStock && !(isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor)) && (
                 <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[var(--brand-border)] rounded-[8px] bg-white text-center font-bold order-1 min-[801px]:order-none">
                   <button
                     type="button"
@@ -895,18 +915,24 @@ function ProductDetailInner({ id }: { id: string }) {
               <Button
                 variant="glow"
                 size="lg"
-                disabled={isOutOfStock}
+                disabled={
+                  isOutOfStock ||
+                  (isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor))
+                }
                 isLoading={isAdding}
                 onClick={handleAddToCart}
                 className={
-                  isOutOfStock
+                  isOutOfStock ||
+                  (isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor))
                     ? 'min-[801px]:col-span-2 flex-1 order-1 min-[801px]:order-none min-h-[50px]'
                     : 'order-3 min-[801px]:order-none w-full min-[801px]:w-auto min-h-[50px]'
                 }
               >
-                {!isOutOfStock
-                  ? `أضف للسلة — ${(currentPrice * quantity).toLocaleString('en-US')} ₪`
-                  : 'غير متوفر حالياً'}
+                {isOutOfStock
+                  ? 'غير متوفر حالياً'
+                  : isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor)
+                  ? 'المطعم مغلق حالياً'
+                  : `أضف للسلة — ${(currentPrice * quantity).toLocaleString('en-US')} ₪`}
               </Button>
 
               <button

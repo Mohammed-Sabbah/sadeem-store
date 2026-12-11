@@ -2,7 +2,8 @@ export type DeliveryLegType =
   | 'LOCAL_DELIVERY'
   | 'COLLECTING'
   | 'HUB_TRANSFER'
-  | 'FINAL_DELIVERY';
+  | 'FINAL_DELIVERY'
+  | 'RESTAURANT_DIRECT';
 
 export type DeliveryTaskStatus =
   | 'pending'

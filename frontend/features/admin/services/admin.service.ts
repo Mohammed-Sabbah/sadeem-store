@@ -141,6 +141,10 @@ export const adminService = {
       const normalized = Array.isArray(raw)
         ? raw.map((o: any) => ({
             ...o,
+            storeType:
+              o.storeType ??
+              (typeof o.storeId === 'object' ? o.storeId?.storeType : undefined) ??
+              (typeof o.orderGroupId === 'object' ? o.orderGroupId?.storeType : undefined),
             deliveryAddressDetails: o.deliveryAddress && typeof o.deliveryAddress === 'object' ? o.deliveryAddress : null,
             deliveryAddress: formatDeliveryAddress(o.deliveryAddress),
           }))
@@ -177,6 +181,64 @@ export const adminService = {
     }
   },
 
+  async createDeliveryTasks(orderIds: string[]): Promise<{
+    success: boolean;
+    data?: { tasks?: AdminDeliveryTask[]; createdTasks?: AdminDeliveryTask[] };
+    message?: string;
+  }> {
+    try {
+      const res = await postRequest<{
+        tasks?: AdminDeliveryTask[];
+        createdTasks?: AdminDeliveryTask[];
+        deliveryTasks?: AdminDeliveryTask[];
+      }>('/api/delivery', { orderIds });
+      const created =
+        res.data?.createdTasks || res.data?.deliveryTasks || res.data?.tasks || [];
+      return { success: res.success, data: { tasks: created }, message: res.message };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر إنشاء مهمة التوصيل',
+      };
+    }
+  },
+
+  async assignDeliveryTask(
+    taskId: string,
+    driverId: string
+  ): Promise<{ success: boolean; data?: AdminDeliveryTask; message?: string }> {
+    try {
+      const res = await patchRequest<{ deliveryTask?: AdminDeliveryTask }>(
+        `/api/delivery/${taskId}/assign`,
+        { driverId }
+      );
+      return {
+        success: res.success,
+        data: res.data?.deliveryTask,
+        message: res.message,
+      };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر إسناد المهمة للمندوب',
+      };
+    }
+  },
+
+  async retryDeliveryTask(
+    taskId: string
+  ): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await postRequest(`/api/delivery/${taskId}/retry`, {});
+      return { success: res.success, message: res.message };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر إعادة محاولة المهمة',
+      };
+    }
+  },
+
   async createCollectingTask(payload: {
     orderIds: string[];
     driverId: string;
@@ -184,8 +246,12 @@ export const adminService = {
     deliveryLocation: string;
   }): Promise<{ success: boolean; message?: string }> {
     try {
-      const res = await postRequest('/api/delivery/collecting', payload);
-      return { success: res.success, message: res.message };
+      const created = await this.createDeliveryTasks(payload.orderIds);
+      const firstPendingTask = created.data?.tasks?.find((t) => t.status === 'pending');
+      if (firstPendingTask) {
+        return await this.assignDeliveryTask(firstPendingTask._id, payload.driverId);
+      }
+      return { success: created.success, message: created.message };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر إنشاء مهمة التجميع' };
     }
@@ -193,13 +259,21 @@ export const adminService = {
 
   async createFinalDeliveryTask(payload: {
     orderGroupId: string;
+    orderIds?: string[];
     driverId: string;
     amount: number;
     pickupLocation: string;
   }): Promise<{ success: boolean; message?: string }> {
     try {
-      const res = await postRequest('/api/delivery/final', payload);
-      return { success: res.success, message: res.message };
+      if (payload.orderIds && payload.orderIds.length > 0) {
+        const created = await this.createDeliveryTasks(payload.orderIds);
+        const firstPendingTask = created.data?.tasks?.find((t) => t.status === 'pending');
+        if (firstPendingTask) {
+          return await this.assignDeliveryTask(firstPendingTask._id, payload.driverId);
+        }
+        return { success: created.success, message: created.message };
+      }
+      return { success: false, message: 'يرجى تحديد معرفات الطلبات لإنشاء مهمة التوصيل' };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر إنشاء مهمة التوصيل النهائي' };
     }

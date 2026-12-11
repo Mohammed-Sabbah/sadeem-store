@@ -72,6 +72,19 @@ const PROGRESS_STAGES = [
   { key: 'delivered', label: 'تم التسليم' },
 ] as const;
 
+const RESTAURANT_PROGRESS_STAGES = [
+  { key: 'confirmed', label: 'تم التأكيد' },
+  { key: 'assembly', label: 'التحضير بالمطعم' },
+  { key: 'courier', label: 'مع المندوب' },
+  { key: 'delivered', label: 'تم التسليم' },
+] as const;
+
+function isRestaurantSubOrders(subOrders: BackendOrder[]): boolean {
+  return subOrders.some(
+    (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
+  );
+}
+
 function resolveParcelStage(subOrders: BackendOrder[]): {
   filterBucket: 'pending' | 'delivered' | 'cancelled';
   backendStage: BackendOrder['status'];
@@ -79,6 +92,7 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
   canCancel: boolean;
   statusText: string;
 } {
+  const isRestaurant = isRestaurantSubOrders(subOrders);
   if (subOrders.every((o) => o.status === 'cancelled')) {
     return {
       filterBucket: 'cancelled',
@@ -103,7 +117,27 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
       backendStage: 'in_delivery',
       stageIndex: 2,
       canCancel: false,
-      statusText: 'الشحنة مع المندوب في الطريق إليك',
+      statusText: isRestaurant
+        ? 'الطلب مع المندوب في طريقه إليك مباشرة من المطعم'
+        : 'الشحنة مع المندوب في الطريق إليك',
+    };
+  }
+  if (subOrders.some((o) => o.status === 'ready')) {
+    return {
+      filterBucket: 'pending',
+      backendStage: 'ready',
+      stageIndex: 1,
+      canCancel: false,
+      statusText: 'طلبك جاهز في المطعم وبانتظار استلام المندوب',
+    };
+  }
+  if (subOrders.some((o) => o.status === 'preparing')) {
+    return {
+      filterBucket: 'pending',
+      backendStage: 'preparing',
+      stageIndex: 1,
+      canCancel: false,
+      statusText: 'المطعم يقوم بتحضير وجبتك الآن',
     };
   }
   if (subOrders.some((o) => o.status === 'collecting' || o.status === 'collected')) {
@@ -120,7 +154,9 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
     backendStage: 'pending',
     stageIndex: 0,
     canCancel: subOrders.every((o) => o.status === 'pending'),
-    statusText: 'تم تأكيد الطلب وجارٍ تجهيزه من المتاجر',
+    statusText: isRestaurant
+      ? 'تم إرسال الطلب للمطعم وبانتظار القبول والبدء بالتحضير'
+      : 'تم تأكيد الطلب وجارٍ تجهيزه من المتاجر',
   };
 }
 
@@ -319,11 +355,13 @@ export default function OrdersPage() {
     const isDelivered = parcel.filterBucket === 'delivered';
     const idx = parcel.stageIndex;
 
+    const isRestaurant = isRestaurantSubOrders(parcel.subOrders);
     const detail: OrderDetail = {
       id: parcel.orderGroupId,
       orderGroupId: parcel.orderGroupId,
       date: parcel.date,
       status: parcel.filterBucket,
+      storeType: isRestaurant ? 'restaurant' : 'general',
       statusText: parcel.statusText,
       itemsCount: parcel.totalItemsCount,
       vendorNames: parcel.stores.map((s) => s.storeName),
@@ -349,8 +387,10 @@ export default function OrdersPage() {
         },
         {
           status: 'assembled',
-          title: 'تجميع الشحنة',
-          description: 'استلام وتغليف الأصناف من المتاجر',
+          title: isRestaurant ? 'التحضير في المطعم' : 'تجميع الشحنة',
+          description: isRestaurant
+            ? 'تحضير الوجبات وتجهيزها لاستلام المندوب'
+            : 'استلام وتغليف الأصناف من المتاجر',
           isCompleted: idx > 1 || isDelivered,
           isCurrent: idx === 1,
         },
@@ -692,7 +732,10 @@ export default function OrdersPage() {
                     {/* Horizontal Progress Track */}
                     {!isCancelled ? (
                       <ol className="grid grid-cols-4 gap-1.5 list-none p-0 m-0 pt-2">
-                        {PROGRESS_STAGES.map((stage, idx) => {
+                        {(isRestaurantSubOrders(parcel.subOrders)
+                          ? RESTAURANT_PROGRESS_STAGES
+                          : PROGRESS_STAGES
+                        ).map((stage, idx, stageList) => {
                           const isComplete = idx < activeStageIdx || isDelivered;
                           const isCurrent = idx === activeStageIdx && !isDelivered;
                           return (
@@ -701,7 +744,7 @@ export default function OrdersPage() {
                               aria-current={isCurrent ? 'step' : undefined}
                               className="relative flex flex-col items-center text-center gap-1.5"
                             >
-                              {idx < PROGRESS_STAGES.length - 1 && (
+                              {idx < stageList.length - 1 && (
                                 <span
                                   aria-hidden="true"
                                   className={`hidden sm:block absolute top-[9px] right-1/2 w-[calc(100%+6px)] h-[2px] ${

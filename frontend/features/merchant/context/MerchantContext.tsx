@@ -109,12 +109,13 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
 
   const handleToggleStoreStatus = async () => {
     if (!store) return;
-    const nextStatus = store.status === 'active' ? 'inActive' : 'active';
+    const currentlyPaused = Boolean(store.isTemporarilyPaused);
+    const nextStatus = currentlyPaused ? 'active' : 'inActive';
     try {
       await toggleStoreStatusMutation.mutateAsync(nextStatus);
       setFeedbackMessage({
         type: 'success',
-        text: nextStatus === 'active' ? 'تم فتح المتجر لاستقبال الطلبات' : 'تم إغلاق المتجر مؤقتاً',
+        text: nextStatus === 'active' ? 'تم فتح المتجر لاستقبال الطلبات' : 'تم إيقاف استقبال الطلبات مؤقتاً',
       });
     } catch {
       setFeedbackMessage({

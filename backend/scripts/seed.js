@@ -104,7 +104,9 @@ async function upsertStore(spec) {
             $set: {
                 ownerId: spec.ownerId,
                 name: spec.name,
-                storeType: spec.storeType || 'retail',
+                storeType: spec.storeType || 'general',
+                openingTime: spec.openingTime ?? null,
+                closingTime: spec.closingTime ?? null,
                 logo: spec.logo,
                 description: spec.description,
                 address: spec.address,
@@ -771,7 +773,7 @@ async function seed() {
         {
             title: 'وجبات مطاعم',
             slug: 'meals',
-            image: '/images/meals/.jpg',
+            image: '/images/meals/shawarma.jpg',
             variantAttributes: [
                 { name: 'الحجم', key: 'size', type: ATTRIBUTE_VALUE_TYPE.STRING, values: ['عادي', 'دبل', 'عائلي'] },
             ],
@@ -847,7 +849,9 @@ async function seed() {
         ownerId: sellerRestaurant1._id,
         name: 'مطعم الديرة للشاورما والمشويات',
         storeType: 'restaurant',
-        logo: '/images/meals/.jpg',
+        openingTime: '10:00',
+        closingTime: '23:30',
+        logo: '/images/meals/shawarma.jpg',
         description: 'شاورما عربي على الفحم ومشويات فلسطينية طازجة تصل ساخنة مباشرة من المطعم.',
         address: {
             region: 'central',
@@ -863,7 +867,9 @@ async function seed() {
         ownerId: sellerRestaurant2._id,
         name: 'النخيل برغر وبيتزا',
         storeType: 'restaurant',
-        logo: '/images/meals/.jpg',
+        openingTime: '11:00',
+        closingTime: '23:59',
+        logo: '/images/meals/burger.jpg',
         description: 'برغر مشوي طازج، بيتزا فرن حطب، ووجبات كريسبي سريعة بتوصيل مباشر.',
         address: {
             region: 'central',
@@ -1078,10 +1084,10 @@ async function seed() {
         isFeatured: true,
         soldCount: 48,
         description: 'وجبة شاورما دجاج متبّلة على الفحم مع صوص الثوم والبطاطا المقلية المقرمشة.',
-        images: ['/images/meals/.jpg'],
+        images: ['/images/meals/shawarma.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 22, stock: 50, image: '/images/meals/.jpg' },
-            { attributes: { size: 'دبل' }, price: 32, stock: 50, image: '/images/meals/.jpg' },
+            { attributes: { size: 'عادي' }, price: 22, stock: 50, image: '/images/meals/shawarma.jpg' },
+            { attributes: { size: 'دبل' }, price: 32, stock: 50, image: '/images/meals/shawarma.jpg' },
         ],
     }));
 
@@ -1092,10 +1098,10 @@ async function seed() {
         isFeatured: true,
         soldCount: 29,
         description: 'أصياخ كباب وشيش طاووق مشوية على الفحم مع خبز محمّص وطماطم مشوية.',
-        images: ['/images/meals/.jpg'],
+        images: ['/images/meals/mixed-grill.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 48, stock: 30, image: '/images/meals/.jpg' },
-            { attributes: { size: 'عائلي' }, price: 115, stock: 20, image: '/images/meals/.jpg' },
+            { attributes: { size: 'عادي' }, price: 48, stock: 30, image: '/images/meals/mixed-grill.jpg' },
+            { attributes: { size: 'عائلي' }, price: 115, stock: 20, image: '/images/meals/mixed-grill.jpg' },
         ],
     }));
 
@@ -1105,10 +1111,10 @@ async function seed() {
         title: 'كنافة نابلسية ساخنة',
         soldCount: 41,
         description: 'كنافة بالجبنة النابلسية الطازجة والقطر الموزون مزينة بالفستق الحلبي.',
-        images: ['/images/meals/.jpg'],
+        images: ['/images/meals/kunafa.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 16, stock: 45, image: '/images/meals/.jpg' },
-            { attributes: { size: 'عائلي' }, price: 60, stock: 25, image: '/images/meals/.jpg' },
+            { attributes: { size: 'عادي' }, price: 16, stock: 45, image: '/images/meals/kunafa.jpg' },
+            { attributes: { size: 'عائلي' }, price: 60, stock: 25, image: '/images/meals/kunafa.jpg' },
         ],
     }));
 
@@ -1119,10 +1125,10 @@ async function seed() {
         isFeatured: true,
         soldCount: 52,
         description: 'لحم بقري مشوي مع جبنة شيدر ذائبة وخبز بريوش وبطاطا ذهبية.',
-        images: ['/images/meals/.jpg'],
+        images: ['/images/meals/burger.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 26, stock: 40, image: '/images/meals/.jpg' },
-            { attributes: { size: 'دبل' }, price: 36, stock: 40, image: '/images/meals/.jpg' },
+            { attributes: { size: 'عادي' }, price: 26, stock: 40, image: '/images/meals/burger.jpg' },
+            { attributes: { size: 'دبل' }, price: 36, stock: 40, image: '/images/meals/burger.jpg' },
         ],
     }));
 
@@ -1133,10 +1139,10 @@ async function seed() {
         isFeatured: true,
         soldCount: 37,
         description: 'عجينة مخمّرة مقرمشة مع صلصة طماطم إيطالية وموزاريلا طازجة وريحان.',
-        images: ['/images/meals/.jpg'],
+        images: ['/images/meals/pizza.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 32, stock: 35, image: '/images/meals/.jpg' },
-            { attributes: { size: 'عائلي' }, price: 48, stock: 35, image: '/images/meals/.jpg' },
+            { attributes: { size: 'عادي' }, price: 32, stock: 35, image: '/images/meals/pizza.jpg' },
+            { attributes: { size: 'عائلي' }, price: 48, stock: 35, image: '/images/meals/pizza.jpg' },
         ],
     }));
 
@@ -1146,10 +1152,10 @@ async function seed() {
         title: 'بوكس كريسبي مقرمش',
         soldCount: 33,
         description: 'أصابع دجاج مقرمشة مع بطاطا مقلية وسلطة كول سلو وصوص خاص.',
-        images: ['/images/meals/.jpg'],
+        images: ['/images/meals/crispy-chicken.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 24, stock: 40, image: '/images/meals/.jpg' },
-            { attributes: { size: 'عائلي' }, price: 68, stock: 20, image: '/images/meals/.jpg' },
+            { attributes: { size: 'عادي' }, price: 24, stock: 40, image: '/images/meals/crispy-chicken.jpg' },
+            { attributes: { size: 'عائلي' }, price: 68, stock: 20, image: '/images/meals/crispy-chicken.jpg' },
         ],
     }));
 

@@ -1,5 +1,6 @@
 import { formatCity } from '@/shared/lib/formatters';
 import { getRequest } from '@/shared/lib/coreApi';
+import { getStoreType, isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 import type { Product, Store } from '@/types';
 import { getAttributeKey, getAttributeDisplayName } from '@/shared/lib/attributeUtils';
 
@@ -63,6 +64,10 @@ export interface ApiProduct {
     logo?: string;
     description?: string;
     address?: { governorate?: string; city?: string; detailedAddress?: string };
+    storeType?: 'general' | 'restaurant';
+    openingTime?: string | null;
+    closingTime?: string | null;
+    isOpen?: boolean;
   };
   isAnonymousVendor?: boolean;
   isFeatured?: boolean;
@@ -89,6 +94,10 @@ export interface ApiStore {
   productsCount?: number;
   ordersCount?: number;
   categories?: Array<{ _id: string; title: string; slug?: string }>;
+  storeType?: 'general' | 'restaurant';
+  openingTime?: string | null;
+  closingTime?: string | null;
+  isOpen?: boolean;
   createdAt?: string;
 }
 
@@ -290,6 +299,10 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
       name: product.isAnonymousVendor ? 'توريد مباشر عبر سَدِيم' : (store?.name || 'متجر محلي'),
       city: product.isAnonymousVendor ? 'المحافظة الوسطى' : formatCity(store?.address?.city),
       verified: true,
+      storeType: getStoreType(store?.storeType),
+      openingTime: store?.openingTime ?? null,
+      closingTime: store?.closingTime ?? null,
+      isOpen: store ? isRestaurantOpenNow(store) : true,
     },
     category: category?.title || '',
     categoryId: category?._id || (typeof product.categoryId === 'string' ? product.categoryId : ''),
@@ -313,6 +326,7 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
 }
 
 function mapCatalogStore(store: ApiStore): CatalogStore {
+  const storeType = getStoreType(store.storeType);
   return {
     id: store._id,
     name: store.name,
@@ -324,6 +338,10 @@ function mapCatalogStore(store: ApiStore): CatalogStore {
     productsCount: Number(store.productsCount) || 0,
     ordersCount: Number(store.ordersCount) || 0,
     categories: Array.isArray(store.categories) ? store.categories : [],
+    storeType,
+    openingTime: store.openingTime ?? null,
+    closingTime: store.closingTime ?? null,
+    isOpen: isRestaurantOpenNow({ ...store, storeType }),
     createdAt: store.createdAt,
   };
 }

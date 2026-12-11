@@ -18,7 +18,7 @@ export interface BackendStoreRef {
   _id: string;
   name: string;
   logo?: string | null;
-
+  storeType?: 'general' | 'restaurant';
 }
 
 export interface BackendUserRef {
@@ -57,7 +57,16 @@ export interface BackendOrder {
   deliveryPhone: string;
   subtotal: number;
   paymentStatus: 'paid' | 'refunded';
-  status: 'pending' | 'collecting' | 'collected' | 'in_delivery' | 'delivered' | 'cancelled';
+  status:
+    | 'pending'
+    | 'preparing'
+    | 'ready'
+    | 'collecting'
+    | 'collected'
+    | 'in_delivery'
+    | 'delivered'
+    | 'cancelled';
+  storeType?: 'general' | 'restaurant';
   regionId?: string;
   cancelledBy?: string | null;
   cancellationReason?: string | null;
@@ -78,7 +87,17 @@ export interface BackendOrderGroup {
   totalAmount: number;
   paymentMethod: 'wallet' | 'jawwalpay';
   paymentStatus: 'paid' | 'refunded';
-  status: 'pending' | 'collecting' | 'collected' | 'in_delivery' | 'delivered' | 'partially_cancelled' | 'cancelled';
+  status:
+    | 'pending'
+    | 'preparing'
+    | 'ready'
+    | 'collecting'
+    | 'collected'
+    | 'in_delivery'
+    | 'delivered'
+    | 'partially_cancelled'
+    | 'cancelled';
+  storeType?: 'general' | 'restaurant';
   cancelledAt?: string | null;
   cancellationReason?: string | null;
   createdAt: string;
@@ -130,7 +149,16 @@ export interface OrderDetail {
   id: string;
   orderGroupId?: string;
   date: string;
-  status: 'pending' | 'collecting' | 'collected' | 'in_delivery' | 'delivered' | 'cancelled';
+  status:
+    | 'pending'
+    | 'preparing'
+    | 'ready'
+    | 'collecting'
+    | 'collected'
+    | 'in_delivery'
+    | 'delivered'
+    | 'cancelled';
+  storeType?: 'general' | 'restaurant';
   statusText: string;
   itemsCount: number;
   vendorNames: string[];

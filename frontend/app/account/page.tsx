@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useAuth, type UserAddress } from '@/context/AuthContext';
+import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { authService } from '@/features/auth/services/auth.service';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -74,6 +75,7 @@ function toProfileAddressPayload(list: AddressItem[]): UserAddress[] {
 
 export default function AccountPage() {
   const { user, isAuthenticated, isLoading: authLoading, logout, updateUser } = useAuth();
+  const { openAddressModal } = useDeliveryAddress();
   const { totalItems } = useCart();
   const { totalWished } = useWishlist();
   const { data: walletData, isLoading: isLoadingWallet } = useUserWalletQuery({
@@ -724,7 +726,7 @@ export default function AccountPage() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            onClick={() => setIsAddAddressOpen(true)}
+                            onClick={() => openAddressModal('add')}
                             className="w-full bg-white"
                           >
                             <IconPlus size={14} aria-hidden="true" />

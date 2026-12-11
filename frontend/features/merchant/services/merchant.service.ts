@@ -13,10 +13,46 @@ import type {
   StoreProfile,
   ProductItem,
   ProductVariant,
-  ProductOption,
   ProductFormData,
   MerchantMetrics,
 } from '../types/merchant.types';
+
+export interface CreateProductSession {
+  productId?: string;
+  product?: ProductItem;
+  uncertain?: boolean;
+  planError?: string;
+  batches?: Array<{ updates: Array<{ variantId: string; status?: 'inActive' }>; files?: File[] }>;
+  completed: number;
+}
+
+type RawVariant = Partial<ProductVariant> & { attributes?: Record<string, string> | Map<string, string> };
+type RawProduct = Partial<Omit<ProductItem, 'variants' | 'storeId' | 'categoryId'>> & {
+  _id: string;
+  storeId: string | { _id: string };
+  categoryId: ProductItem['categoryId'];
+  variants?: RawVariant[];
+  status?: 'active' | 'inActive';
+  image?: string;
+  rejectionReason?: string;
+};
+type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & {
+  simplePrice?: number;
+  simpleStock?: number;
+  variants?: Array<{ attributes: Record<string, string | number | boolean>; price: number; stock: number; compareAtPrice?: number | null; status?: 'active' | 'inActive'; isActive?: boolean; image?: string }>;
+};
+interface CreatedProductResponse {
+  _id: string;
+  variants?: Array<{ _id: string; attributes: Record<string, string | number | boolean> }>;
+  [key: string]: unknown;
+}
+
+function canonicalVariantKey(attributes: Record<string, unknown>): string {
+  return Object.entries(attributes || {})
+    .map(([key, value]) => [key.trim().toLowerCase(), typeof value === 'string' ? value.trim() : value] as const)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => JSON.stringify([key, value])).join('|');
+}
 
 /**
  * خدمة التاجر المركزية - سَدِيم (Sadeem Merchant Service)
@@ -47,8 +83,8 @@ export const merchantService = {
         return { success: true, data: res.data.store };
       }
       return { success: false, data: null, message: res.message || 'لم يتم العثور على متجر مسجل' };
-    } catch (err: any) {
-      return { success: false, data: null, message: err?.message || 'تعذر الاتصال ببيانات المتجر' };
+    } catch (err: unknown) {
+      return { success: false, data: null, message: (err instanceof Error ? err.message : '') || 'تعذر الاتصال ببيانات المتجر' };
     }
   },
 
@@ -105,9 +141,10 @@ export const merchantService = {
   /**
    * دالة مساعدة لتوحيد نمذجة المنتج للأصناف ومؤشرات الحالة
    */
-  mapProductItem(p: any): ProductItem {
+  mapProductItem(raw: unknown): ProductItem {
+    const p = raw as RawProduct;
     const rawVariants = Array.isArray(p.variants) ? p.variants : [];
-    const variants: ProductVariant[] = rawVariants.map((v: any) => {
+    const variants: ProductVariant[] = rawVariants.map((v: RawVariant) => {
       const attrs = v.attributes instanceof Map ? Object.fromEntries(v.attributes) : (v.attributes || {});
       const sortedEntries = Object.entries(attrs).sort(([a], [b]) => a.localeCompare(b));
       const computedAttrKey = sortedEntries.length > 0
@@ -149,11 +186,11 @@ export const merchantService = {
       slug: p.slug,
       description: p.description || '',
       images: Array.isArray(p.images) && p.images.length > 0 ? p.images : (p.image ? [p.image] : []),
-      options: (p.options || []).map((o: any) => ({
+      options: (p.options || []).map((o) => ({
         key: o.key || o.name?.toLowerCase().trim() || 'opt',
         source: o.source,
         label: o.label || o.name,
-        name: o.name || o.label || o.key,
+        name: (o.name || o.label || o.key) as string,
         type: o.type,
         unit: o.unit,
         values: o.values || [],
@@ -179,26 +216,26 @@ export const merchantService = {
    */
   async getMyProducts(): Promise<{ success: boolean; data: ProductItem[]; message?: string }> {
     try {
-      const res = await getRequest<{ products: any[] }>('/api/products/seller');
+      const res = await getRequest<{ products: unknown[] }>('/api/products/seller');
       if (res.success && Array.isArray(res.data?.products)) {
         const prods: ProductItem[] = res.data.products.map((p) => this.mapProductItem(p));
         return { success: true, data: prods };
       }
       return { success: false, data: [], message: res.message || 'تعذر جلب المنتجات' };
-    } catch (err: any) {
-      return { success: false, data: [], message: err?.message || 'خطأ في جلب منتجات المتجر' };
+    } catch (err: unknown) {
+      return { success: false, data: [], message: (err instanceof Error ? err.message : '') || 'خطأ في جلب منتجات المتجر' };
     }
   },
 
   /**
    * إنشاء منتج جديد مع متغيراته وحفظه مباشرة في قاعدة البيانات
    */
-  async createProduct(formData: ProductFormData): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
+  async createProduct(formData: CreateProductInput, session: CreateProductSession = { completed: 0 }, onCreated?: (id: string) => void): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
     try {
-      const initialPrice = formData.isSimple ? (Number(formData.simplePrice) || 0) : (Number(formData.variants[0]?.price) || 0);
+      const initialPrice = formData.isSimple ? (Number(formData.simplePrice) || 0) : (Number(formData.variants?.[0]?.price) || 0);
       const initialStock = formData.isSimple
         ? Math.max(0, Math.floor(Number(formData.simpleStock) || 0))
-        : Math.max(0, Math.floor(Number(formData.variants[0]?.stock) || 0));
+        : Math.max(0, Math.floor(Number(formData.variants?.[0]?.stock) || 0));
 
       const hasFiles = Array.isArray(formData.imageFiles) && formData.imageFiles.length > 0;
       if (!hasFiles) {
@@ -211,7 +248,7 @@ export const merchantService = {
       // Clean variants projection conforming to backend create schema: ['attributes', 'price', 'compareAtPrice', 'stock']
       const cleanVariants = !formData.isSimple && Array.isArray(formData.variants)
         ? formData.variants.map((v) => {
-            const item: Record<string, any> = {
+            const item: Record<string, unknown> = {
               attributes: v.attributes || {},
               price: Number(v.price) || 0,
               stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
@@ -245,102 +282,85 @@ export const merchantService = {
       formData.imageFiles!.forEach((file) => fd.append('images', file));
       const body = fd;
 
-      // 1. Create Base Product & Variants atomically in single transaction
-      const res = await postRequest<{ product: any; message?: string }>('/api/products', body, { timeoutMs: 60000 });
-      if (!res.success || !res.data?.product) {
-        const errMsg = res.message || (res.errors ? Object.values(res.errors).flat().join(', ') : '') || 'فشلت عملية إنشاء المنتج';
-        return { success: false, message: errMsg };
+      if (session.uncertain) {
+        return { success: false, message: 'تعذر تأكيد إنشاء المنتج. تحقق من قائمة المنتجات قبل أي محاولة جديدة.' };
       }
-
-      const p = res.data.product;
-
-      // 2. Post-Creation Variant Synchronization (Variant Images & Inactive Statuses)
-      // When files were uploaded, variants originally had local blob/base64 previews,
-      // and backend defaulted them to images[0]. Now that Cloudinary uploaded the files,
-      // p.images contains the final URLs in the same index order as formData.images/imageFiles.
-      if (
-        !formData.isSimple &&
-        Array.isArray(formData.variants) &&
-        Array.isArray(p.variants) &&
-        p.variants.length > 0
-      ) {
-        const variantUpdates: Array<{
-          variantId: string;
-          image?: string;
-          status?: 'active' | 'inActive';
-        }> = [];
-
-        p.variants.forEach((dbVar: any, idx: number) => {
-          // Robust attribute matching with index fallback
-          const formVar =
-            formData.variants.find((fv) => {
-              const dbAttrs =
-                dbVar.attributes instanceof Map
-                  ? Object.fromEntries(dbVar.attributes)
-                  : dbVar.attributes || {};
-              const fvAttrs = fv.attributes || {};
-              const dbKeys = Object.keys(dbAttrs);
-              const fvKeys = Object.keys(fvAttrs);
-              if (dbKeys.length !== fvKeys.length) return false;
-              return fvKeys.every(
-                (k) =>
-                  String(fvAttrs[k] ?? '').trim().toLowerCase() ===
-                  String(dbAttrs[k] ?? '').trim().toLowerCase()
-              );
-            }) || formData.variants[idx];
-
-          if (!formVar) return;
-
-          let targetImageUrl: string | undefined;
-
-          // If formVar had a direct remote URL
-          if (
-            typeof formVar.image === 'string' &&
-            (formVar.image.startsWith('http://') || formVar.image.startsWith('https://'))
-          ) {
-            targetImageUrl = formVar.image;
-          } else if (
-            typeof formVar.image === 'string' &&
-            Array.isArray(formData.images) &&
-            Array.isArray(p.images)
-          ) {
-            // Find which gallery index was selected
-            const imgIdx = formData.images.indexOf(formVar.image);
-            if (imgIdx >= 0 && p.images[imgIdx]) {
-              targetImageUrl = p.images[imgIdx];
-            }
-          }
-
-          const hasImageChange = Boolean(targetImageUrl && targetImageUrl !== dbVar.image);
-          const isExplicitlyInactive =
-            formVar.status === 'inActive' || formVar.isActive === false;
-
-          if (hasImageChange || isExplicitlyInactive) {
-            variantUpdates.push({
-              variantId: String(dbVar._id),
-              ...(hasImageChange ? { image: targetImageUrl } : {}),
-              ...(isExplicitlyInactive ? { status: 'inActive' } : {}),
-            });
-          }
-        });
-
-        if (variantUpdates.length > 0) {
-          try {
-            await this.batchUpdateVariants(p._id, variantUpdates);
-          } catch (patchErr) {
-            console.warn('Post-creation variant sync warning:', patchErr);
+      if (!session.productId) {
+        if (formData.images.length !== formData.imageFiles?.length) {
+          return { success: false, message: 'تعذر مطابقة صور المنتج مع ملفاتها. أعد اختيار الصور ثم حاول مجدداً.' };
+        }
+        for (const variant of formData.variants || []) {
+          if (variant.image && !formData.images.includes(variant.image)) {
+            return { success: false, message: 'صورة إحدى التوليفات لم تعد في معرض المنتج. اختر صورة أخرى.' };
           }
         }
+        const res = await postRequest<{ product: CreatedProductResponse; message?: string }>('/api/products', body, { timeoutMs: 60000 });
+        if (!res.success || !res.data?.product?._id) {
+          if (res.success || !res.statusCode || res.statusCode >= 500 || res.statusCode === 408) {
+            session.uncertain = true;
+            return { success: false, message: 'تعذر تأكيد إنشاء المنتج. تحقق من قائمة المنتجات قبل أي محاولة جديدة لتجنب التكرار.' };
+          }
+          return { success: false, message: res.message || 'فشلت عملية إنشاء المنتج' };
+        }
+        const p = res.data.product;
+        session.productId = String(p._id);
+        onCreated?.(session.productId);
+        session.product = this.mapProductItem(p);
+        const imageUpdates: Array<{ variantId: string; file: File; inactive: boolean }> = [];
+        const statusUpdates: Array<{ variantId: string; status: 'inActive' }> = [];
+        const dbVariants = Array.isArray(p.variants) ? p.variants : [];
+        const byKey = new Map<string, NonNullable<CreatedProductResponse['variants']>[number]>();
+        for (const dbVariant of dbVariants) {
+          const key = canonicalVariantKey(dbVariant.attributes || {});
+          if (byKey.has(key)) session.planError = 'تعذرت مطابقة التوليفات المحفوظة؛ راجع المنتج من القائمة.';
+          byKey.set(key, dbVariant);
+        }
+        for (const variant of formData.variants || []) {
+          const dbVariant = byKey.get(canonicalVariantKey(variant.attributes));
+          if (!dbVariant?._id) {
+            session.planError = 'تعذرت مطابقة التوليفات المحفوظة؛ راجع المنتج من القائمة.';
+            continue;
+          }
+          const inactive = variant.status === 'inActive' || variant.isActive === false;
+          const index = variant.image ? formData.images.indexOf(variant.image) : 0;
+          if (index > 0) {
+            const file = formData.imageFiles?.[index];
+            if (!file) { session.planError = 'تعذر تحديد ملف صورة التوليفة؛ راجع المنتج من القائمة.'; continue; }
+            imageUpdates.push({ variantId: String(dbVariant._id), file, inactive });
+          } else if (inactive) {
+            statusUpdates.push({ variantId: String(dbVariant._id), status: 'inActive' });
+          }
+        }
+        session.batches = [];
+        for (let i = 0; i < imageUpdates.length; i += 8) {
+          const batch = imageUpdates.slice(i, i + 8);
+          session.batches.push({ updates: batch.map(({ variantId, inactive }) => ({ variantId, ...(inactive ? { status: 'inActive' as const } : {}) })), files: batch.map(({ file }) => file) });
+        }
+        if (statusUpdates.length) session.batches.push({ updates: statusUpdates });
       }
-
-      const refreshed = await this.getProductById(p._id);
-      if (refreshed.success && refreshed.data) {
-        return { success: true, data: refreshed.data, message: 'تم حفظ ونشر المنتج بنجاح' };
+      if (session.planError) return { success: false, message: session.planError };
+      while (session.completed < (session.batches?.length || 0)) {
+        const batch = session.batches![session.completed];
+        let result;
+        if (batch.files) {
+          const data = new FormData();
+          data.append('variants', JSON.stringify(batch.updates));
+          batch.files.forEach((file) => data.append('image', file));
+          result = await patchRequest<{ product?: CreatedProductResponse }>(`/api/products/${session.productId}/variants`, data, { timeoutMs: 60000 });
+        } else {
+          result = await patchRequest<{ product?: CreatedProductResponse }>(`/api/products/${session.productId}/variants`, batch.updates);
+        }
+        const alreadyApplied = !batch.files && result.statusCode === 400 && result.message === 'No variant fields changed';
+        if (!result.success && !alreadyApplied) return { success: false, message: result.message || 'تعذر إكمال حفظ التوليفات.' };
+        if (result.data?.product) session.product = this.mapProductItem(result.data.product);
+        session.completed += 1;
       }
-
-      return { success: true, data: this.mapProductItem(p), message: 'تم حفظ ونشر المنتج بنجاح' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'خطأ أثناء الاتصال بالخادم لإنشاء المنتج' };
+      const refreshed = await this.getProductById(session.productId!);
+      if (refreshed.success && refreshed.data) session.product = refreshed.data;
+      return { success: true, data: session.product, message: 'تم حفظ المنتج بنجاح' };
+    } catch (err: unknown) {
+      if (session.productId && !session.batches) session.planError = 'تعذر تجهيز مزامنة التوليفات؛ راجع المنتج المحفوظ من القائمة.';
+      return { success: false, message: err instanceof Error ? err.message : 'خطأ أثناء الاتصال بالخادم لإنشاء المنتج' };
     }
   },
 
@@ -351,8 +371,8 @@ export const merchantService = {
         status: nextState ? 'active' : 'inActive',
       });
       return { success: res.success, message: res.message };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر تغيير حالة المنتج' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'تعذر تغيير حالة المنتج' };
     }
   },
 
@@ -363,7 +383,7 @@ export const merchantService = {
     productId: string,
     newStock: number,
     variantId?: string
-  ): Promise<{ success: boolean; data?: any; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
     const cleanStock = Math.max(0, Math.floor(Number(newStock) || 0));
     try {
       let resolvedVariantId = variantId;
@@ -381,8 +401,8 @@ export const merchantService = {
         return { success: res.success, data: res.data, message: res.message };
       }
       return { success: false, message: 'تعذر تحديد الصنف لتحديث المخزون' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر تحديث المخزون' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'تعذر تحديث المخزون' };
     }
   },
 
@@ -393,8 +413,8 @@ export const merchantService = {
     try {
       const res = await deleteRequest(`/api/products/${productId}`);
       return { success: res.success, message: res.message };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر حذف المنتج' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'تعذر حذف المنتج' };
     }
   },
 
@@ -425,13 +445,13 @@ export const merchantService = {
       if (found) return { success: true, data: found };
 
       // 2. المحاولة البديلة عبر المسار العام
-      const res = await getRequest<{ product: any }>(`/api/products/${productId}`);
+      const res = await getRequest<{ product: unknown }>(`/api/products/${productId}`);
       if (res.success && res.data?.product) {
         return { success: true, data: this.mapProductItem(res.data.product) };
       }
       return { success: false, message: res.message || 'المنتج غير موجود' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'خطأ في جلب بيانات المنتج' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'خطأ في جلب بيانات المنتج' };
     }
   },
 
@@ -455,13 +475,13 @@ export const merchantService = {
       imageFiles?: File[];
       status?: 'active' | 'inActive';
     }
-  ): Promise<{ success: boolean; data?: any; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
     try {
       const hasFiles = Array.isArray(data.imageFiles) && data.imageFiles.length > 0;
       const keptUrls = (data.existingImages || data.images || []).filter(
         (url) => typeof url === 'string' && !url.startsWith('blob:') && !url.startsWith('data:') && url.trim().length > 0
       );
-      let patchBody: FormData | Record<string, any>;
+      let patchBody: FormData | Record<string, unknown>;
 
       if (hasFiles) {
         const fd = new FormData();
@@ -476,7 +496,7 @@ export const merchantService = {
         data.imageFiles!.forEach((file) => fd.append('images', file));
         patchBody = fd;
       } else {
-        const basePayload: Record<string, any> = {};
+        const basePayload: Record<string, unknown> = {};
         const nextTitle = (data.name || data.title || '').trim();
         if (nextTitle) basePayload.title = nextTitle;
         if (data.description !== undefined) basePayload.description = data.description.trim();
@@ -496,8 +516,8 @@ export const merchantService = {
         return { success: true, data: baseRes.data };
       }
       return { success: true };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'خطأ أثناء تحديث بيانات المنتج الأساسية' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'خطأ أثناء تحديث بيانات المنتج الأساسية' };
     }
   },
 
@@ -516,7 +536,7 @@ export const merchantService = {
       stock: number;
       image?: string;
     }>
-  ): Promise<{ success: boolean; data?: any; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
     return postRequest(`/api/products/${productId}/variants`, variants);
   },
 
@@ -534,7 +554,7 @@ export const merchantService = {
       attributes?: Record<string, string | number | boolean>;
       image?: string;
     }>
-  ): Promise<{ success: boolean; data?: any; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
     return patchRequest(`/api/products/${productId}/variants`, updates);
   },
 
@@ -554,7 +574,7 @@ export const merchantService = {
    */
   async syncProductVariants(
     productId: string,
-    variants: any[]
+    variants: Array<ProductFormData['variants'][number] & { id?: string; dbId?: string }>
   ): Promise<{ success: boolean; message?: string }> {
     try {
       const currentProdRes = await this.getProductById(productId);
@@ -622,8 +642,8 @@ export const merchantService = {
       }
 
       return { success: true };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'خطأ أثناء مزامنة أصناف المنتج' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'خطأ أثناء مزامنة أصناف المنتج' };
     }
   },
 
@@ -639,7 +659,7 @@ export const merchantService = {
       if (formData.categoryId) {
         const currentProdRes = await this.getProductById(productId);
         const currentCatId = typeof currentProdRes.data?.categoryId === 'object'
-          ? (currentProdRes.data?.categoryId as any)?._id
+          ? currentProdRes.data?.categoryId?._id
           : currentProdRes.data?.categoryId;
 
         if (currentCatId && String(currentCatId) !== String(formData.categoryId)) {
@@ -708,8 +728,8 @@ export const merchantService = {
       }
 
       return { success: true, message: 'تم تحديث المنتج بنجاح' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'خطأ أثناء الاتصال بالخادم لتحديث المنتج' };
+    } catch (err: unknown) {
+      return { success: false, message: (err instanceof Error ? err.message : '') || 'خطأ أثناء الاتصال بالخادم لتحديث المنتج' };
     }
   },
 
@@ -719,7 +739,7 @@ export const merchantService = {
     data: {
       price?: number;
       stock?: number;
-      attributes?: Record<string, any>;
+      attributes?: Record<string, string | number | boolean>;
       status?: 'active' | 'inActive';
       image?: string;
     }
@@ -730,7 +750,7 @@ export const merchantService = {
   async addCustomVariant(
     productId: string,
     data: { attributes: Record<string, string | number | boolean>; price: number; stock: number; image?: string }
-  ): Promise<{ success: boolean; data?: any; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
     return this.batchCreateVariants(productId, [data]);
   },
 
@@ -751,7 +771,7 @@ export const merchantService = {
 
   async fetchOptionDefinitions(): Promise<{
     success: boolean;
-    data?: { definitions: any[]; availableUnits: any[] };
+    data?: { definitions: Array<{ key: string; name: string; label: string; type: string; values: Array<{ key: string; label: string; isActive: boolean }>; isActive: boolean }>; availableUnits: unknown[] };
     message?: string;
   }> {
     return {
@@ -765,7 +785,7 @@ export const merchantService = {
    */
   async fetchOptionsByCategory(categoryId: string): Promise<{
     success: boolean;
-    data?: { allowedKeys?: string[]; definitions: any[]; availableUnits: any[] };
+    data?: { allowedKeys?: string[]; definitions: Array<{ key: string; name: string; label: string; type: string; values: Array<{ key: string; label: string; isActive: boolean }>; isActive: boolean }>; availableUnits: unknown[] };
     message?: string;
   }> {
     try {
@@ -789,7 +809,7 @@ export const merchantService = {
         success: true,
         data: { definitions, availableUnits: [] },
       };
-    } catch (err: any) {
+    } catch {
       return {
         success: true,
         data: { definitions: [], availableUnits: [] },

@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+
+const require = createRequire(import.meta.url);
+const ts = require('typescript');
+const source = readFileSync(new URL('./merchant.service.ts', import.meta.url), 'utf8');
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+class FakeFormData {
+  entries = [];
+  append(key, value) { this.entries.push([key, value]); }
+  get(key) { return this.entries.find(([k]) => k === key)?.[1]; }
+  getAll(key) { return this.entries.filter(([k]) => k === key).map(([, v]) => v); }
+}
+function serviceWith(api) {
+  const exports = {};
+  vm.runInNewContext(compiled, { exports, FormData: FakeFormData, console, require: (id) => id.includes('coreApi') ? api : {} });
+  exports.merchantService.mapProductItem = (p) => p;
+  exports.merchantService.getProductById = async () => ({ success: false });
+  return exports.merchantService;
+}
+function form(count = 9) {
+  return { name: 'Product', categoryId: 'category', isSimple: false, imageFiles: ['cover-file', 'selected-file'], images: ['cover-preview', 'selected-preview'], variants: Array.from({ length: count }, (_, i) => ({ attributes: { Size: i + 1, Color: 'Red' }, price: 10, stock: 1, image: 'selected-preview', status: i === 0 ? 'inActive' : 'active' })) };
+}
+
+test('maps reordered response by typed attributes and retries only the unconfirmed multipart batch', async () => {
+  const input = form();
+  const calls = [];
+  const api = {
+    postRequest: async (_path, body) => { calls.push(['post', body]); return { success: true, data: { product: { _id: 'product', variants: input.variants.map((v, i) => ({ _id: `id${i}`, attributes: { color: 'Red', size: i + 1 } })).reverse() } } }; },
+    patchRequest: async (path, body) => { calls.push(['patch', path, body]); return { success: calls.filter(([kind]) => kind === 'patch').length !== 2, message: 'failed' }; },
+  };
+  const service = serviceWith(api);
+  const session = { completed: 0 };
+  const first = await service.createProduct(input, session);
+  assert.equal(first.success, false);
+  assert.equal(session.productId, 'product');
+  assert.equal(session.completed, 1);
+  const firstBatch = calls[1][2];
+  assert.deepEqual(JSON.parse(firstBatch.get('variants')).map((v) => v.variantId), Array.from({ length: 8 }, (_, i) => `id${i}`));
+  assert.equal(firstBatch.getAll('image').length, 8);
+  assert.ok(firstBatch.getAll('image').every((file) => file === 'selected-file'));
+  assert.equal(JSON.parse(firstBatch.get('variants'))[0].status, 'inActive');
+  const second = await service.createProduct(input, session);
+  assert.equal(second.success, true);
+  assert.equal(calls.filter(([kind]) => kind === 'post').length, 1);
+  assert.equal(calls.filter(([kind]) => kind === 'patch').length, 3);
+  assert.deepEqual(JSON.parse(calls[3][2].get('variants')).map((v) => v.variantId), ['id8']);
+});
+
+test('unknown POST outcome is blocked from retrying the create request', async () => {
+  let posts = 0;
+  const service = serviceWith({ postRequest: async () => { posts++; return { success: false, statusCode: 408 }; } });
+  const session = { completed: 0 };
+  assert.equal((await service.createProduct(form(1), session)).success, false);
+  assert.equal((await service.createProduct(form(1), session)).success, false);
+  assert.equal(posts, 1);
+});
+
+test('removed gallery image is rejected before creating a product', async () => {
+  const input = form(1);
+  input.variants[0].image = 'removed-preview';
+  let posts = 0;
+  const service = serviceWith({ postRequest: async () => { posts++; return { success: true }; } });
+  assert.equal((await service.createProduct(input, { completed: 0 })).success, false);
+  assert.equal(posts, 0);
+});
+
+test('cover image needs no upload and inactive status is sent as JSON', async () => {
+  const input = form(1);
+  input.variants[0].image = 'cover-preview';
+  let update;
+  const service = serviceWith({ postRequest: async () => ({ success: true, data: { product: { _id: 'product', variants: [{ _id: 'variant', attributes: input.variants[0].attributes }] } } }), patchRequest: async (_path, body) => { update = body; return { success: true }; } });
+  assert.equal((await service.createProduct(input, { completed: 0 })).success, true);
+  assert.equal(update instanceof FakeFormData, false);
+  assert.equal(JSON.stringify(update), JSON.stringify([{ variantId: 'variant', status: 'inActive' }]));
+});
+
+test('status replay accepts only the specific no-change response', async () => {
+  const input = form(1);
+  input.variants[0].image = 'cover-preview';
+  let message = 'unexpected failure';
+  const service = serviceWith({ postRequest: async () => ({ success: true, data: { product: { _id: 'product', variants: [{ _id: 'variant', attributes: input.variants[0].attributes }] } } }), patchRequest: async () => ({ success: false, statusCode: 400, message }) });
+  const session = { completed: 0 };
+  assert.equal((await service.createProduct(input, session)).success, false);
+  message = 'No variant fields changed';
+  assert.equal((await service.createProduct(input, session)).success, true);
+});

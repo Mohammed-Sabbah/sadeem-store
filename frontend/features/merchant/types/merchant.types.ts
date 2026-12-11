@@ -85,6 +85,8 @@ export interface ProductItem {
   existingImages?: string[];
   imageOrder?: string[];
   options: ProductOption[];
+  price?: number;
+  compareAtPrice?: number | null;
   minPrice: number;
   maxPrice: number;
   inStock: boolean;

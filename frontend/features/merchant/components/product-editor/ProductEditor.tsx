@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import { useProductEditor } from '../../hooks/useProductEditor';
 import { ProductEditorialHeader } from './ProductEditorialHeader';
@@ -42,6 +43,19 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
       <h1>تعذر تحميل المنتج</h1>
       <p>{editor.productLoadError instanceof Error ? editor.productLoadError.message : 'حاول مرة أخرى.'}</p>
       <button type="button" className="min-h-11 px-4 border rounded-lg" onClick={() => void editor.retryProduct()}>إعادة المحاولة</button>
+    </div>;
+  }
+
+  if (editor.recovery) {
+    return <div role="alert" className="mx-auto max-w-xl space-y-4 rounded-xl border border-brand-border bg-white p-5 text-right font-almarai">
+      <h1 className="text-lg font-bold">{editor.recovery.productId ? 'حُفظ المنتج جزئياً' : 'تعذر تأكيد الحفظ'}</h1>
+      <p>{editor.recovery.message}</p>
+      <p>{editor.recovery.productId ? 'المنتج موجود بالفعل. يمكنك إكمال الحفظ دون إنشاء نسخة أخرى.' : 'راجع قائمة المنتجات قبل إنشاء نسخة جديدة.'}</p>
+      <div className="flex flex-wrap gap-2">
+        {editor.recovery.canRetry && <button type="button" disabled={editor.isSubmitting} onClick={() => void editor.retryCreate()} className="min-h-11 rounded-lg bg-brand-primary px-4 font-bold text-white disabled:opacity-50">{editor.isSubmitting ? 'جارٍ الإكمال...' : 'إعادة محاولة إكمال الحفظ'}</button>}
+        <Link href={editor.listHref} className="inline-flex min-h-11 items-center rounded-lg border border-brand-border px-4 font-bold">العودة إلى المنتجات</Link>
+        {!editor.recovery.canRetry && <button type="button" onClick={editor.clearRecovery} className="min-h-11 rounded-lg border border-brand-border px-4">تحققت من القائمة وأريد البدء من جديد</button>}
+      </div>
     </div>;
   }
 

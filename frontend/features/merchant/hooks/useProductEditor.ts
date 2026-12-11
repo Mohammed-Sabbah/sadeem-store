@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMerchantContext } from '../context/MerchantContext';
 import type { ProductItem, ProductVariant } from '../types/merchant.types';
@@ -17,6 +17,20 @@ import {
 } from '../queries/useMerchantQueries';
 import { useToast } from '@/components/ui/toast';
 import { getAttributeKey, getAttributeDisplayName, normalizeAttributeType } from '@/shared/lib/attributeUtils';
+import type { CreateProductSession } from '../services/merchant.service';
+import type { SaveProductStudioPayload } from '../queries/useMerchantQueries';
+
+const CREATE_RECOVERY_KEY = 'merchant-product-create-recovery';
+function readRecoveryMarker(key: string): string | null {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+function writeRecoveryMarker(key: string | null, value?: string) {
+  if (!key) return;
+  try {
+    if (value) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  } catch { /* Recovery remains available while this page stays open. */ }
+}
 
 interface UseProductEditorOptions {
   mode: ProductEditorMode;
@@ -28,6 +42,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const returnQuery = useSearchParams().get('returnQuery');
   const listHref = productListHref(returnQuery);
   const { store, isLoading: isAuthLoading } = useMerchantContext();
+  const recoveryKey = store?._id ? `${CREATE_RECOVERY_KEY}:${store._id}` : null;
   const toast = useToast();
 
   // Basic Info State
@@ -49,6 +64,16 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [galleryPickerRowIdx, setGalleryPickerRowIdx] = useState<number | null>(null);
   const [showAddSingleModal, setShowAddSingleModal] = useState(false);
+  const createSession = useRef<CreateProductSession>({ completed: 0 });
+  const createPayloadRef = useRef<SaveProductStudioPayload | null>(null);
+  const savingRef = useRef(false);
+  const [recovery, setRecovery] = useState<{ productId?: string; message: string; canRetry: boolean } | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'create' || !recoveryKey) return;
+    const id = readRecoveryMarker(recoveryKey);
+    if (id) setRecovery({ productId: id === 'unknown' ? undefined : id, canRetry: false, message: id === 'unknown' ? 'تعذر تأكيد نتيجة محاولة سابقة. تحقق من القائمة قبل إنشاء المنتج مجدداً.' : 'حُفظ المنتج، لكن تعذر استكمال العملية بعد إعادة تحميل الصفحة. راجع المنتج في القائمة.' });
+  }, [mode, recoveryKey]);
 
   // Sub-hooks
   const categoriesHook = useProductCategories();
@@ -77,7 +102,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
     const prod = productDetailQuery.data;
     setProduct(prod);
-    setTitle(prod.title || (prod as any).name || '');
+    setTitle(prod.title || prod.name || '');
     setDescription(prod.description || '');
 
     const catId =
@@ -93,7 +118,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     const loadedImages = Array.isArray(prod.images) ? prod.images : [];
     mediaHook.setImages(loadedImages);
 
-    const loadedVariants: ProductVariant[] = (prod as any).variants || [];
+    const loadedVariants: ProductVariant[] = prod.variants || [];
     setRawDbVariants(loadedVariants);
 
     // Derive active options and rows
@@ -109,7 +134,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       });
 
       const vStatus =
-        ((v as any).status as 'active' | 'inActive') ||
+        (v.status as 'active' | 'inActive') ||
         (v.isActive !== false ? 'active' : 'inActive');
 
       return {
@@ -117,12 +142,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         dbId: String(v._id),
         attributes: vAttrs,
         price: v.price !== undefined ? v.price : '',
-        compareAtPrice: (v as any).compareAtPrice !== undefined ? (v as any).compareAtPrice : '',
+        compareAtPrice: (v.compareAtPrice !== undefined ? v.compareAtPrice : '') as number | '',
         stock: v.stock !== undefined ? v.stock : 10,
         sku: v.sku || '',
         status: vStatus,
         isEnabled: vStatus === 'active',
-        image: v.images && v.images.length > 0 ? v.images[0] : (v as any).image,
+        image: v.images && v.images.length > 0 ? v.images[0] : v.image,
       };
     });
 
@@ -137,12 +162,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
     if (loadedVariants.length > 0) {
       setBasePrice(loadedVariants[0].price !== undefined ? loadedVariants[0].price : '');
-      setBaseCompareAtPrice((loadedVariants[0] as any).compareAtPrice ? Number((loadedVariants[0] as any).compareAtPrice) : '');
+      setBaseCompareAtPrice(loadedVariants[0].compareAtPrice ? Number(loadedVariants[0].compareAtPrice) : '');
       setBaseStock(loadedVariants[0].stock !== undefined ? loadedVariants[0].stock : 10);
     } else {
-      const fallbackPrice = (prod as any).price !== undefined ? (prod as any).price : prod.minPrice;
+      const fallbackPrice = prod.price !== undefined ? prod.price : prod.minPrice;
       setBasePrice(fallbackPrice !== undefined ? fallbackPrice : '');
-      setBaseCompareAtPrice((prod as any).compareAtPrice ? Number((prod as any).compareAtPrice) : '');
+      setBaseCompareAtPrice(prod.compareAtPrice ? Number(prod.compareAtPrice) : '');
       setBaseStock(prod.totalStock !== undefined ? prod.totalStock : 10);
     }
   }, [mode, productDetailQuery.data]);
@@ -202,7 +227,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     if (!product) return false;
 
     // Check basic info
-    const initialTitle = product.title || (product as any).name || '';
+    const initialTitle = product.title || product.name || '';
     if (title.trim() !== initialTitle.trim()) return true;
 
     const initialDesc = product.description || '';
@@ -233,10 +258,10 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       if (rawDbVariants.length > 0) {
         const v = rawDbVariants[0];
         if (Number(basePrice) !== Number(v.price)) return true;
-        if (Number(baseCompareAtPrice || 0) !== Number((v as any).compareAtPrice || 0)) return true;
+        if (Number(baseCompareAtPrice || 0) !== Number(v.compareAtPrice || 0)) return true;
         if (Number(baseStock) !== Number(v.stock)) return true;
       } else {
-        const fallbackPrice = (product as any).price ?? product.minPrice ?? 0;
+        const fallbackPrice = product.price ?? product.minPrice ?? 0;
         if (Number(basePrice) !== Number(fallbackPrice)) return true;
         if (Number(baseStock) !== Number(product.totalStock || 0)) return true;
       }
@@ -251,19 +276,19 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       if (!originalVar) return true;
 
       if (Number(row.price) !== Number(originalVar.price)) return true;
-      if (Number(row.compareAtPrice || 0) !== Number((originalVar as any).compareAtPrice || 0)) return true;
+      if (Number(row.compareAtPrice || 0) !== Number(originalVar.compareAtPrice || 0)) return true;
       if (Number(row.stock) !== Number(originalVar.stock)) return true;
 
       const rowStatus = row.status === 'inActive' ? 'inActive' : 'active';
       const origStatus =
-        ((originalVar as any).status as 'active' | 'inActive') ||
+        (originalVar.status as 'active' | 'inActive') ||
         (originalVar.isActive !== false ? 'active' : 'inActive');
       if (rowStatus !== origStatus) return true;
 
       const origImg =
         originalVar.images && originalVar.images.length > 0
           ? originalVar.images[0]
-          : (originalVar as any).image;
+          : originalVar.image;
       if ((row.image || undefined) !== (origImg || undefined)) return true;
     }
 
@@ -297,6 +322,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   // Master Save Handler using TanStack Query useSaveProductStudioMutation
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (savingRef.current || recovery) return;
+    if (mode === 'create' && !recoveryKey) {
+      setErrorMessage('انتظر تحميل بيانات المتجر قبل حفظ المنتج.');
+      return;
+    }
     setErrorMessage(null);
 
     if (mediaHook.isUploadingImages || mediaHook.images.length > MAX_PRODUCT_IMAGES) {
@@ -394,7 +424,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     }
 
     try {
-      await saveMutation.mutateAsync({
+      const payload: SaveProductStudioPayload = {
         mode,
         productId,
         cleanTitle,
@@ -414,7 +444,13 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         rawDbVariants,
         deletedDbIds,
         product,
-      });
+        ...(mode === 'create' ? { createSession: createSession.current, onCreated: (id: string) => writeRecoveryMarker(recoveryKey, id) } : {}),
+      };
+      createPayloadRef.current = payload;
+      savingRef.current = true;
+      if (mode === 'create') writeRecoveryMarker(recoveryKey, 'unknown');
+      await saveMutation.mutateAsync(payload);
+      if (mode === 'create') writeRecoveryMarker(recoveryKey);
 
       toast.trust(
         mode === 'create' ? 'تم بنجاح' : 'تم الحفظ',
@@ -423,11 +459,32 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
           : 'تم حفظ وتحديث الصنف وكافة توليفاته بنجاح.'
       );
       router.push(listHref);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error saving product via mutation:', err);
-      const msg = err.message || 'حدث خطأ أثناء حفظ الصنف، يرجى المحاولة لاحقاً';
+      const msg = (err instanceof Error ? err.message : '') || 'حدث خطأ أثناء حفظ الصنف، يرجى المحاولة لاحقاً';
+      const session = createSession.current;
+      if (mode === 'create' && (session.productId || session.uncertain)) {
+        setRecovery({ productId: session.productId, message: msg, canRetry: Boolean(session.productId && !session.planError) });
+      } else if (mode === 'create') writeRecoveryMarker(recoveryKey);
       setErrorMessage(msg);
       toast.error('فشل الحفظ', msg);
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
+  const retryCreate = async () => {
+    if (savingRef.current || !createPayloadRef.current || !createSession.current.productId || createSession.current.planError) return;
+    savingRef.current = true;
+    try {
+      await saveMutation.mutateAsync(createPayloadRef.current);
+      writeRecoveryMarker(recoveryKey);
+      toast.trust('تم الحفظ', 'اكتمل حفظ المنتج وتوليفاته.');
+      router.push(listHref);
+    } catch (err: unknown) {
+      setRecovery({ productId: createSession.current.productId, canRetry: true, message: err instanceof Error ? err.message : 'تعذر إكمال الحفظ، حاول مجدداً.' });
+    } finally {
+      savingRef.current = false;
     }
   };
 
@@ -439,8 +496,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       await deleteMutation.mutateAsync(productId);
       toast.trust('تم الحذف', 'تم حذف الصنف من الكتالوج بنجاح.');
       router.push(listHref);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'حدث خطأ أثناء محاولة حذف الصنف');
+    } catch (err: unknown) {
+      setErrorMessage((err instanceof Error ? err.message : '') || 'حدث خطأ أثناء محاولة حذف الصنف');
     } finally {
       setShowDeleteModal(false);
     }
@@ -492,6 +549,10 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     setShowAddSingleModal,
     isDirty,
     isSubmitting,
+    recovery,
+    retryCreate,
+    listHref,
+    clearRecovery: () => { writeRecoveryMarker(recoveryKey); createSession.current = { completed: 0 }; setRecovery(null); },
     errorMessage,
     setErrorMessage,
     successMessage,

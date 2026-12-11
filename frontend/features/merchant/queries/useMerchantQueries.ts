@@ -310,6 +310,8 @@ export interface SaveProductStudioPayload {
   rawDbVariants?: ProductVariant[];
   deletedDbIds?: string[];
   product?: ProductItem | null;
+  createSession?: import('../services/merchant.service').CreateProductSession;
+  onCreated?: (id: string) => void;
 }
 
 export function useSaveProductStudioMutation() {
@@ -352,11 +354,11 @@ export function useSaveProductStudioMutation() {
         const targetProductActive =
           variantsRows.length > 0 ? hasActiveVariant && isProductActive : isProductActive;
 
-        const createPayload: any = {
+        const createPayload = {
           name: cleanTitle,
           title: cleanTitle,
           description: description.trim(),
-          categoryId,
+          categoryId: categoryId!,
           isSimple,
           simplePrice: isSimple ? (Number(basePrice) || 0) : undefined,
           simpleCompareAtPrice:
@@ -385,13 +387,13 @@ export function useSaveProductStudioMutation() {
                   image: r.image || undefined,
                 };
               }),
-          images: existingKeptUrls,
+          images,
           existingImages: existingKeptUrls,
           imageFiles: imageFiles.length > 0 ? imageFiles : undefined,
           status: targetProductActive ? 'active' : 'inActive',
         };
 
-        const createRes = await merchantService.createProduct(createPayload);
+        const createRes = await merchantService.createProduct(createPayload, payload.createSession, payload.onCreated);
         if (!createRes.success || !createRes.data) {
           throw new Error(createRes.message || 'فشل إنشاء الصنف');
         }
@@ -481,7 +483,7 @@ export function useSaveProductStudioMutation() {
             attributes?: Record<string, string | number | boolean>;
             image?: string;
           }> = [];
-          const toCreateList: any[] = [];
+          const toCreateList: Array<{ attributes: Record<string, string | number | boolean>; price: number; compareAtPrice?: number; stock: number; image?: string }> = [];
 
           for (const row of variantsRows) {
             const variantStatus = row.status === 'inActive' ? ('inActive' as const) : ('active' as const);
@@ -527,10 +529,11 @@ export function useSaveProductStudioMutation() {
         return { productId, title: cleanTitle };
       }
     },
-    onSettled: () => {
+    onSettled: (_result, _error, payload) => {
       // Earlier editor steps may persist even when a later step fails.
       void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
+      if (payload.createSession?.productId) void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(payload.createSession.productId) });
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });

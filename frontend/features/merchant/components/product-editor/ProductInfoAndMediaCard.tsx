@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { ProductCreateGallery } from './ProductCreateGallery';
+import { ProductDetailsFields } from './ProductDetailsFields';
+import { MAX_PRODUCT_IMAGES } from '../../utils/productMedia';
 import type { CategoryItem } from '@/features/store/services/taxonomy.service';
 import type { ProductItem } from '../../types/merchant.types';
 import type { ProductEditorMode } from '../../types/product-studio.types';
@@ -19,8 +22,9 @@ interface ProductInfoAndMediaCardProps {
   setDescription: (value: string) => void;
   images: string[];
   isUploadingImages: boolean;
+  mediaMessage: string;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onFilesSelected: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onFilesSelected: (e: React.ChangeEvent<HTMLInputElement> | FileList | File[]) => void;
   onRemoveImage: (index: number) => void;
   onMoveImage?: (fromIndex: number, toIndex: number) => void;
   onSetCoverImage?: (index: number) => void;
@@ -40,6 +44,7 @@ export function ProductInfoAndMediaCard({
   setDescription,
   images,
   isUploadingImages,
+  mediaMessage,
   fileInputRef,
   onFilesSelected,
   onRemoveImage,
@@ -83,107 +88,36 @@ export function ProductInfoAndMediaCard({
   };
 
   return (
-    <section className="bg-white rounded-2xl border border-brand-border/70 p-5 sm:p-7 shadow-xs space-y-5">
+    <div className={mode === 'create' ? 'grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6 items-start' : 'bg-white rounded-2xl border border-brand-border/70 p-5 sm:p-7 shadow-xs space-y-5'}>
+      <section className={mode === 'create' ? 'min-w-0 bg-brand-surface rounded-2xl border border-brand-border/70 p-5 sm:p-7 shadow-xs space-y-5' : 'space-y-5'}>
       <div className="border-b border-brand-border/40 pb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary text-xs font-black flex items-center justify-center">
+          {mode === 'edit' && <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary text-xs font-black flex items-center justify-center">
             1
-          </span>
-          <h2 className="text-sm font-black text-brand-dark">معلومات الصنف ومعرض الصور</h2>
+          </span>}
+          <h2 className="text-sm font-black text-brand-dark">{mode === 'create' ? 'بيانات المنتج' : 'معلومات الصنف ومعرض الصور'}</h2>
         </div>
-        <span className="text-[10px] font-bold text-brand-muted">
-          {mode === 'edit' && product?._id ? `المعرف: ${product._id.slice(-6)}` : 'حقول أساسية'}
-        </span>
+        {mode === 'edit' && <span className="text-[10px] font-bold text-brand-muted">
+          {product?._id ? `المعرف: ${product._id.slice(-6)}` : 'حقول أساسية'}
+        </span>}
       </div>
 
-      {/* Desktop 2-Column Inline Row: Title & Category Dropdown */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Product Title */}
-        <div>
-          <label className="text-xs font-bold text-brand-dark block mb-1.5">
-            اسم الصنف <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            required
-            maxLength={160}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={
-              mode === 'edit'
-                ? 'مثال: فستان سهرة حرير كحلي'
-                : 'مثال: قميص كتان طبيعي بيج أو زيت زيتون بكر معصرة 2026'
-            }
-            className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark placeholder:text-brand-subtle focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all"
-          />
-          {mode === 'create' && (
-            <p className="text-[10px] text-brand-muted mt-1">
-              اكتب اسماً واضحاً ومميزاً يصف الصنف بدقة لزبائن المتجر.
-            </p>
-          )}
-        </div>
+      <ProductDetailsFields
+        mode={mode}
+        title={title}
+        setTitle={setTitle}
+        categoryId={categoryId}
+        onCategoryChange={onCategoryChange}
+        categories={categories}
+        isLoadingCategories={isLoadingCategories}
+        hasOptions={hasOptions}
+        description={description}
+        setDescription={setDescription}
+      />
 
-        {/* Unified Category Selection Dropdown */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-bold text-brand-dark">
-              قسم الصنف <span className="text-red-500">*</span>
-            </label>
-            {hasOptions && (
-              <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
-                لتغيير القسم، يرجى حذف الخيارات أدناه أولاً
-              </span>
-            )}
-          </div>
-          {isLoadingCategories ? (
-            <div className="h-11 rounded-xl bg-brand-surface/40 animate-pulse border border-brand-border/60" />
-          ) : (
-            <div className="relative">
-              <select
-                value={categoryId}
-                disabled={hasOptions}
-                onChange={(e) => onCategoryChange(e.target.value)}
-                className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {categories.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-brand-muted text-xs">
-                ▼
-              </div>
-            </div>
-          )}
-          {hasOptions ? (
-            <p className="text-[10px] text-amber-700 font-bold mt-1">
-              لتغيير القسم، يرجى حذف الخيارات والتوليفات أولاً.
-            </p>
-          ) : (
-            <p className="text-[10px] text-brand-muted mt-1">
-              يحدد القسم تلقائياً الخيارات والصفات المتاحة لهذا الصنف وفق قاعدة بيانات سَدِيم.
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Description */}
-      <div>
-        <label className="text-xs font-bold text-brand-dark block mb-1.5">
-          وصف الصنف والمواصفات <span className="text-brand-muted text-[10px]">(اختياري)</span>
-        </label>
-        <textarea
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="اكتب تفاصيل القماش، الحجم، المنشأ، أو طريقة الاستخدام لمساعدة الزبون على اتخاذ القرار..."
-          className="w-full p-3.5 text-xs font-medium rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark placeholder:text-brand-subtle focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all resize-none"
-        />
-      </div>
-
+      </section>
       {/* Images Gallery with Reordering & Apple-style Direct Manipulation */}
-      <div>
+      {mode === 'create' ? <ProductCreateGallery images={images} isUploadingImages={isUploadingImages} mediaMessage={mediaMessage} fileInputRef={fileInputRef} onFilesSelected={onFilesSelected} onRemoveImage={onRemoveImage} onMoveImage={onMoveImage} onSetCoverImage={onSetCoverImage} /> : <section>
         <div className="flex items-center justify-between mb-2">
           <label className="text-xs font-bold text-brand-dark flex items-center gap-1.5">
             <span>صور الصنف</span>
@@ -192,10 +126,10 @@ export function ProductInfoAndMediaCard({
               (حتى 5 صور، الأولى هي الغلاف الأساسي)
             </span>
           </label>
-          <span className="text-[10px] font-bold text-brand-muted">{images.length} / 5 صور</span>
+          <span className="text-[10px] font-bold text-brand-muted">{images.length} من {MAX_PRODUCT_IMAGES} صور</span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
+        <div className={`grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5`}>
           {images.map((imgUrl, idx) => {
             const isCover = idx === 0;
             const isDragged = draggedIndex === idx;
@@ -312,7 +246,7 @@ export function ProductInfoAndMediaCard({
           })}
 
           {/* Add New Images Slot */}
-          {images.length < 5 && (
+          {images.length < MAX_PRODUCT_IMAGES && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -325,13 +259,14 @@ export function ProductInfoAndMediaCard({
                 <>
                   <span className="text-xl">📷</span>
                   <span className="text-[11px] font-bold">+ إضافة صورة</span>
-                  <span className="text-[9px] text-brand-muted">متبقي {5 - images.length}</span>
+                  <span className="text-[9px] text-brand-muted">متبقي {MAX_PRODUCT_IMAGES - images.length}</span>
                 </>
               )}
             </button>
           )}
         </div>
 
+        <p role="status" className="text-xs text-brand-muted mt-2">{mediaMessage}</p>
         {/* Quiet Educational Hint */}
         {images.length > 1 && (
           <p className="text-[11px] text-brand-muted mt-2.5 flex items-center gap-1.5 select-none">
@@ -350,7 +285,7 @@ export function ProductInfoAndMediaCard({
           onChange={onFilesSelected}
           className="hidden"
         />
-      </div>
-    </section>
+      </section>}
+    </div>
   );
 }

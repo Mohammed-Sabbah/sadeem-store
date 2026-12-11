@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import { useProductEditor } from '../../hooks/useProductEditor';
 import { ProductEditorialHeader } from './ProductEditorialHeader';
@@ -18,6 +18,15 @@ interface ProductEditorProps {
 
 export function ProductEditor({ mode, productId }: ProductEditorProps) {
   const editor = useProductEditor({ mode, productId });
+  const [createVariantMode, setCreateVariantMode] = useState(false);
+  const save = (event?: React.FormEvent) => {
+    if (mode === 'create' && createVariantMode && editor.categorySupportsVariants && editor.matrix.variantsRows.length === 0) {
+      event?.preventDefault();
+      editor.setErrorMessage('أضف صنفاً واحداً على الأقل، أو أوقف خيارات المنتج قبل الحفظ.');
+      return;
+    }
+    void editor.handleSave(event);
+  };
 
   if (editor.isLoadingProduct) {
     return (
@@ -41,20 +50,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
   ).length;
 
   return (
-    <div className="w-full space-y-6 pb-28 font-almarai text-right">
-      {/* Click-outside backdrop for open option pickers */}
-      {editor.matrix.openDropdownKey && (
-        <div
-          className="fixed inset-0 z-20"
-          onClick={() => {
-            editor.matrix.setOpenDropdownKey(null);
-            editor.matrix.setDropdownSearch('');
-            editor.matrix.setCustomPopoverAttrKey(null);
-            editor.matrix.setCustomPopoverVal('');
-          }}
-        />
-      )}
-
+    <div className={`w-full space-y-6 pb-28 font-almarai text-right ${mode === 'edit' ? '' : 'mx-auto max-w-[1500px]'}`}>
       {/* Top Editorial Header */}
       <ProductEditorialHeader
         mode={mode}
@@ -62,15 +58,13 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         isProductActive={editor.isProductActive}
         onToggleActive={() => editor.setIsProductActive(!editor.isProductActive)}
         onDelete={mode === 'edit' ? () => editor.setShowDeleteModal(true) : undefined}
-        onSave={() => editor.handleSave()}
-        isSubmitting={editor.isSubmitting}
         errorMessage={editor.errorMessage}
         onClearError={() => editor.setErrorMessage(null)}
         successMessage={editor.successMessage}
         onClearSuccess={() => editor.setSuccessMessage(null)}
       />
 
-      <form onSubmit={editor.handleSave} className="space-y-6">
+      <form onSubmit={save} className="space-y-6">
         {/* Card 1: Information & Gallery */}
         <ProductInfoAndMediaCard
           mode={mode}
@@ -81,11 +75,12 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           onCategoryChange={editor.handleCategoryChange}
           categories={editor.categories}
           isLoadingCategories={editor.isLoadingCategories}
-          hasOptions={editor.hasOptions}
+          hasOptions={editor.hasOptions || (mode === 'create' && editor.matrix.variantsRows.length > 0)}
           description={editor.description}
           setDescription={editor.setDescription}
           images={editor.images}
           isUploadingImages={editor.isUploadingImages}
+          mediaMessage={editor.mediaMessage}
           fileInputRef={editor.fileInputRef}
           onFilesSelected={editor.handleFilesSelected}
           onRemoveImage={editor.handleRemoveImage}
@@ -96,6 +91,8 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         {/* Card 2: Pricing, Stock & Progressive Options */}
         <ProductPricingAndOptionsCard
           mode={mode}
+          createVariantMode={createVariantMode}
+          onCreateVariantModeChange={setCreateVariantMode}
           hasVariantsUnderTheHood={editor.hasVariantsUnderTheHood}
           basePrice={editor.basePrice}
           setBasePrice={editor.setBasePrice}
@@ -104,13 +101,13 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           baseStock={editor.baseStock}
           setBaseStock={editor.setBaseStock}
           categorySupportsVariants={editor.categorySupportsVariants}
-          availableUnusedAttributes={editor.availableUnusedAttributes}
           categoryAttributes={editor.categoryAttributes}
           matrix={editor.matrix}
           onRemoveVariantRow={editor.handleRemoveVariantRow}
           onClearAllRows={editor.handleClearAllVariantRows}
           onOpenGalleryPicker={(idx) => editor.setGalleryPickerRowIdx(idx)}
           onOpenAddSingleModal={() => editor.setShowAddSingleModal(true)}
+          coverImage={editor.images[0]}
         />
 
         {/* Sticky Bottom Actions Bar */}
@@ -120,7 +117,6 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           enabledVariantsCount={enabledVariantsCount}
           isDirty={editor.isDirty}
           isSubmitting={editor.isSubmitting}
-          onSubmit={editor.handleSave}
         />
       </form>
 
@@ -158,8 +154,8 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
       />
 
       {/* Add Single Variant Modal */}
-      <ProductVariantModal
-        isOpen={editor.showAddSingleModal}
+      {editor.showAddSingleModal && <ProductVariantModal
+        isOpen
         onClose={() => editor.setShowAddSingleModal(false)}
         requiredKeys={editor.singleVariantRequiredKeys}
         categoryAttributes={editor.categoryAttributes}
@@ -170,7 +166,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         defaultCompareAtPrice={editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}
         onAddVariant={editor.matrix.handleAddSingleCustomVariant}
-      />
+      />}
     </div>
   );
 }

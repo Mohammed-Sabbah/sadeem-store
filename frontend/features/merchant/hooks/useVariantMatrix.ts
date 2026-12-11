@@ -20,51 +20,17 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   );
   const [variantsRows, setVariantsRows] = useState<VariantRowState[]>(options.initialRows || []);
 
-  // Dropdown Popover & Custom value UI state
-  const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
-  const [dropdownSearch, setDropdownSearch] = useState('');
-  const [customPopoverAttrKey, setCustomPopoverAttrKey] = useState<string | null>(null);
-  const [customPopoverVal, setCustomPopoverVal] = useState('');
-
   // Bulk Apply Tools
   const [bulkPrice, setBulkPrice] = useState('');
   const [bulkStock, setBulkStock] = useState('');
 
-  const handleAddOption = useCallback((attrKey: string) => {
-    setActiveOptionKeys((prev) => (prev.includes(attrKey) ? prev : [...prev, attrKey]));
-  }, []);
-
-  const handleRemoveOption = useCallback((attrKey: string) => {
-    setActiveOptionKeys((prev) => prev.filter((k) => k !== attrKey));
-    setSelectedAttributeValues((prev) => {
-      const copy = { ...prev };
-      delete copy[attrKey];
-      return copy;
-    });
-    setOpenDropdownKey((curr) => (curr === attrKey ? null : curr));
-  }, []);
-
-  const handleClearAllValues = useCallback((attrKey: string) => {
-    setSelectedAttributeValues((prev) => ({
-      ...prev,
-      [attrKey]: [],
-    }));
-  }, []);
-
-  const handleToggleValue = useCallback((attrKey: string, val: string) => {
-    setSelectedAttributeValues((prev) => {
-      const current = prev[attrKey] || [];
-      const exists = current.includes(val);
-      const next = exists ? current.filter((v) => v !== val) : [...current, val];
-      return {
-        ...prev,
-        [attrKey]: next,
-      };
-    });
-  }, []);
-
   const handleGenerateCartesian = useCallback(
-    (defaultPrice: number | '' = '', defaultCompareAtPrice: number | '' = '', defaultStock: number | '' = 10) => {
+    (
+      defaultPrice: number | '' = '',
+      defaultCompareAtPrice: number | '' = '',
+      defaultStock: number | '' = 10,
+      options: { keepRemoved?: boolean } = {}
+    ) => {
       const activeKeysWithValues = activeOptionKeys.filter(
         (k) => selectedAttributeValues[k] && selectedAttributeValues[k].length > 0
       );
@@ -114,18 +80,25 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       // 1. Keep rows whose combination is in newCombinations (preserving price, stock, image, status, dbId)
       // 2. Add combinations that are not yet in the table
       // 3. Remove rows whose combination is no longer in newCombinations
-      const nextRows: VariantRowState[] = [];
-
-      newCombinations.forEach((combo) => {
-        const existing = variantsRows.find((row) =>
-          Object.entries(combo).every(
-            ([ak, av]) => String(row.attributes[ak] || '').trim().toLowerCase() === av.trim().toLowerCase()
-          ) && Object.keys(row.attributes).length === Object.keys(combo).length
+      //    (skipped with keepRemoved: edit mode never deletes saved variants implicitly)
+      const matchesCombination = (row: VariantRowState, combo: Record<string, string>) =>
+        Object.keys(row.attributes).length === Object.keys(combo).length &&
+        Object.entries(combo).every(
+          ([ak, av]) => String(row.attributes[ak] || '').trim().toLowerCase() === av.trim().toLowerCase()
         );
 
+      const keepRemoved = options.keepRemoved === true;
+      const nextRows: VariantRowState[] = keepRemoved ? [...variantsRows] : [];
+      const sourceRows = keepRemoved ? nextRows : variantsRows;
+      let addedCount = 0;
+
+      newCombinations.forEach((combo) => {
+        const existing = sourceRows.find((row) => matchesCombination(row, combo));
+
         if (existing) {
-          nextRows.push(existing);
+          if (!keepRemoved) nextRows.push(existing);
         } else {
+          addedCount += 1;
           nextRows.push({
             id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
             attributes: combo,
@@ -139,8 +112,18 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
         }
       });
 
+      if (keepRemoved && addedCount === 0) {
+        toast.trust('لا جديد', 'كل التوليفات المحددة موجودة في الجدول بالفعل.');
+        return;
+      }
+
       setVariantsRows(nextRows);
-      toast.trust('تم التحديث', `تم تحديث جدول الأصناف (${nextRows.length} توليفة)`);
+      toast.trust(
+        'تم التحديث',
+        keepRemoved
+          ? `تمت إضافة ${addedCount} توليفة جديدة إلى الجدول.`
+          : `تم تحديث جدول الأصناف (${nextRows.length} توليفة)`
+      );
     },
     [activeOptionKeys, selectedAttributeValues, variantsRows, toast]
   );
@@ -254,8 +237,6 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
     setActiveOptionKeys([]);
     setSelectedAttributeValues({});
     setVariantsRows([]);
-    setOpenDropdownKey(null);
-    setDropdownSearch('');
   }, []);
 
   return {
@@ -265,22 +246,10 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
     setSelectedAttributeValues,
     variantsRows,
     setVariantsRows,
-    openDropdownKey,
-    setOpenDropdownKey,
-    dropdownSearch,
-    setDropdownSearch,
-    customPopoverAttrKey,
-    setCustomPopoverAttrKey,
-    customPopoverVal,
-    setCustomPopoverVal,
     bulkPrice,
     setBulkPrice,
     bulkStock,
     setBulkStock,
-    handleAddOption,
-    handleRemoveOption,
-    handleClearAllValues,
-    handleToggleValue,
     handleGenerateCartesian,
     handleApplyBulkPrice,
     handleApplyBulkStock,

@@ -7,6 +7,8 @@ import type { ProductItem, ProductVariant } from '../types/merchant.types';
 import type { ProductEditorMode, VariantRowState } from '../types/product-studio.types';
 import { useProductCategories } from './useProductCategories';
 import { useProductMedia } from './useProductMedia';
+import { MAX_PRODUCT_IMAGES } from '../utils/productMedia';
+import { productListHref } from '../utils/productReturn';
 import { useVariantMatrix } from './useVariantMatrix';
 import {
   useMerchantProductDetailQuery,
@@ -14,7 +16,7 @@ import {
   useDeleteProductMutation,
 } from '../queries/useMerchantQueries';
 import { useToast } from '@/components/ui/toast';
-import { getAttributeKey, getAttributeDisplayName } from '@/shared/lib/attributeUtils';
+import { getAttributeKey, getAttributeDisplayName, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 
 interface UseProductEditorOptions {
   mode: ProductEditorMode;
@@ -24,7 +26,7 @@ interface UseProductEditorOptions {
 export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const router = useRouter();
   const returnQuery = useSearchParams().get('returnQuery');
-  const listHref = `/merchant/products${returnQuery ? `?${returnQuery}` : ''}`;
+  const listHref = productListHref(returnQuery);
   const { store, isLoading: isAuthLoading } = useMerchantContext();
   const toast = useToast();
 
@@ -159,14 +161,6 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
   const hasOptions = matrixHook.activeOptionKeys.length > 0;
   const hasVariantsUnderTheHood = matrixHook.variantsRows.length > 0;
-
-  // Attributes from the category that haven't been added yet
-  const availableUnusedAttributes = useMemo(() => {
-    return categoriesHook.categoryAttributes.filter((catAttr) => {
-      const key = getAttributeKey(catAttr);
-      return !matrixHook.activeOptionKeys.includes(key);
-    });
-  }, [categoriesHook.categoryAttributes, matrixHook.activeOptionKeys]);
 
   // Remove a variant row (track DB id for deletion in edit mode)
   const handleRemoveVariantRow = useCallback(
@@ -305,6 +299,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     if (e) e.preventDefault();
     setErrorMessage(null);
 
+    if (mediaHook.isUploadingImages || mediaHook.images.length > MAX_PRODUCT_IMAGES) {
+      setErrorMessage(mediaHook.isUploadingImages ? 'انتظر حتى ينتهي تجهيز الصور.' : 'يرجى تقليل الصور إلى ٥ قبل الحفظ.');
+      return;
+    }
+
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setErrorMessage('يرجى إدخال اسم الصنف أولاً.');
@@ -372,6 +371,25 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
           toast.error('خطأ في المخزون', msg);
           return;
         }
+        // Attribute values must match their category type before sending
+        // (number attributes are sent as JSON numbers, boolean as booleans).
+        for (const [attrKey, attrValue] of Object.entries(row.attributes)) {
+          const definition = categoriesHook.categoryAttributes.find((a) => getAttributeKey(a) === attrKey);
+          const attrType = normalizeAttributeType(definition?.type);
+          const value = String(attrValue).trim();
+          const lowered = value.toLowerCase();
+          const isInvalid =
+            value === '' ||
+            (attrType === 'number' && !Number.isFinite(Number(value))) ||
+            (attrType === 'boolean' && lowered !== 'true' && lowered !== 'false' && value !== 'نعم' && value !== 'لا') ||
+            (attrType === 'string' && value.length > 80);
+          if (isInvalid) {
+            const msg = `قيمة «${getAttributeDisplayName(attrKey)}» غير صالحة لنوع هذا الخيار.`;
+            setErrorMessage(msg);
+            toast.error('قيمة خيار غير صالحة', msg);
+            return;
+          }
+        }
       }
     }
 
@@ -382,6 +400,9 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         cleanTitle,
         description: description.trim(),
         categoryId: categoriesHook.categoryId,
+        attributeTypes: Object.fromEntries(
+          categoriesHook.categoryAttributes.map((a) => [getAttributeKey(a), normalizeAttributeType(a.type)])
+        ),
         hasOptions,
         basePrice,
         baseCompareAtPrice,
@@ -451,11 +472,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     activeCategory: categoriesHook.activeCategory,
     categoryAttributes: categoriesHook.categoryAttributes,
     categorySupportsVariants: categoriesHook.categorySupportsVariants,
-    availableUnusedAttributes,
     hasOptions,
     hasVariantsUnderTheHood,
     images: mediaHook.images,
     isUploadingImages: mediaHook.isUploadingImages,
+    mediaMessage: mediaHook.mediaMessage,
     fileInputRef: mediaHook.fileInputRef,
     handleFilesSelected: mediaHook.handleFilesSelected,
     handleRemoveImage: mediaHook.handleRemoveImage,

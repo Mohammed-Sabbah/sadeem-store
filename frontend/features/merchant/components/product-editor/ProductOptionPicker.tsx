@@ -1,0 +1,252 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Check, ChevronDown, X } from 'lucide-react';
+import { Autocomplete, Button as AriaButton, Input, Label, ListBox, ListBoxItem, Popover, SearchField, Select, SelectValue, useFilter } from 'react-aria-components';
+import { Button } from '@/components/ui/button';
+import { getAttributeDisplayName, getAttributeKey, isColorAttribute, normalizeAttributeType } from '@/shared/lib/attributeUtils';
+import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
+import { COLOR_SWATCHES } from '../../types/product-studio.types';
+import type { ProductEditorMode } from '../../types/product-studio.types';
+import type { useVariantMatrix } from '../../hooks/useVariantMatrix';
+
+interface Props {
+  mode: ProductEditorMode;
+  attributes: CategoryVariantAttribute[];
+  matrix: ReturnType<typeof useVariantMatrix>;
+  basePrice: number | '';
+  baseCompareAtPrice: number | '';
+  baseStock: number | '';
+  onAdd: () => void;
+}
+
+/**
+ * Custom values follow the backend rules (backend/utils/variant.js normalizeAttributes):
+ * attribute key must exist in the category, string values are trimmed to 1..80 chars,
+ * number values must be finite, boolean values accept true/false or نعم/لا and are
+ * canonicalized to 'true'/'false' (the backend stores them as real booleans).
+ * The category `values` list is only a suggestion.
+ */
+function validateCustomValue(raw: string, type?: string) {
+  const trimmed = raw.trim();
+  const attributeType = normalizeAttributeType(type);
+  if (!trimmed) return { value: '', error: null as string | null };
+  if (attributeType === 'number') {
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return { value: trimmed, error: 'هذا الخيار يقبل أرقاماً فقط (مثال: 42 أو 10.5).' };
+    return { value: String(parsed), error: null };
+  }
+  if (attributeType === 'boolean') {
+    const lowered = trimmed.toLowerCase();
+    if (lowered === 'true' || trimmed === 'نعم') return { value: 'true', error: null };
+    if (lowered === 'false' || trimmed === 'لا') return { value: 'false', error: null };
+    return { value: trimmed, error: 'هذا الخيار يقبل نعم أو لا فقط.' };
+  }
+  if (trimmed.length > 80) return { value: trimmed, error: 'الحد الأقصى ٨٠ حرفاً للقيمة الواحدة.' };
+  return { value: trimmed, error: null };
+}
+
+function ColorDot({ attributeKey, value, size = 'size-3' }: { attributeKey: string; value: string; size?: string }) {
+  if (!isColorAttribute(attributeKey)) return null;
+  const swatch = COLOR_SWATCHES[value];
+  if (!swatch) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={`${size} shrink-0 rounded-full shadow-2xs`}
+      style={{ backgroundColor: swatch.hex, border: swatch.border ? '1px solid #D1D5DB' : 'none' }}
+    />
+  );
+}
+
+function AttributePicker({ attribute, selected, onChange }: {
+  attribute: CategoryVariantAttribute;
+  selected: string[];
+  onChange: (values: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [custom, setCustom] = useState('');
+  const { contains } = useFilter({ sensitivity: 'base' });
+  const key = getAttributeKey(attribute);
+  const name = getAttributeDisplayName(attribute);
+  const values = Array.from(new Set([...(attribute.values || []), ...selected]));
+  const attributeType = normalizeAttributeType(attribute.type);
+  const draft = validateCustomValue(custom, attributeType);
+  const isDuplicate = values.some((value) => value.trim().toLowerCase() === draft.value.toLowerCase());
+  const canAdd = draft.value.length > 0 && !draft.error && !isDuplicate;
+  const summary = selected.length === 0
+    ? 'اختر القيم'
+    : selected.length <= 3
+      ? selected.join('، ')
+      : `${new Intl.NumberFormat('ar').format(selected.length)} قيم مختارة`;
+
+  const addCustom = () => {
+    if (draft.error) return;
+    // Case-insensitive duplicate: select the existing value instead of adding a near-duplicate
+    const duplicate = values.find((value) => value.trim().toLowerCase() === draft.value.toLowerCase());
+    if (duplicate) {
+      if (!selected.includes(duplicate)) onChange([...selected, duplicate]);
+      setCustom('');
+      return;
+    }
+    if (!canAdd) return;
+    onChange([...selected, draft.value]);
+    setCustom('');
+  };
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <Select selectionMode="multiple" value={selected} onChange={(keys) => onChange(keys.map(String))} isOpen={open} onOpenChange={(next) => { setOpen(next); if (!next) setCustom(''); }} allowsEmptyCollection className="min-w-0">
+        <Label className="mb-1 block text-xs font-bold text-brand-dark">{name}</Label>
+        <AriaButton type="button" className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-brand-border bg-white px-3 text-right text-sm text-brand-dark hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-brand-primary">
+          <SelectValue><span className="min-w-0 break-words">{summary}</span></SelectValue>
+          <ChevronDown aria-hidden="true" size={18} className={`shrink-0 text-brand-muted ${open ? 'rotate-180' : ''}`} />
+        </AriaButton>
+        <Popover placement="bottom start" className="z-50 max-h-[min(32rem,var(--available-height))] w-[var(--trigger-width)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-brand-border bg-white p-3 shadow-lg" dir="rtl">
+          <Autocomplete filter={contains}>
+            <SearchField aria-label={`بحث في ${name}`} className="block" onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}>
+              <Input autoFocus placeholder={`بحث في ${name}`} className="h-11 w-full rounded-lg border border-brand-border bg-white px-3 text-sm text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary" />
+            </SearchField>
+            <ListBox aria-label={`قيم ${name}`} items={values.map((value) => ({ id: value, name: value }))} renderEmptyState={() => <span className="block px-2 py-3 text-xs text-brand-muted">لا توجد قيم مطابقة.</span>} className="my-2 max-h-44 overflow-y-auto outline-none">
+              {(item) => <ListBoxItem id={item.id} textValue={item.name} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-brand-dark outline-none data-[focused]:bg-brand-surface data-[selected]:font-bold">
+                {({ isSelected }) => <><span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white'}`}>{isSelected && <Check size={14} />}</span><ColorDot attributeKey={key} value={item.name} /><span className="min-w-0 break-words">{item.name}</span></>}
+              </ListBoxItem>}
+            </ListBox>
+          </Autocomplete>
+
+          <div className="mt-1 space-y-1.5 border-t border-brand-border/60 pt-3">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode={attributeType === 'number' ? 'decimal' : 'text'}
+                maxLength={attributeType === 'number' ? undefined : 80}
+                value={custom}
+                aria-label={`قيمة ${name} مخصصة`}
+                placeholder={`قيمة ${name} مخصصة`}
+                onChange={(event) => setCustom(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }}
+                className="h-10 min-w-0 flex-1 rounded-lg border border-brand-border bg-white px-3 text-sm text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary"
+              />
+              <Button type="button" size="sm" variant="outline" disabled={!canAdd} onClick={addCustom}>إضافة</Button>
+            </div>
+            {draft.error
+              ? <p className="text-xs text-red-600">{draft.error}</p>
+              : isDuplicate && draft.value.length > 0
+                ? <p className="text-xs text-brand-muted">«{draft.value}» موجودة في القائمة أعلاه.</p>
+                : <p className="text-xs text-brand-muted">القيم المقترحة من القسم، ويمكنك كتابة قيمة أخرى.</p>}
+          </div>
+
+          <div className="mt-3 flex justify-end border-t border-brand-border/60 pt-2">
+            <Button type="button" size="sm" onClick={() => setOpen(false)}>تم</Button>
+          </div>
+        </Popover>
+      </Select>
+
+      {selected.length > 0 && (
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label={`القيم المختارة لـ ${name}`}>
+          {selected.map((value) => (
+            <li key={value} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary-soft px-2 py-1 text-xs font-bold text-brand-dark">
+              <ColorDot attributeKey={key} value={value} />
+              <span className="min-w-0 break-words">{value}</span>
+              <button
+                type="button"
+                aria-label={`إزالة ${value}`}
+                onClick={() => onChange(selected.filter((item) => item !== value))}
+                className="flex size-6 shrink-0 items-center justify-center rounded-md text-brand-muted hover:bg-white hover:text-red-600 focus-visible:outline-2 focus-visible:outline-brand-primary"
+              >
+                <X aria-hidden="true" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const sameCombination = (attributes: Record<string, string>, combo: Record<string, string>) => {
+  const keys = Object.keys(combo);
+  return Object.keys(attributes).length === keys.length
+    && keys.every((key) => String(attributes[key] ?? '').trim().toLowerCase() === combo[key].trim().toLowerCase());
+};
+
+export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseCompareAtPrice, baseStock, onAdd }: Props) {
+  const { activeOptionKeys, selectedAttributeValues, variantsRows, setActiveOptionKeys, setSelectedAttributeValues } = matrix;
+  const hasRows = variantsRows.length > 0;
+
+  const renderedAttributes = useMemo(() => {
+    const known = new Set(attributes.map((attribute) => getAttributeKey(attribute)));
+    const legacy = activeOptionKeys
+      .filter((key) => !known.has(key))
+      .map((key) => ({ key, name: getAttributeDisplayName(key), type: 'string', values: [] as string[] }));
+    return [...attributes, ...legacy];
+  }, [activeOptionKeys, attributes]);
+
+  const setValues = (key: string, values: string[]) => {
+    setActiveOptionKeys((current) => values.length ? current.includes(key) ? current : [...current, key] : current.filter((item) => item !== key));
+    setSelectedAttributeValues((current) => {
+      const next = { ...current };
+      if (values.length) next[key] = values;
+      else delete next[key];
+      return next;
+    });
+  };
+
+  const complete = activeOptionKeys.length > 0 && activeOptionKeys.every((key) => (selectedAttributeValues[key]?.length ?? 0) > 0);
+
+  const plan = useMemo(() => {
+    if (!complete) return null;
+    const combos = activeOptionKeys.reduce<Record<string, string>[]>((acc, key) => {
+      const values = selectedAttributeValues[key] ?? [];
+      if (acc.length === 0) return values.map((value) => ({ [key]: value }));
+      return acc.flatMap((base) => values.map((value) => ({ ...base, [key]: value })));
+    }, []);
+    const kept = combos.filter((combo) => variantsRows.some((row) => sameCombination(row.attributes, combo))).length;
+    return { total: combos.length, kept, missing: combos.length - kept, removed: variantsRows.length - kept };
+  }, [activeOptionKeys, complete, selectedAttributeValues, variantsRows]);
+
+  const status = !plan
+    ? activeOptionKeys.length
+      ? 'اختر قيمة واحدة على الأقل لكل خيار قبل المتابعة.'
+      : 'اختر قيمة واحدة على الأقل لخيار واحد على الأقل.'
+    : mode === 'edit'
+      ? !hasRows
+        ? `${plan.total} توليفة جاهزة للتوليد.`
+        : plan.missing > 0
+          ? `${plan.missing} توليفة جديدة جاهزة للإضافة. حذف التوليفات يتم من الجدول.`
+          : 'كل التوليفات المختارة موجودة في الجدول بالفعل.'
+      : !hasRows
+        ? `${plan.total} توليفة جاهزة للتوليد.`
+        : `تحديث التوليفات: يبقى ${plan.kept} كما هو، يُضاف ${plan.missing}، يُحذف ${plan.removed}.`;
+
+  const showGenerate = mode === 'create' || !hasRows || (plan?.missing ?? 0) > 0;
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-4">
+        {renderedAttributes.map((attribute) => {
+          const key = getAttributeKey(attribute);
+          return <AttributePicker key={key} attribute={attribute} selected={selectedAttributeValues[key] || []} onChange={(values) => setValues(key, values)} />;
+        })}
+      </div>
+
+      <p className="text-xs leading-relaxed text-brand-muted" role="status">{status}</p>
+
+      <div className="flex flex-wrap gap-2">
+        {showGenerate && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={!complete}
+            onClick={() => matrix.handleGenerateCartesian(basePrice, baseCompareAtPrice, baseStock, { keepRemoved: mode === 'edit' })}
+          >
+            {mode === 'edit'
+              ? hasRows ? `إضافة التوليفات (${plan?.missing ?? 0})` : 'توليد التوليفات'
+              : hasRows ? 'تحديث التوليفات' : 'توليد التوليفات'}
+          </Button>
+        )}
+        {!hasRows && <Button type="button" size="sm" variant="outline" onClick={onAdd}>إضافة توليفة يدوياً</Button>}
+      </div>
+    </div>
+  );
+}

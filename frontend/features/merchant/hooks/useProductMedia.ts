@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback } from 'react';
 import { compressImage } from '../utils/imageCompressor';
+import { MAX_PRODUCT_IMAGES } from '../utils/productMedia';
 
 interface MediaSlot {
   id: string;
@@ -17,10 +18,16 @@ export function useProductMedia(initialImages: string[] = []) {
     }))
   );
   const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [mediaMessage, setMediaMessage] = useState('');
+  const busyRef = useRef(false);
+  const countRef = useRef(initialImages.length);
+  const generationRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // تحديث الخانات عند تحميل صور جديدة من قاعدة البيانات
   const setImages = useCallback((urls: string[]) => {
+    generationRef.current += 1;
+    countRef.current = urls.length;
     setSlots(
       urls.map((url, idx) => ({
         id: `db-${idx}-${url.slice(-10)}`,
@@ -42,25 +49,51 @@ export function useProductMedia(initialImages: string[] = []) {
       }
       if (fileList.length === 0) return;
 
+      if (busyRef.current) {
+        setMediaMessage('انتظر حتى ينتهي تجهيز الصور ثم حاول مجدداً.');
+        return;
+      }
+      const valid = fileList.filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size <= 10 * 1024 * 1024);
+      const available = Math.max(0, MAX_PRODUCT_IMAGES - countRef.current);
+      const accepted = valid.slice(0, available);
+      const rejected = fileList.length - accepted.length;
+      if (!accepted.length) {
+        setMediaMessage(available === 0 ? 'اكتمل الحد الأقصى: ٥ صور.' : 'لم تُقبل الصور. اختر JPG أو PNG أو WebP بحجم لا يتجاوز ١٠ ميغابايت.');
+        return;
+      }
+      busyRef.current = true;
+      const generation = generationRef.current;
       setIsUploadingImages(true);
       try {
-        const compressedPreviews = await Promise.all(fileList.map((f) => compressImage(f)));
-        const newSlots: MediaSlot[] = fileList.map((file, idx) => ({
-          id: `new-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-          url: compressedPreviews[idx],
-          file,
-        }));
+        const results = await Promise.allSettled(accepted.map((file) => compressImage(file)));
+        const newSlots: MediaSlot[] = [];
+        results.forEach((result, idx) => {
+          if (result.status === 'fulfilled') newSlots.push({
+            id: `new-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+            url: result.value,
+            file: accepted[idx],
+          });
+        });
+        if (generation !== generationRef.current) {
+          setMediaMessage('تغيرت صور المنتج أثناء التجهيز. يرجى اختيار الصور مجدداً.');
+          return;
+        }
+        countRef.current += newSlots.length;
         setSlots((prev) => [...prev, ...newSlots]);
-      } catch (err) {
-        console.error('Failed to process images:', err);
+        const discarded = rejected + accepted.length - newSlots.length;
+        setMediaMessage(discarded ? `تمت إضافة ${newSlots.length}، ولم تُضف ${discarded}. تحقق من الحد والصيغة وحجم الصور أو حاول مجدداً.` : `تمت إضافة ${newSlots.length} من الصور.`);
       } finally {
+        busyRef.current = false;
         setIsUploadingImages(false);
       }
+
     },
     []
   );
 
   const handleRemoveImage = useCallback((index: number) => {
+    if (index < 0 || index >= countRef.current) return;
+    countRef.current -= 1;
     setSlots((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
@@ -103,6 +136,7 @@ export function useProductMedia(initialImages: string[] = []) {
     setImages,
     imageFiles,
     isUploadingImages,
+    mediaMessage,
     fileInputRef,
     handleFilesSelected,
     handleRemoveImage,

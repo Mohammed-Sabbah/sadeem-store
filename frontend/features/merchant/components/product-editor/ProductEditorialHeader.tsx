@@ -1,8 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import type { ProductItem } from '../../types/merchant.types';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 
@@ -12,8 +10,6 @@ interface ProductEditorialHeaderProps {
   isProductActive: boolean;
   onToggleActive?: () => void;
   onDelete?: () => void;
-  onSave: () => void;
-  isSubmitting: boolean;
   errorMessage?: string | null;
   onClearError?: () => void;
   successMessage?: string | null;
@@ -26,16 +22,11 @@ export function ProductEditorialHeader({
   isProductActive,
   onToggleActive,
   onDelete,
-  onSave,
-  isSubmitting,
   errorMessage,
   onClearError,
   successMessage,
   onClearSuccess,
 }: ProductEditorialHeaderProps) {
-  const returnQuery = useSearchParams().get('returnQuery');
-  const listHref = `/merchant/products${returnQuery ? `?${returnQuery}` : ''}`;
-
   const isRejected = mode === 'edit' && product?.approveStatus === 'rejected';
 
   return (
@@ -43,21 +34,14 @@ export function ProductEditorialHeader({
       {/* Top Editorial Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-3 border-b border-brand-border/60">
         <div className="flex items-center gap-3">
-          <Link
-            href={listHref}
-            className="w-9 h-9 rounded-xl border border-brand-border/80 flex items-center justify-center text-brand-muted hover:text-brand-dark hover:bg-brand-surface transition-colors shrink-0 shadow-2xs"
-            title="العودة للمنتجات"
-          >
-            ←
-          </Link>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-xl font-black text-brand-dark">
-                {mode === 'edit' ? 'تعديل الصنف' : 'إضافة صنف جديد'}
+                {mode === 'edit' ? 'تعديل الصنف' : 'إضافة منتج'}
               </h1>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
+              {mode === 'edit' && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
                 سَدِيم
-              </span>
+              </span>}
               {mode === 'edit' && (
                 isRejected ? (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
@@ -74,11 +58,7 @@ export function ProductEditorialHeader({
                 )
               )}
             </div>
-            <p className="text-xs text-brand-muted mt-0.5">
-              {mode === 'edit'
-                ? 'عدّل الأسعار والمخزون والتفاصيل مع التحديث المباشر للمتجر'
-                : 'أدخل تفاصيل الصنف بدقة؛ المتجر الموثوق يحظى بثقة زبائن غزة'}
-            </p>
+            {mode === 'edit' && <p className="text-xs text-brand-muted mt-0.5">عدّل الأسعار والمخزون والتفاصيل مع التحديث المباشر للمتجر</p>}
           </div>
         </div>
 
@@ -123,22 +103,7 @@ export function ProductEditorialHeader({
             </>
           )}
 
-          {/* Save / Submit Button */}
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={isSubmitting}
-            className="h-9 sm:h-10 px-5 sm:px-6 rounded-xl bg-brand-primary text-white text-xs font-black hover:bg-brand-primary-hover active:scale-95 disabled:opacity-50 transition-all shadow-sm cursor-pointer flex items-center gap-2"
-          >
-            {isSubmitting ? (
-              <>
-                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>جارٍ الحفظ...</span>
-              </>
-            ) : (
-              <span>{mode === 'edit' ? 'حفظ التعديلات' : 'نشر الصنف'}</span>
-            )}
-          </button>
+          {/* Save action lives in the sticky bottom bar so there is a single primary action. */}
         </div>
       </div>
 

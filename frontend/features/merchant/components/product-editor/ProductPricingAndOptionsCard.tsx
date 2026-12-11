@@ -1,14 +1,18 @@
 'use client';
 
 import React from 'react';
+import { ProductPriceAndStockFields } from './ProductPriceAndStockFields';
+import { ProductCreateVariants } from './ProductCreateVariants';
+import { ProductOptionPicker } from './ProductOptionPicker';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
-import type { VariantRowState, ProductEditorMode } from '../../types/product-studio.types';
+import type { ProductEditorMode } from '../../types/product-studio.types';
 import type { useVariantMatrix } from '../../hooks/useVariantMatrix';
-import { COLOR_SWATCHES } from '../../types/product-studio.types';
-import { getAttributeKey, getAttributeDisplayName, isColorAttribute } from '@/shared/lib/attributeUtils';
+import { getAttributeDisplayName } from '@/shared/lib/attributeUtils';
 
 interface ProductPricingAndOptionsCardProps {
   mode: ProductEditorMode;
+  createVariantMode: boolean;
+  onCreateVariantModeChange: (value: boolean) => void;
   hasVariantsUnderTheHood: boolean;
   basePrice: number | '';
   setBasePrice: (val: number | '') => void;
@@ -17,17 +21,19 @@ interface ProductPricingAndOptionsCardProps {
   baseStock: number | '';
   setBaseStock: (val: number | '') => void;
   categorySupportsVariants: boolean;
-  availableUnusedAttributes: (string | CategoryVariantAttribute)[];
   categoryAttributes: CategoryVariantAttribute[];
   matrix: ReturnType<typeof useVariantMatrix>;
   onRemoveVariantRow: (index: number) => void;
   onClearAllRows?: () => void;
   onOpenGalleryPicker: (rowIndex: number) => void;
   onOpenAddSingleModal: () => void;
+  coverImage?: string;
 }
 
 export function ProductPricingAndOptionsCard({
   mode,
+  createVariantMode,
+  onCreateVariantModeChange,
   hasVariantsUnderTheHood,
   basePrice,
   setBasePrice,
@@ -36,13 +42,13 @@ export function ProductPricingAndOptionsCard({
   baseStock,
   setBaseStock,
   categorySupportsVariants,
-  availableUnusedAttributes,
   categoryAttributes,
   matrix,
   onRemoveVariantRow,
   onClearAllRows,
   onOpenGalleryPicker,
   onOpenAddSingleModal,
+  coverImage,
 }: ProductPricingAndOptionsCardProps) {
   const {
     activeOptionKeys,
@@ -52,19 +58,6 @@ export function ProductPricingAndOptionsCard({
     setBulkPrice,
     bulkStock,
     setBulkStock,
-    openDropdownKey,
-    setOpenDropdownKey,
-    dropdownSearch,
-    setDropdownSearch,
-    customPopoverAttrKey,
-    setCustomPopoverAttrKey,
-    customPopoverVal,
-    setCustomPopoverVal,
-    handleAddOption,
-    handleRemoveOption,
-    handleToggleValue,
-    handleClearAllValues,
-    handleGenerateCartesian,
     handleApplyBulkPrice,
     handleApplyBulkStock,
     handleToggleVariantStatus,
@@ -89,404 +82,71 @@ export function ProductPricingAndOptionsCard({
     <section className="bg-white rounded-2xl border border-brand-border/70 p-5 sm:p-7 shadow-xs space-y-5">
       <div className="border-b border-brand-border/40 pb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary text-xs font-black flex items-center justify-center">
+          {mode === 'edit' && <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary text-xs font-black flex items-center justify-center">
             2
-          </span>
-          <h2 className="text-sm font-black text-brand-dark">التسعير والمخزون والخيارات</h2>
+          </span>}
+          <h2 className="text-sm font-black text-brand-dark">{mode === 'create' ? 'السعر والمخزون' : 'التسعير والمخزون والخيارات'}</h2>
         </div>
-        <span className="text-[10px] font-bold text-brand-muted">
-          {hasVariantsUnderTheHood ? 'صنف متعدد الخيارات' : 'صنف موحد'}
-        </span>
+        {mode === 'edit' && (
+          <span className="text-[10px] font-bold text-brand-muted">
+            {hasVariantsUnderTheHood ? 'صنف متعدد الخيارات' : 'صنف موحد'}
+          </span>
+        )}
       </div>
 
+      {mode === 'create' && categorySupportsVariants && (
+        <label className="flex items-start gap-3 rounded-xl border border-brand-border/70 p-4 text-xs font-bold text-brand-dark">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-5 accent-brand-primary"
+            checked={createVariantMode}
+            disabled={createVariantMode && (activeOptionKeys.length > 0 || variantsRows.length > 0)}
+            onChange={(event) => onCreateVariantModeChange(event.target.checked)}
+          />
+          <span>
+            المنتج متوفر بألوان أو مقاسات مختلفة
+            {createVariantMode && (activeOptionKeys.length > 0 || variantsRows.length > 0) && (
+              <span className="block mt-1 text-brand-muted font-normal">
+                لحفظه كمنتج موحد، احذف الأصناف والخيارات أولاً.
+              </span>
+            )}
+          </span>
+        </label>
+      )}
       {/* Base Pricing & Stock Inputs (Simple Product) */}
-      {!hasVariantsUnderTheHood && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-in fade-in">
-          <div>
-            <label className="text-xs font-bold text-brand-dark block mb-1.5">
-              سعر البيع (₪) <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={basePrice}
-              onChange={(e) => setBasePrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
-              placeholder="مثال: 45"
-              className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <label className="text-xs font-bold text-brand-dark">
-                السعر قبل الخصم (₪) <span className="text-brand-muted font-normal">(اختياري)</span>
-              </label>
-              {baseCompareAtPrice !== '' &&
-                basePrice !== '' &&
-                Number(baseCompareAtPrice) > Number(basePrice) && (
-                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
-                    خصم {Math.round(((Number(baseCompareAtPrice) - Number(basePrice)) / Number(baseCompareAtPrice)) * 100)}%
-                  </span>
-                )}
-            </div>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={baseCompareAtPrice}
-              onChange={(e) => setBaseCompareAtPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
-              placeholder="مثال: 60"
-              className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
-            />
-            {baseCompareAtPrice !== '' &&
-              basePrice !== '' &&
-              Number(baseCompareAtPrice) <= Number(basePrice) && (
-                <p className="text-[11px] font-bold text-red-600 mt-1">
-                  يجب أن يكون أكبر من سعر البيع
-                </p>
-              )}
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-brand-dark block mb-1.5">
-              الكمية المتوفرة في المخزن <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              required
-              value={baseStock}
-              onChange={(e) => setBaseStock(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-              placeholder="مثال: 10"
-              className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all"
-            />
-          </div>
-        </div>
+      {!hasVariantsUnderTheHood && (mode === 'edit' || !createVariantMode || !categorySupportsVariants) && (
+        <ProductPriceAndStockFields
+          mode={mode}
+          basePrice={basePrice}
+          setBasePrice={setBasePrice}
+          baseStock={baseStock}
+          setBaseStock={setBaseStock}
+          baseCompareAtPrice={baseCompareAtPrice}
+          setBaseCompareAtPrice={setBaseCompareAtPrice}
+        />
       )}
 
-      {/* Progressive Disclosure: Options Trigger Button */}
-      {categorySupportsVariants && availableUnusedAttributes.length > 0 && (
-        <div className="pt-2">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-brand-dark">هل يتوفر الصنف بعدة خيارات؟</span>
-            {availableUnusedAttributes.map((attr) => {
-              const attrKey = getAttributeKey(attr);
-              const attrDisplay = getAttributeDisplayName(attr);
-              return (
-                <button
-                  key={attrKey}
-                  type="button"
-                  onClick={() => handleAddOption(attrKey)}
-                  className="h-8 px-3 rounded-lg border border-brand-primary/40 bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary text-xs font-black transition-all cursor-pointer shadow-2xs flex items-center gap-1 active:scale-95"
-                >
-                  <span>+ إضافة {attrDisplay}</span>
-                </button>
-              );
-            })}
-          </div>
+      {(mode === 'edit' || (createVariantMode && categorySupportsVariants)) && <>
+      {categorySupportsVariants ? (
+        <div className="border-t border-brand-border/60 pt-5">
+          <ProductOptionPicker
+            mode={mode}
+            attributes={categoryAttributes}
+            matrix={matrix}
+            basePrice={basePrice}
+            baseCompareAtPrice={baseCompareAtPrice}
+            baseStock={baseStock}
+            onAdd={onOpenAddSingleModal}
+          />
         </div>
-      )}
-
-      {/* Notice when Category has NO variant attributes in the DB */}
-      {!categorySupportsVariants && (
-        <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 text-[11px] text-zinc-600 font-medium">
-          ℹ️ هذا القسم مخصص للمنتجات الموحدة فقط في قاعدة البيانات (سعر واحد ومخزون واحد).
+      ) : mode === 'edit' ? (
+        <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 text-[11px] font-medium text-zinc-600">
+          هذا القسم مخصص للمنتجات الموحدة فقط في قاعدة البيانات (سعر واحد ومخزون واحد).
         </div>
-      )}
-
-      {/* Active Options Customization Section */}
-      {activeOptionKeys.length > 0 && (
-        <div className="space-y-4 pt-2">
-          {activeOptionKeys.map((attrKey) => {
-            const attrDef = categoryAttributes.find((a) => getAttributeKey(a) === attrKey);
-            const attrDisplay = attrDef?.name || getAttributeDisplayName(attrKey);
-            const isColor = isColorAttribute(attrKey);
-
-            const allowedValues: string[] = attrDef?.values || [];
-            const selectedVals = selectedAttributeValues[attrKey] || [];
-            const unselectedValues = allowedValues.filter((v) => !selectedVals.includes(v));
-
-            const filteredUnselected = dropdownSearch
-              ? unselectedValues.filter((v) => v.toLowerCase().includes(dropdownSearch.toLowerCase()))
-              : unselectedValues;
-
-            const isPopoverOpen = openDropdownKey === attrKey;
-
-            return (
-              <div
-                key={attrKey}
-                className="p-4 rounded-xl border border-brand-border/70 bg-white shadow-2xs space-y-3 relative"
-              >
-                {/* Header Row: Option Name & Actions */}
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <div className="flex items-center gap-2">
-                    <span className="font-black text-brand-dark text-sm">{attrDisplay}</span>
-                    {selectedVals.length > 0 && (
-                      <span className="text-[10px] font-bold text-brand-muted bg-brand-surface px-2 py-0.5 rounded-full border border-brand-border/60">
-                        {selectedVals.length} محدد
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {selectedVals.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleClearAllValues(attrKey)}
-                        className="h-7 px-2.5 rounded-lg border border-brand-border/80 bg-white hover:bg-brand-surface text-brand-muted hover:text-brand-dark text-[11px] font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-                        title={`مسح كافة خيارات ${attrDisplay} المحددة`}
-                      >
-                        <svg className="w-3 h-3 text-brand-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                        <span>مسح المحدد</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveOption(attrKey)}
-                      className="h-7 px-2.5 rounded-lg border border-red-200/80 bg-red-50/60 hover:bg-red-100/70 text-red-700 hover:text-red-800 text-[11px] font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-                      title={`إزالة خيار ${attrDisplay} بالكامل من الصنف`}
-                    >
-                      <svg className="w-3.5 h-3.5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                      <span>إزالة الخيار</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Fixed Position Trigger: Popover with search and custom value entry */}
-                <div className="relative inline-block">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isPopoverOpen) {
-                        setOpenDropdownKey(null);
-                        setDropdownSearch('');
-                      } else {
-                        setOpenDropdownKey(attrKey);
-                        setDropdownSearch('');
-                      }
-                    }}
-                    className="h-9 px-3.5 rounded-xl border border-brand-border/90 bg-brand-surface/60 hover:bg-brand-surface text-brand-dark text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shadow-2xs"
-                  >
-                    <span>+ اختيار {attrDisplay} من القائمة ({unselectedValues.length} متبقي)</span>
-                    <span className="text-[9px] text-brand-muted">▼</span>
-                  </button>
-
-                  {isPopoverOpen && (
-                    <div className="absolute top-full mt-2 right-0 z-30 w-72 sm:w-84 p-3 rounded-2xl bg-white border border-brand-border/80 shadow-xl space-y-2.5 animate-in fade-in zoom-in-95 duration-100">
-                      <div className="flex items-center justify-between pb-1.5 border-b border-brand-border/50 text-[11px] font-bold text-brand-dark">
-                        <span>اختر {attrDisplay} لإضافته:</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenDropdownKey(null);
-                            setDropdownSearch('');
-                            setCustomPopoverAttrKey(null);
-                            setCustomPopoverVal('');
-                          }}
-                          className="text-brand-muted hover:text-brand-dark text-xs p-0.5 cursor-pointer"
-                        >
-                          ✕
-                        </button>
-                      </div>
-
-                      {/* Quick Search */}
-                      <input
-                        type="text"
-                        placeholder={`بحث سريع في خيارات ${attrDisplay}...`}
-                        value={dropdownSearch}
-                        onChange={(e) => setDropdownSearch(e.target.value)}
-                        className="w-full h-8 px-2.5 text-xs rounded-lg border border-brand-border bg-brand-surface/30 focus:bg-white focus:outline-none focus:border-brand-primary"
-                        autoFocus
-                      />
-
-                      {/* Unselected Options List */}
-                      <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5 no-scrollbar flex flex-wrap gap-1.5 pt-1">
-                        {filteredUnselected.map((val) => {
-                          const swatch = isColor ? COLOR_SWATCHES[val] || { hex: '#71717A' } : null;
-
-                          return (
-                            <button
-                              key={val}
-                              type="button"
-                              onClick={() => handleToggleValue(attrKey, val)}
-                              className="h-7 px-2.5 rounded-lg border border-brand-border/80 hover:border-brand-primary bg-white hover:bg-brand-surface text-brand-dark text-[11px] font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
-                            >
-                              {swatch && (
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                                  style={{
-                                    backgroundColor: swatch.hex,
-                                    border: swatch.border ? '1px solid #D1D5DB' : 'none',
-                                  }}
-                                />
-                              )}
-                              <span>{val}</span>
-                              <span className="text-[10px] text-brand-primary font-black">+</span>
-                            </button>
-                          );
-                        })}
-
-                        {filteredUnselected.length === 0 && (
-                          <div className="w-full py-2 text-center text-xs text-brand-muted">
-                            {allowedValues.length === 0
-                              ? 'أدخل الخيارات المتوفرة لديك عبر الزر بالأسفل'
-                              : 'تم اختيار كافة الخيارات المقترحة'}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Dedicated Explicit Custom Value Section */}
-                      {(() => {
-                        const isNumberType = attrDef?.type === 'number';
-                        const isBoxOpen = customPopoverAttrKey === attrKey;
-                        const trimmedVal = customPopoverVal.trim();
-                        const isValidNum = !isNaN(Number(trimmedVal)) && trimmedVal !== '';
-                        const canAdd = isNumberType ? isValidNum : trimmedVal.length > 0;
-
-                        const handleConfirmCustom = () => {
-                          if (!canAdd) return;
-                          const cleanVal = trimmedVal.slice(0, 80);
-                          handleToggleValue(attrKey, cleanVal);
-                          setCustomPopoverVal('');
-                          setCustomPopoverAttrKey(null);
-                        };
-
-                        if (!isBoxOpen) {
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCustomPopoverAttrKey(attrKey);
-                                setCustomPopoverVal('');
-                              }}
-                              className="w-full h-8 px-3 rounded-lg border border-dashed border-brand-primary/60 bg-brand-primary/5 hover:bg-brand-primary/10 text-brand-primary text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs active:scale-98"
-                            >
-                              <span>✍️ + إضافة {attrDisplay} مخصص</span>
-                            </button>
-                          );
-                        }
-
-                        return (
-                          <div className="p-2.5 rounded-xl border border-brand-primary/40 bg-brand-primary/5 space-y-2 animate-in fade-in">
-                            <div className="flex items-center justify-between text-xs font-bold text-brand-dark">
-                              <span>✍️ كتابة {attrDisplay} مخصص:</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCustomPopoverAttrKey(null);
-                                  setCustomPopoverVal('');
-                                }}
-                                className="text-brand-muted hover:text-brand-dark text-xs p-0.5 cursor-pointer"
-                              >
-                                إلغاء ✕
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type={isNumberType ? 'number' : 'text'}
-                                maxLength={isNumberType ? undefined : 80}
-                                placeholder={isNumberType ? `أدخل رقماً لـ ${attrDisplay}...` : `اكتب ${attrDisplay} مخصص...`}
-                                value={customPopoverVal}
-                                onChange={(e) => setCustomPopoverVal(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleConfirmCustom();
-                                  }
-                                }}
-                                className="flex-1 h-8 px-2.5 text-xs font-bold rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:border-brand-primary"
-                                autoFocus
-                              />
-                              <button
-                                type="button"
-                                onClick={handleConfirmCustom}
-                                disabled={!canAdd}
-                                className="h-8 px-3 rounded-lg bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover disabled:opacity-40 cursor-pointer shadow-2xs shrink-0"
-                              >
-                                إضافة
-                              </button>
-                            </div>
-                            {trimmedVal && isNumberType && !isValidNum && (
-                              <p className="text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded-md border border-amber-200">
-                                ⚠️ خاصية «{attrDisplay}» تقبل أرقاماً فقط (مثال: 42 أو 10.5).
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      <div className="pt-2 border-t border-brand-border/40 flex items-center justify-between text-[10px]">
-                        <span className="text-brand-muted">انقر لإضافة الخيار</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenDropdownKey(null);
-                            setDropdownSearch('');
-                            setCustomPopoverAttrKey(null);
-                            setCustomPopoverVal('');
-                          }}
-                          className="text-brand-primary font-bold hover:underline cursor-pointer"
-                        >
-                          تم
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Selected Values Tags */}
-                {selectedVals.length > 0 ? (
-                  <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                    {selectedVals.map((val) => {
-                      const swatch = isColor ? COLOR_SWATCHES[val] || { hex: '#71717A' } : null;
-
-                      return (
-                        <span
-                          key={val}
-                          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand-primary/40 bg-brand-primary/10 text-brand-dark text-xs font-bold shadow-2xs"
-                        >
-                          {swatch && (
-                            <span
-                              className="w-3 h-3 rounded-full shrink-0 shadow-2xs"
-                              style={{
-                                backgroundColor: swatch.hex,
-                                border: swatch.border ? '1px solid #D1D5DB' : 'none',
-                              }}
-                            />
-                          )}
-                          <span>{val}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleValue(attrKey, val)}
-                            className="text-brand-muted hover:text-red-600 text-xs font-black cursor-pointer p-0.5 leading-none"
-                            title={`إزالة ${val}`}
-                          >
-                            ✕
-                          </button>
-                        </span>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-brand-muted pt-0.5">
-                    لم يتم اختيار أي {attrDisplay} بعد. انقر على الزر أعلاه لاختيار المتوفر لديك.
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      ) : null}
 
       {/* Generated Variants Table / Setup Empty State */}
-      {variantsRows.length === 0 ? (
+      {mode === 'create' && variantsRows.length > 0 ? <ProductCreateVariants rows={variantsRows} onUpdate={handleUpdateVariantRow} onRemove={onRemoveVariantRow} onPickImage={onOpenGalleryPicker} onAdd={onOpenAddSingleModal} attributes={categoryAttributes} setRows={matrix.setVariantsRows} coverImage={coverImage} /> : mode === 'create' ? null : variantsRows.length === 0 ? (
         <div className="p-6 rounded-2xl border border-dashed border-brand-border/80 bg-brand-surface/30 text-center space-y-4 mt-4">
           <div className="space-y-1.5 max-w-md mx-auto">
             <h4 className="text-xs font-black text-brand-dark flex items-center justify-center gap-2">
@@ -499,21 +159,12 @@ export function ProductPricingAndOptionsCard({
             </h4>
             <p className="text-[11px] text-brand-muted leading-relaxed">
               {suggestedCount > 0
-                ? 'حددت الخيارات والمقاسات أعلاه. اضغط على زر التوليد التلقائي لدمجها وإنشاء الجدول، أو أضف صنفاً محدداً يدوياً.'
-                : 'اختر المقاسات والألوان من الخيارات أعلاه لتجهيز الجدول تلقائياً، أو أضف صنفاً يدوياً.'}
+                ? 'الخيارات أعلاه جاهزة. استخدم زر التوليد في بطاقة الخيارات، أو أضف صنفاً محدداً يدوياً.'
+                : 'اختر القيم من بطاقة الخيارات أعلاه لتجهيز الجدول، أو أضف صنفاً يدوياً.'}
             </p>
           </div>
 
           <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            {suggestedCount > 0 && (
-              <button
-                type="button"
-                onClick={() => handleGenerateCartesian(basePrice, baseCompareAtPrice, baseStock)}
-                className="h-9 px-4 rounded-xl bg-brand-primary text-white text-xs font-black hover:bg-brand-primary-hover active:scale-95 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>⚡ توليد جدول الأصناف تلقائياً ({suggestedCount})</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={onOpenAddSingleModal}
@@ -531,7 +182,7 @@ export function ProductPricingAndOptionsCard({
                 قائمة الأصناف
               </h3>
               <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {mode === 'create' ? `${variantsRows.length} صنف` : `${enabledVariantsCount} معروضة للبيع`}
+                {`${enabledVariantsCount} معروضة للبيع`}
               </span>
               {mode === 'edit' && disabledVariantsCount > 0 && (
                 <button
@@ -647,7 +298,7 @@ export function ProductPricingAndOptionsCard({
                 <div
                   key={row.id || idx}
                   className={`p-3 rounded-xl border transition-all ${
-                    isActive || mode === 'create'
+                    isActive
                       ? 'bg-brand-surface/25 border-brand-border/70 shadow-2xs'
                       : 'bg-brand-surface/10 border-brand-border/30 opacity-40'
                   }`}
@@ -805,6 +456,7 @@ export function ProductPricingAndOptionsCard({
           </button>
         </div>
       )}
+      </>}
     </section>
   );
 }

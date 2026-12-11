@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Drawer } from '@/components/ui/drawer';
+import { Button } from '@/components/ui/button';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
 import type { VariantRowState } from '../../types/product-studio.types';
-import { getAttributeKey, getAttributeDisplayName } from '@/shared/lib/attributeUtils';
+import { getAttributeKey, getAttributeDisplayName, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 
 interface ProductVariantModalProps {
   isOpen: boolean;
@@ -38,12 +41,43 @@ export function ProductVariantModal({
   defaultStock,
   onAddVariant,
 }: ProductVariantModalProps) {
+  const formId = useId();
+  const contentRef = useRef<HTMLDivElement>(null);
   const [attributes, setAttributes] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<number | ''>(defaultPrice);
   const [compareAtPrice, setCompareAtPrice] = useState<number | ''>(defaultCompareAtPrice);
-  const [stock, setStock] = useState<number | ''>(defaultStock || 10);
+  const [stock, setStock] = useState<number | ''>(defaultStock);
   const [image, setImage] = useState<string | undefined>(undefined);
   const [customInputMode, setCustomInputMode] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = contentRef.current?.closest<HTMLElement>('[role=dialog]');
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    ) ?? []).filter((element) => element.getClientRects().length > 0);
+    focusable()[0]?.focus();
+    const trapFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const elements = focusable();
+      if (!elements.length) return;
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', trapFocus);
+    return () => {
+      document.removeEventListener('keydown', trapFocus);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -64,9 +98,28 @@ export function ProductVariantModal({
     price !== '' &&
     Number(compareAtPrice) <= Number(price);
 
+  // Custom values follow the category attribute type (same rules as the option picker):
+  // string 1..80 trimmed, finite number, or boolean (true/false/نعم/لا).
+  const getAttributeValueError = (attrKey: string, rawValue: string): string | null => {
+    const value = rawValue.trim();
+    if (!value) return 'أدخل قيمة.';
+    const definition = categoryAttributes.find((a) => getAttributeKey(a) === attrKey);
+    const type = normalizeAttributeType(definition?.type);
+    if (type === 'number') {
+      return Number.isFinite(Number(value)) ? null : 'هذا الخيار يقبل أرقاماً فقط (مثال: 42 أو 10.5).';
+    }
+    if (type === 'boolean') {
+      const lowered = value.toLowerCase();
+      return lowered === 'true' || lowered === 'false' || value === 'نعم' || value === 'لا'
+        ? null
+        : 'هذا الخيار يقبل نعم أو لا فقط.';
+    }
+    return value.length <= 80 ? null : 'الحد الأقصى ٨٠ حرفاً للقيمة الواحدة.';
+  };
+
   const canSubmit =
     requiredKeys.length > 0 &&
-    requiredKeys.every((k) => attributes[k] && attributes[k].trim()) &&
+    requiredKeys.every((k) => attributes[k] && attributes[k].trim() && !getAttributeValueError(k, attributes[k])) &&
     price !== '' &&
     Number(price) > 0 &&
     !hasInvalidCompareAt &&
@@ -85,20 +138,20 @@ export function ProductVariantModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-brand-border text-right font-almarai max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
-          <h3 className="text-xs font-black text-brand-dark">إضافة صنف / توليفة مفردة</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-brand-muted hover:text-brand-dark text-xs p-1 cursor-pointer"
-          >
-            ✕
-          </button>
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      title="إضافة توليفة واحدة"
+      size="md"
+      footer={
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="submit" form={formId} size="sm" disabled={!canSubmit} className="min-h-11 whitespace-normal">إضافة الصنف للجدول</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} className="min-h-11">إلغاء</Button>
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+      }
+    >
+      <div ref={contentRef}>
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           {/* Attributes Selectors */}
           <div className="space-y-3">
             {requiredKeys.map((key, keyIndex) => {
@@ -113,11 +166,11 @@ export function ProductVariantModal({
 
               const currentVal = attributes[key] || '';
               const isCustom = customInputMode[key] || false;
-              const isNumberType = catDef?.type === 'number';
+              const isNumberType = normalizeAttributeType(catDef?.type) === 'number';
 
               return (
                 <div key={key} className="space-y-1.5">
-                  <label className="text-xs font-bold text-brand-dark flex items-center justify-between">
+                  <label htmlFor={`${formId}-${key}`} className="text-xs font-bold text-brand-dark flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <span className="w-4 h-4 rounded-full bg-brand-primary/10 text-brand-primary text-[10px] font-black flex items-center justify-center">
                         {keyIndex + 1}
@@ -129,6 +182,7 @@ export function ProductVariantModal({
                   {/* Dropdown */}
                   <div className="relative">
                     <select
+                      id={`${formId}-${key}`}
                       value={isCustom ? '__CUSTOM__' : currentVal}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -140,7 +194,7 @@ export function ProductVariantModal({
                           setAttributes((prev) => ({ ...prev, [key]: val }));
                         }
                       }}
-                      className="w-full h-10 px-3 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary cursor-pointer appearance-none"
+                      className="w-full min-h-11 px-3 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary cursor-pointer appearance-none"
                     >
                       <option value="">-- اختر {getAttributeDisplayName(key)} --</option>
                       {allKnownValues.map((val) => (
@@ -148,10 +202,10 @@ export function ProductVariantModal({
                           {val}
                         </option>
                       ))}
-                      <option value="__CUSTOM__">✍️ كتابة قيمة مخصصة أخرى...</option>
+                      <option value="__CUSTOM__">كتابة قيمة مخصصة أخرى...</option>
                     </select>
                     <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-brand-muted text-xs">
-                      ▼
+                      <ChevronDown aria-hidden="true" size={16} />
                     </div>
                   </div>
 
@@ -161,7 +215,7 @@ export function ProductVariantModal({
                       <input
                         type={isNumberType ? 'number' : 'text'}
                         maxLength={isNumberType ? undefined : 80}
-                        autoFocus
+                        aria-label={`قيمة مخصصة لـ ${getAttributeDisplayName(key)}`}
                         placeholder={
                           isNumberType
                             ? `أدخل رقماً لـ ${getAttributeDisplayName(key)}...`
@@ -171,8 +225,11 @@ export function ProductVariantModal({
                         onChange={(e) =>
                           setAttributes((prev) => ({ ...prev, [key]: e.target.value }))
                         }
-                        className="w-full h-9 px-3 text-xs font-medium rounded-xl border border-brand-border/80 bg-brand-canvas/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                        className="w-full min-h-11 px-3 text-xs font-medium rounded-xl border border-brand-border/80 bg-brand-canvas/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary"
                       />
+                      {currentVal.trim() && getAttributeValueError(key, currentVal) && (
+                        <p className="pt-1 text-xs text-red-600">{getAttributeValueError(key, currentVal)}</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -183,16 +240,16 @@ export function ProductVariantModal({
           {/* Price, CompareAtPrice & Stock */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-brand-dark">السعر (₪) *</label>
+              <label htmlFor={`${formId}-price`} className="text-xs font-bold text-brand-dark">السعر (₪) *</label>
               <div className="relative">
-                <input
+                <input id={`${formId}-price`}
                   type="number"
                   min="0.01"
                   step="0.01"
                   placeholder="0.00"
                   value={price}
                   onChange={(e) => setPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                  className="w-full h-9 px-3 pl-7 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                  className="w-full min-h-11 px-3 pl-7 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
                   required
                 />
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-muted">
@@ -202,16 +259,16 @@ export function ProductVariantModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-brand-dark">قبل الخصم (₪)</label>
+              <label htmlFor={`${formId}-compare`} className="text-xs font-bold text-brand-dark">قبل الخصم (₪)</label>
               <div className="relative">
-                <input
+                <input id={`${formId}-compare`}
                   type="number"
                   min="0.01"
                   step="0.01"
                   placeholder="اختياري"
                   value={compareAtPrice}
                   onChange={(e) => setCompareAtPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                  className="w-full h-9 px-3 pl-7 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary tabular-nums"
+                  className="w-full min-h-11 px-3 pl-7 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary tabular-nums"
                 />
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-muted">
                   ₪
@@ -225,15 +282,15 @@ export function ProductVariantModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-brand-dark">المخزون *</label>
-              <input
+              <label htmlFor={`${formId}-stock`} className="text-xs font-bold text-brand-dark">المخزون *</label>
+              <input id={`${formId}-stock`}
                 type="number"
                 min="0"
                 step="1"
-                placeholder="10"
+                placeholder="0"
                 value={stock}
                 onChange={(e) => setStock(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                className="w-full h-9 px-3 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                className="w-full min-h-11 px-3 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 required
               />
             </div>
@@ -246,8 +303,9 @@ export function ProductVariantModal({
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 <button
                   type="button"
+                  aria-pressed={!image}
                   onClick={() => setImage(undefined)}
-                  className={`w-10 h-10 rounded-lg border text-[10px] font-bold shrink-0 flex items-center justify-center cursor-pointer ${
+                  className={`w-11 h-11 rounded-lg border text-[10px] font-bold shrink-0 flex items-center justify-center cursor-pointer ${
                     !image
                       ? 'border-brand-primary bg-brand-primary/10 text-brand-primary'
                       : 'border-brand-border bg-brand-canvas text-brand-muted'
@@ -259,8 +317,10 @@ export function ProductVariantModal({
                   <button
                     key={i}
                     type="button"
+                    aria-label={`اختيار الصورة ${i + 1}`}
+                    aria-pressed={image === imgUrl}
                     onClick={() => setImage(imgUrl)}
-                    className={`relative w-10 h-10 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
+                    className={`relative w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
                       image === imgUrl
                         ? 'border-brand-primary ring-2 ring-brand-primary/20'
                         : 'border-brand-border hover:border-brand-primary/50'
@@ -281,25 +341,8 @@ export function ProductVariantModal({
             </div>
           )}
 
-          {/* Action buttons */}
-          <div className="flex items-center gap-2 pt-3 border-t border-brand-border/60">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 h-9 rounded-xl border border-brand-border text-xs font-bold text-brand-dark hover:bg-brand-canvas transition-colors cursor-pointer"
-            >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className="flex-1 h-9 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover disabled:opacity-40 transition-colors cursor-pointer shadow-xs"
-            >
-              إضافة الصنف للجدول
-            </button>
-          </div>
         </form>
       </div>
-    </div>
+    </Drawer>
   );
 }

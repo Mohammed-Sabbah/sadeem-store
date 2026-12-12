@@ -6,6 +6,7 @@ const {
     DELIVERY_LEG_TYPE,
     DELIVERY_LOCATION_KIND,
     DELIVERY_MODE,
+    ORDER_STATUS
 } = require("../constants/enums");
 const error = require("../utils/error");
 

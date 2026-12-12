@@ -297,7 +297,7 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     vendor: {
       id: store?._id || (typeof product.storeId === 'string' ? product.storeId : ''),
       name: product.isAnonymousVendor ? 'توريد مباشر عبر سَدِيم' : (store?.name || 'متجر محلي'),
-      city: product.isAnonymousVendor ? 'المحافظة الوسطى' : formatCity(store?.address?.city),
+      city: product.isAnonymousVendor ? '' : formatCity(store?.address?.city),
       verified: true,
       storeType: getStoreType(store?.storeType),
       openingTime: store?.openingTime ?? null,

@@ -49,7 +49,6 @@ export default function MerchantJoinPage() {
 
   const {
     categories,
-    allGovernorates,
     hubGovernorates,
     regions,
     getCitiesForGovernorate,
@@ -69,11 +68,9 @@ export default function MerchantJoinPage() {
   }, [isAuthLoading, isMerchantOrAdmin, user?.role, router]);
 
   const allowedHubIds =
-    hubGovernorates.length > 0
-      ? hubGovernorates.map((g) => g.code)
-      : ['central'];
+    hubGovernorates.map((g) => g.id);
 
-  const currentCities = getCitiesForGovernorate(selectedGovernorate || 'central');
+  const currentCities = getCitiesForGovernorate(selectedGovernorate || '');
 
   const storeNameValue = watch('storeName');
   const storeTypeValue = watch('storeType');
@@ -89,7 +86,7 @@ export default function MerchantJoinPage() {
   const categoryLabel =
     categories.find((c) => c._id === categoryIdValue)?.title || 'غير محددة';
   const governorateLabel =
-    allGovernorates.find((g) => g.code === governorateValue)?.name ||
+    hubGovernorates.find((g) => g.id === governorateValue)?.name ||
     SITE_BRAND.defaultRegionLabel;
   const cityLabel =
     currentCities.find((c) => c.id === cityIdValue)?.name ||
@@ -598,8 +595,8 @@ export default function MerchantJoinPage() {
                           <select
                             {...register('governorate')}
                             onChange={(event) => {
-                              const selectedRegion = allGovernorates.find(
-                                (region) => region.code === event.target.value
+                              const selectedRegion = hubGovernorates.find(
+                                (region) => region.id === event.target.value
                               );
                               setValue('governorate', event.target.value, { shouldValidate: true });
                               if (selectedRegion?.cities[0]) {
@@ -608,28 +605,14 @@ export default function MerchantJoinPage() {
                             }}
                             className={`${inputBaseClass} bg-white border-[var(--brand-border)] focus:border-[var(--brand-primary)] font-bold`}
                           >
-                            {allGovernorates.length > 0 ? (
-                              allGovernorates.map((gov) => {
-                                const isHub = gov.isActive;
-                                const isDeliveryOnly = !gov.isActive;
-                                let labelSuffix = '(قريباً)';
-                                if (isHub) labelSuffix = '(متاحة حالياً)';
-                                else if (isDeliveryOnly) labelSuffix = '(توصيل فقط حالياً)';
-
-                                return (
-                                  <option key={gov.code} value={gov.code} disabled={!gov.isActive}>
-                                    {gov.name} {labelSuffix}
-                                  </option>
-                                );
-                              })
+                            {hubGovernorates.length > 0 ? (
+                              hubGovernorates.map((gov) => (
+                                <option key={gov.id} value={gov.id}>
+                                  {gov.name}
+                                </option>
+                              ))
                             ) : (
-                              <>
-                                <option value="central">المحافظة الوسطى (متاحة حالياً)</option>
-                                <option value="khan_younis" disabled>خان يونس (توصيل فقط حالياً)</option>
-                                <option value="gaza" disabled>مدينة غزة (قريباً)</option>
-                                <option value="north" disabled>شمال غزة (قريباً)</option>
-                                <option value="rafah" disabled>رفح (قريباً)</option>
-                              </>
+                              <option value="">لا توجد محافظات متاحة حالياً</option>
                             )}
                           </select>
                           {errors.governorate && (
@@ -658,13 +641,7 @@ export default function MerchantJoinPage() {
                                 </option>
                               ))
                             ) : (
-                              <>
-                                <option value="deir_albalah">دير البلح</option>
-                                <option value="nuseirat">مخيم النصيرات</option>
-                                <option value="zawayda">الزوايدة</option>
-                                <option value="maghazi">مخيم المغازي</option>
-                                <option value="bureij">مخيم البريج</option>
-                              </>
+                              <option value="">لا توجد مدن متاحة حالياً</option>
                             )}
                           </select>
                           {errors.city && (

@@ -6,6 +6,7 @@ import type {
   AdminStoreTypeFilter,
   AdminStoreMetrics,
 } from '../utils/storeFilters';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 interface AdminStoreFilterBarProps {
   searchQuery: string;
@@ -20,15 +21,6 @@ interface AdminStoreFilterBarProps {
   filteredCount: number;
 }
 
-const MIDDLE_CITIES = [
-  { id: 'all', label: 'كافة مناطق الوسطى' },
-  { id: 'دير البلح', label: 'دير البلح' },
-  { id: 'مخيم النصيرات', label: 'مخيم النصيرات' },
-  { id: 'الزوايدة', label: 'الزوايدة' },
-  { id: 'مخيم البريج', label: 'مخيم البريج' },
-  { id: 'مخيم المغازي', label: 'مخيم المغازي' },
-];
-
 export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
   searchQuery,
   onSearchChange,
@@ -41,6 +33,10 @@ export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
   metrics,
   filteredCount,
 }) => {
+  const { regions } = useRegionCatalog();
+  const cities = regions.flatMap((region) =>
+    region.isActive ? region.cities : []
+  );
   return (
     <div className="p-4 sm:p-5 border-b border-brand-border/70 bg-brand-surface/40 select-none">
       {/* 1. Search + City Filter Bar */}
@@ -81,9 +77,10 @@ export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
             onChange={(e) => onCityChange(e.target.value)}
             className="w-full h-10 px-3 text-xs font-bold rounded-xl border border-brand-border bg-brand-card text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary cursor-pointer transition-all"
           >
-            {MIDDLE_CITIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
+            <option value="all">كل المدن النشطة</option>
+            {cities.map((city) => (
+              <option key={city.id} value={city.name}>
+                {city.name}
               </option>
             ))}
           </select>

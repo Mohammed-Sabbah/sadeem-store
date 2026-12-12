@@ -12,8 +12,10 @@ import {
   getTaskStatusMeta,
   getTaskTypeMeta,
 } from '../utils/driverFormatters';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 export function TaskCard({ task }: { task: DriverDeliveryTask }) {
+  const { regions } = useRegionCatalog();
   const typeMeta = getTaskTypeMeta(task.type);
   const statusMeta = getTaskStatusMeta(task.status);
   const primaryOrigin = task.origin || task.origins?.[0];
@@ -47,13 +49,13 @@ export function TaskCard({ task }: { task: DriverDeliveryTask }) {
         <div className="flex items-baseline gap-2">
           <span className="text-stone-400 w-7 shrink-0">من</span>
           <span className="font-semibold text-stone-800 break-words">
-            {formatTaskLocation(primaryOrigin, task.originDetails)}
+            {formatTaskLocation(primaryOrigin, task.originDetails, regions)}
           </span>
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-stone-400 w-7 shrink-0">إلى</span>
           <span className="font-semibold text-stone-800 break-words">
-            {formatTaskLocation(primaryDestination, task.destinationDetails)}
+            {formatTaskLocation(primaryDestination, task.destinationDetails, regions)}
           </span>
         </div>
       </div>

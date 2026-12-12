@@ -19,6 +19,7 @@ import {
   useStartDriverTask,
 } from '@/features/driver/queries/useDriverQueries';
 import type { DeliveryTaskItem } from '@/features/driver/types/driver.types';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import {
   canReportUnavailableItem,
   canStartTask,
@@ -39,6 +40,7 @@ export default function DriverTaskDetailsPage() {
   const params = useParams<{ id: string }>();
   const taskId = params?.id || '';
   const toast = useToast();
+  const { regions } = useRegionCatalog();
 
   const { data, isLoading, isError, refetch } = useDriverTask(taskId);
   const startMutation = useStartDriverTask(taskId);
@@ -232,7 +234,7 @@ export default function DriverTaskDetailsPage() {
                   <span className="text-stone-400 w-14 shrink-0">الاستلام</span>
                   <div className="space-y-1 min-w-0">
                     <p className="font-semibold text-stone-800">
-                      {formatTaskLocation(item.origin, item.originDetails)}
+                      {formatTaskLocation(item.origin, item.originDetails, regions)}
                     </p>
                     {item.originDetails?.storePhone && (
                       <a
@@ -251,7 +253,7 @@ export default function DriverTaskDetailsPage() {
                   <span className="text-stone-400 w-14 shrink-0">التسليم</span>
                   <div className="space-y-1 min-w-0">
                     <p className="font-semibold text-stone-800">
-                      {formatTaskLocation(item.destination, item.destinationDetails)}
+                      {formatTaskLocation(item.destination, item.destinationDetails, regions)}
                     </p>
                     {item.customer && (item.customer.name || item.customer.phone) && (
                       <div className="flex items-center gap-3 flex-wrap text-stone-600">

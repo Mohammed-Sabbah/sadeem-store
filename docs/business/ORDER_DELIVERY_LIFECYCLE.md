@@ -44,6 +44,8 @@ Server fee is computed by region from distance to the farthest Store plus a fee 
 
 Item/group cancellation may change OrderGroup subtotal, delivery fee, total and status; restore item stock; alter pending or processed Store earnings; refund the customer wallet; cancel or update associated task items; and recalculate driver earning allocations. Keep these operations in their existing transaction scope.
 
+After item cancellation, delivery fees are recalculated only for remaining active Store orders. Checkout store points and persisted populated Store addresses are both accepted, so a restaurant or general Store's address format does not change cancellation behavior.
+
 ## Nonexistent workflows / unknowns
 
 No backend return/exchange state machine was found. No third-party carrier integration, ETA tracking service or background retry worker was found. The frontend tracking page contains display data, not proof of live tracking integration.

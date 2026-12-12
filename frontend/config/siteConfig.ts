@@ -9,7 +9,7 @@ export const SITE_BRAND = {
   deliveryBadgeLabel: 'أجرة التوصيل',
   unifiedDeliveryFeeIls: 8,
   unifiedDeliveryBadge: 'توصيل 8 ₪',
-  defaultRegionLabel: 'المحافظة الوسطى',
+  defaultRegionLabel: 'اختر المحافظة',
   supportWhatsappNumber: '972590000000',
   supportWhatsappUrl: 'https://wa.me/972590000000',
 } as const;

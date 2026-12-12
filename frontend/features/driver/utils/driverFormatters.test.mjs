@@ -21,8 +21,8 @@ function makeTask(overrides = {}) {
       {
         orderId: '675f1a2b3c4d5e6f7a8b9c01',
         legId: '675f1a2b3c4d5e6f7a8b9c02',
-        origin: { kind: 'STORE', regionId: 'central', storeId: 's1', hubId: null },
-        destination: { kind: 'CUSTOMER', regionId: 'central', storeId: null, hubId: null },
+        origin: { kind: 'STORE', regionId: 'region-a', storeId: 's1', hubId: null },
+        destination: { kind: 'CUSTOMER', regionId: 'region-a', storeId: null, hubId: null },
         outcome: 'pending',
         pickedUpAt: null,
         driverEarning: 10,

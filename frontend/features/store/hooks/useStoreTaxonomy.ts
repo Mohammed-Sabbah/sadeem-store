@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { taxonomyService, type CategoryItem, type CityItem } from '../services/taxonomy.service';
+import { taxonomyService, type CategoryItem } from '../services/taxonomy.service';
+import type { RegionCity } from '@/features/regions/types/region.types';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import { calculateHaversineDistance } from '@/shared/lib/geolocation';
 
@@ -22,11 +23,11 @@ export function useStoreTaxonomy() {
     isError: isRegionsError,
   } = useRegionCatalog();
 
-  // 1. المحافظات ذات المركز النشط المتاحة لتسجيل المتاجر (status === 'hub')
-  const hubGovernorates = regions.filter((r) => r.isActive);
+  // 1. المحافظات ذات isActive=true المتاحة لتسجيل المتاجر
+  const hubGovernorates = regions.filter((r) => r.isActive === true);
 
-  // 2. المحافظات المتاحة لتوصيل واستقبال طلبات الزبائن (status !== 'closed')
-  const deliveryGovernorates = regions.filter((r) => r.status !== 'closed');
+  // Customer-facing region choices do not use isActive.
+  const deliveryGovernorates = regions;
 
   // 3. كامل المحافظات المسجلة
   const allGovernorates = regions;
@@ -34,15 +35,15 @@ export function useStoreTaxonomy() {
   // للتوافق العكسي مع الكود القديم
   const availableGovernorates = hubGovernorates;
 
-  const getCitiesForGovernorate = (govCodeOrName: string): CityItem[] => {
+  const getCitiesForGovernorate = (regionIdOrName: string): RegionCity[] => {
     const found = regions.find(
-      (r) => r.code === govCodeOrName || r.name === govCodeOrName
+      (r) => r.id === regionIdOrName || r.name === regionIdOrName
     );
     return found ? found.cities : [];
   };
 
   const findNearestCity = (lat: number, lng: number) => {
-    let bestCity: CityItem | null = null;
+    let bestCity: RegionCity | null = null;
     let bestGov: (typeof regions)[number] | null = null;
     let minDistance = Infinity;
 

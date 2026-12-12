@@ -18,9 +18,5 @@ module.exports = {
     MAX_RESTAURANT_DISTANCE_KM: 25,
 
     // سعر توصيل المطاعم لكل كيلومتر. يمكن تجاوز القيمة عبر متغير البيئة.
-    RESTAURANT_RATE_PER_KM: (() => {
-        const value = process.env.RESTAURANT_RATE_PER_KM;
-        if (value === undefined || value === null || value === "") return 0.5;
-        return Number(value);
-    })(),
+    RESTAURANT_RATE_PER_KM: 5,
 };

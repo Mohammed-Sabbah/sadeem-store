@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '@/features/admin/services/admin.service';
 import { ADMIN_QUERY_KEYS } from '@/features/admin/queries/useAdminQueries';
 import type { AdminDeliveryTask } from '@/features/admin/types/admin.types';
+import { TaskVerificationCode } from '@/features/admin/components/TaskVerificationCode';
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { BrandLoader } from '@/components/ui/BrandLoader';
@@ -316,8 +317,8 @@ export default function AdminOrdersPage() {
             type="button"
             onClick={() => setViewTab('orders')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer border-0 transition-colors ${viewTab === 'orders'
-                ? 'bg-brand-dark text-white'
-                : 'bg-transparent text-brand-muted hover:text-brand-dark'
+              ? 'bg-brand-dark text-white'
+              : 'bg-transparent text-brand-muted hover:text-brand-dark'
               }`}
           >
             الطلبات ({orderGroups.length})
@@ -326,8 +327,8 @@ export default function AdminOrdersPage() {
             type="button"
             onClick={() => setViewTab('tasks')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer border-0 transition-colors ${viewTab === 'tasks'
-                ? 'bg-brand-dark text-white'
-                : 'bg-transparent text-brand-muted hover:text-brand-dark'
+              ? 'bg-brand-dark text-white'
+              : 'bg-transparent text-brand-muted hover:text-brand-dark'
               }`}
           >
             مهام التوصيل ({tasks.length})
@@ -357,8 +358,8 @@ export default function AdminOrdersPage() {
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors ${statusFilter === tab.id
-                      ? 'bg-brand-primary text-white border-brand-primary'
-                      : 'bg-brand-surface text-brand-muted border-brand-border hover:text-brand-dark'
+                    ? 'bg-brand-primary text-white border-brand-primary'
+                    : 'bg-brand-surface text-brand-muted border-brand-border hover:text-brand-dark'
                     }`}
                 >
                   {tab.label}
@@ -538,6 +539,7 @@ export default function AdminOrdersPage() {
                         <span className="text-xs font-black text-brand-dark">
                           {getAdminTaskTypeLabel(task.type)}
                         </span>
+                        <TaskVerificationCode task={task} />
                         {task.status === 'completed' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust-border">
                             <IconCheck size={11} aria-hidden="true" />

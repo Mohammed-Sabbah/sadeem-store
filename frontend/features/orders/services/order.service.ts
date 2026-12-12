@@ -1,5 +1,4 @@
 import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
-import { GAZA_REGIONS_CLIENT } from '@/shared/lib/geolocation';
 import type {
   BackendOrder,
   BackendOrderGroup,
@@ -17,11 +16,8 @@ export function formatDeliveryAddress(
   if (!rawAddress) return '';
   if (typeof rawAddress === 'string') return rawAddress;
 
-  const regionKey = rawAddress.region as keyof typeof GAZA_REGIONS_CLIENT | undefined;
-  const gov = regionKey ? GAZA_REGIONS_CLIENT[regionKey] : undefined;
-  const regionLabel = gov?.name || rawAddress.region || '';
-  const cityLabel =
-    gov?.cities?.find((c) => c.id === rawAddress.city)?.name || rawAddress.city || '';
+  const regionLabel = rawAddress.region || '';
+  const cityLabel = rawAddress.city || '';
   const detailed = (rawAddress.detailedAddress || '').trim();
 
   const prefixParts = [regionLabel, cityLabel].filter(

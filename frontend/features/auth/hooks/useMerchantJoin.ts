@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,7 +15,7 @@ import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 export function useMerchantJoin() {
   const router = useRouter();
-  const { regions } = useRegionCatalog();
+  const { activeRegions } = useRegionCatalog();
   const [submitted, setSubmitted] = useState(false);
   const [registeredStoreName, setRegisteredStoreName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
@@ -32,7 +32,7 @@ export function useMerchantJoin() {
     watch,
     formState: { errors, isSubmitting },
   } = useForm<MerchantJoinFormValues>({
-    resolver: zodResolver(createMerchantJoinSchema(regions)),
+    resolver: zodResolver(createMerchantJoinSchema(activeRegions)),
     defaultValues: {
       name: '',
       phone: '',
@@ -43,8 +43,8 @@ export function useMerchantJoin() {
       openingTime: '09:00',
       closingTime: '23:00',
       category: '',
-      governorate: 'central',
-      city: 'deir_albalah',
+      governorate: '',
+      city: '',
       storeAddress: '',
       lat: undefined as unknown as number,
       lng: undefined as unknown as number,
@@ -55,6 +55,16 @@ export function useMerchantJoin() {
   const selectedLng = watch('lng');
   const selectedGovernorate = watch('governorate');
   const selectedCity = watch('city');
+
+  useEffect(() => {
+    if (activeRegions.length === 0) return;
+    const selectedRegion = activeRegions.find((region) => region.id === selectedGovernorate);
+    if (!selectedRegion) {
+      const firstRegion = activeRegions[0];
+      setValue('governorate', firstRegion.id, { shouldValidate: false });
+      setValue('city', firstRegion.cities[0]?.id || '', { shouldValidate: false });
+    }
+  }, [activeRegions, selectedGovernorate, setValue]);
 
   const setLocation = (
     lat?: number,
@@ -67,7 +77,7 @@ export function useMerchantJoin() {
       setValue('lng', undefined as unknown as number, { shouldValidate: true });
       setError('lat', {
         type: 'manual',
-        message: 'موقع المتجر المحدد خارج نطاق المحافظة الوسطى المتاحة حالياً',
+        message: 'موقع المتجر المحدد خارج نطاق المحافظات النشطة المتاحة حالياً',
       });
       return;
     }

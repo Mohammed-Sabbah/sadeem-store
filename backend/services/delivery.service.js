@@ -60,6 +60,10 @@ const resolveUserPoint = async (address) => {
     return normalizePoint(cityRecord.center, "User city center");
 };
 
+const resolveStorePoint = (storeOrder) => {
+    return storeOrder?.storePoint || storeOrder?.storeId?.address?.coordinates;
+};
+
 const calculateDeliveryFee = async (storesOrders, address) => {
     if (!Array.isArray(storesOrders)) {
         throw new TypeError("stores orders must be an array");
@@ -67,7 +71,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
     if (storesOrders.length === 1 &&
         storesOrders[0].storeType === "restaurant") {
         const restaurantPoint = normalizePoint(
-            storesOrders[0].storePoint,
+            resolveStorePoint(storesOrders[0]),
             "Restaurant address"
         );
         if (!address?.coordinates ||
@@ -116,7 +120,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         }
 
         const storePoints = regionOrder.orders.map(order => ({
-            ...normalizePoint(order?.storePoint || order?.storeId?.address?.coordinates, "Store address"),
+            ...normalizePoint(resolveStorePoint(order), "Store address"),
             storeId: order.storeId
         }));
         const farthestStore = getFarthestPoint(addressPoint, storePoints);

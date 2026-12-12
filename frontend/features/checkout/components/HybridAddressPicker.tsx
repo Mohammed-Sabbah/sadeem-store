@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconCheck, IconCrosshair } from '@/components/ui/icons';
 import {
-  GAZA_REGIONS_CLIENT,
   getCurrentGpsPosition,
   normalizePhoneDigits,
   type MatchedLocation,
@@ -35,11 +34,14 @@ export function HybridAddressPicker({
   onAddressChange,
   isSubmitting = false,
 }: HybridAddressPickerProps) {
-  const { regions } = useRegionCatalog();
+  const { regions, isLoading } = useRegionCatalog();
   const [recipientName, setRecipientName] = useState(initialData?.recipientName || '');
   const [phone, setPhone] = useState(initialData?.phone || '');
-  const [governorateId, setGovernorateId] = useState(initialData?.governorateId || 'central');
-  const [cityId, setCityId] = useState(initialData?.cityId || 'deir_albalah');
+  const initialRegion = regions.find((region) =>
+    region.id === initialData?.governorateId || region.name === initialData?.governorateName
+  ) || regions[0];
+  const [governorateId, setGovernorateId] = useState(initialRegion?.id || initialData?.governorateId || '');
+  const [cityId, setCityId] = useState(initialData?.cityId || initialRegion?.cities[0]?.id || '');
   const [detailedAddress, setDetailedAddress] = useState(initialData?.detailedAddress || '');
   const [tag, setTag] = useState(initialData?.tag || 'المنزل');
   const [coordinates, setCoordinates] = useState<Coordinates | undefined>(initialData?.coordinates);
@@ -54,17 +56,17 @@ export function HybridAddressPicker({
   onAddressChangeRef.current = onAddressChange;
 
   const currentGov =
-    regions.find((region) => region.code === governorateId || region.name === governorateId) ||
-    regions[0] || GAZA_REGIONS_CLIENT.central;
-
-  const currentCity = currentGov.cities.find((c) => c.id === cityId) || currentGov.cities[0];
+    regions.find((region) => region.id === governorateId || region.name === governorateId) ||
+    regions[0];
+  const currentCity = currentGov?.cities.find((c) => c.id === cityId) || currentGov?.cities[0];
 
   // Emit initial address state on mount so parent form never sees null
   useEffect(() => {
+    if (!currentGov || !currentCity) return;
     onAddressChangeRef.current({
       recipientName,
       phone: normalizePhoneDigits(phone),
-      governorateId: currentGov.code || currentGov.id || 'central',
+      governorateId: currentGov?.id || '',
       governorateName: currentGov.name,
       cityId: currentCity.id,
       cityName: currentCity.name,
@@ -80,8 +82,9 @@ export function HybridAddressPicker({
   const notifyChange = (updated: Partial<AddressFormData>) => {
     const finalGovId = updated.governorateId ?? governorateId;
     const finalGov =
-      regions.find((region) => region.code === finalGovId || region.name === finalGovId) ||
-      regions[0] || GAZA_REGIONS_CLIENT.central;
+      regions.find((region) => region.id === finalGovId || region.name === finalGovId) ||
+      regions[0];
+    if (!finalGov) return;
     const finalCityId = updated.cityId ?? cityId;
     const finalCity = finalGov.cities.find((c) => c.id === finalCityId) || finalGov.cities[0];
     const nextPhone = updated.phone !== undefined ? updated.phone : phone;
@@ -246,7 +249,7 @@ export function HybridAddressPicker({
               onChange={(e) => {
                 const newGovId = e.target.value;
                 setGovernorateId(newGovId);
-                const gov = regions.find((region) => region.code === newGovId) || regions[0];
+                const gov = regions.find((region) => region.id === newGovId);
                 if (!gov) return;
                 const newCityId = gov.cities[0].id;
                 setCityId(newCityId);
@@ -261,17 +264,19 @@ export function HybridAddressPicker({
               }}
               disabled={isSubmitting}
             >
-              {regions.map((gov) => {
-                return (
-                  <option
-                    key={gov.code}
-                    value={gov.code}
-                    className="font-bold"
-                  >
-                    {gov.name}
-                  </option>
-                );
-              })}
+              {isLoading ? (
+                <option value="">جاري تحميل المحافظات...</option>
+              ) : regions.length === 0 ? (
+                <option value="">لا توجد محافظات متاحة</option>
+              ) : (
+                <>
+                  {regions.map((gov) => (
+                    <option key={gov.id} value={gov.id} className="font-bold">
+                      {gov.name}
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
 

@@ -25,10 +25,11 @@ const allowedOrigins = new Set(
   [
     process.env.WEBSITE_URL,
     process.env.CORS_ALLOWED_ORIGINS,
+    'http://192.168.1.4:3000'
   ].filter(Boolean)
-   .flatMap((value) => value.split(','))
-   .map((value) => value.trim().replace(/\/$/, ''))
-   .filter(Boolean)
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim().replace(/\/$/, ''))
+    .filter(Boolean)
 );
 
 if (allowedOrigins.size === 0) {

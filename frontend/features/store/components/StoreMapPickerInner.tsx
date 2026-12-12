@@ -33,7 +33,7 @@ export default function StoreMapPickerInner({
   initialLat,
   initialLng,
   onLocationSelect,
-  allowedHubIds = ['central'],
+  allowedHubIds = [],
   regions,
   error,
 }: StoreMapPickerInnerProps) {
@@ -86,15 +86,9 @@ export default function StoreMapPickerInner({
     // 2. Dynamic Scope Check: Check against active hub governorates from DB
     const isAllowedHub = allowedHubIds.includes(matched.governorateId);
     if (!isAllowedHub) {
-      if (matched.governorateId === 'khan_younis') {
-        setBoundsError(
-          'الموقع يقع في خان يونس (متاحة لتوصيل الزبائن فقط حالياً، والتسجيل متاح للمحافظات المعتمدة).'
-        );
-      } else {
-        setBoundsError(
-          `الموقع يقع في «${matched.governorateName}». خدمة سَدِيم متاحة حالياً للمحافظات ذات المركز المعتمد فقط، سنصل لمدينتكم قريباً.`
-        );
-      }
+      setBoundsError(
+        `الموقع يقع في «${matched.governorateName || 'محافظة غير متاحة'}». التسجيل متاح حالياً للمحافظات النشطة ذات المركز المعتمد فقط.`
+      );
       setCurrentCoords(null);
       onLocationSelect(null);
       return false;
@@ -188,15 +182,9 @@ export default function StoreMapPickerInner({
 
       // Dynamic Scope Check: Check if physically in an active hub governorate
       if (!allowedHubIds.includes(pos.governorateId)) {
-        if (pos.governorateId === 'khan_younis') {
-          setBoundsError(
-            'موقعك الحالي يقع في خان يونس (متاحة لتوصيل الزبائن فقط حالياً، والتسجيل متاح للمحافظات المعتمدة).'
-          );
-        } else {
-          setBoundsError(
-            `موقعك الحالي يقع في «${pos.governorateName}». عذراً، التسجيل متاح حالياً للمحافظات ذات المركز المعتمد فقط.`
-          );
-        }
+        setBoundsError(
+          `موقعك الحالي يقع في «${pos.governorateName || 'محافظة غير متاحة'}». عذراً، التسجيل متاح حالياً للمحافظات النشطة ذات المركز المعتمد فقط.`
+        );
         return;
       }
 

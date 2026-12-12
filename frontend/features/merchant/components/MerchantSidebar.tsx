@@ -122,7 +122,7 @@ export default function MerchantSidebar({
                   {store.name}
                 </h3>
                 <span className="text-[10px] font-medium text-brand-muted block truncate">
-                  {store.address?.city === 'deir_albalah' ? 'دير البلح' : store.address?.city || 'المحافظة الوسطى'}
+                  {store.address?.city || 'غير محدد'}
                 </span>
               </div>
               <div className="w-7 h-7 rounded-lg bg-brand-card border border-brand-border text-brand-primary flex items-center justify-center font-black text-xs shrink-0 shadow-2xs">

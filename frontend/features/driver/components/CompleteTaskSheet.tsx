@@ -17,6 +17,7 @@ import {
   requiresOrderGroupIdForCompletion,
   requiresVerificationCode,
 } from '../utils/driverFormatters';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 interface CompleteTaskSheetProps {
   task: DriverDeliveryTask;
@@ -29,6 +30,7 @@ export function CompleteTaskSheet({
   isOpen,
   onClose,
 }: CompleteTaskSheetProps) {
+  const { regions } = useRegionCatalog();
   const toast = useToast();
   const completeMutation = useCompleteDriverTask(task._id);
   const pendingItems = useMemo(() => getPendingTaskItems(task), [task]);
@@ -183,7 +185,7 @@ export function CompleteTaskSheet({
                     {item.orderNumber || `طلب ${formatShortId(item.orderId)}`}
                   </span>
                   <span className="text-[11px] text-stone-500 truncate max-w-[200px]">
-                    {formatTaskLocation(item.destination, item.destinationDetails)}
+                    {formatTaskLocation(item.destination, item.destinationDetails, regions)}
                   </span>
                 </div>
 

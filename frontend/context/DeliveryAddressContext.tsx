@@ -143,7 +143,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
       });
     }
     if (user.address) {
-      const resolved = resolveRegionAndCity('central', user.city, regions);
+      const resolved = resolveRegionAndCity('', user.city, regions);
       return [
         {
           id: 'user-addr-profile',
@@ -529,8 +529,8 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
               initialData={{
                 recipientName: user?.name || '',
                 phone: user?.phone || '',
-                governorateId: 'central',
-                cityId: 'deir_albalah',
+                governorateId: regions[0]?.id || '',
+                cityId: regions[0]?.cities[0]?.id || '',
               }}
               onAddressChange={(data) => setPickerData(data)}
             />

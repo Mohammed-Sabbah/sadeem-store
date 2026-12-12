@@ -39,7 +39,6 @@ import { SITE_BRAND } from '@/config/siteConfig';
 import { normalizePalestinianPhoneClient } from '@/features/auth/schemas/auth.schema';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import {
-  GAZA_REGIONS_CLIENT,
   resolveRegionAndCity,
 } from '@/shared/lib/geolocation';
 
@@ -103,13 +102,20 @@ export default function AccountPage() {
 
   const [isAddAddressOpen, setIsAddAddressOpen] = useState(false);
   const [newAddressLabel, setNewAddressLabel] = useState('المنزل');
-  const [newAddressRegion, setNewAddressRegion] = useState('central');
-  const [newAddressCity, setNewAddressCity] = useState('deir_albalah');
+  const [newAddressRegion, setNewAddressRegion] = useState('');
+  const [newAddressCity, setNewAddressCity] = useState('');
   const [newAddressArea, setNewAddressArea] = useState('');
   const [newAddressDetails, setNewAddressDetails] = useState('');
   const [newAddressLandmark, setNewAddressLandmark] = useState('');
   const [newAddressNotes, setNewAddressNotes] = useState('');
   const [newAddressIsDefault, setNewAddressIsDefault] = useState(false);
+
+  useEffect(() => {
+    if (!newAddressRegion && regions.length > 0) {
+      setNewAddressRegion(regions[0].id);
+      setNewAddressCity(regions[0].cities[0]?.id || '');
+    }
+  }, [regions, newAddressRegion]);
 
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
 
@@ -384,8 +390,8 @@ export default function AccountPage() {
       : [...addresses, newAddr];
 
     setIsAddAddressOpen(false);
-    setNewAddressRegion('central');
-    setNewAddressCity('deir_albalah');
+    setNewAddressRegion(regions[0]?.id || '');
+    setNewAddressCity(regions[0]?.cities[0]?.id || '');
     setNewAddressArea('');
     setNewAddressDetails('');
     setNewAddressLandmark('');
@@ -1062,14 +1068,14 @@ export default function AccountPage() {
                 onChange={(e) => {
                   const nextRegionId = e.target.value;
                   setNewAddressRegion(nextRegionId);
-                    const gov = regions.find((region) => region.code === nextRegionId) || regions[0];
+                    const gov = regions.find((region) => region.id === nextRegionId);
                     if (!gov) return;
                   setNewAddressCity(gov.cities[0].id);
                 }}
                 className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 {regions.map((gov) => (
-                    <option key={gov.code} value={gov.code}>
+                    <option key={gov.id} value={gov.id}>
                       {gov.name}
                     </option>
                   ))}
@@ -1086,10 +1092,7 @@ export default function AccountPage() {
                 onChange={(e) => setNewAddressCity(e.target.value)}
                 className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
-                {(
-                  regions.find((region) => region.code === newAddressRegion) || regions[0] ||
-                  GAZA_REGIONS_CLIENT.central
-                ).cities.map((c) => (
+                {(regions.find((region) => region.id === newAddressRegion)?.cities || []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>

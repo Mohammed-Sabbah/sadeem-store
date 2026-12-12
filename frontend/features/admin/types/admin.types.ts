@@ -136,6 +136,11 @@ export interface AdminDeliveryTask {
   _id: string;
   type: 'LOCAL_DELIVERY' | 'COLLECTING' | 'HUB_TRANSFER' | 'FINAL_DELIVERY' | 'RESTAURANT_DIRECT';
   status: 'pending' | 'assigned' | 'inprogress' | 'completed' | 'failed' | 'cancelled';
+  verificationCode?: string;
+  verificationCodes?: Array<{
+    orderGroupId: string;
+    code: string;
+  }>;
   orderGroupId?: string | { _id: string; deliveryAddress?: string; totalAmount?: number };
   orderIds?: Array<
     string | { _id: string; storeId?: { _id?: string; name?: string } | string; subtotal?: number; status?: string }

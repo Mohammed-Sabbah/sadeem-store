@@ -8,30 +8,7 @@ import type {
   TaskAddress,
   TaskLocation,
 } from '../types/driver.types';
-
-const REGION_LABELS: Record<string, string> = {
-  north: 'شمال غزة',
-  gaza: 'غزة',
-  central: 'الوسطى',
-  khan_younis: 'خانيونس',
-  rafah: 'رفح',
-};
-
-const CITY_LABELS: Record<string, string> = {
-  gaza_city: 'مدينة غزة',
-  deir_al_balah: 'دير البلح',
-  nuseirat: 'النصيرات',
-  bureij: 'البريج',
-  maghazi: 'المغازي',
-  zawaida: 'الزوايدة',
-  khan_younis_city: 'مدينة خانيونس',
-  bani_suheila: 'بني سهيلا',
-  abasan: 'عبسان',
-  rafah_city: 'مدينة رفح',
-  jabalia: 'جباليا',
-  beit_lahia: 'بيت لاهيا',
-  beit_hanoun: 'بيت حانون',
-};
+import type { RegionItem } from '@/features/regions/types/region.types';
 
 export function formatMoney(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -55,21 +32,34 @@ export function formatDateTime(iso: string | null | undefined): string {
   }).format(date);
 }
 
-export function getRegionLabel(regionId?: string | null): string {
+export function getRegionLabel(
+  regionId?: string | null,
+  regions: RegionItem[] = []
+): string {
   if (!regionId) return 'غير محدد';
-  return REGION_LABELS[regionId] || regionId;
+  return regions.find((region) => region.id === regionId)?.name || regionId;
 }
 
-export function getCityLabel(cityId?: string | null): string {
+export function getCityLabel(
+  cityId?: string | null,
+  regions: RegionItem[] = []
+): string {
   if (!cityId) return '';
-  return CITY_LABELS[cityId] || cityId;
+  for (const region of regions) {
+    const city = region.cities.find((item) => item.id === cityId);
+    if (city) return city.name;
+  }
+  return cityId;
 }
 
-export function formatTaskAddress(address?: TaskAddress | null): string {
+export function formatTaskAddress(
+  address?: TaskAddress | null,
+  regions: RegionItem[] = []
+): string {
   if (!address) return '';
   const parts = [
-    getRegionLabel(address.region),
-    getCityLabel(address.city),
+    getRegionLabel(address.region, regions),
+    getCityLabel(address.city, regions),
     address.detailedAddress?.trim(),
   ].filter(Boolean);
   return parts.join(' — ');
@@ -93,10 +83,11 @@ export function formatTaskLocation(
     storeAddress?: string | null;
     hubName?: string | null;
     hubAddress?: string | null;
-  } | null
+  } | null,
+  regions: RegionItem[] = []
 ): string {
   if (!location) return 'غير محدد';
-  const regionLabel = getRegionLabel(location.regionId);
+  const regionLabel = getRegionLabel(location.regionId, regions);
   if (location.kind === 'STORE') {
     if (details?.storeName) {
       return details.storeAddress
@@ -112,7 +103,7 @@ export function formatTaskLocation(
     return `مركز تجميع • ${regionLabel}`;
   }
   if (location.kind === 'CUSTOMER' && location.address) {
-    return formatTaskAddress(location.address);
+    return formatTaskAddress(location.address, regions);
   }
   return `${getLocationKindLabel(location.kind)} • ${regionLabel}`;
 }

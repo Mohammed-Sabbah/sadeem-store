@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import {
-  GAZA_REGIONS_CLIENT,
   matchNearestGazaCity,
   normalizePhoneDigits,
   type LocationRegion,
@@ -136,7 +135,7 @@ export function createMerchantJoinSchema(
       if (typeof data.lat !== 'number' || typeof data.lng !== 'number') return false;
       const matched = matchNearestGazaCity(data.lat, data.lng, regions);
       const selectedRegion = regions.find(
-        (region) => (region.id || region.code) === data.governorate
+        (region) => region.id === data.governorate
       );
       return matched.governorateId === data.governorate && selectedRegion?.isActive === true;
     },
@@ -178,14 +177,7 @@ export function createMerchantJoinSchema(
   });
 }
 
-export const merchantJoinSchema = createMerchantJoinSchema(
-  Object.values(GAZA_REGIONS_CLIENT).map((region) => ({
-    ...region,
-    isActive: region.status !== 'closed',
-  }))
-);
-
-export type MerchantJoinFormValues = z.infer<typeof merchantJoinSchema>;
+export type MerchantJoinFormValues = z.infer<ReturnType<typeof createMerchantJoinSchema>>;
 
 // استعادة كلمة المرور: الخطوة 1 (طلب الرمز عبر الجوال المسجل)
 export const forgotPasswordSchema = z.object({

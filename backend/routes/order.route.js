@@ -11,12 +11,16 @@ const {
     calculateOrderTotal,
     getStoreOrders,
     placeOrder,
+    acceptOrder,
+    markOrderReady,
+    updateRestaurantOrderStatus,
+    cancelStoreOrder,
     cancelOrder,
     cancelOrderItem
 } = require("../controllers/order.controller")
 
 // Middlewares
-const { authenticate, authorize } = require("../middleware/auth")
+const { authenticate, authorize, verifyActiveStore } = require("../middleware/auth")
 router.use(authenticate)
 
 // Schema
@@ -26,7 +30,8 @@ const {
     validateListOrders,
     validateCreateOrder,
     validateCalculateOrderTotal,
-    validateCancelOrderItemStatus
+    validateCancelOrderItemStatus,
+    validateUpdateRestaurantOrderStatus
 } = require("../schemas/orderSchema")
 
 // Get User Orders
@@ -54,9 +59,36 @@ router.post("/", authorize(ROLE.USER), validateIdempotencyKey, validateCreateOrd
 
 // Cancel Order
 router.patch("/:orderGroupId/cancel",
-    authorize(ROLE.ADMIN, ROLE.USER),
+    authorize(ROLE.ADMIN, ROLE.USER, ROLE.SELLER),
     validateOrderGroupId,
     cancelOrder
+)
+
+// Restaurant Order Lifecycle Actions
+router.patch("/store/:id/cancel",
+    authorize(ROLE.SELLER),
+    verifyActiveStore,
+    validateOrderId,
+    cancelStoreOrder
+)
+router.patch("/:id/accept",
+    authorize(ROLE.SELLER),
+    verifyActiveStore,
+    validateOrderId,
+    acceptOrder
+)
+router.patch("/:id/ready",
+    authorize(ROLE.SELLER),
+    verifyActiveStore,
+    validateOrderId,
+    markOrderReady
+)
+router.patch("/:id/status",
+    authorize(ROLE.SELLER),
+    verifyActiveStore,
+    validateOrderId,
+    validateUpdateRestaurantOrderStatus,
+    updateRestaurantOrderStatus
 )
 
 // cancel order item

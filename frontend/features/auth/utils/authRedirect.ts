@@ -27,5 +27,12 @@ export function resolvePostAuthDestination(
     return '/admin';
   }
 
+  if (role === 'driver' || role === 'courier') {
+    if (safeRedirect && safeRedirect.startsWith('/driver')) {
+      return safeRedirect;
+    }
+    return '/driver';
+  }
+
   return safeRedirect || '/';
 }

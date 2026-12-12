@@ -4,8 +4,9 @@ const Product = require('../models/Product');
 const Store = require('../models/Store');
 const Category = require('../models/Category');
 const User = require('../models/User');
-const { STATUS, APPROVE_STATUS, ROLE } = require('../constants/enums');
+const { STATUS, APPROVE_STATUS, ROLE, STORE_TYPE } = require('../constants/enums');
 const error = require('../utils/error');
+const { getStoreType, isRestaurantStore, isStoreOpenNow } = require('../utils/storeHours');
 
 const MAX_ITEMS = 50;
 const MAX_QUANTITY = 1000;
@@ -77,6 +78,61 @@ function isAvailable(record) {
     return record && !record.isDeleted && record.status === STATUS.ACTIVE && record.approveStatus === APPROVE_STATUS.APPROVED;
 }
 
+async function validateCartStoreRules(items, incomingItems) {
+    if (!items.length) {
+        return { variantsById: new Map(), productsById: new Map() };
+    }
+
+    const allVariantIds = [...new Set(items.map((item) => variantKey(item.variantId)))];
+    const variants = await Variant.find({ _id: { $in: allVariantIds } }).lean();
+    const variantsById = new Map(variants.map((record) => [variantKey(record._id), record]));
+
+    const productIds = [...new Set(variants.map((record) => String(record.productId)).filter(Boolean))];
+    const products = productIds.length
+        ? await Product.find({ _id: { $in: productIds } }).lean()
+        : [];
+    const productsById = new Map(products.map((record) => [String(record._id), record]));
+
+    const storeIds = [...new Set(products.map((record) => String(record.storeId)).filter(Boolean))];
+    const stores = storeIds.length
+        ? await Store.find({ _id: { $in: storeIds } }).select('_id storeType').lean()
+        : [];
+    const storesById = new Map(stores.map((record) => [String(record._id), record]));
+
+    const incomingVariantIds = new Set(incomingItems.map((item) => variantKey(item.variantId)));
+    const storeTypes = new Set();
+    const restaurantStoreIds = new Set();
+
+    for (const item of items) {
+        const key = variantKey(item.variantId);
+        const variant = variantsById.get(key);
+        const product = productsById.get(String(variant?.productId));
+        const store = storesById.get(String(product?.storeId));
+
+        if (incomingVariantIds.has(key)) {
+            if (!product || !variant || !store || !Number.isFinite(variant.price) || variant.price <= 0) {
+                throw error('A cart item no longer exists. Please remove or reselect it.', 400);
+            }
+        }
+        if (!store) continue;
+
+        const storeType = getStoreType(store);
+        storeTypes.add(storeType);
+        if (storeType === STORE_TYPE.RESTAURANT) {
+            restaurantStoreIds.add(String(store._id));
+        }
+    }
+
+    if (storeTypes.size > 1) {
+        throw error('Cannot mix restaurant items with general store items in the same cart', 409);
+    }
+    if (restaurantStoreIds.size > 1) {
+        throw error('Cart can only contain items from one restaurant at a time', 409);
+    }
+
+    return { variantsById, productsById };
+}
+
 async function presentCart(cart) {
     const variants = await Variant.find({ _id: { $in: cart.items.map(item => item.variantId) } }).lean();
     const products = await Product.find({ _id: { $in: variants.map(item => item.productId) } }).lean();
@@ -100,6 +156,7 @@ async function presentCart(cart) {
         if (!isAvailable(variant) || !isAvailable(product)) unavailableReason = 'الصنف غير متاح حاليًا';
         else if (!isAvailable(store)) unavailableReason = 'المتجر غير متاح حاليًا';
         else if (!activeSellerIdSet.has(String(store.ownerId))) unavailableReason = 'المتجر غير متاح حاليًا';
+        else if (isRestaurantStore(store) && !isStoreOpenNow(store)) unavailableReason = 'المطعم مغلق حاليًا';
         else if (!category) unavailableReason = 'الصنف غير متاح حاليًا';
         else if (variant.stock <= 0) unavailableReason = 'نفدت الكمية';
         else if (variant.stock < item.quantity) unavailableReason = `الكمية المتاحة ${variant.stock}`;
@@ -112,8 +169,18 @@ async function presentCart(cart) {
                 price: displayPrice, currency: '₪',
                 image: variant?.image || product?.images?.[0] || '/placeholder_product.svg',
                 category: String(product?.categoryId || ''), inStock: !unavailableReason,
-                vendor: { id: String(store?._id || ''), name: store?.name || 'متجر غير متاح',
-                    city: store?.address?.city || '', verified: store?.approveStatus === APPROVE_STATUS.APPROVED },
+                vendor: {
+                    id: String(store?._id || ''),
+                    name: store?.name || 'متجر غير متاح',
+                    city: store?.address?.city || '',
+                    verified: store?.approveStatus === APPROVE_STATUS.APPROVED,
+                    storeType: getStoreType(store),
+                    ...(isRestaurantStore(store) && {
+                        isOpen: isStoreOpenNow(store),
+                        openingTime: store.openingTime,
+                        closingTime: store.closingTime,
+                    }),
+                },
                 variantId: String(item.variantId), variantAttributes: variant?.attributes || {},
             },
         };
@@ -131,13 +198,30 @@ async function writeCart(userId, body, importing = false) {
     const cart = (await ensureCart(userId)).toObject();
     if (cart.revision !== body.revision) throw error('Cart changed. Refresh and try again.', 409);
     const items = importing ? mergeItems(cart.items, body.items) : applyOperation(cart.items, body);
+    const incomingItems = importing
+        ? body.items
+        : (body.action === 'add' ? [{ variantId: body.variantId }] : []);
+    let variantsById = new Map();
+    let productsById = new Map();
+    if (incomingItems.length > 0 && items.length > 0) {
+        ({ variantsById, productsById } = await validateCartStoreRules(items, incomingItems));
+    }
     const missingSnapshots = items.filter(item => !item.title || item.knownPrice === undefined);
     if (missingSnapshots.length) {
-        const variants = await Variant.find({ _id: { $in: missingSnapshots.map(item => item.variantId) } }).lean();
-        const products = await Product.find({ _id: { $in: variants.map(item => item.productId) } }).lean();
+        const missingIds = missingSnapshots
+            .map(item => item.variantId)
+            .filter(id => !variantsById.has(variantKey(id)));
+        if (missingIds.length) {
+            const extraVariants = await Variant.find({ _id: { $in: missingIds } }).lean();
+            const extraProducts = extraVariants.length
+                ? await Product.find({ _id: { $in: extraVariants.map(item => item.productId) } }).lean()
+                : [];
+            for (const v of extraVariants) variantsById.set(variantKey(v._id), v);
+            for (const p of extraProducts) productsById.set(String(p._id), p);
+        }
         for (const item of missingSnapshots) {
-            const variant = variants.find(record => String(record._id) === String(item.variantId));
-            const product = products.find(record => String(record._id) === String(variant?.productId));
+            const variant = variantsById.get(variantKey(item.variantId));
+            const product = productsById.get(String(variant?.productId));
             if (!product || !variant || !Number.isFinite(variant.price) || variant.price <= 0) {
                 throw error('A cart item no longer exists. Please remove or reselect it.', 400);
             }

@@ -1,10 +1,13 @@
 'use client';
 
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ClipboardList, ExternalLink, Home, LayoutGrid, LogOut, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
+import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import RestaurantHoursModal from './RestaurantHoursModal';
 
 const CITY_LABELS: Record<string, string> = {
   deir_albalah: 'دير البلح', nuseirat: 'النصيرات', zawayda: 'الزوايدة',
@@ -27,8 +30,11 @@ const activeLink = 'border-brand-primary-border bg-brand-primary-soft text-brand
 export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
   const pathname = usePathname();
   const { logout } = useAuth();
-  const { store } = useMerchantContext();
+  const { store, handleToggleStoreStatus, isTogglingStoreStatus } = useMerchantContext();
+  const [hoursModalOpen, setHoursModalOpen] = useState(false);
   const city = store?.address?.city || '';
+  const isStoreActive = store?.status === 'active' && !store?.isTemporarilyPaused;
+  const isRestaurant = store?.storeType === 'restaurant';
 
   return (
     <nav
@@ -36,17 +42,66 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
       aria-label="أقسام لوحة التاجر"
     >
       {store && (
-        <div className="flex min-w-0 items-center gap-[10px] rounded-[10px] border border-brand-border bg-brand-bg p-[10px]">
-          <span className="grid h-[38px] w-[38px] flex-none place-items-center rounded-[9px] border border-brand-primary-border bg-brand-primary-soft font-extrabold text-brand-primary" aria-hidden="true">
-            {store.name.slice(0, 1)}
-          </span>
-          <span className="grid min-w-0 gap-1">
-            <strong className="truncate text-[0.8rem]">{store.name}</strong>
-            <small className="flex items-center gap-1.5 text-[0.7rem] text-brand-muted">
-              {CITY_LABELS[city] || city || 'المحافظة الوسطى'}
-              {store.approveStatus === 'approved' && <span className="font-bold text-brand-trust-deep">معتمد</span>}
-            </small>
-          </span>
+        <div className="space-y-2.5 rounded-[10px] border border-brand-border bg-brand-bg p-[10px]">
+          <div className="flex min-w-0 items-center gap-[10px]">
+            <span className="grid h-[38px] w-[38px] flex-none place-items-center rounded-[9px] border border-brand-primary-border bg-brand-primary-soft font-extrabold text-brand-primary" aria-hidden="true">
+              {store.name.slice(0, 1)}
+            </span>
+            <span className="grid min-w-0 gap-1">
+              <strong className="truncate text-[0.8rem]">{store.name}</strong>
+              <small className="flex items-center gap-1.5 text-[0.7rem] text-brand-muted">
+                {CITY_LABELS[city] || city || 'المحافظة الوسطى'}
+                {store.approveStatus === 'approved' && <span className="font-bold text-brand-trust-deep">معتمد</span>}
+              </small>
+            </span>
+          </div>
+
+          {store.approveStatus === 'approved' && (
+            isRestaurant ? (
+              <div className="space-y-2 border-t border-brand-border/60 pt-2">
+                <RestaurantStatusBadge store={store} showHours={true} size="sm" />
+                <button
+                  type="button"
+                  onClick={() => setHoursModalOpen(true)}
+                  className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-btn border border-brand-warning-border bg-brand-warning-soft px-2.5 py-1.5 text-[11px] font-bold text-brand-warning transition-colors hover:opacity-90"
+                >
+                  <span>تعديل ساعات العمل</span>
+                  <span dir="ltr" className="font-mono text-[10px]">
+                    {store.openingTime || '—'} - {store.closingTime || '—'}
+                  </span>
+                </button>
+                <RestaurantHoursModal
+                  store={store}
+                  isOpen={hoursModalOpen}
+                  onClose={() => setHoursModalOpen(false)}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={isTogglingStoreStatus}
+                onClick={() => void handleToggleStoreStatus()}
+                className={`flex min-h-11 w-full cursor-pointer items-center justify-between rounded-btn border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isStoreActive
+                    ? 'border-brand-trust-border bg-brand-trust-soft text-brand-trust'
+                    : 'border-brand-warning-border bg-brand-warning-soft text-brand-warning'
+                }`}
+                title="اضغط لتبديل حالة استقبال الطلبات"
+              >
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      isStoreActive ? 'bg-brand-trust' : 'bg-brand-warning'
+                    }`}
+                  />
+                  <span>{isStoreActive ? 'المتجر مفتوح' : 'المتجر مغلق مؤقتاً'}</span>
+                </span>
+                <span className="text-[10px] opacity-80">
+                  {isStoreActive ? 'إغلاق' : 'فتح'}
+                </span>
+              </button>
+            )
+          )}
         </div>
       )}
 

@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
+import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
@@ -116,6 +117,7 @@ function HeaderSearchSync({ isMobileCompact }: { isMobileCompact: boolean }) {
 
 export function Header() {
   const { totalItems, openQuickCart } = useCart();
+  const { selectedAddress, openAddressModal } = useDeliveryAddress();
   const { totalWished } = useWishlist();
   const { user, isAuthenticated } = useAuth();
   const { data: walletData } = useUserWalletQuery({ enabled: Boolean(isAuthenticated) });
@@ -340,32 +342,50 @@ export function Header() {
           }`}
         >
           {/* Brand Logo & Delivery Context */}
-          <Link
-            href="/"
-            className={`items-center gap-2.5 min-[801px]:gap-3.5 min-w-0 no-underline text-[var(--brand-dark)] ${
+          <div
+            className={`items-center gap-2 min-[801px]:gap-3.5 min-w-0 text-[var(--brand-dark)] ${
               isMobileCompact ? 'hidden min-[550px]:flex' : 'flex'
             } min-[550px]:col-start-1 min-[550px]:row-start-1`}
-            aria-label={`${SITE_BRAND.name} — الرئيسية`}
           >
-            <img
-              src="/images/logo/beside-light.png"
-              alt={SITE_BRAND.name}
-              width={120}
-              height={48}
-              className="h-7 min-[400px]:h-8 min-[801px]:h-10 w-auto object-contain shrink-0"
-            />
-            <div className="hidden min-[440px]:flex items-center gap-1.5 border-s border-[var(--brand-border)] ps-2.5 min-[801px]:ps-3.5 text-right leading-tight">
+            <Link
+              href="/"
+              className="shrink-0 no-underline"
+              aria-label={`${SITE_BRAND.name} — الرئيسية`}
+            >
+              <img
+                src="/images/logo/beside-light.png"
+                alt={SITE_BRAND.name}
+                width={120}
+                height={48}
+                className="h-7 min-[400px]:h-8 min-[801px]:h-10 w-auto object-contain shrink-0"
+              />
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
+              className="flex items-center gap-1.5 border-0 border-s border-[var(--brand-border)] ps-2.5 min-[801px]:ps-3.5 bg-transparent text-right leading-tight cursor-pointer hover:opacity-80 transition-opacity"
+              title={
+                selectedAddress
+                  ? `${selectedAddress.governorateName} — ${selectedAddress.city}`
+                  : 'حدد عنوان التوصيل'
+              }
+            >
               <IconMapPin size={14} className="text-[var(--brand-primary)] shrink-0" aria-hidden="true" />
-              <div>
-                <small className="block text-[11px] text-[var(--brand-muted)] font-medium">
+              <div className="min-w-0">
+                <small className="block text-[10px] min-[801px]:text-[11px] text-[var(--brand-muted)] font-medium">
                   {SITE_BRAND.deliveryBadgeLabel}
                 </small>
-                <strong className="block text-xs min-[801px]:text-[13px] font-bold text-[var(--brand-dark)] whitespace-nowrap">
-                  {SITE_BRAND.defaultRegionLabel}
+                <strong
+                  className={`block text-[11.5px] min-[801px]:text-[13px] font-bold whitespace-nowrap truncate max-w-[130px] sm:max-w-[180px] ${
+                    selectedAddress ? 'text-[var(--brand-dark)]' : 'text-amber-700'
+                  }`}
+                >
+                  {selectedAddress ? selectedAddress.governorateName : 'حدد عنوان'}
                 </strong>
               </div>
-            </div>
-          </Link>
+            </button>
+          </div>
 
           {/* Calm Pill Search Form synced with URL query */}
           <Suspense

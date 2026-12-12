@@ -29,6 +29,12 @@ import {
   type CatalogProduct,
 } from '@/features/catalog/catalog.service';
 import type { Store, Product } from '@/types';
+import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import {
+  formatWorkingHoursRange,
+  isRestaurantOpenNow,
+  isRestaurantStore,
+} from '@/features/store/utils/restaurantHours';
 
 type StoreSortOption = 'featured' | 'low' | 'high';
 
@@ -226,7 +232,17 @@ function StoreDetailInner({ id }: { id: string }) {
                   <h1 className="font-alexandria text-[19px] min-[801px]:text-[23px] font-bold text-[var(--brand-dark)] m-0 leading-[1.3]">
                     {store.name}
                   </h1>
+                  <RestaurantStatusBadge store={store} size="sm" />
                 </div>
+
+                {isRestaurantStore(store) && !isRestaurantOpenNow(store) && (
+                  <div className="mt-2.5 rounded-[10px] border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-bold text-rose-800">
+                    المطعم مغلق حالياً ولا يستقبل طلبات جديدة
+                    {formatWorkingHoursRange(store.openingTime, store.closingTime)
+                      ? ` · ساعات العمل: ${formatWorkingHoursRange(store.openingTime, store.closingTime)}`
+                      : ''}
+                  </div>
+                )}
 
                 {store.description && (
                   <p className="text-[13px] text-[var(--brand-muted)] mt-1.5 mb-0 leading-[1.65] line-clamp-2 max-w-2xl">
@@ -414,11 +430,14 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
             <div>
               <div className="text-[13px] font-bold text-[var(--brand-dark)]">
-                التوصيل لجميع مناطق المحافظة الوسطى
+                {isRestaurantStore(store)
+                  ? 'توصيل مباشر من المطعم إلى باب منزلك'
+                  : 'التوصيل لجميع مناطق المحافظة الوسطى'}
               </div>
               <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
-                رسوم التوصيل هي {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط
-                لطلباتك من متاجر الوسطى.
+                {isRestaurantStore(store)
+                  ? 'يتم توصيل وجبات هذا المطعم مباشرةً من المطعم إلى موقعك وتُحتسب أجرة التوصيل حسب المسافة عند إتمام الطلب.'
+                  : `رسوم التوصيل هي ${SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط لطلباتك من متاجر الوسطى.`}
               </p>
             </div>
           </div>
@@ -443,11 +462,12 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
             <div>
               <div className="text-[13px] font-bold text-[var(--brand-dark)]">
-                تجهيز سريع للطلبات
+                {isRestaurantStore(store) ? 'تحضير طازج عند الطلب' : 'تجهيز سريع للطلبات'}
               </div>
               <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
-                يتم تغليف وتسليم طلبيتك لمستودع {SITE_BRAND.name} المركزي فوراً
-                لضمان الوصول في أسرع وقت ممكن.
+                {isRestaurantStore(store)
+                  ? 'يبدأ المطعم بتحضير وجبتك فور تأكيد الطلب ويتم إشعارك بكل مرحلة حتى وصول المندوب.'
+                  : `يتم تغليف وتسليم طلبيتك لمستودع ${SITE_BRAND.name} المركزي فوراً لضمان الوصول في أسرع وقت ممكن.`}
               </p>
             </div>
           </div>

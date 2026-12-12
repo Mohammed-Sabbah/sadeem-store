@@ -82,3 +82,24 @@ test('filterAdminStores filters by city in Middle Governorate', () => {
   assert.equal(nuseirat.length, 1);
   assert.equal(nuseirat[0]._id, 's2');
 });
+
+test('filterAdminStores filters by storeType (general vs restaurant)', () => {
+  const typedStores = [
+    ...mockStores,
+    {
+      _id: 's5',
+      name: 'مطعم الدار',
+      status: 'active',
+      approveStatus: 'approved',
+      storeType: 'restaurant',
+      address: { city: 'دير البلح' },
+      ownerId: { name: 'فراس', phoneNumber: '0599999000' },
+    },
+  ];
+  const restaurants = filterAdminStores(typedStores, { query: '', tab: 'all', storeType: 'restaurant' });
+  assert.equal(restaurants.length, 1);
+  assert.equal(restaurants[0]._id, 's5');
+
+  const generals = filterAdminStores(typedStores, { query: '', tab: 'all', storeType: 'general' });
+  assert.equal(generals.length, 4);
+});

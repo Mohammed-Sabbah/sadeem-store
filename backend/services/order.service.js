@@ -25,12 +25,18 @@ const {
     DELIVERY_LEG_TYPE,
     DELIVERY_LEG_STATUS,
     DELIVERY_TASK_STATUS,
+    STORE_TYPE,
+    NOTIFICATION_TYPE,
+    NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
+const { withMongoTransaction } = require("../config/db");
+const { createNotification } = require("./notification.service");
 const { escapeRegex } = require("../utils")
+const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
-const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status";
+const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType";
 
 const attachOrderGroupSummaries = async (orders) => {
     const orderGroupIds = [
@@ -62,10 +68,11 @@ const {
 } = require("./region.service");
 const { isMoneyAmount, roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
-const { buildDeliveryPlans } = require("../utils/deliveryPlan");
+const { buildDeliveryPlans, buildRestaurantDeliveryPlan } = require("../utils/deliveryPlan");
 const { DELIVERY_REGION_ORDER } = require("../constants/delivery-route");
 const {
     cancelTasksForOrders,
+    createRestaurantDeliveryTaskForReadyOrder,
     refreshWaitAllForOrderGroup,
     syncOrderGroupStatus,
     assertDriverCanCancelUnavailableItem,
@@ -80,6 +87,62 @@ const {
 } = require("./storeBalance.service");
 
 // Helpers
+const resolveExternalDeliveryRouting = async ({
+    storeOrders,
+    destinationRegionId,
+    session,
+}) => {
+    const hasExternalOrders = storeOrders.some(
+        ({ region }) => region !== destinationRegionId
+    );
+    const activeHubRegionIds = new Set();
+
+    if (!hasExternalOrders) {
+        return {
+            activeHubRegionIds,
+            finalCollectionRegionId: null,
+        };
+    }
+
+    const activeHubs = await Hub.find({ isActive: true })
+        .select("address.region")
+        .session(session)
+        .lean();
+
+    for (const hub of activeHubs) {
+        if (hub.address?.region) {
+            activeHubRegionIds.add(hub.address.region);
+        }
+    }
+
+    const destinationIndex = DELIVERY_REGION_ORDER.indexOf(destinationRegionId);
+    let finalCollectionRegionId = null;
+
+    if (activeHubRegionIds.has(destinationRegionId)) {
+        finalCollectionRegionId = destinationRegionId;
+    } else {
+        const customerwardHubRegionIds = DELIVERY_REGION_ORDER
+            .slice(0, destinationIndex + 1)
+            .reverse();
+        const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
+            .slice(destinationIndex + 1);
+
+        finalCollectionRegionId = customerwardHubRegionIds
+            .find((regionId) => activeHubRegionIds.has(regionId)) ||
+            oppositeDirectionHubRegionIds
+                .find((regionId) => activeHubRegionIds.has(regionId));
+    }
+
+    if (!finalCollectionRegionId) {
+        throw error("No active Hub is available for external delivery", 409);
+    }
+
+    return {
+        activeHubRegionIds,
+        finalCollectionRegionId,
+    };
+};
+
 const validateOrderItems = async (items, session) => {
     if (!Array.isArray(items) || items.length === 0) {
         throw error("Can't create an empty order");
@@ -185,7 +248,7 @@ const divideByStore = async (items, session) => {
         isDeleted: false,
         approveStatus: APPROVE_STATUS.APPROVED,
     })
-        .select("_id ownerId address.region address.coordinates")
+        .select("_id ownerId storeType openingTime closingTime address.region address.coordinates")
         .session(session)
         .lean();
 
@@ -212,7 +275,11 @@ const divideByStore = async (items, session) => {
             store._id.toString(),
             {
                 region: store.address.region,
-                storePoint: store.address.coordinates
+                storePoint: store.address.coordinates,
+                storeType: getStoreType(store),
+                openingTime: store.openingTime,
+                closingTime: store.closingTime,
+                ownerId: store.ownerId,
             }
         ])
     );
@@ -231,6 +298,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
         const [createdOrder] = await Order.create([{
             orderNumber: await generateOrderNumber(session),
             storeId: order.storeId,
+            storeType: order.storeType || STORE_TYPE.GENERAL,
             userId,
             orderGroupId,
             items: order.items,
@@ -262,6 +330,21 @@ const calculateOrderTotals = async ({ items, deliveryAddress, session }) => {
     await assertRegionsAreActive([deliveryAddress?.region], session);
     const { orderItems } = await validateOrderItems(items, session);
     const storeOrders = await divideByStore(orderItems, session);
+    const hasRestaurant = storeOrders.some(
+        (storeOrder) => storeOrder.storeType === STORE_TYPE.RESTAURANT
+    );
+    const hasGeneral = storeOrders.some(
+        (storeOrder) => storeOrder.storeType !== STORE_TYPE.RESTAURANT
+    );
+    if (hasRestaurant && hasGeneral) {
+        throw error("Cannot mix restaurant and general store items in one order", 400);
+    }
+    if (hasRestaurant && storeOrders.length > 1) {
+        throw error("Restaurant orders must contain items from one restaurant only", 400);
+    }
+    if (hasRestaurant) {
+        assertStoreIsOpen(storeOrders[0]);
+    }
     const deliveryFee = await calculateDeliveryFee(storeOrders, deliveryAddress);
     const totals = calculateTotalOrdersAmount(storeOrders, deliveryFee);
 
@@ -595,6 +678,7 @@ const listOrders = async ({
                                         _id: "$$store._id",
                                         name: "$$store.name",
                                         logo: "$$store.logo",
+                                        storeType: "$$store.storeType",
                                     },
                                 },
                             },
@@ -608,9 +692,9 @@ const listOrders = async ({
                                     input: "$_user",
                                     as: "user",
                                     in: {
-                                        _id: "$user._id",
-                                        name: "$user.name",
-                                        phoneNumber: "$user.phoneNumber",
+                                        _id: "$$user._id",
+                                        name: "$$user.name",
+                                        phoneNumber: "$$user.phoneNumber",
                                     },
                                 },
                             },
@@ -624,13 +708,13 @@ const listOrders = async ({
                                     input: "$_orderGroup",
                                     as: "group",
                                     in: {
-                                        _id: "$group._id",
-                                        subtotal: "$group.subtotal",
-                                        deliveryFee: "$group.deliveryFee",
-                                        totalAmount: "$group.totalAmount",
-                                        paymentMethod: "$group.paymentMethod",
-                                        paymentStatus: "$group.paymentStatus",
-                                        status: "$group.status",
+                                        _id: "$$group._id",
+                                        subtotal: "$$group.subtotal",
+                                        deliveryFee: "$$group.deliveryFee",
+                                        totalAmount: "$$group.totalAmount",
+                                        paymentMethod: "$$group.paymentMethod",
+                                        paymentStatus: "$$group.paymentStatus",
+                                        status: "$$group.status",
                                     },
                                 },
                             },
@@ -654,7 +738,7 @@ const listOrders = async ({
                 .sort({ [sortField]: sortDirection, _id: -1 })
                 .skip(skip)
                 .limit(limit)
-                .populate("storeId", "name logo")
+                .populate("storeId", "name logo storeType")
                 .populate("userId", "name phoneNumber")
                 .lean(),
             Order.countDocuments(query),
@@ -697,7 +781,7 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     }
 
     const order = await Order.findOne(filter)
-        .populate("storeId", "name logo")
+        .populate("storeId", "name logo storeType")
         .populate("userId", "name phoneNumber")
         .lean();
 
@@ -725,45 +809,31 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
     }, async (session, key) => {
         let createdOrderGroup;
         let createdOrders;
-            const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
-                await calculateOrderTotals({ items, deliveryAddress, session });
+        const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
+            await calculateOrderTotals({ items, deliveryAddress, session });
+        const isRestaurantOrder = storeOrders.length === 1 &&
+            storeOrders[0].storeType === STORE_TYPE.RESTAURANT;
+
+        let plannedStoreOrders;
+        if (isRestaurantOrder) {
+            plannedStoreOrders = [
+                buildRestaurantDeliveryPlan(storeOrders[0], deliveryAddress),
+            ];
+        } else {
             if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
                 storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
                 throw error("Delivery is not available for one or more selected regions", 409);
             }
 
-            const hasExternalOrders = storeOrders.some(
-                ({ region }) => region !== deliveryAddress.region
-            );
-            const activeHubRegionIds = new Set();
-            let finalCollectionRegionId;
-            if (hasExternalOrders) {
-                const activeHubs = await Hub.find({ isActive: true })
-                    .select("address.region")
-                    .session(session)
-                    .lean();
-                for (const hub of activeHubs) {
-                    if (hub.address?.region) activeHubRegionIds.add(hub.address.region);
-                }
+            const {
+                activeHubRegionIds,
+                finalCollectionRegionId,
+            } = await resolveExternalDeliveryRouting({
+                storeOrders,
+                destinationRegionId: deliveryAddress.region,
+                session,
+            });
 
-                const destinationIndex = DELIVERY_REGION_ORDER.indexOf(
-                    deliveryAddress.region
-                );
-                const customerwardHubRegionIds = DELIVERY_REGION_ORDER
-                    .slice(0, destinationIndex + 1)
-                    .reverse();
-                const oppositeDirectionHubRegionIds = DELIVERY_REGION_ORDER
-                    .slice(destinationIndex + 1);
-                finalCollectionRegionId = customerwardHubRegionIds
-                    .find((regionId) => activeHubRegionIds.has(regionId)) ||
-                    oppositeDirectionHubRegionIds
-                        .find((regionId) => activeHubRegionIds.has(regionId));
-                if (!finalCollectionRegionId) {
-                    throw error("No active Hub is available for external delivery", 409);
-                }
-            }
-
-            let plannedStoreOrders;
             try {
                 plannedStoreOrders = buildDeliveryPlans(
                     storeOrders,
@@ -777,51 +847,77 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 }
                 throw planError;
             }
-            if (expectedSubtotal !== undefined &&
-                (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
-                throw error("Cart changed. Refresh and confirm your order again.", 409);
-            }
+        }
+        if (expectedSubtotal !== undefined &&
+            (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
+            throw error("Cart changed. Refresh and confirm your order again.", 409);
+        }
 
-            // create the order group
-            const [orderGroup] = await OrderGroup.create(
-                [{
-                    userId,
-                    deliveryAddress,
-                    deliveryPhone,
-                    paymentMethod,
-                    subtotal,
-                    deliveryFee,
-                    totalAmount
-                }],
-                { session }
-            );
-
-            // process Payment - with wallet in v1
-            await proccessPayment(orderGroup, session, key)
-
-            // create the store orders
-            const subOrders = await createStoresOrders({
-                orders: plannedStoreOrders,
+        // create the order group
+        const [orderGroup] = await OrderGroup.create(
+            [{
                 userId,
-                orderGroupId: orderGroup._id,
+                storeType: isRestaurantOrder ? STORE_TYPE.RESTAURANT : STORE_TYPE.GENERAL,
                 deliveryAddress,
-                deliveryPhone
-            }, session)
+                deliveryPhone,
+                paymentMethod,
+                subtotal,
+                deliveryFee,
+                totalAmount
+            }],
+            { session }
+        );
 
-            for (const order of subOrders) {
-                await createStoreEarning({ order, session });
+        // process Payment - with wallet in v1
+        await proccessPayment(orderGroup, session, key)
+
+        // create the store orders
+        const subOrders = await createStoresOrders({
+            orders: plannedStoreOrders,
+            userId,
+            orderGroupId: orderGroup._id,
+            deliveryAddress,
+            deliveryPhone
+        }, session)
+
+        const ownerByStoreId = new Map(
+            plannedStoreOrders.map((storeOrder) => [
+                storeOrder.storeId.toString(),
+                storeOrder.ownerId,
+            ])
+        );
+        for (const order of subOrders) {
+            const storeOwnerId = ownerByStoreId.get(order.storeId.toString());
+            if (!storeOwnerId) {
+                throw error("Store owner could not be resolved", 409);
             }
+            await createNotification({
+                recipientId: storeOwnerId,
+                recipientRole: ROLE.SELLER,
+                type: NOTIFICATION_TYPE.STORE_NEW_ORDER,
+                reference: {
+                    model: NOTIFICATION_REFERENCE_MODEL.ORDER,
+                    id: order._id,
+                },
+                eventKey: `STORE_NEW_ORDER:${order._id.toString()}`,
+                session,
+            });
+        }
 
-            const subOrdersIds = subOrders.map(subOrder => subOrder._id)
-            orderGroup.orders = subOrdersIds
-            await orderGroup.save({ session })
+        for (const order of subOrders) {
+            await createStoreEarning({ order, session });
+        }
 
-            // decrease variants stock
-            await decreaseVariantsStock(orderItems, session)
-            await consumeCart(userId, orderItems, cartRevision, session)
+        const subOrdersIds = subOrders.map(subOrder => subOrder._id)
+        orderGroup.orders = subOrdersIds
+        await orderGroup.save({ session })
 
-            createdOrderGroup = orderGroup
-            createdOrders = subOrders
+        // decrease variants stock
+        await decreaseVariantsStock(orderItems, session)
+        await consumeCart(userId, orderItems, cartRevision, session)
+
+        createdOrderGroup = orderGroup
+        createdOrders = subOrders
         return { createdOrderGroup, createdOrders }
     });
 }
@@ -856,246 +952,329 @@ const cancelOrderItem = async ({
         },
     }, async (session, key) => {
         let updatedOrder;
-            // Find Order
-            const orderFilter = {
-                _id: orderId,
-            };
-            if (!driverTaskId) orderFilter.storeId = storeId;
-            const order = await Order.findOne(orderFilter).session(session)
-            if (!order) throw error("Order Not Found")
+        // Find Order
+        const orderFilter = {
+            _id: orderId,
+        };
+        if (!driverTaskId) orderFilter.storeId = storeId;
+        const order = await Order.findOne(orderFilter).session(session)
+        if (!order) throw error("Order Not Found")
 
-            if (driverTaskId) {
-                if (!cancellationReason?.trim()) {
-                    throw error("A cancellation reason is required", 400);
-                }
-                await assertDriverCanCancelUnavailableItem({
-                    taskId: driverTaskId,
-                    orderId: order._id,
-                    actor: driver,
-                    session,
-                });
-            } else {
-                const localOrder = order.deliveryPlan?.mode === DELIVERY_MODE.LOCAL_ONLY;
-                if (localOrder) {
-                    if (![ORDER_STATUS.PENDING, ORDER_STATUS.IN_DELIVERY].includes(order.status)) {
-                        throw error("Order items cannot be cancelled in the current local delivery state", 409);
-                    }
-                    const localLeg = order.deliveryPlan?.legs?.find(
-                        (leg) => leg.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
-                    );
-                    if (
-                        (order.status === ORDER_STATUS.PENDING &&
-                            localLeg?.status !== DELIVERY_LEG_STATUS.READY) ||
-                        (order.status === ORDER_STATUS.IN_DELIVERY &&
-                            localLeg?.status !== DELIVERY_LEG_STATUS.IN_PROGRESS)
-                    ) {
-                        throw error("Order local delivery leg is not in an eligible cancellation state", 409);
-                    }
-                    if (order.status === ORDER_STATUS.IN_DELIVERY) {
-                        const activePickupTask = await DeliveryTask.findOne({
-                            type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
-                            status: {
-                                $in: [
-                                    DELIVERY_TASK_STATUS.PENDING,
-                                    DELIVERY_TASK_STATUS.ASSIGNED,
-                                    DELIVERY_TASK_STATUS.IN_PROGRESS,
-                                ],
-                            },
-                            "items.orderId": order._id,
-                        }).session(session);
-                        const pickupItem = activePickupTask?.items?.find(
-                            (item) => item.orderId.toString() === order._id.toString()
-                        );
-                        if (pickupItem?.pickedUpAt) {
-                            throw error(
-                                "Order items cannot be cancelled after the driver confirms pickup",
-                                409
-                            );
-                        }
-                    }
-                } else if (![ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING].includes(order.status)) {
-                    throw error("Order items cannot be cancelled in the current delivery state", 409);
-                }
+        if (driverTaskId) {
+            if (!cancellationReason?.trim()) {
+                throw error("A cancellation reason is required", 400);
             }
-
-            // cancel item
-            const orderItem = cancelItem(order, variantId, {
-                cancellationReason,
-                cancelledBy: driverTaskId ? driver?._id : undefined,
-            })
-
-            const allItemsCancelled = order.items.every(
-                item => item.status === STATUS.IN_ACTIVE
-            );
-            if (
-                order.deliveryPlan?.legs?.some(
-                    (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
-                )
-            ) {
-                throw error(
-                    "Order items cannot be cancelled after delivery work has completed",
-                    409
-                )
-            }
-
-            const releasedLegs = driverTaskId
-                ? []
-                : await cancelTasksForOrders({
-                    orderIds: [order._id],
-                    cancelledOrderIds: allItemsCancelled ? [order._id] : [],
-                    orderGroupId: order.orderGroupId,
-                    cancelRelatedTasks: allItemsCancelled,
-                    allowInProgressCollecting: order.status === ORDER_STATUS.COLLECTING,
-                    session,
-                })
-            for (const releasedLeg of releasedLegs) {
-                if (releasedLeg.orderId.toString() !== order._id.toString()) continue;
-                const leg = order.deliveryPlan?.legs?.find(
-                    ({ _id }) => _id.toString() === releasedLeg.legId.toString()
-                );
-                if (leg) leg.status = releasedLeg.status;
-            }
-
-            // update the item stock
-            await increaseVariantsStock([orderItem], session)
-
-            // check if all items are cancelled, then cancel the order
-            if (allItemsCancelled) {
-                order.status = ORDER_STATUS.CANCELLED
-                order.paymentStatus = PAYMENT_STATUS.REFUNDED
-                order.cancelledBy = driverTaskId
-                    ? driver._id.toString()
-                    : storeId
-                order.cancelledAt = new Date()
-                order.cancellationReason = cancellationReason || "All Order items were cancelled"
-                for (const leg of order.deliveryPlan?.legs || []) {
-                    if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
-                        leg.status = DELIVERY_LEG_STATUS.CANCELLED
-                    }
-                }
-            }
-
-            // calculate the new subtotal and amount and refund the user
-            const previousSubtotal = roundMoney(order.subtotal);
-            const newSubtotal = calculateOrderSubtotal(order)
-            order.subtotal = newSubtotal;
-            if (order.financialSnapshot?.financiallyProcessedAt) {
-                await reverseProcessedStoreEarning({
-                    order,
-                    refundedEligibleAmount: roundMoney(previousSubtotal - newSubtotal),
-                    nextGrossEligibleAmount: newSubtotal,
-                    session,
-                });
-            } else if (allItemsCancelled) {
-                await cancelPendingStoreEarning({ order, session });
-            } else {
-                await updatePendingStoreEarning({ order, session });
-            }
-
-            // save the order
-            await order.save({ session })
-
-            if (driverTaskId && allItemsCancelled) {
-                await markDriverTaskOrderCancelled({
-                    taskId: driverTaskId,
-                    orderId: order._id,
-                    actor: driver,
-                    session,
-                });
-            }
-
-            if (
-                allItemsCancelled &&
-                [
-                    DELIVERY_MODE.MIXED_EXTERNAL,
-                    DELIVERY_MODE.COLLECTING_FINAL,
-                ].includes(order.deliveryPlan?.mode)
-            ) {
-                await refreshWaitAllForOrderGroup({
-                    orderGroupId: order.orderGroupId,
-                    collectionRegionId: order.deliveryPlan.legs.find(
-                        ({ type }) => type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
-                    )?.origin?.regionId,
-                    session,
-                })
-            }
-
-            // find order group
-            const orderGroup = await OrderGroup.findOne({
-                _id: order.orderGroupId,
-                status: {
-                    $in: [
-                        ORDER_STATUS.PENDING,
-                        ORDER_STATUS.COLLECTING,
-                        ORDER_STATUS.IN_DELIVERY,
-                        ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
-                    ],
-                },
-            }).session(session)
-
-            if (!orderGroup)
-                throw error("Order Group not found")
-
-            // get the old total amount
-            const oldTotalAmount = orderGroup.totalAmount
-
-            // find subOrders of the order group
-            const subOrders = await Order.find({ orderGroupId: orderGroup._id }).populate("storeId").session(session)
-
-            // check all orders cancelled 
-            const allOrdersCancelled = subOrders.every(
-                subOrder => subOrder.status === ORDER_STATUS.CANCELLED
-            );
-
-            if (allOrdersCancelled) {
-                orderGroup.status = ORDER_GROUP_STATUS.CANCELLED;
-                orderGroup.paymentStatus = PAYMENT_STATUS.REFUNDED;
-                orderGroup.cancelledAt = new Date();
-                orderGroup.cancellationReason = "All Orders were cancelled";
-            }
-
-            // calculate the new deliveryfee
-            const remainingStoreOrders = subOrders.filter(
-                subOrder =>
-                    subOrder.status !== ORDER_STATUS.CANCELLED &&
-                    calculateOrderSubtotal(subOrder) > 0
-            )
-            const deliveryFee = await calculateDeliveryFee(
-                remainingStoreOrders,
-                orderGroup.deliveryAddress
-            )
-
-            // calculate the new subtotal and amount of the order group
-            const { subtotal, totalAmount } = calculateTotalOrdersAmount(subOrders, deliveryFee)
-
-            // update the order group
-            orderGroup.subtotal = subtotal
-            orderGroup.totalAmount = totalAmount
-            orderGroup.deliveryFee = deliveryFee
-            await orderGroup.save({ session })
-            await syncOrderGroupStatus(orderGroup._id, session)
-
-            // refund the user 
-            const refundAmount = roundMoney(oldTotalAmount - totalAmount)
-            if (refundAmount > 0) {
-                console.log(`Refunding ${refundAmount} to user ${orderGroup.userId} for order group ${orderGroup._id}`)
-                await refundOrderItemsCancellation({
-                    orderGroupId: orderGroup._id,
-                    userId: orderGroup.userId,
-                    amount: refundAmount,
-                    idempotencyKey: key,
-                }, session);
-            }
-            await recalculateTaskDriverEarningsForOrderGroups({
-                orderGroupIds: [orderGroup._id],
+            await assertDriverCanCancelUnavailableItem({
+                taskId: driverTaskId,
+                orderId: order._id,
+                actor: driver,
                 session,
             });
-            updatedOrder = orderGroup
+        } else {
+            const localOrder = order.deliveryPlan?.mode === DELIVERY_MODE.LOCAL_ONLY;
+            if (order.storeType === STORE_TYPE.RESTAURANT) {
+                if (order.status !== ORDER_STATUS.PENDING) {
+                    throw error("Restaurant order items cannot be cancelled after preparation has started", 409);
+                }
+                const lockResult = await Order.updateOne(
+                    { _id: order._id, status: ORDER_STATUS.PENDING },
+                    { $currentDate: { updatedAt: true } },
+                    { session, timestamps: false }
+                );
+                if (lockResult.matchedCount !== 1) {
+                    throw error("Order status changed before item cancellation", 409);
+                }
+            } else if (localOrder) {
+                if (![ORDER_STATUS.PENDING, ORDER_STATUS.IN_DELIVERY].includes(order.status)) {
+                    throw error("Order items cannot be cancelled in the current local delivery state", 409);
+                }
+                const localLeg = order.deliveryPlan?.legs?.find(
+                    (leg) => leg.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY
+                );
+                if (
+                    (order.status === ORDER_STATUS.PENDING &&
+                        localLeg?.status !== DELIVERY_LEG_STATUS.READY) ||
+                    (order.status === ORDER_STATUS.IN_DELIVERY &&
+                        localLeg?.status !== DELIVERY_LEG_STATUS.IN_PROGRESS)
+                ) {
+                    throw error("Order local delivery leg is not in an eligible cancellation state", 409);
+                }
+                if (order.status === ORDER_STATUS.IN_DELIVERY) {
+                    const activePickupTask = await DeliveryTask.findOne({
+                        type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                        status: {
+                            $in: [
+                                DELIVERY_TASK_STATUS.PENDING,
+                                DELIVERY_TASK_STATUS.ASSIGNED,
+                                DELIVERY_TASK_STATUS.IN_PROGRESS,
+                            ],
+                        },
+                        "items.orderId": order._id,
+                    }).session(session);
+                    const pickupItem = activePickupTask?.items?.find(
+                        (item) => item.orderId.toString() === order._id.toString()
+                    );
+                    if (pickupItem?.pickedUpAt) {
+                        throw error(
+                            "Order items cannot be cancelled after the driver confirms pickup",
+                            409
+                        );
+                    }
+                }
+            } else if (![ORDER_STATUS.PENDING, ORDER_STATUS.COLLECTING].includes(order.status)) {
+                throw error("Order items cannot be cancelled in the current delivery state", 409);
+            }
+        }
+
+        // cancel item
+        const orderItem = cancelItem(order, variantId, {
+            cancellationReason,
+            cancelledBy: driverTaskId ? driver?._id : undefined,
+        })
+
+        const allItemsCancelled = order.items.every(
+            item => item.status === STATUS.IN_ACTIVE
+        );
+        if (
+            order.deliveryPlan?.legs?.some(
+                (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
+            )
+        ) {
+            throw error(
+                "Order items cannot be cancelled after delivery work has completed",
+                409
+            )
+        }
+
+        const releasedLegs = driverTaskId
+            ? []
+            : await cancelTasksForOrders({
+                orderIds: [order._id],
+                cancelledOrderIds: allItemsCancelled ? [order._id] : [],
+                orderGroupId: order.orderGroupId,
+                cancelRelatedTasks: allItemsCancelled,
+                allowInProgressCollecting: order.status === ORDER_STATUS.COLLECTING,
+                session,
+            })
+        for (const releasedLeg of releasedLegs) {
+            if (releasedLeg.orderId.toString() !== order._id.toString()) continue;
+            const leg = order.deliveryPlan?.legs?.find(
+                ({ _id }) => _id.toString() === releasedLeg.legId.toString()
+            );
+            if (leg) leg.status = releasedLeg.status;
+        }
+
+        // update the item stock
+        await increaseVariantsStock([orderItem], session)
+
+        // check if all items are cancelled, then cancel the order
+        if (allItemsCancelled) {
+            order.status = ORDER_STATUS.CANCELLED
+            order.paymentStatus = PAYMENT_STATUS.REFUNDED
+            order.cancelledBy = driverTaskId
+                ? driver._id.toString()
+                : storeId
+            order.cancelledAt = new Date()
+            order.cancellationReason = cancellationReason || "All Order items were cancelled"
+            for (const leg of order.deliveryPlan?.legs || []) {
+                if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
+                    leg.status = DELIVERY_LEG_STATUS.CANCELLED
+                }
+            }
+        }
+
+        // calculate the new subtotal and amount and refund the user
+        const previousSubtotal = roundMoney(order.subtotal);
+        const newSubtotal = calculateOrderSubtotal(order)
+        order.subtotal = newSubtotal;
+        if (order.financialSnapshot?.financiallyProcessedAt) {
+            await reverseProcessedStoreEarning({
+                order,
+                refundedEligibleAmount: roundMoney(previousSubtotal - newSubtotal),
+                nextGrossEligibleAmount: newSubtotal,
+                session,
+            });
+        } else if (allItemsCancelled) {
+            await cancelPendingStoreEarning({ order, session });
+        } else {
+            await updatePendingStoreEarning({ order, session });
+        }
+
+        // save the order
+        await order.save({ session })
+
+        if (driverTaskId && allItemsCancelled) {
+            await markDriverTaskOrderCancelled({
+                taskId: driverTaskId,
+                orderId: order._id,
+                actor: driver,
+                session,
+            });
+        }
+
+        if (
+            allItemsCancelled &&
+            [
+                DELIVERY_MODE.MIXED_EXTERNAL,
+                DELIVERY_MODE.COLLECTING_FINAL,
+            ].includes(order.deliveryPlan?.mode)
+        ) {
+            await refreshWaitAllForOrderGroup({
+                orderGroupId: order.orderGroupId,
+                collectionRegionId: order.deliveryPlan.legs.find(
+                    ({ type }) => type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+                )?.origin?.regionId,
+                session,
+            })
+        }
+
+        // find order group
+        const orderGroup = await OrderGroup.findOne({
+            _id: order.orderGroupId,
+            status: {
+                $in: [
+                    ORDER_STATUS.PENDING,
+                    ORDER_STATUS.COLLECTING,
+                    ORDER_STATUS.IN_DELIVERY,
+                    ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
+                ],
+            },
+        }).session(session)
+
+        if (!orderGroup)
+            throw error("Order Group not found")
+
+        // get the old total amount
+        const oldTotalAmount = orderGroup.totalAmount
+
+        // find subOrders of the order group
+        const subOrders = await Order.find({ orderGroupId: orderGroup._id }).populate("storeId").session(session)
+
+        // check all orders cancelled 
+        const allOrdersCancelled = subOrders.every(
+            subOrder => subOrder.status === ORDER_STATUS.CANCELLED
+        );
+
+        if (allOrdersCancelled) {
+            orderGroup.status = ORDER_GROUP_STATUS.CANCELLED;
+            orderGroup.paymentStatus = PAYMENT_STATUS.REFUNDED;
+            orderGroup.cancelledAt = new Date();
+            orderGroup.cancellationReason = "All Orders were cancelled";
+        }
+
+        // calculate the new deliveryfee
+        const remainingStoreOrders = subOrders.filter(
+            subOrder =>
+                subOrder.status !== ORDER_STATUS.CANCELLED &&
+                calculateOrderSubtotal(subOrder) > 0
+        )
+        const deliveryFee = await calculateDeliveryFee(
+            remainingStoreOrders,
+            orderGroup.deliveryAddress
+        )
+
+        // calculate the new subtotal and amount of the order group
+        const { subtotal, totalAmount } = calculateTotalOrdersAmount(subOrders, deliveryFee)
+
+        // update the order group
+        orderGroup.subtotal = subtotal
+        orderGroup.totalAmount = totalAmount
+        orderGroup.deliveryFee = deliveryFee
+        await orderGroup.save({ session })
+        await syncOrderGroupStatus(orderGroup._id, session)
+
+        // refund the user 
+        const refundAmount = roundMoney(oldTotalAmount - totalAmount)
+        if (refundAmount > 0) {
+            console.log(`Refunding ${refundAmount} to user ${orderGroup.userId} for order group ${orderGroup._id}`)
+            await refundOrderItemsCancellation({
+                orderGroupId: orderGroup._id,
+                userId: orderGroup.userId,
+                amount: refundAmount,
+                idempotencyKey: key,
+            }, session);
+        }
+        await recalculateTaskDriverEarningsForOrderGroups({
+            orderGroupIds: [orderGroup._id],
+            session,
+        });
+        updatedOrder = orderGroup
         return updatedOrder;
     });
 }
 
-const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
+const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => {
+    const allowedTransitions = {
+        [ORDER_STATUS.PREPARING]: ORDER_STATUS.PENDING,
+        [ORDER_STATUS.READY]: ORDER_STATUS.PREPARING,
+    };
+    const expectedStatus = allowedTransitions[nextStatus];
+    if (!expectedStatus) {
+        throw error("Unsupported restaurant order status transition", 400);
+    }
+    if (!storeId) {
+        throw error("Store authentication is required", 401);
+    }
+
+    await withMongoTransaction(async (session) => {
+        const store = await Store.findOne({ _id: storeId, isDeleted: false })
+            .select("storeType")
+            .session(session)
+            .lean();
+        if (!store) {
+            throw error("Store not found", 404);
+        }
+        if (getStoreType(store) !== STORE_TYPE.RESTAURANT) {
+            throw error("Only restaurant stores can perform this order status transition", 403);
+        }
+
+        const updatedOrder = await Order.findOneAndUpdate(
+            {
+                _id: orderId,
+                storeId,
+                storeType: STORE_TYPE.RESTAURANT,
+                status: expectedStatus,
+            },
+            { $set: { status: nextStatus } },
+            { session, new: true, runValidators: true }
+        );
+
+        if (!updatedOrder) {
+            const existing = await Order.findById(orderId)
+                .select("storeId storeType status")
+                .session(session)
+                .lean();
+            if (!existing || existing.storeId.toString() !== storeId.toString()) {
+                throw error("Order Not Found", 404);
+            }
+            if (existing.storeType !== STORE_TYPE.RESTAURANT) {
+                throw error("This status transition is only supported for restaurant orders", 409);
+            }
+            throw error(
+                `Order cannot transition from ${existing.status} to ${nextStatus}`,
+                409
+            );
+        }
+
+        if (nextStatus === ORDER_STATUS.READY) {
+            await createRestaurantDeliveryTaskForReadyOrder({
+                orderId: updatedOrder._id,
+                storeId,
+                session,
+            });
+        }
+
+        await syncOrderGroupStatus(updatedOrder.orderGroupId, session);
+    });
+
+    return listOrder({
+        orderId,
+        actor: { role: ROLE.SELLER },
+        storeId,
+    });
+};
+
+const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
     const operationKey = idempotencyKey ||
         `order-cancel:${String(orderGroupId)}`;
     return withWalletIdempotency({
@@ -1105,170 +1284,226 @@ const cancelOrder = async ({ user, orderGroupId, idempotencyKey }) => {
         payload: {
             orderGroupId: String(orderGroupId),
             role: user?.role || "",
+            storeId: storeId ? String(storeId) : "",
         },
     }, async (session, key) => {
         let cancelledOrder;
-            const userRole = user?.role
+        const userRole = user?.role
 
-            let userId;
-            switch (userRole) {
-                case ROLE.ADMIN:
-                    break;
-                case ROLE.USER:
-                    if (!user._id) {
-                        throw error("Authenticated customer not found", 401);
-                    }
-                    userId = user._id
-                    break;
-                default:
-                    throw error("Invalid User Role", 403)
-            }
-
-            const orderFilters = {
-                _id: orderGroupId,
-                ...(userId ? { userId } : {}),
-            }
-            const existingOrderGroup = await OrderGroup.findOne(orderFilters).session(session)
-            const subOrders = existingOrderGroup
-                ? await Order.find({ orderGroupId: existingOrderGroup._id }).session(session)
-                : null
-            const orderGroupIdForCancellation = existingOrderGroup?._id
-
-            if (!existingOrderGroup || !subOrders) {
-                throw error("Order Not Found")
-            }
-            const subOrderIds = subOrders.map(({ _id }) => _id);
-            const sharedTasks = await DeliveryTask.find({
-                "items.orderId": { $in: subOrderIds },
-                status: {
-                    $in: [
-                        DELIVERY_TASK_STATUS.PENDING,
-                        DELIVERY_TASK_STATUS.ASSIGNED,
-                        DELIVERY_TASK_STATUS.IN_PROGRESS,
-                    ],
-                },
-            }).session(session);
-            for (const task of sharedTasks) {
-                const taskOrders = await Order.find({
-                    _id: { $in: task.items.map(({ orderId }) => orderId) },
-                })
-                    .select("orderGroupId")
-                    .session(session)
-                    .lean();
-                if (taskOrders.some(
-                    ({ orderGroupId }) =>
-                        orderGroupId.toString() !== existingOrderGroup._id.toString()
-                )) {
-                    throw error(
-                        "An OrderGroup cannot be cancelled while it is in a shared DeliveryTask",
-                        409
-                    );
+        let userId;
+        switch (userRole) {
+            case ROLE.ADMIN:
+                break;
+            case ROLE.USER:
+                if (!user._id) {
+                    throw error("Authenticated customer not found", 401);
                 }
-            }
-            if (
-                existingOrderGroup.status !== ORDER_GROUP_STATUS.PENDING ||
-                subOrders.length === 0 ||
-                subOrders.some((order) =>
-                    order.status !== ORDER_STATUS.PENDING
-                )
-            ) {
-                throw error(
-                    "OrderGroup cancellation is not allowed in the current delivery state",
-                    409
-                )
-            }
+                userId = user._id
+                break;
+            case ROLE.SELLER:
+                if (!storeId) {
+                    throw error("Store authentication is required", 401);
+                }
+                break;
+            default:
+                throw error("Invalid User Role", 403)
+        }
 
-            const cancelledAt = new Date();
-            const orderGroup = await OrderGroup.findOneAndUpdate(
+        const orderFilters = {
+            _id: orderGroupId,
+            ...(userId ? { userId } : {}),
+        }
+        const existingOrderGroup = await OrderGroup.findOne(orderFilters).session(session)
+        const subOrders = existingOrderGroup
+            ? await Order.find({ orderGroupId: existingOrderGroup._id }).session(session)
+            : null
+        const orderGroupIdForCancellation = existingOrderGroup?._id
+
+        if (!existingOrderGroup || !subOrders) {
+            throw error("Order Not Found")
+        }
+        if (userRole === ROLE.SELLER) {
+            const isOwnRestaurantGroup =
+                existingOrderGroup.storeType === STORE_TYPE.RESTAURANT &&
+                subOrders.length === 1 &&
+                subOrders[0].storeType === STORE_TYPE.RESTAURANT &&
+                subOrders[0].storeId.toString() === storeId.toString();
+            if (!isOwnRestaurantGroup) {
+                throw error("Order Not Found", 404);
+            }
+        }
+        const subOrderIds = subOrders.map(({ _id }) => _id);
+        const sharedTasks = await DeliveryTask.find({
+            "items.orderId": { $in: subOrderIds },
+            status: {
+                $in: [
+                    DELIVERY_TASK_STATUS.PENDING,
+                    DELIVERY_TASK_STATUS.ASSIGNED,
+                    DELIVERY_TASK_STATUS.IN_PROGRESS,
+                ],
+            },
+        }).session(session);
+        for (const task of sharedTasks) {
+            const taskOrders = await Order.find({
+                _id: { $in: task.items.map(({ orderId }) => orderId) },
+            })
+                .select("orderGroupId")
+                .session(session)
+                .lean();
+            if (taskOrders.some(
+                ({ orderGroupId }) =>
+                    orderGroupId.toString() !== existingOrderGroup._id.toString()
+            )) {
+                throw error(
+                    "An OrderGroup cannot be cancelled while it is in a shared DeliveryTask",
+                    409
+                );
+            }
+        }
+        if (
+            existingOrderGroup.status !== ORDER_GROUP_STATUS.PENDING ||
+            subOrders.length === 0 ||
+            subOrders.some((order) =>
+                order.status !== ORDER_STATUS.PENDING
+            )
+        ) {
+            throw error(
+                "OrderGroup cancellation is not allowed in the current delivery state",
+                409
+            )
+        }
+
+        const cancelledAt = new Date();
+        const orderGroup = await OrderGroup.findOneAndUpdate(
+            {
+                ...orderFilters,
+                _id: orderGroupIdForCancellation,
+                status: ORDER_GROUP_STATUS.PENDING,
+            },
+            {
+                $set: {
+                    status: ORDER_GROUP_STATUS.CANCELLED,
+                    paymentStatus: PAYMENT_STATUS.REFUNDED,
+                    cancelledAt,
+                    cancellationReason: "OrderGroup cancelled",
+                    subtotal: 0,
+                    deliveryFee: 0,
+                    totalAmount: 0,
+                },
+            },
+            { session, new: true }
+        )
+        if (!orderGroup)
+            throw error("OrderGroup cancellation is not allowed in the current delivery state", 409)
+
+        // refund order
+        await refundOrder({
+            orderGroupId: orderGroup._id,
+            userId: orderGroup.userId,
+            idempotencyKey: key,
+        }, session)
+
+        // update variants stock
+        const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)
+        await increaseVariantsStock(allItems, session)
+
+        // cancel orders 
+        for (const subOrder of subOrders) {
+            const order = await Order.findOneAndUpdate(
                 {
-                    ...orderFilters,
-                    _id: orderGroupIdForCancellation,
+                    _id: subOrder._id,
+                    status: ORDER_STATUS.PENDING,
                 },
                 {
                     $set: {
-                        status: ORDER_GROUP_STATUS.CANCELLED,
+                        status: ORDER_STATUS.CANCELLED,
                         paymentStatus: PAYMENT_STATUS.REFUNDED,
                         cancelledAt,
+                        cancelledBy: String(user._id),
                         cancellationReason: "OrderGroup cancelled",
-                        subtotal: 0,
-                        deliveryFee: 0,
-                        totalAmount: 0,
                     },
                 },
                 { session, new: true }
-            )
-            if (!orderGroup)
-                throw error("Order Not Found")
-
-            // refund order
-            await refundOrder({
-                orderGroupId: orderGroup._id,
-                userId: orderGroup.userId,
-                idempotencyKey: key,
-            }, session)
-
-            // update variants stock
-            const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)
-            await increaseVariantsStock(allItems, session)
-
-            // cancel orders 
-            for (const order of subOrders) {
-                order.status = ORDER_STATUS.CANCELLED
-                order.paymentStatus = PAYMENT_STATUS.REFUNDED
-                order.cancelledAt = cancelledAt
-                order.cancellationReason = "OrderGroup cancelled"
-                for (const item of order.items) {
-                    if (item.status === STATUS.ACTIVE) {
-                        item.status = STATUS.IN_ACTIVE;
-                        item.cancellationReason = "OrderGroup cancelled";
-                        item.cancelledAt = cancelledAt;
-                        item.cancelledBy = user._id;
-                    }
-                }
-                for (const leg of order.deliveryPlan?.legs || []) {
-                    if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
-                        leg.status = DELIVERY_LEG_STATUS.CANCELLED
-                    }
-                }
-                if (order.financialSnapshot?.financiallyProcessedAt) {
-                    await reverseProcessedStoreEarning({
-                        order,
-                        refundedEligibleAmount: roundMoney(
-                            order.financialSnapshot.grossEligibleAmount -
-                            (order.financialSnapshot.refundedEligibleAmount || 0)
-                        ),
-                        nextGrossEligibleAmount: 0,
-                        session,
-                    });
-                } else {
-                    await cancelPendingStoreEarning({ order, session });
-                }
-                await order.save({ session })
+            );
+            if (!order) {
+                throw error("Order status changed before cancellation could complete", 409);
             }
+            for (const item of order.items) {
+                if (item.status === STATUS.ACTIVE) {
+                    item.status = STATUS.IN_ACTIVE;
+                    item.cancellationReason = "OrderGroup cancelled";
+                    item.cancelledAt = cancelledAt;
+                    item.cancelledBy = user._id;
+                }
+            }
+            for (const leg of order.deliveryPlan?.legs || []) {
+                if (leg.status !== DELIVERY_LEG_STATUS.COMPLETED) {
+                    leg.status = DELIVERY_LEG_STATUS.CANCELLED
+                }
+            }
+            if (order.financialSnapshot?.financiallyProcessedAt) {
+                await reverseProcessedStoreEarning({
+                    order,
+                    refundedEligibleAmount: roundMoney(
+                        order.financialSnapshot.grossEligibleAmount -
+                        (order.financialSnapshot.refundedEligibleAmount || 0)
+                    ),
+                    nextGrossEligibleAmount: 0,
+                    session,
+                });
+            } else {
+                await cancelPendingStoreEarning({ order, session });
+            }
+            await order.save({ session })
+        }
 
-            await cancelTasksForOrders({
-                orderIds: subOrders.map(({ _id }) => _id),
-                cancelledOrderIds: subOrders.map(({ _id }) => _id),
-                orderGroupId: existingOrderGroup._id,
-                cancellationReason: "OrderGroup cancelled",
-                session,
-            });
-            await recalculateTaskDriverEarningsForOrderGroups({
-                orderGroupIds: [orderGroup._id],
-                session,
-            });
+        await cancelTasksForOrders({
+            orderIds: subOrders.map(({ _id }) => _id),
+            cancelledOrderIds: subOrders.map(({ _id }) => _id),
+            orderGroupId: existingOrderGroup._id,
+            cancellationReason: "OrderGroup cancelled",
+            session,
+        });
+        await recalculateTaskDriverEarningsForOrderGroups({
+            orderGroupIds: [orderGroup._id],
+            session,
+        });
 
-            cancelledOrder = orderGroup
+        cancelledOrder = orderGroup
         return cancelledOrder;
     });
 }
+
+const cancelRestaurantStoreOrder = async ({ orderId, storeId, user, idempotencyKey }) => {
+    if (!storeId) {
+        throw error("Store authentication is required", 401);
+    }
+    const order = await Order.findOne({ _id: orderId, storeId })
+        .select("_id orderGroupId storeType status")
+        .lean();
+    if (!order) {
+        throw error("Order Not Found", 404);
+    }
+    if (order.storeType !== STORE_TYPE.RESTAURANT) {
+        throw error("Only restaurant stores can cancel an order through this route", 403);
+    }
+
+    return cancelOrder({
+        user,
+        storeId,
+        orderGroupId: order.orderGroupId,
+        idempotencyKey: idempotencyKey || `order-cancel:${order.orderGroupId.toString()}`,
+    });
+};
 
 module.exports = {
     listOrders,
     listOrder,
     calculateOrderTotal,
     createOrder,
+    updateRestaurantOrderStatus,
     cancelOrder,
+    cancelRestaurantStoreOrder,
     cancelOrderItem,
     divideByRegion
 }

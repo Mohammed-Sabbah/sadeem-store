@@ -1,4 +1,5 @@
 const orderService = require("../services/order.service")
+const { ORDER_STATUS } = require("../constants/enums")
 const { success } = require("../utils/responses")
 
 const getOrders = async (req, res, next) => {
@@ -68,7 +69,61 @@ const cancelOrder = async (req, res, next) => {
     try {
         const order = await orderService.cancelOrder({
             user: req.user,
+            storeId: req.store?._id,
             orderGroupId: req.params.orderGroupId,
+            idempotencyKey: req.get("Idempotency-Key"),
+        })
+        return success(res, 200, { order })
+    } catch (err) {
+        next(err)
+    }
+}
+
+const acceptOrder = async (req, res, next) => {
+    try {
+        const order = await orderService.updateRestaurantOrderStatus({
+            orderId: req.params.id,
+            storeId: req.store._id,
+            nextStatus: ORDER_STATUS.PREPARING,
+        })
+        return success(res, 200, { order })
+    } catch (err) {
+        next(err)
+    }
+}
+
+const markOrderReady = async (req, res, next) => {
+    try {
+        const order = await orderService.updateRestaurantOrderStatus({
+            orderId: req.params.id,
+            storeId: req.store._id,
+            nextStatus: ORDER_STATUS.READY,
+        })
+        return success(res, 200, { order })
+    } catch (err) {
+        next(err)
+    }
+}
+
+const updateRestaurantOrderStatus = async (req, res, next) => {
+    try {
+        const order = await orderService.updateRestaurantOrderStatus({
+            orderId: req.params.id,
+            storeId: req.store._id,
+            nextStatus: req.body.status,
+        })
+        return success(res, 200, { order })
+    } catch (err) {
+        next(err)
+    }
+}
+
+const cancelStoreOrder = async (req, res, next) => {
+    try {
+        const order = await orderService.cancelRestaurantStoreOrder({
+            orderId: req.params.id,
+            storeId: req.store._id,
+            user: req.user,
             idempotencyKey: req.get("Idempotency-Key"),
         })
         return success(res, 200, { order })
@@ -99,6 +154,10 @@ module.exports = {
     calculateOrderTotal,
     getStoreOrders,
     placeOrder,
+    acceptOrder,
+    markOrderReady,
+    updateRestaurantOrderStatus,
+    cancelStoreOrder,
     cancelOrder,
     cancelOrderItem
 }

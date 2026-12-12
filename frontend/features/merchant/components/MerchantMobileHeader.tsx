@@ -7,6 +7,7 @@ import { Suspense } from 'react';
 import { productListHref } from '../utils/productReturn';
 import { Menu } from 'lucide-react';
 import { useMerchantContext } from '../context/MerchantContext';
+import NotificationBell from '@/features/notifications/components/NotificationBell';
 
 function getEditorLabel(pathname: string | null) {
   if (pathname === '/merchant/products/new') return 'إضافة منتج';
@@ -59,11 +60,15 @@ export default function MerchantMobileHeader() {
         )}
       </div>
 
-      <Image className="h-9 w-9 object-contain min-[1100px]:hidden" src="/images/sadeem-mark.svg" width={36} height={36} alt="سَدِيم" priority />
+      <div className="flex items-center gap-2 min-[1100px]:hidden">
+        <NotificationBell pollUnread={false} align="end" />
+        <Image className="h-9 w-9 object-contain" src="/images/sadeem-mark.svg" width={36} height={36} alt="سَدِيم" priority />
+      </div>
       <Image className="hidden h-11 w-[132px] object-contain min-[1100px]:ms-5 min-[1100px]:me-auto min-[1100px]:block" src="/images/logo/beside-light.png" width={132} height={44} alt="سَدِيم" priority />
 
       <div className="hidden items-center gap-4 min-[1100px]:flex min-[1100px]:justify-between min-[1100px]:px-7">
         {editorLabel ? breadcrumb('') : <span className="text-[0.9rem] font-bold">لوحة التاجر</span>}
+        <NotificationBell pollUnread={true} align="end" />
       </div>
     </header>
   );

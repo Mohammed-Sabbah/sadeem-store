@@ -32,8 +32,7 @@ async function getRegionsResponse(filter) {
 
 async function getAllRegions(req, res, next) {
     try {
-        const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
-        return success(res, 200, await getRegionsResponse(filter));
+        return success(res, 200, await getRegionsResponse({}));
     } catch (err) {
         return next(err);
     }

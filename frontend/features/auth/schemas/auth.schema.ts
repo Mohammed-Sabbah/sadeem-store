@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { matchNearestGazaCity, normalizePhoneDigits } from '@/shared/lib/geolocation';
+import {
+  matchNearestGazaCity,
+  normalizePhoneDigits,
+  type LocationRegion,
+} from '@/shared/lib/geolocation';
 
 export const palestinianPhoneRegex = /^(\+?970|00970|970|0)?5[96]\d{7}$/;
 
@@ -69,7 +73,10 @@ export const registerSchema = z
 
 export type RegisterFormValues = z.infer<typeof registerSchema>;
 
-export const merchantJoinSchema = z
+export function createMerchantJoinSchema(
+  regions: Array<LocationRegion & { isActive?: boolean }>
+) {
+  return z
   .object({
     name: z
       .string()
@@ -93,6 +100,9 @@ export const merchantJoinSchema = z
       .string()
       .trim()
       .min(2, 'يرجى إدخال الاسم التجاري لمتجرك'),
+    storeType: z.enum(['general', 'restaurant']),
+    openingTime: z.string().trim().optional(),
+    closingTime: z.string().trim().optional(),
 
     category: z
       .string()
@@ -123,16 +133,51 @@ export const merchantJoinSchema = z
   .refine(
     (data) => {
       if (typeof data.lat !== 'number' || typeof data.lng !== 'number') return false;
-      const matched = matchNearestGazaCity(data.lat, data.lng);
-      return matched.governorateId === data.governorate;
+      const matched = matchNearestGazaCity(data.lat, data.lng, regions);
+      const selectedRegion = regions.find(
+        (region) => region.id === data.governorate
+      );
+      return matched.governorateId === data.governorate && selectedRegion?.isActive === true;
     },
     {
       message: 'الموقع المحدد على الخريطة لا يتطابق مع المحافظة المختارة',
       path: ['lat'],
     }
-  );
+  )
+  .superRefine((data, ctx) => {
+    if (data.storeType !== 'restaurant') return;
+    const hhmmRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
+    if (!data.openingTime || !hhmmRegex.test(data.openingTime)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'يرجى تحديد وقت فتح المطعم بصيغة HH:mm (مثال 09:00)',
+        path: ['openingTime'],
+      });
+    }
+    if (!data.closingTime || !hhmmRegex.test(data.closingTime)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'يرجى تحديد وقت إغلاق المطعم بصيغة HH:mm (مثال 23:00)',
+        path: ['closingTime'],
+      });
+    }
+    if (
+      data.openingTime &&
+      data.closingTime &&
+      hhmmRegex.test(data.openingTime) &&
+      hhmmRegex.test(data.closingTime) &&
+      data.openingTime === data.closingTime
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'وقت الإغلاق يجب أن يختلف عن وقت الفتح',
+        path: ['closingTime'],
+      });
+    }
+  });
+}
 
-export type MerchantJoinFormValues = z.infer<typeof merchantJoinSchema>;
+export type MerchantJoinFormValues = z.infer<ReturnType<typeof createMerchantJoinSchema>>;
 
 // استعادة كلمة المرور: الخطوة 1 (طلب الرمز عبر الجوال المسجل)
 export const forgotPasswordSchema = z.object({

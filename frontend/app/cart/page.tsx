@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
+import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { cartOptions } from '@/features/cart/cart.types';
 import { useAuth } from '@/context/AuthContext';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -29,13 +30,19 @@ export default function CartPage() {
     removeFromCart,
     totalItems,
     subtotal,
-    deliveryFee,
     grandTotal,
     status,
     error,
     canCheckout,
     refreshCart,
   } = useCart();
+  const {
+    selectedAddress,
+    deliveryFee,
+    isCalculatingFee,
+    feeCalcError,
+    openAddressModal,
+  } = useDeliveryAddress();
   const { isAuthenticated } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
   const checkoutHref = isAuthenticated ? '/checkout' : '/auth/login?redirect=/checkout';
@@ -335,6 +342,32 @@ export default function CartPage() {
               </h2>
 
               <dl className="m-0 grid gap-2.5 text-[13px] sm:text-sm">
+                {items.some((i) => i.product.vendor?.storeType === 'restaurant') && (
+                  <div className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] font-bold text-amber-800">
+                    طلب مطعم — توصيل مباشر تُحتسب تكلفته حسب المسافة لعنوانك المحدد.
+                  </div>
+                )}
+
+                <div className="rounded-[10px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0 truncate">
+                    <span className="text-[var(--brand-muted)] block text-[11px]">عنوان التوصيل</span>
+                    {selectedAddress ? (
+                      <strong className="text-[var(--brand-dark)] truncate block">
+                        {selectedAddress.city} — {selectedAddress.details}
+                      </strong>
+                    ) : (
+                      <strong className="text-amber-700">لم يتم تحديد عنوان بعد</strong>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
+                    className="text-xs font-bold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer shrink-0"
+                  >
+                    {selectedAddress ? 'تغيير' : 'تحديد عنوان'}
+                  </button>
+                </div>
+
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-[var(--brand-muted)]">مجموع المنتجات</dt>
                   <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums">
@@ -343,16 +376,38 @@ export default function CartPage() {
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-[var(--brand-muted)]">أجرة التوصيل (تقديرية)</dt>
-                  <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums">
-                    <bdi>{deliveryFee.toLocaleString('en-US')} ₪</bdi>
+                  <dt className="text-[var(--brand-muted)]">أجرة التوصيل</dt>
+                  <dd className="m-0 font-bold text-xs text-left tabular-nums">
+                    {!selectedAddress ? (
+                      <button
+                        type="button"
+                        onClick={() => openAddressModal('add')}
+                        className="font-bold text-amber-700 hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                      >
+                        لازم تحدد عنواناً أولاً
+                      </button>
+                    ) : !isAuthenticated ? (
+                      <span className="text-[var(--brand-muted)]">تُحسب بعد تسجيل الدخول</span>
+                    ) : isCalculatingFee ? (
+                      <span className="text-[var(--brand-muted)]">جارٍ الحساب...</span>
+                    ) : feeCalcError ? (
+                      <span className="text-rose-700">{feeCalcError}</span>
+                    ) : deliveryFee !== null ? (
+                      <span className="text-sm text-[var(--brand-dark)]">
+                        <bdi>{deliveryFee.toLocaleString('en-US')} ₪</bdi>
+                      </span>
+                    ) : (
+                      <span className="text-[var(--brand-muted)]">يُحدّد عند الدفع</span>
+                    )}
                   </dd>
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2 pt-3 border-t border-[var(--brand-border)] font-extrabold">
-                  <dt className="text-[var(--brand-dark)] text-sm sm:text-base">الإجمالي التقديري</dt>
+                  <dt className="text-[var(--brand-dark)] text-sm sm:text-base">
+                    {deliveryFee !== null ? 'الإجمالي المستحق' : 'مجموع المنتجات'}
+                  </dt>
                   <dd className="m-0 text-xl sm:text-[22px] font-extrabold text-[var(--brand-dark)] tabular-nums">
-                    <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+                    <bdi>{(subtotal + (deliveryFee ?? 0)).toLocaleString('en-US')} ₪</bdi>
                   </dd>
                 </div>
               </dl>
@@ -431,10 +486,14 @@ export default function CartPage() {
         >
           <div>
             <span className="text-[11px] text-[var(--brand-muted)] block font-bold">
-              الإجمالي المستحق
+              {deliveryFee !== null
+                ? 'الإجمالي المستحق'
+                : !selectedAddress
+                ? 'مجموع المنتجات · حدّد العنوان للتوصيل'
+                : 'مجموع المنتجات'}
             </span>
             <strong className="text-base font-extrabold text-[var(--brand-dark)] tabular-nums">
-              <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+              <bdi>{(grandTotal + (deliveryFee ?? 0)).toLocaleString('en-US')} ₪</bdi>
             </strong>
           </div>
           <Link

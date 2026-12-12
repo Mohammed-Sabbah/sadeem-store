@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
 import type { CatalogStore } from '@/features/catalog/catalog.service';
+import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
 
 interface CuratedStoresProps {
   stores?: CatalogStore[];
@@ -87,6 +88,10 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
                 <strong className="text-[13.5px] min-[801px]:text-[15px] font-extrabold leading-[1.45] text-[var(--brand-dark)] group-hover:text-[var(--brand-primary-hover)] transition-colors line-clamp-2 overflow-hidden">
                   {store.name}
                 </strong>
+
+                {store.storeType === 'restaurant' && (
+                  <RestaurantStatusBadge store={store} showHours={false} size="sm" />
+                )}
 
                 <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1 mt-auto pt-1 text-xs text-[var(--brand-muted)]">
                   <span className="inline-flex items-center gap-1 min-w-0 truncate">

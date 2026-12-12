@@ -137,7 +137,7 @@ export default function MerchantPendingApprovalPage() {
             <div>
               <span className="text-brand-muted block mb-0.5 font-bold">النطاق والمدينة:</span>
               <strong className="text-brand-dark font-bold">
-                {store?.address?.city === 'deir_albalah' ? 'دير البلح' : store?.address?.city || 'المحافظة الوسطى'}
+                {store?.address?.city || 'غير محدد'}
               </strong>
             </div>
 

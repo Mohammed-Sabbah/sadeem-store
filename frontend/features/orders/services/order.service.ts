@@ -1,5 +1,4 @@
 import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
-import { GAZA_REGIONS_CLIENT } from '@/shared/lib/geolocation';
 import type {
   BackendOrder,
   BackendOrderGroup,
@@ -17,11 +16,8 @@ export function formatDeliveryAddress(
   if (!rawAddress) return '';
   if (typeof rawAddress === 'string') return rawAddress;
 
-  const regionKey = rawAddress.region as keyof typeof GAZA_REGIONS_CLIENT | undefined;
-  const gov = regionKey ? GAZA_REGIONS_CLIENT[regionKey] : undefined;
-  const regionLabel = gov?.name || rawAddress.region || '';
-  const cityLabel =
-    gov?.cities?.find((c) => c.id === rawAddress.city)?.name || rawAddress.city || '';
+  const regionLabel = rawAddress.region || '';
+  const cityLabel = rawAddress.city || '';
   const detailed = (rawAddress.detailedAddress || '').trim();
 
   const prefixParts = [regionLabel, cityLabel].filter(
@@ -43,8 +39,14 @@ function normalizeOrder(order: any): BackendOrder {
     typeof order.orderGroupId === 'object' && order.orderGroupId !== null
       ? String(order.orderGroupId._id || '')
       : String(order.orderGroupId || '');
+  const resolvedStoreType =
+    order.storeType ??
+    (typeof order.storeId === 'object' ? order.storeId?.storeType : undefined) ??
+    rawGroup?.storeType;
+
   return {
     ...order,
+    storeType: resolvedStoreType,
     orderGroupId: resolvedGroupId,
     orderGroup: rawGroup
       ? {
@@ -243,7 +245,7 @@ export const orderService = {
           deliveryFee: number;
           totalAmount: number;
         };
-      }>('/api/orders/calculate-total', payload);
+      }>('/api/orders/calculate-total', payload, { timeoutMs: 25000 });
 
       if (res.success && res.data) {
         return { success: true, data: res.data };
@@ -263,6 +265,7 @@ export const orderService = {
     idempotencyKey: string = generateIdempotencyKey()
   ): Promise<{
     success: boolean;
+    statusCode?: number;
     data?: {
       order: {
         createdOrderGroup: BackendOrderGroup;
@@ -278,16 +281,21 @@ export const orderService = {
           createdOrders: BackendOrder[];
         };
       }>('/api/orders', payload, {
+        timeoutMs: 90000,
         headers: { 'Idempotency-Key': idempotencyKey },
       });
 
       if (res.success && res.data) {
-        return { success: true, data: res.data };
+        return { success: true, statusCode: res.statusCode, data: res.data };
       }
-      return { success: false, message: res.message || 'تعذر تأكيد الطلب' };
+      return {
+        success: false,
+        statusCode: res.statusCode,
+        message: res.message || 'تعذر تأكيد الطلب',
+      };
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'تعذر تأكيد الطلب';
-      return { success: false, message: errorMsg };
+      return { success: false, statusCode: 500, message: errorMsg };
     }
   },
 
@@ -417,6 +425,122 @@ export const orderService = {
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'تعذر إلغاء الصنف';
       return { success: false, message: errorMsg };
+    }
+  },
+
+  /**
+   * قبول طلب المطعم وبدء التحضير (pending -> preparing)
+   */
+  async acceptRestaurantOrder(orderId: string): Promise<{
+    success: boolean;
+    data?: BackendOrder;
+    message?: string;
+  }> {
+    try {
+      const res = await patchRequest<{ order?: BackendOrder }>(
+        `/api/orders/${orderId}/accept`,
+        {}
+      );
+      if (res.success) {
+        return {
+          success: true,
+          data: res.data?.order ? normalizeOrder(res.data.order) : undefined,
+        };
+      }
+      return { success: false, message: res.message || 'تعذر قبول الطلب' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر قبول الطلب',
+      };
+    }
+  },
+
+  /**
+   * تحديد طلب المطعم كجاهز للاستلام (preparing -> ready) وإنشاء مهمة التوصيل
+   */
+  async markRestaurantOrderReady(orderId: string): Promise<{
+    success: boolean;
+    data?: BackendOrder;
+    message?: string;
+  }> {
+    try {
+      const res = await patchRequest<{ order?: BackendOrder }>(
+        `/api/orders/${orderId}/ready`,
+        {}
+      );
+      if (res.success) {
+        return {
+          success: true,
+          data: res.data?.order ? normalizeOrder(res.data.order) : undefined,
+        };
+      }
+      return { success: false, message: res.message || 'تعذر تحديث حالة الجاهزية' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر تحديث حالة الجاهزية',
+      };
+    }
+  },
+
+  /**
+   * تحديث حالة طلب المطعم (preparing أو ready)
+   */
+  async updateRestaurantOrderStatus(
+    orderId: string,
+    status: 'preparing' | 'ready'
+  ): Promise<{
+    success: boolean;
+    data?: BackendOrder;
+    message?: string;
+  }> {
+    try {
+      const res = await patchRequest<{ order?: BackendOrder }>(
+        `/api/orders/${orderId}/status`,
+        { status }
+      );
+      if (res.success) {
+        return {
+          success: true,
+          data: res.data?.order ? normalizeOrder(res.data.order) : undefined,
+        };
+      }
+      return { success: false, message: res.message || 'تعذر تحديث حالة الطلب' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر تحديث حالة الطلب',
+      };
+    }
+  },
+
+  /**
+   * إلغاء طلب من جهة التاجر/المطعم مع رد المبلغ للمشتري
+   */
+  async cancelRestaurantStoreOrder(
+    orderId: string,
+    idempotencyKey: string = generateIdempotencyKey()
+  ): Promise<{
+    success: boolean;
+    data?: unknown;
+    message?: string;
+  }> {
+    try {
+      const res = await patchRequest(
+        `/api/orders/store/${orderId}/cancel`,
+        {},
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      );
+      if (res.success) {
+        return { success: true, data: res.data };
+      }
+      return { success: false, message: res.message || 'تعذر إلغاء طلب المتجر' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر إلغاء طلب المتجر',
+      };
     }
   },
 };

@@ -3,10 +3,17 @@ const User = require("../models/User");
 const Region = require("../models/Region");
 const DeliveryTask = require("../models/delivery.model");
 const Transaction = require("../models/Transaction.model");
-const { RATE_PER_KM, STORE_FEE } = require("../constants/delivery");
+const { calculateDistance, getFarthestPoint, normalizePoint } = require("./gps.service");
+const {
+    RATE_PER_KM,
+    RESTAURANT_RATE_PER_KM,
+    MIN_FEE,
+    MAX_FEE,
+    MAX_RESTAURANT_DISTANCE_KM,
+    STORE_FEE,
+} = require("../constants/delivery");
 const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const { divideByRegion } = require("../utils/order");
-const { getFarthestPoint, normalizePoint } = require("./gps.service");
 const { createTransaction } = require("./transaction.service");
 const { withWalletIdempotency } = require("./walletIdempotency");
 const {
@@ -53,9 +60,41 @@ const resolveUserPoint = async (address) => {
     return normalizePoint(cityRecord.center, "User city center");
 };
 
+const resolveStorePoint = (storeOrder) => {
+    return storeOrder?.storePoint || storeOrder?.storeId?.address?.coordinates;
+};
+
 const calculateDeliveryFee = async (storesOrders, address) => {
     if (!Array.isArray(storesOrders)) {
         throw new TypeError("stores orders must be an array");
+    }
+    if (storesOrders.length === 1 &&
+        storesOrders[0].storeType === "restaurant") {
+        const restaurantPoint = normalizePoint(
+            resolveStorePoint(storesOrders[0]),
+            "Restaurant address"
+        );
+        if (!address?.coordinates ||
+            address.coordinates.lat === undefined ||
+            address.coordinates.lat === null ||
+            address.coordinates.lng === undefined ||
+            address.coordinates.lng === null) {
+            throw error("Restaurant delivery requires customer coordinates", 400);
+        }
+        const customerPoint = normalizePoint(
+            address.coordinates,
+            "User address"
+        );
+        if (!Number.isFinite(RESTAURANT_RATE_PER_KM) ||
+            RESTAURANT_RATE_PER_KM < 0) {
+            throw error("RESTAURANT_RATE_PER_KM is invalid", 500);
+        }
+        const distanceKm = calculateDistance(restaurantPoint, customerPoint);
+        if (Number.isFinite(MAX_RESTAURANT_DISTANCE_KM) && distanceKm > MAX_RESTAURANT_DISTANCE_KM) {
+            throw error("Delivery address is outside the restaurant's delivery range", 400);
+        }
+        const computed = roundMoney(distanceKm * RESTAURANT_RATE_PER_KM);
+        return Math.max(MIN_FEE, Math.min(MAX_FEE, computed));
     }
 
     // divide store orders by region
@@ -81,7 +120,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         }
 
         const storePoints = regionOrder.orders.map(order => ({
-            ...normalizePoint(order?.storePoint || order?.storeId?.address?.coordinates, "Store address"),
+            ...normalizePoint(resolveStorePoint(order), "Store address"),
             storeId: order.storeId
         }));
         const farthestStore = getFarthestPoint(addressPoint, storePoints);
@@ -102,7 +141,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         regions.reduce((total, region) => total + region.deliveryFee, 0)
     );
 
-    return totalFee;
+    return Math.max(MIN_FEE, Math.min(MAX_FEE, totalFee));
 };
 
 const lockDriverPayouts = async (driverId, session) => {

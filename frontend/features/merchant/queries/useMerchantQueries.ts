@@ -429,3 +429,25 @@ export function useMerchantBalanceQuery() {
     retry: shouldRetryMerchantQuery,
   });
 }
+
+export function useUpdateStoreProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      name?: string;
+      description?: string;
+      openingTime?: string;
+      closingTime?: string;
+    }) => {
+      const res = await merchantService.updateStoreProfile(payload);
+      if (!res.success || !res.data) {
+        throw new Error(res.message || 'تعذر تحديث بيانات المطعم');
+      }
+      return res.data;
+    },
+    onSuccess: (updatedStore) => {
+      queryClient.setQueryData(merchantKeys.profile(), updatedStore);
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
+    },
+  });
+}

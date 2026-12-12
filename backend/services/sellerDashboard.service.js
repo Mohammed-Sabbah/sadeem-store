@@ -359,7 +359,9 @@ async function getOrdersOverview(storeId) {
     return {
         totalOrders: rows.reduce((total, row) => total + row.count, 0),
         newOrders: counts.get(ORDER_STATUS.PENDING) || 0,
-        processingOrders: (counts.get(ORDER_STATUS.COLLECTING) || 0) +
+        processingOrders: (counts.get(ORDER_STATUS.PREPARING) || 0) +
+            (counts.get(ORDER_STATUS.READY) || 0) +
+            (counts.get(ORDER_STATUS.COLLECTING) || 0) +
             (counts.get(ORDER_STATUS.COLLECTED) || 0),
         inDeliveryOrders: counts.get(ORDER_STATUS.IN_DELIVERY) || 0,
         completedOrders: counts.get(ORDER_STATUS.DELIVERED) || 0,

@@ -48,6 +48,10 @@ export interface AdminStoreItem {
   balance?: number | AdminStoreBalance;
   status: 'active' | 'inActive';
   approveStatus: 'pending' | 'approved' | 'rejected';
+  storeType?: 'general' | 'restaurant';
+  openingTime?: string | null;
+  closingTime?: string | null;
+  isOpen?: boolean;
   ownerId?: AdminStoreOwner;
   createdAt?: string;
   updatedAt?: string;
@@ -130,17 +134,31 @@ export interface AdminUserItem {
 
 export interface AdminDeliveryTask {
   _id: string;
-  type: 'collection' | 'final';
-  status: 'inprogress' | 'completed' | 'cancelled';
+  type: 'LOCAL_DELIVERY' | 'COLLECTING' | 'HUB_TRANSFER' | 'FINAL_DELIVERY' | 'RESTAURANT_DIRECT';
+  status: 'pending' | 'assigned' | 'inprogress' | 'completed' | 'failed' | 'cancelled';
+  verificationCode?: string;
+  verificationCodes?: Array<{
+    orderGroupId: string;
+    code: string;
+  }>;
   orderGroupId?: string | { _id: string; deliveryAddress?: string; totalAmount?: number };
   orderIds?: Array<
     string | { _id: string; storeId?: { _id?: string; name?: string } | string; subtotal?: number; status?: string }
   >;
-  driverId?: { _id: string; name: string; phoneNumber?: string } | string;
-  driverPayment: number;
+  items?: Array<{
+    orderId?: string | { _id: string };
+    legId?: string;
+    outcome?: string;
+    driverEarning?: number;
+    origin?: { kind?: string; regionId?: string };
+    destination?: { kind?: string; regionId?: string };
+  }>;
+  driverId?: { _id: string; name: string; phoneNumber?: string } | string | null;
+  driverEarning?: number;
+  driverPayment?: number;
   pickupLocations?: string[];
   deliveryLocation?: string;
   createdAt: string;
-  completedAt?: string;
-  cancelledAt?: string;
+  completedAt?: string | null;
+  cancelledAt?: string | null;
 }

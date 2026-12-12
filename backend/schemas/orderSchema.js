@@ -4,7 +4,7 @@ const {
     validateAddressRegions,
     propagateAddressRegionQueryError,
 } = require("./addressValidator");
-const { ORDER_STATUS_VALUES, PAYMENT_METHODS_VALUES } = require("../constants/enums")
+const { ORDER_STATUS, ORDER_STATUS_VALUES, PAYMENT_METHODS_VALUES } = require("../constants/enums")
 
 // Validate order ID
 const validateOrderId = [
@@ -376,11 +376,28 @@ const validateCancelOrderItemStatus = [
 ];
 
 
+const validateUpdateRestaurantOrderStatus = [
+    body().custom((value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new Error("Order status payload must be an object");
+        }
+        if (Object.keys(value).some((field) => field !== "status")) {
+            throw new Error("Order status payload contains unsupported fields");
+        }
+        return true;
+    }),
+    body("status")
+        .isIn([ORDER_STATUS.PREPARING, ORDER_STATUS.READY])
+        .withMessage(`Status must be one of: ${ORDER_STATUS.PREPARING}, ${ORDER_STATUS.READY}`),
+    validateRequest,
+];
+
 module.exports = {
     validateOrderId,
     validateOrderGroupId,
     validateCreateOrder,
     validateCalculateOrderTotal,
     validateListOrders,
-    validateCancelOrderItemStatus
+    validateCancelOrderItemStatus,
+    validateUpdateRestaurantOrderStatus,
 };

@@ -48,6 +48,12 @@ function getOrderGroupStatus(orders) {
     )) {
         return ORDER_GROUP_STATUS.COLLECTED;
     }
+    if (activeOrders.every(({ status }) => status === ORDER_STATUS.READY)) {
+        return ORDER_GROUP_STATUS.READY;
+    }
+    if (activeOrders.some(({ status }) => status === ORDER_STATUS.PREPARING)) {
+        return ORDER_GROUP_STATUS.PREPARING;
+    }
     return ORDER_GROUP_STATUS.PENDING;
 }
 
@@ -237,6 +243,7 @@ async function markNextLegReady(order, completedLeg, session) {
             ![
                 DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
                 DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+                DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
             ].includes(completedLeg.type)
         ) {
             throw error("Order delivery plan is missing a required next leg", 409);

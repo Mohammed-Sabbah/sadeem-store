@@ -22,6 +22,8 @@ import {
   IconUser,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
+import { Clock, UtensilsCrossed } from 'lucide-react';
+import { formatWorkingHoursRange } from '@/features/store/utils/restaurantHours';
 
 export default function MerchantJoinPage() {
   const {
@@ -38,6 +40,7 @@ export default function MerchantJoinPage() {
     setShowConfirmPassword,
     trigger,
     watch,
+    setValue,
     selectedLat,
     selectedLng,
     selectedGovernorate,
@@ -46,8 +49,8 @@ export default function MerchantJoinPage() {
 
   const {
     categories,
-    allGovernorates,
     hubGovernorates,
+    regions,
     getCitiesForGovernorate,
     isLoading: isLoadingTaxonomy,
   } = useStoreTaxonomy();
@@ -65,13 +68,14 @@ export default function MerchantJoinPage() {
   }, [isAuthLoading, isMerchantOrAdmin, user?.role, router]);
 
   const allowedHubIds =
-    hubGovernorates.length > 0
-      ? hubGovernorates.map((g) => g.code)
-      : ['central'];
+    hubGovernorates.map((g) => g.id);
 
-  const currentCities = getCitiesForGovernorate(selectedGovernorate || 'central');
+  const currentCities = getCitiesForGovernorate(selectedGovernorate || '');
 
   const storeNameValue = watch('storeName');
+  const storeTypeValue = watch('storeType');
+  const openingTimeValue = watch('openingTime');
+  const closingTimeValue = watch('closingTime');
   const categoryIdValue = watch('category');
   const governorateValue = watch('governorate');
   const cityIdValue = watch('city');
@@ -82,7 +86,7 @@ export default function MerchantJoinPage() {
   const categoryLabel =
     categories.find((c) => c._id === categoryIdValue)?.title || 'غير محددة';
   const governorateLabel =
-    allGovernorates.find((g) => g.code === governorateValue)?.name ||
+    hubGovernorates.find((g) => g.id === governorateValue)?.name ||
     SITE_BRAND.defaultRegionLabel;
   const cityLabel =
     currentCities.find((c) => c.id === cityIdValue)?.name ||
@@ -91,6 +95,9 @@ export default function MerchantJoinPage() {
 
   const hasStep1Error = Boolean(
     errors.storeName ||
+      errors.storeType ||
+      errors.openingTime ||
+      errors.closingTime ||
       errors.category ||
       errors.lat ||
       errors.lng ||
@@ -430,6 +437,113 @@ export default function MerchantJoinPage() {
                     </div>
 
                     {/* Store Activity & Delivery Type */}
+                    <section className="p-4 sm:p-5 rounded-2xl border border-[#EBE7F6] bg-[#FAF9FE] space-y-3.5">
+                      <div>
+                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1">
+                          نوع النشاط التجاري <span className="text-[var(--brand-rose)]">*</span>
+                        </label>
+                        <p className="text-xs text-[var(--brand-muted)] m-0">
+                          اختر طبيعة النشاط لتفعيل آلية التوصيل وساعات العمل المناسبة.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setValue('storeType', 'general', { shouldValidate: true })}
+                          className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-start gap-3 ${
+                            storeTypeValue !== 'restaurant'
+                              ? 'bg-white border-[var(--brand-primary)] ring-2 ring-[var(--brand-primary)]/20'
+                              : 'bg-white/70 border-[var(--brand-border)] hover:border-[var(--brand-primary)]/50'
+                          }`}
+                        >
+                          <span className="w-9 h-9 rounded-lg bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)] flex items-center justify-center shrink-0">
+                            <IconStore size={18} aria-hidden="true" />
+                          </span>
+                          <div>
+                            <strong className="block text-[13px] font-extrabold text-[var(--brand-dark)]">
+                              متجر عام
+                            </strong>
+                            <span className="block text-[11px] text-[var(--brand-muted)] mt-0.5">
+                              منتجات، ملابس، إلكترونيات أو مستلزمات عبر المستودع المركزي
+                            </span>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setValue('storeType', 'restaurant', { shouldValidate: true })}
+                          className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-start gap-3 ${
+                            storeTypeValue === 'restaurant'
+                              ? 'bg-amber-50/70 border-amber-500 ring-2 ring-amber-500/20'
+                              : 'bg-white/70 border-[var(--brand-border)] hover:border-amber-400'
+                          }`}
+                        >
+                          <span className="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                            <UtensilsCrossed className="w-[18px] h-[18px]" aria-hidden="true" />
+                          </span>
+                          <div>
+                            <strong className="block text-[13px] font-extrabold text-[var(--brand-dark)]">
+                              مطعم / وجبات سريعة
+                            </strong>
+                            <span className="block text-[11px] text-[var(--brand-muted)] mt-0.5">
+                              توصيل مباشر من المطعم إلى الزبون مع ساعات عمل يومية
+                            </span>
+                          </div>
+                        </button>
+                      </div>
+
+                      {storeTypeValue === 'restaurant' && (
+                        <div className="pt-2 border-t border-[#E6E1F4] space-y-3">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
+                            <Clock className="w-4 h-4" aria-hidden="true" />
+                            <span>ساعات عمل المطعم اليومية (توقيت غزة)</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-bold text-[var(--brand-dark)] mb-1">
+                                وقت الفتح <span className="text-[var(--brand-rose)]">*</span>
+                              </label>
+                              <input
+                                type="time"
+                                dir="ltr"
+                                {...register('openingTime')}
+                                className={`${inputBaseClass} ${
+                                  errors.openingTime
+                                    ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                                    : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)]'
+                                }`}
+                              />
+                              {errors.openingTime && (
+                                <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                                  {errors.openingTime.message}
+                                </p>
+                              )}
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-[var(--brand-dark)] mb-1">
+                                وقت الإغلاق <span className="text-[var(--brand-rose)]">*</span>
+                              </label>
+                              <input
+                                type="time"
+                                dir="ltr"
+                                {...register('closingTime')}
+                                className={`${inputBaseClass} ${
+                                  errors.closingTime
+                                    ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                                    : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)]'
+                                }`}
+                              />
+                              {errors.closingTime && (
+                                <p className="text-xs text-[var(--brand-rose)] mt-1 font-bold m-0">
+                                  {errors.closingTime.message}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </section>
 
                     {/* Map & Address Picker Frame */}
                     <section
@@ -457,6 +571,7 @@ export default function MerchantJoinPage() {
                         initialLat={selectedLat}
                         initialLng={selectedLng}
                         allowedHubIds={allowedHubIds}
+                        regions={regions}
                         onLocationSelect={(payload) => {
                           if (payload) {
                             setLocation(
@@ -479,30 +594,25 @@ export default function MerchantJoinPage() {
                           </label>
                           <select
                             {...register('governorate')}
+                            onChange={(event) => {
+                              const selectedRegion = hubGovernorates.find(
+                                (region) => region.id === event.target.value
+                              );
+                              setValue('governorate', event.target.value, { shouldValidate: true });
+                              if (selectedRegion?.cities[0]) {
+                                setValue('city', selectedRegion.cities[0].id, { shouldValidate: true });
+                              }
+                            }}
                             className={`${inputBaseClass} bg-white border-[var(--brand-border)] focus:border-[var(--brand-primary)] font-bold`}
                           >
-                            {allGovernorates.length > 0 ? (
-                              allGovernorates.map((gov) => {
-                                const isHub = gov.status === 'hub';
-                                const isDeliveryOnly = gov.status === 'delivery_only';
-                                let labelSuffix = '(قريباً)';
-                                if (isHub) labelSuffix = '(متاحة حالياً)';
-                                else if (isDeliveryOnly) labelSuffix = '(توصيل فقط حالياً)';
-
-                                return (
-                                  <option key={gov.code} value={gov.code} disabled={!isHub}>
-                                    {gov.name} {labelSuffix}
-                                  </option>
-                                );
-                              })
+                            {hubGovernorates.length > 0 ? (
+                              hubGovernorates.map((gov) => (
+                                <option key={gov.id} value={gov.id}>
+                                  {gov.name}
+                                </option>
+                              ))
                             ) : (
-                              <>
-                                <option value="central">المحافظة الوسطى (متاحة حالياً)</option>
-                                <option value="khan_younis" disabled>خان يونس (توصيل فقط حالياً)</option>
-                                <option value="gaza" disabled>مدينة غزة (قريباً)</option>
-                                <option value="north" disabled>شمال غزة (قريباً)</option>
-                                <option value="rafah" disabled>رفح (قريباً)</option>
-                              </>
+                              <option value="">لا توجد محافظات متاحة حالياً</option>
                             )}
                           </select>
                           {errors.governorate && (
@@ -531,13 +641,7 @@ export default function MerchantJoinPage() {
                                 </option>
                               ))
                             ) : (
-                              <>
-                                <option value="deir_albalah">دير البلح</option>
-                                <option value="nuseirat">مخيم النصيرات</option>
-                                <option value="zawayda">الزوايدة</option>
-                                <option value="maghazi">مخيم المغازي</option>
-                                <option value="bureij">مخيم البريج</option>
-                              </>
+                              <option value="">لا توجد مدن متاحة حالياً</option>
                             )}
                           </select>
                           {errors.city && (
@@ -577,6 +681,9 @@ export default function MerchantJoinPage() {
                       onClick={async () => {
                         const valid = await trigger([
                           'storeName',
+                          'storeType',
+                          'openingTime',
+                          'closingTime',
                           'category',
                           'governorate',
                           'city',
@@ -796,6 +903,16 @@ export default function MerchantJoinPage() {
                             <dt className="text-[var(--brand-muted)]">اسم المتجر</dt>
                             <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
                               {storeNameValue || 'غير مدخل'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[var(--brand-muted)]">نوع النشاط</dt>
+                            <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
+                              {storeTypeValue === 'restaurant' ? 'مطعم / وجبات سريعة' : 'متجر عام'}
+                              {storeTypeValue === 'restaurant' &&
+                              formatWorkingHoursRange(openingTimeValue, closingTimeValue)
+                                ? ` (${formatWorkingHoursRange(openingTimeValue, closingTimeValue)})`
+                                : ''}
                             </dd>
                           </div>
                           <div>

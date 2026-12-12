@@ -17,7 +17,7 @@ async function assertRegionsAreActive(regionIds, session, subject = 'addresses')
         throw error(`One or more ${subject} do not have a valid region`);
     }
 
-    const activeRegions = await findRegionsByIds(regionIds, { activeOnly: true, session });
+    const activeRegions = await findRegionsByIds(regionIds, { activeOnly: false, session });
     const activeRegionIds = new Set(activeRegions.map((region) => region.id));
 
     if (regionIds.some((id) => !activeRegionIds.has(id))) {

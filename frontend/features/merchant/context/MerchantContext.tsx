@@ -1,9 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useToast } from '@/components/ui/toast';
 import { useMerchantProfileQuery } from '../queries/useMerchantQueries';
 import { merchantKeys } from '../queries/merchant.keys';
+import { merchantService } from '../services/merchant.service';
 import type { StoreProfile } from '../types/merchant.types';
 
 interface MerchantContextValue {
@@ -14,6 +16,8 @@ interface MerchantContextValue {
   isDrawerOpen: boolean;
   setIsDrawerOpen: (open: boolean) => void;
   drawerTriggerRef: React.RefObject<HTMLButtonElement | null>;
+  isTogglingStoreStatus: boolean;
+  handleToggleStoreStatus: () => Promise<void>;
   refreshData: () => Promise<void>;
 }
 
@@ -21,11 +25,44 @@ const MerchantContext = createContext<MerchantContextValue | null>(null);
 
 export function MerchantProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const profileQuery = useMerchantProfileQuery();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const store = profileQuery.data ?? null;
+
+  const toggleStoreStatusMutation = useMutation({
+    mutationFn: async (nextStatus: 'active' | 'inActive') => {
+      const res = await merchantService.toggleStoreStatus(nextStatus);
+      if (!res.success || !res.data) {
+        throw new Error(res.message || 'تعذر تغيير حالة المتجر، حاول مجدداً');
+      }
+      return res.data;
+    },
+    onSuccess: (updatedStore) => {
+      queryClient.setQueryData(merchantKeys.profile(), updatedStore);
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
+    },
+  });
+
+  const handleToggleStoreStatus = async () => {
+    if (!store || toggleStoreStatusMutation.isPending) return;
+    const currentlyPaused = Boolean(store.isTemporarilyPaused);
+    const nextStatus = currentlyPaused ? 'active' : 'inActive';
+    try {
+      await toggleStoreStatusMutation.mutateAsync(nextStatus);
+      toast.trust(
+        nextStatus === 'active' ? 'تم فتح المتجر' : 'تم إيقاف المتجر مؤقتاً',
+        nextStatus === 'active' ? 'تم فتح المتجر لاستقبال الطلبات.' : 'تم إيقاف استقبال الطلبات مؤقتاً.'
+      );
+    } catch (err: unknown) {
+      toast.error(
+        'تعذر تغيير حالة المتجر',
+        err instanceof Error ? err.message : 'تعذر تغيير حالة المتجر، حاول مجدداً'
+      );
+    }
+  };
 
   const refreshData = async () => {
     await Promise.all([
@@ -44,6 +81,8 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
         isDrawerOpen,
         setIsDrawerOpen,
         drawerTriggerRef,
+        isTogglingStoreStatus: toggleStoreStatusMutation.isPending,
+        handleToggleStoreStatus,
         refreshData,
       }}
     >

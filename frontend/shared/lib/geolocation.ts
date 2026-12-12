@@ -8,6 +8,14 @@ export interface Coordinates {
   lng: number;
 }
 
+export interface LocationRegion {
+  id: string;
+  name: string;
+  isActive?: boolean;
+  center: Coordinates;
+  cities: Array<{ id: string; name: string; center: Coordinates }>;
+}
+
 export interface MatchedLocation {
   governorateId: string;
   governorateName: string;
@@ -25,71 +33,6 @@ export const GAZA_BOUNDS = {
   latMax: 31.62,
   lngMin: 34.15,
   lngMax: 34.60,
-};
-
-// خريطة محافظات ومدن قطاع غزة ومراكزها بالفرونت إند (Zero Cost)
-export const GAZA_REGIONS_CLIENT = {
-  central: {
-    id: 'central',
-    name: 'المحافظة الوسطى',
-    status: 'hub' as const,
-    center: { lat: 31.428, lng: 34.375 },
-    cities: [
-      { id: 'deir_albalah', name: 'دير البلح', center: { lat: 31.418, lng: 34.351 } },
-      { id: 'nuseirat', name: 'مخيم النصيرات', center: { lat: 31.448, lng: 34.391 } },
-      { id: 'zawayda', name: 'الزوايدة', center: { lat: 31.431, lng: 34.372 } },
-      { id: 'bureij', name: 'مخيم البريج', center: { lat: 31.439, lng: 34.402 } },
-      { id: 'maghazi', name: 'مخيم المغازي', center: { lat: 31.423, lng: 34.385 } },
-    ],
-  },
-  khan_younis: {
-    id: 'khan_younis',
-    name: 'خان يونس',
-    status: 'delivery_only' as const,
-    center: { lat: 31.346, lng: 34.306 },
-    cities: [
-      { id: 'khan_younis_city', name: 'مدينة خان يونس والبلد', center: { lat: 31.346, lng: 34.306 } },
-      { id: 'khan_younis_camp', name: 'مخيم خان يونس والأمل', center: { lat: 31.350, lng: 34.295 } },
-      { id: 'qarara', name: 'القرارة', center: { lat: 31.375, lng: 34.335 } },
-      { id: 'bani_suheila', name: 'بني سهيلا والشرقية', center: { lat: 31.342, lng: 34.335 } },
-      { id: 'mawasi_ky', name: 'المواصي - خان يونس', center: { lat: 31.355, lng: 34.260 } },
-    ],
-  },
-  gaza: {
-    id: 'gaza',
-    name: 'مدينة غزة',
-    status: 'closed' as const,
-    center: { lat: 31.505, lng: 34.463 },
-    cities: [
-      { id: 'rimal', name: 'الرمال وتل الهوا', center: { lat: 31.512, lng: 34.445 } },
-      { id: 'shujaeyya', name: 'الشجاعية والدرج والتفاح', center: { lat: 31.505, lng: 34.480 } },
-      { id: 'zaytoun', name: 'الزيتون والصبرة', center: { lat: 31.495, lng: 34.460 } },
-      { id: 'sheikh_radwan', name: 'الشيخ رضوان والنصر', center: { lat: 31.525, lng: 34.465 } },
-    ],
-  },
-  north: {
-    id: 'north',
-    name: 'شمال غزة',
-    status: 'closed' as const,
-    center: { lat: 31.545, lng: 34.505 },
-    cities: [
-      { id: 'jabalia', name: 'جباليا ومخيمها', center: { lat: 31.528, lng: 34.485 } },
-      { id: 'beit_lahia', name: 'بيت لاهيا', center: { lat: 31.545, lng: 34.505 } },
-      { id: 'beit_hanoun', name: 'بيت حانون', center: { lat: 31.542, lng: 34.536 } },
-    ],
-  },
-  rafah: {
-    id: 'rafah',
-    name: 'رفح',
-    status: 'closed' as const,
-    center: { lat: 31.282, lng: 34.250 },
-    cities: [
-      { id: 'rafah_city', name: 'مدينة رفح والبلد', center: { lat: 31.282, lng: 34.250 } },
-      { id: 'tel_sultan', name: 'تل السلطان والمخيم', center: { lat: 31.295, lng: 34.235 } },
-      { id: 'shaboura', name: 'الشابورة والبرازيل', center: { lat: 31.285, lng: 34.255 } },
-      { id: 'mawasi_rafah', name: 'المواصي - رفح', center: { lat: 31.310, lng: 34.215 } },
-    ],
-  },
 };
 
 /**
@@ -131,7 +74,11 @@ export function isInsideGaza(lat: number, lng: number): boolean {
 /**
  * مطابقة إحداثية الـ GPS مع أقرب مدينة ومحافظة في غزة
  */
-export function matchNearestGazaCity(lat: number, lng: number): {
+export function matchNearestGazaCity(
+  lat: number,
+  lng: number,
+  regions: LocationRegion[] = []
+): {
   governorateId: string;
   governorateName: string;
   cityId: string;
@@ -139,17 +86,19 @@ export function matchNearestGazaCity(lat: number, lng: number): {
   distanceKm: number;
 } {
   let minDistance = Infinity;
-  let matchedGovId = 'central';
-  let matchedGovName = 'المحافظة الوسطى';
-  let matchedCityId = 'deir_albalah';
-  let matchedCityName = 'دير البلح';
+  let matchedGovId = '';
+  let matchedGovName = '';
+  let matchedCityId = '';
+  let matchedCityName = '';
 
-  Object.values(GAZA_REGIONS_CLIENT).forEach((gov) => {
+  regions.forEach((gov) => {
+    const governorateId = gov.id;
+    if (!governorateId) return;
     gov.cities.forEach((city) => {
       const dist = calculateHaversineDistance(lat, lng, city.center.lat, city.center.lng);
       if (dist < minDistance) {
         minDistance = dist;
-        matchedGovId = gov.id;
+        matchedGovId = governorateId;
         matchedGovName = gov.name;
         matchedCityId = city.id;
         matchedCityName = city.name;
@@ -169,7 +118,9 @@ export function matchNearestGazaCity(lat: number, lng: number): {
 /**
  * استخراج موقع الجهاز عبر المتصفح وفحصه ضد حراس الأمان
  */
-export function getCurrentGpsPosition(): Promise<MatchedLocation> {
+export function getCurrentGpsPosition(
+  regions: LocationRegion[] = []
+): Promise<MatchedLocation> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !navigator.geolocation) {
       return reject(new Error('متصفحك لا يدعم خاصية تحديد الموقع الجغرافي (GPS)'));
@@ -189,7 +140,7 @@ export function getCurrentGpsPosition(): Promise<MatchedLocation> {
         }
 
         // 2. مطابقة أقرب مدينة
-        const matched = matchNearestGazaCity(latitude, longitude);
+        const matched = matchNearestGazaCity(latitude, longitude, regions);
 
         resolve({
           governorateId: matched.governorateId,
@@ -245,7 +196,8 @@ export function normalizePhoneDigits(value: string): string {
  */
 export function resolveRegionAndCity(
   regionOrName?: string,
-  cityOrName?: string
+  cityOrName?: string,
+  regions: LocationRegion[] = []
 ): {
   regionId: string;
   regionName: string;
@@ -253,7 +205,7 @@ export function resolveRegionAndCity(
   cityName: string;
   defaultCenter: Coordinates;
 } {
-  const allRegions = Object.values(GAZA_REGIONS_CLIENT);
+  const allRegions = regions;
   const cleanRegion = (regionOrName || '').trim();
   const cleanCity = (cityOrName || '').trim();
 
@@ -268,12 +220,26 @@ export function resolveRegionAndCity(
   }
 
   if (!matchedRegion) {
-    matchedRegion = GAZA_REGIONS_CLIENT.central;
+    matchedRegion = allRegions.find((region) => region.id === cleanRegion);
   }
 
-  const matchedCity =
-    matchedRegion.cities.find((c) => c.id === cleanCity || c.name === cleanCity) ||
-    matchedRegion.cities[0];
+  if (!matchedRegion) {
+    return {
+      regionId: cleanRegion,
+      regionName: cleanRegion,
+      cityId: cleanCity,
+      cityName: cleanCity,
+      defaultCenter: { lat: 0, lng: 0 },
+    };
+  }
+
+  const matchedCity = matchedRegion.cities.find(
+    (c) => c.id === cleanCity || c.name === cleanCity
+  ) || matchedRegion.cities[0] || {
+    id: matchedRegion.id,
+    name: matchedRegion.name,
+    center: matchedRegion.center,
+  };
 
   return {
     regionId: matchedRegion.id,

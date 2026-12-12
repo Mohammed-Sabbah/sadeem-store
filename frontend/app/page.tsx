@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
 import { MealsStrip } from '@/components/home/MealsStrip';
+import { RestaurantsStrip } from '@/components/home/RestaurantsStrip';
 import { SectionWave } from '@/components/home/SectionWave';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { CuratedStores } from '@/components/home/CuratedStores';
@@ -23,6 +24,16 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isStoresLoading, setIsStoresLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const restaurants = useMemo(
+    () => stores.filter((s) => s.storeType === 'restaurant'),
+    [stores]
+  );
+
+  const restaurantMeals = useMemo(
+    () => products.filter((p) => p.vendor?.storeType === 'restaurant'),
+    [products]
+  );
 
   const loadHomeData = useCallback(async () => {
     try {
@@ -89,10 +100,14 @@ export default function HomePage() {
       {/* 2. IMAGE CATEGORIES (QUICK VISUAL NAVIGATION RIGHT BELOW HERO) */}
       <CategoryStrip categories={categories} isLoading={isLoading} />
 
-      {/* 3. FEATURED MEALS STRIP (FRONTEND STATIC PREVIEW) */}
+      {/* 3. FEATURED MEALS STRIP */}
       <SectionWave fill="#FAF5EE" circleSize={26} className="mt-4" />
       <div className="w-full bg-[#FAF5EE] border-b border-[#EFE3D2] py-5 sm:py-7">
-        <MealsStrip />
+        <MealsStrip
+          meals={restaurantMeals}
+          restaurants={restaurants}
+          isLoading={isLoading}
+        />
       </div>
       <div className="h-5 sm:h-7" aria-hidden="true" />
 
@@ -189,8 +204,9 @@ export default function HomePage() {
       {/* Top Edge: Small Side-by-Side Circles into Stores Section */}
       <SectionWave fill="#F1F2F8" circleSize={26} />
 
-      {/* 4. CURATED LOCAL STORES SECTION (Straight bottom edge) */}
-      <div className="w-full bg-[#F1F2F8] border-b border-[#E1E4EF] py-5 sm:py-8">
+      {/* 4. CURATED RESTAURANTS & LOCAL STORES SECTION (Straight bottom edge) */}
+      <div className="w-full bg-[#F1F2F8] border-b border-[#E1E4EF] py-5 sm:py-8 space-y-4">
+        <RestaurantsStrip restaurants={restaurants} isLoading={isStoresLoading} />
         <CuratedStores stores={stores} isLoading={isStoresLoading} />
       </div>
     </main>

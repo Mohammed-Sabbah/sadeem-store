@@ -25,10 +25,11 @@ const allowedOrigins = new Set(
   [
     process.env.WEBSITE_URL,
     process.env.CORS_ALLOWED_ORIGINS,
+    'http://192.168.1.4:3000'
   ].filter(Boolean)
-   .flatMap((value) => value.split(','))
-   .map((value) => value.trim().replace(/\/$/, ''))
-   .filter(Boolean)
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim().replace(/\/$/, ''))
+    .filter(Boolean)
 );
 
 if (allowedOrigins.size === 0) {
@@ -111,8 +112,11 @@ const withDrawalRoutes = require('./routes/withdrawal.route');
 const depositRoutes = require('./routes/deposit.route');
 const orderRoutes = require("./routes/order.route")
 const deliveryRoutes = require("./routes/delivery.route")
+const sadeemBinaryBody = require("./middleware/sadeemBinary")
+const gzipJsonResponse = require("./middleware/gzipResponse")
 const hubRoutes = require("./routes/hub.routes")
 const commissionRoutes = require("./routes/commission.route")
+const notificationRoutes = require("./routes/notification.route")
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -126,11 +130,12 @@ app.use('/api/transactions', transactionRoutes);
 app.use('/api/withdrawals', withDrawalRoutes);
 app.use('/api/deposits', depositRoutes);
 app.use('/api/orders', orderRoutes);
-app.use('/api/delivery', deliveryRoutes);
+app.use('/api/delivery', sadeemBinaryBody, gzipJsonResponse, deliveryRoutes);
 app.use('/api/hubs', hubRoutes);
 app.use('/api/admin', commissionRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
+app.use('/api/notifications', notificationRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

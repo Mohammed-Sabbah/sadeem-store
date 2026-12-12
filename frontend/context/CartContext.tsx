@@ -23,7 +23,7 @@ interface CartContextType {
   clearCart: () => Promise<CartResult>;
   totalItems: number;
   subtotal: number;
-  deliveryFee: number;
+  deliveryFee: number | null;
   grandTotal: number;
   isQuickCartOpen: boolean;
   openQuickCart: () => void;
@@ -113,7 +113,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [owner, isLoading, refreshCart]);
 
   useEffect(() => {
-    const refresh = () => { if (!document.hidden && identity.current.owner) void refreshCart(); };
+    let lastFocusRefresh = 0;
+    const refresh = () => {
+      if (document.hidden || !identity.current.owner) return;
+      const now = Date.now();
+      if (now - lastFocusRefresh < 2000) return;
+      lastFocusRefresh = now;
+      void refreshCart();
+    };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
@@ -173,6 +180,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000) return { success: false, message: 'الكمية غير صالحة' };
     if (owner && (!id || !/^[a-f\d]{24}$/i.test(id))) return { success: false, message: 'اختر خيارات الصنف من صفحة المنتج أولًا' };
     return change({ action: 'add', variantId: id, quantity, price: product.price }, (items) => {
+      if (items.length > 0) {
+        const incomingIsRestaurant = product.vendor?.storeType === 'restaurant';
+        const existingIsRestaurant = items.some((it) => it.product.vendor?.storeType === 'restaurant');
+        if (incomingIsRestaurant !== existingIsRestaurant) {
+          throw new Error('لا يمكن خلط منتجات المتاجر مع وجبات المطاعم في سلة واحدة');
+        }
+        if (incomingIsRestaurant) {
+          const existingStoreId = items[0]?.product.vendor?.id;
+          if (existingStoreId && product.vendor?.id && existingStoreId !== product.vendor.id) {
+            throw new Error('لا يمكن الطلب من أكثر من مطعم في نفس السلة');
+          }
+        }
+      }
       const found = items.some((item) => sameItem(item, product.id, id, color, size));
       return found ? items.map((item) => sameItem(item, product.id, id, color, size) ? { ...item, quantity: item.quantity + quantity } : item) : [...items, { product, quantity, selectedColor: color, selectedSize: size, selectedVariantId: id }];
     });
@@ -191,8 +211,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const items = visible ? state.items : [];
   const status = visible ? state.status : 'loading';
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const deliveryFee = items.length ? 10 : 0;
-  return <CartContext.Provider value={{ items, status, error: visible ? state.error : null, revision: visible ? state.revision : null, canCheckout: status === 'ready' && items.length > 0 && items.every((item) => !item.unavailableReason && item.product.inStock), refreshCart, addToCart, removeFromCart, updateQuantity, clearCart: () => change({ action: 'clear' }, () => []), totalItems: items.reduce((sum, item) => sum + item.quantity, 0), subtotal, deliveryFee, grandTotal: subtotal + deliveryFee, isQuickCartOpen, openQuickCart, closeQuickCart }}>{children}</CartContext.Provider>;
+  const deliveryFee: number | null = null;
+  return <CartContext.Provider value={{ items, status, error: visible ? state.error : null, revision: visible ? state.revision : null, canCheckout: status === 'ready' && items.length > 0 && items.every((item) => !item.unavailableReason && item.product.inStock), refreshCart, addToCart, removeFromCart, updateQuantity, clearCart: () => change({ action: 'clear' }, () => []), totalItems: items.reduce((sum, item) => sum + item.quantity, 0), subtotal, deliveryFee, grandTotal: subtotal, isQuickCartOpen, openQuickCart, closeQuickCart }}>{children}</CartContext.Provider>;
 }
 
 export function useCart() {

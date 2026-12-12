@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './tokens.css';
 import { CartProvider } from '@/context/CartContext';
+import { DeliveryAddressProvider } from '@/context/DeliveryAddressContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { WishlistProvider } from '@/context/WishlistContext';
 import { QueryProvider } from '@/components/providers/QueryProvider';
@@ -31,9 +32,11 @@ export default function RootLayout({
           <AuthProvider>
             <WishlistProvider>
               <CartProvider>
-                <ToastProvider>
-                  <AppShell>{children}</AppShell>
-                </ToastProvider>
+                <DeliveryAddressProvider>
+                  <ToastProvider>
+                    <AppShell>{children}</AppShell>
+                  </ToastProvider>
+                </DeliveryAddressProvider>
               </CartProvider>
             </WishlistProvider>
           </AuthProvider>

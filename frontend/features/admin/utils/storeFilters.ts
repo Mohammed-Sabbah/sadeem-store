@@ -13,11 +13,13 @@ export function readStorePendingBalance(balance: AdminStoreItem['balance']): num
 }
 
 export type AdminStoreTab = 'approved' | 'pending' | 'rejected' | 'all';
+export type AdminStoreTypeFilter = 'all' | 'general' | 'restaurant';
 
 export interface AdminStoreFilterState {
   query: string;
   tab: AdminStoreTab;
   city?: string;
+  storeType?: AdminStoreTypeFilter;
 }
 
 export interface AdminStoreMetrics {
@@ -65,12 +67,19 @@ export function filterAdminStores(
   const query = (filters.query || '').trim().toLowerCase();
   const tab = filters.tab || 'approved';
   const city = (filters.city || '').trim();
+  const storeType = filters.storeType || 'all';
 
   return stores.filter((s) => {
     // 1. Tab filter
     if (tab === 'approved' && s.approveStatus !== 'approved') return false;
     if (tab === 'pending' && s.approveStatus !== 'pending') return false;
     if (tab === 'rejected' && s.approveStatus !== 'rejected') return false;
+
+    // 1.5 StoreType filter
+    if (storeType !== 'all') {
+      const normalizedType = s.storeType === 'restaurant' ? 'restaurant' : 'general';
+      if (normalizedType !== storeType) return false;
+    }
 
     // 2. City filter
     if (city && city !== 'all') {

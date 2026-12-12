@@ -110,9 +110,21 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
               )}
             </div>
             <div className="space-y-1 min-w-0">
-              <h3 className="text-base font-black text-brand-dark truncate m-0">
-                {store.name}
-              </h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base font-black text-brand-dark truncate m-0">
+                  {store.name}
+                </h3>
+                {store.storeType === 'restaurant' && (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                    مطعم
+                  </span>
+                )}
+              </div>
+              {store.storeType === 'restaurant' && store.openingTime && store.closingTime && (
+                <p className="text-[11px] font-bold text-brand-muted m-0">
+                  ساعات العمل: <span className="font-mono" dir="ltr">{store.openingTime} - {store.closingTime}</span>
+                </p>
+              )}
               <div>
                 {isPending ? (
                   <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-brand-primary-soft text-brand-primary border border-brand-primary-border">

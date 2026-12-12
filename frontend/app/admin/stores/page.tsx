@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { useAdminStoresQuery, useAdminStoreMutations } from '@/features/admin/queries/useAdminQueries';
 import {
   type AdminStoreTab,
+  type AdminStoreTypeFilter,
   computeAdminStoreMetrics,
   filterAdminStores,
 } from '@/features/admin/utils/storeFilters';
@@ -27,6 +28,7 @@ export default function AdminStoresPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<AdminStoreTab>('approved');
   const [selectedCity, setSelectedCity] = useState('all');
+  const [selectedStoreType, setSelectedStoreType] = useState<AdminStoreTypeFilter>('all');
   const [selectedStore, setSelectedStore] = useState<AdminStoreItem | null>(null);
 
   const metrics = useMemo(() => computeAdminStoreMetrics(stores), [stores]);
@@ -36,8 +38,9 @@ export default function AdminStoresPage() {
       query: searchQuery,
       tab: activeTab,
       city: selectedCity,
+      storeType: selectedStoreType,
     });
-  }, [stores, searchQuery, activeTab, selectedCity]);
+  }, [stores, searchQuery, activeTab, selectedCity, selectedStoreType]);
 
   const isBusy = isApproving || isRejecting || isToggling;
 
@@ -72,6 +75,8 @@ export default function AdminStoresPage() {
           onTabChange={setActiveTab}
           selectedCity={selectedCity}
           onCityChange={setSelectedCity}
+          selectedStoreType={selectedStoreType}
+          onStoreTypeChange={setSelectedStoreType}
           metrics={metrics}
           filteredCount={filteredStores.length}
         />

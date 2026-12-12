@@ -6,6 +6,7 @@ import { adminService } from '../services/admin.service';
 import { getProductTotalStock } from '../utils/productAdminFilters';
 import { readStoreAvailableBalance, readStorePendingBalance } from '../utils/storeFilters';
 import type { AdminOverviewMetrics, AdminStoreItem, AdminWalletTransactionItem } from '../types/admin.types';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 export const ADMIN_QUERY_KEYS = {
   stores: ['admin', 'stores'] as const,
@@ -123,6 +124,7 @@ export function useAdminWalletPendingCountQuery(options?: {
 
 
 export function useAdminOverviewQuery() {
+  const { regions } = useRegionCatalog();
   const storesQuery = useAdminStoresQuery();
   const productsQuery = useAdminProductsQuery();
   const categoriesQuery = useAdminCategoriesQuery();
@@ -168,18 +170,11 @@ export function useAdminOverviewQuery() {
   const drivers = driversQuery.data?.data || [];
   const customers = customersQuery.data?.data || [];
 
-  const MIDDLE_CITIES = [
-    { key: 'دير البلح', match: ['دير البلح', 'deir_albalah'] },
-    { key: 'النصيرات', match: ['النصيرات', 'nuseirat'] },
-    { key: 'الزوايدة', match: ['الزوايدة', 'zawayda'] },
-    { key: 'البريج', match: ['البريج', 'bureij'] },
-    { key: 'المغازي', match: ['المغازي', 'maghazi'] },
-  ];
-
-  const storesByCity = MIDDLE_CITIES.map((c) => ({
-    city: c.key,
+  const overviewCities = regions.flatMap((region) => region.cities);
+  const storesByCity = overviewCities.map((city) => ({
+    city: city.name,
     count: stores.filter((st: AdminStoreItem) =>
-      c.match.some((m) => (st.address?.city || '').includes(m))
+      [city.id, city.name].some((value) => (st.address?.city || '').includes(value))
     ).length,
   }));
 

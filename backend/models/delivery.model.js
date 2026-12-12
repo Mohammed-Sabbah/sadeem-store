@@ -157,6 +157,10 @@ const deliveryTaskSchema = new mongoose.Schema(
             ref: "User",
             default: null,
         },
+        assignmentEventId: {
+            type: mongoose.Schema.Types.ObjectId,
+            default: null,
+        },
         status: {
             type: String,
             enum: DELIVERY_TASK_STATUS_VALUES,

@@ -4,7 +4,9 @@ const {
     PAYMENT_STATUS_VALUES,
     PAYMENT_STATUS,
     ORDER_GROUP_STATUS_VALUES,
-    ORDER_GROUP_STATUS
+    ORDER_GROUP_STATUS,
+    STORE_TYPE,
+    STORE_TYPE_VALUES,
 } = require('../constants/enums');
 const { addressSchema } = require('./address');
 
@@ -22,6 +24,11 @@ const orderGroupSchema = new mongoose.Schema(
                 ref: 'Order'
             }
         ],
+        storeType: {
+            type: String,
+            enum: STORE_TYPE_VALUES,
+            default: STORE_TYPE.GENERAL,
+        },
         deliveryAddress: {
             type: addressSchema,
             required: true

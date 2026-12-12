@@ -14,6 +14,13 @@ export interface StoreAddress {
 export interface StoreProfile {
   _id: string;
   name: string;
+  description?: string;
+  logo?: string;
+  storeType?: 'general' | 'restaurant';
+  openingTime?: string | null;
+  closingTime?: string | null;
+  isOpen?: boolean;
+  isTemporarilyPaused?: boolean;
   categoryId: string | { _id: string; title: string; slug: string; allowedOptions?: string[] };
   categoryName?: string;
   address: StoreAddress;

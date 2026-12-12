@@ -101,6 +101,25 @@ export const merchantService = {
     return parsed.data.store as StoreProfile;
   },
 
+  /**
+   * تبديل جاهزية المتجر (مفتوح يستقبل الطلبيات / متوقف مؤقتاً) عبر PATCH /api/stores/me
+   */
+  async toggleStoreStatus(status: 'active' | 'inActive'): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
+    try {
+      const isTemporarilyPaused = status === 'inActive';
+      const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me', { isTemporarilyPaused });
+      if (res.success && res.data?.store) {
+        return { success: true, data: res.data.store };
+      }
+      return { success: false, message: res.message || 'تعذر تغيير حالة المتجر' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'خطأ أثناء الاتصال بالخادم',
+      };
+    }
+  },
+
   async getDashboardOverview(): Promise<MerchantDashboardOverview> {
     const raw = await getOrThrow<unknown>('/api/stores/me/dashboard');
     const parsed = MerchantDashboardResponseSchema.safeParse(raw);
@@ -129,6 +148,30 @@ export const merchantService = {
     return Array.isArray(parsed.data.orders)
       ? parsed.data.orders
       : parsed.data.orders.orders;
+  },
+
+  /**
+   * تحديث بيانات المتجر وساعات عمل المطعم (PATCH /api/stores/me)
+   */
+  async updateStoreProfile(payload: {
+    name?: string;
+    description?: string;
+    openingTime?: string;
+    closingTime?: string;
+    isTemporarilyPaused?: boolean;
+  }): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
+    try {
+      const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me', payload);
+      if (res.success && res.data?.store) {
+        return { success: true, data: res.data.store };
+      }
+      return { success: false, message: res.message || 'تعذر تحديث بيانات المتجر' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'خطأ أثناء الاتصال بالخادم',
+      };
+    }
   },
 
   /**

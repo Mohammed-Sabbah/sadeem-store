@@ -6,8 +6,9 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 
 1. Validate active destination Region; load every submitted Variant, Product and active Category; require active/approved/not-deleted Product and Variant and sufficient stock. Prices and item snapshots come from server data.
 2. Group items by Store and require each Store and seller active/approved/not deleted. Calculate the backend fee.
-3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.
+3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Final collection prefers an active Hub in the customer region; if none exists, the checkout service falls back to the nearest active Hub on the regional route. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.
 4. Create OrderGroup and wallet purchase, create child Orders and pending Store earnings, decrement variant stock, and consume cart revision within a MongoDB transaction. Jawwal Pay fails with 501.
+5. For each child Order, create a `STORE_NEW_ORDER` notification addressed to that Store's active seller owner in the same checkout transaction. The notification key is `STORE_NEW_ORDER:<Order ID>`, so rollback or retry cannot leave a partial notification set.
 
 ```mermaid
 stateDiagram-v2
@@ -28,7 +29,8 @@ Order statuses are persisted lowercase. Each delivery plan leg separately uses `
 
 - Admin `POST /api/delivery` accepts Order IDs; service chooses exactly one READY leg per Order and rejects incompatible legs or duplicate active tasks. For local delivery, task must cover every active Order in each included OrderGroup. External final delivery must also include every active Order.
 - Admin `PATCH /:id/assign` requires an active driver. Assigned driver starts via `PATCH /:id/start`; start advances the leg and Order state.
-- Local delivery requires pickup confirmation before completion. Collection and hub-transfer completion require a task code. Final delivery uses an OrderGroup-specific code. Verification secrets are hidden at rest/read and are not serialized to driver task responses.
+- A real assignment or reassignment to a different driver creates a `DELIVERY_TASK_ASSIGNED` notification in the same delivery MongoDB transaction. Repeating the same driver assignment creates no notification. Each assignment event receives a unique `assignmentEventId`, and the notification `eventKey` is `DELIVERY_TASK_ASSIGNED:<assignmentEventId>`.
+- Local delivery requires pickup confirmation before completion. Collection and hub-transfer completion require a task code. Final delivery uses an OrderGroup-specific code. Verification secrets are hidden at rest/read and are not serialized to driver task responses; driver task read responses (`getDeliveryTasks` / `getDeliveryTask`) are enriched via `enrichDriverTasks` with `orderNumber`, `orderGroupId`, `orderItems`, customer contact, and store/hub details.
 - Successful item completion marks leg complete, updates Order (and then OrderGroup) status, makes next leg ready, and records the item's driver earning. For external plans, final legs stay gated until all active Orders have reached the same final collection Hub (`WAIT_ALL`).
 - Failed outcomes return the leg to READY and reset the relevant Order status; task becomes failed when no items remain pending and at least one failed. Admin retry creates another task for failed Orders.
 - Admin cancellation is allowed only before task items have terminal outcomes; started task legs/statuses are reset.
@@ -41,6 +43,8 @@ Server fee is computed by region from distance to the farthest Store plus a fee 
 ## Cancellation/refund effects
 
 Item/group cancellation may change OrderGroup subtotal, delivery fee, total and status; restore item stock; alter pending or processed Store earnings; refund the customer wallet; cancel or update associated task items; and recalculate driver earning allocations. Keep these operations in their existing transaction scope.
+
+After item cancellation, delivery fees are recalculated only for remaining active Store orders. Checkout store points and persisted populated Store addresses are both accepted, so a restaurant or general Store's address format does not change cancellation behavior.
 
 ## Nonexistent workflows / unknowns
 

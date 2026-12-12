@@ -3,6 +3,7 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 import type { LocationSelectPayload } from './StoreMapPickerInner';
+import type { LocationRegion } from '@/shared/lib/geolocation';
 
 export type { LocationSelectPayload };
 
@@ -11,6 +12,7 @@ export interface StoreMapPickerProps {
   initialLng?: number;
   onLocationSelect: (payload: LocationSelectPayload | null) => void;
   allowedHubIds?: string[];
+  regions?: LocationRegion[];
   error?: string;
 }
 

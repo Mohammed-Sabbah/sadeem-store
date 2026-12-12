@@ -94,7 +94,7 @@ async function getPublicProducts(req, res, next) {
                 })
                 .populate({
                     path: 'storeId',
-                    select: 'name logo storeType address status approveStatus isDeleted',
+                    select: 'name logo storeType openingTime closingTime address status approveStatus isDeleted',
                     match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
                 })
                 .sort({ createdAt: -1, _id: -1 })
@@ -136,7 +136,7 @@ async function getPublicProduct(req, res, next) {
             })
             .populate({
                 path: 'storeId',
-                select: 'name logo storeType address status approveStatus isDeleted ownerId',
+                select: 'name logo storeType openingTime closingTime address status approveStatus isDeleted ownerId',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             });
 
@@ -236,7 +236,8 @@ async function createProduct(req, res, next) {
                 submittedVariants,
                 category,
                 hasCustomizedVariants,
-                images[0]
+                images[0],
+                { storeType: req.store.storeType }
             );
             if (err) return error(res, err.code, err.msg);
 

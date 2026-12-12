@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
+import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
@@ -21,14 +22,18 @@ export function CartQuickDrawer() {
     items,
     totalItems,
     subtotal,
-    deliveryFee,
-    grandTotal,
     isQuickCartOpen,
     closeQuickCart,
     updateQuantity,
     removeFromCart,
     status,
   } = useCart();
+  const {
+    selectedAddress,
+    deliveryFee,
+    isCalculatingFee,
+    openAddressModal,
+  } = useDeliveryAddress();
   const { isAuthenticated } = useAuth();
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -80,6 +85,27 @@ export function CartQuickDrawer() {
         items.length > 0 ? (
           <div className="space-y-3">
             <div className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--brand-border)]/70">
+                <div className="min-w-0 truncate text-[11px] text-[var(--brand-muted)]">
+                  {selectedAddress ? (
+                    <span>
+                      التوصيل إلى:{' '}
+                      <strong className="text-[var(--brand-dark)]">
+                        {selectedAddress.city} — {selectedAddress.details}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span className="text-amber-700 font-bold">لم يتم تحديد عنوان توصيل بعد</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
+                  className="text-[11px] font-bold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer shrink-0"
+                >
+                  {selectedAddress ? 'تغيير' : 'تحديد عنوان'}
+                </button>
+              </div>
               <div className="flex items-center justify-between text-[var(--brand-muted)]">
                 <span>المجموع الفرعي</span>
                 <strong className="font-bold text-[var(--brand-dark)] tabular-nums">
@@ -88,14 +114,38 @@ export function CartQuickDrawer() {
               </div>
               <div className="flex items-center justify-between text-[var(--brand-muted)]">
                 <span>أجرة التوصيل</span>
-                <strong className="font-bold text-[var(--brand-dark)] tabular-nums">
-                  {deliveryFee.toLocaleString('en-US')} ₪
-                </strong>
+                {!selectedAddress ? (
+                  <button
+                    type="button"
+                    onClick={() => openAddressModal('add')}
+                    className="font-bold text-amber-700 text-[11px] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                  >
+                    لازم تحدد عنواناً أولاً
+                  </button>
+                ) : !isAuthenticated ? (
+                  <strong className="font-bold text-[var(--brand-muted)] text-[11px]">
+                    تُحسب بعد تسجيل الدخول
+                  </strong>
+                ) : isCalculatingFee ? (
+                  <strong className="font-bold text-[var(--brand-muted)] text-[11px]">
+                    جارٍ الحساب...
+                  </strong>
+                ) : deliveryFee !== null ? (
+                  <strong className="font-bold text-[var(--brand-dark)] tabular-nums">
+                    {deliveryFee.toLocaleString('en-US')} ₪
+                  </strong>
+                ) : (
+                  <strong className="font-bold text-[var(--brand-muted)] text-[11px]">
+                    يُحدّد عند الدفع
+                  </strong>
+                )}
               </div>
               <div className="pt-1.5 border-t border-[var(--brand-border)] flex items-center justify-between text-sm">
-                <strong className="font-extrabold text-[var(--brand-dark)]">الإجمالي</strong>
+                <strong className="font-extrabold text-[var(--brand-dark)]">
+                  {deliveryFee !== null ? 'الإجمالي' : 'مجموع المنتجات'}
+                </strong>
                 <strong className="text-base font-black text-[var(--brand-primary-hover)] tabular-nums">
-                  {grandTotal.toLocaleString('en-US')} ₪
+                  {(subtotal + (deliveryFee ?? 0)).toLocaleString('en-US')} ₪
                 </strong>
               </div>
             </div>

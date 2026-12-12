@@ -6,6 +6,7 @@ const {
     DELIVERY_LEG_TYPE,
     DELIVERY_LOCATION_KIND,
     DELIVERY_MODE,
+    ORDER_STATUS
 } = require("../constants/enums");
 const error = require("../utils/error");
 
@@ -102,6 +103,14 @@ function validateLegTypeAndLocations(type, origin, destination, routeRegionIds) 
     }
 
     switch (type) {
+        case DELIVERY_LEG_TYPE.RESTAURANT_DIRECT:
+            if (
+                origin.kind !== DELIVERY_LOCATION_KIND.STORE ||
+                destination.kind !== DELIVERY_LOCATION_KIND.CUSTOMER
+            ) {
+                throw error("Order delivery plan contains an invalid restaurant direct leg", 409);
+            }
+            break;
         case DELIVERY_LEG_TYPE.LOCAL_DELIVERY:
             if (
                 origin.kind !== DELIVERY_LOCATION_KIND.STORE ||
@@ -188,6 +197,30 @@ function assertOrderDeliveryPlan(order) {
             leg.destination.regionId !== plan.destinationRegionId
         ) {
             throw error("Local Order delivery plan snapshot is invalid", 409);
+        }
+        validateLegTypeAndLocations(
+            leg.type,
+            leg.origin,
+            leg.destination,
+            routeRegionIds
+        );
+        return;
+    } else if (plan.mode === DELIVERY_MODE.RESTAURANT_DIRECT) {
+        const [leg] = legs;
+        if (
+            legs.length !== 1 ||
+            routeRegionIds.length < 1 ||
+            routeRegionIds.length > 2 ||
+            leg.origin?.regionId !== routeRegionIds[0] ||
+            routeRegionIds[routeRegionIds.length - 1] !== leg.destination?.regionId ||
+            !order.storeId ||
+            leg.type !== DELIVERY_LEG_TYPE.RESTAURANT_DIRECT ||
+            leg.origin?.kind !== DELIVERY_LOCATION_KIND.STORE ||
+            leg.origin.storeId?.toString() !== order.storeId.toString() ||
+            leg.destination?.kind !== DELIVERY_LOCATION_KIND.CUSTOMER ||
+            leg.destination.regionId !== plan.destinationRegionId
+        ) {
+            throw error("Restaurant direct delivery plan snapshot is invalid", 409);
         }
         validateLegTypeAndLocations(
             leg.type,
@@ -343,11 +376,13 @@ function assertCompatibleLegs(legs) {
     const isStorePickup = [
         DELIVERY_LEG_TYPE.COLLECTING,
         DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+        DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
     ].includes(first.type);
     const isFinalDelivery =
         first.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY;
     const isLocalDelivery =
-        first.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY;
+        first.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY ||
+        first.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT;
     const hasCompatibleStorePickups = isStorePickup
         ? legs.every((leg) =>
             leg.origin.kind === DELIVERY_LOCATION_KIND.STORE &&

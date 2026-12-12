@@ -181,6 +181,9 @@ export function useVerifyPhone() {
         if (verifiedUser) {
           setSessionUser(verifiedUser);
         }
+        try {
+          window.sessionStorage.setItem('sadeem_prompt_address_once', '1');
+        } catch {}
         router.replace(resolvePostAuthDestination(verifiedUser?.role, redirectUrl));
         return true;
       } catch {

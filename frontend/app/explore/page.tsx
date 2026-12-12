@@ -28,6 +28,8 @@ import {
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
 import { useStoreTaxonomy } from '@/features/store/hooks/useStoreTaxonomy';
+import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import { UtensilsCrossed } from 'lucide-react';
 
 
 type ProductSortOption = 'featured' | 'newest' | 'low' | 'high' | 'discount';
@@ -60,9 +62,13 @@ function ExploreContent() {
   const urlTab = searchParams.get('tab') === 'stores' ? 'stores' : 'products';
   const urlQuery = searchParams.get('q') || '';
   const urlCategory = searchParams.get('category');
+  const rawType = searchParams.get('type');
+  const urlStoreType: 'all' | 'general' | 'restaurant' =
+    rawType === 'restaurant' || rawType === 'general' ? rawType : 'all';
 
   const [prevParamsKey, setPrevParamsKey] = useState(paramsKey);
   const [activeTab, setActiveTab] = useState<'products' | 'stores'>(urlTab);
+  const [storeTypeFilter, setStoreTypeFilter] = useState<'all' | 'general' | 'restaurant'>(urlStoreType);
   const [searchQuery, setSearchQuery] = useState<string>(urlQuery);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(urlCategory);
   const [selectedCity, setSelectedCity] = useState<string>('الكل');
@@ -75,6 +81,7 @@ function ExploreContent() {
   if (paramsKey !== prevParamsKey) {
     setPrevParamsKey(paramsKey);
     setActiveTab(urlTab);
+    setStoreTypeFilter(urlStoreType);
     setSearchQuery(urlQuery);
     setSelectedCategory(urlCategory);
   }
@@ -132,6 +139,9 @@ function ExploreContent() {
   const filteredStores = useMemo(() => {
     return stores
       .filter((store) => {
+        const matchesType =
+          storeTypeFilter === 'all' ||
+          (store.storeType || 'general') === storeTypeFilter;
         const matchesCity =
           selectedCity === 'الكل' || (store.city || '').includes(selectedCity);
         const matchesSearch =
@@ -142,7 +152,7 @@ function ExploreContent() {
           (store.categories || []).some((cat) =>
             cat.title.toLowerCase().includes(qLower)
           );
-        return matchesCity && matchesSearch;
+        return matchesType && matchesCity && matchesSearch;
       })
       .sort((a, b) => {
         if (storeSort === 'products') {
@@ -158,11 +168,14 @@ function ExploreContent() {
         const scoreB = (b.ordersCount || 0) * 2 + (b.productsCount || 0);
         return scoreB - scoreA;
       });
-  }, [stores, selectedCity, qLower, storeSort]);
+  }, [stores, storeTypeFilter, selectedCity, qLower, storeSort]);
 
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
+        const matchesType =
+          storeTypeFilter === 'all' ||
+          (p.vendor?.storeType || 'general') === storeTypeFilter;
         const matchesCategory =
           !selectedCategory ||
           p.categoryId === selectedCategory ||
@@ -179,6 +192,7 @@ function ExploreContent() {
         const matchesDeals = !onlyDeals || getDiscountPercent(p) > 0;
         const matchesStock = !onlyInStock || (p.inStock && p.stock > 0);
         return (
+          matchesType &&
           matchesCategory &&
           matchesCity &&
           matchesSearch &&
@@ -204,6 +218,7 @@ function ExploreContent() {
       });
   }, [
     products,
+    storeTypeFilter,
     selectedCategory,
     selectedCity,
     qLower,
@@ -213,20 +228,23 @@ function ExploreContent() {
   ]);
 
   const activeAdvancedCount = useMemo(() => {
+    const typeCount = storeTypeFilter !== 'all' ? 1 : 0;
     if (activeTab === 'stores') {
-      return (selectedCity !== 'الكل' ? 1 : 0) + (storeSort !== 'featured' ? 1 : 0);
+      return typeCount + (selectedCity !== 'الكل' ? 1 : 0) + (storeSort !== 'featured' ? 1 : 0);
     }
     return (
+      typeCount +
       (selectedCity !== 'الكل' ? 1 : 0) +
       (productSort !== 'featured' ? 1 : 0) +
       (onlyDeals ? 1 : 0) +
       (onlyInStock ? 1 : 0)
     );
-  }, [activeTab, selectedCity, productSort, storeSort, onlyDeals, onlyInStock]);
+  }, [activeTab, storeTypeFilter, selectedCity, productSort, storeSort, onlyDeals, onlyInStock]);
 
   const hasAnyActiveFilter =
     Boolean(qLower) ||
     Boolean(selectedCategory) ||
+    storeTypeFilter !== 'all' ||
     selectedCity !== 'الكل' ||
     onlyDeals ||
     onlyInStock ||
@@ -235,12 +253,13 @@ function ExploreContent() {
   const clearAllFilters = () => {
     setSearchQuery('');
     setSelectedCategory(null);
+    setStoreTypeFilter('all');
     setSelectedCity('الكل');
     setProductSort('featured');
     setStoreSort('featured');
     setOnlyDeals(false);
     setOnlyInStock(false);
-    if (urlQuery || urlCategory) {
+    if (urlQuery || urlCategory || rawType) {
       router.replace(activeTab === 'stores' ? '/explore?tab=stores' : '/explore');
     }
   };
@@ -353,6 +372,33 @@ function ExploreContent() {
 
           {/* Single Clean Quick Filter Strip */}
           <div className="mt-3.5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <button
+              type="button"
+              onClick={() =>
+                setStoreTypeFilter(storeTypeFilter === 'restaurant' ? 'all' : 'restaurant')
+              }
+              className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                storeTypeFilter === 'restaurant'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:border-amber-400'
+              }`}
+            >
+              <UtensilsCrossed size={13} aria-hidden="true" />
+              <span>المطاعم والوجبات</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setStoreTypeFilter(storeTypeFilter === 'general' ? 'all' : 'general')
+              }
+              className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+                storeTypeFilter === 'general'
+                  ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
+                  : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+              }`}
+            >
+              المتاجر العامة
+            </button>
             {activeTab === 'products' ? (
               <>
                 <button
@@ -601,8 +647,16 @@ function ExploreContent() {
 
                   <p className="text-[12.5px] text-[var(--brand-muted)] mt-1.5 mb-3 line-clamp-2 leading-[1.6]">
                     {store.description ||
-                      'متجر محلي مشارك في منصة سَدِيم.'}
+                      (store.storeType === 'restaurant'
+                        ? 'مطعم مشارك في منصة سَدِيم بتوصيل مباشر.'
+                        : 'متجر محلي مشارك في منصة سَدِيم.')}
                   </p>
+
+                  {store.storeType === 'restaurant' && (
+                    <div className="mb-2.5">
+                      <RestaurantStatusBadge store={store} size="sm" />
+                    </div>
+                  )}
 
                   {/* Real Category Pills from Backend */}
                   {store.categories && store.categories.length > 0 && (

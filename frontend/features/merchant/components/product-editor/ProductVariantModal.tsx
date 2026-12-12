@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { Autocomplete, Button as AriaButton, Input, Label, ListBox, ListBoxItem, Popover, SearchField, Select, SelectValue, useFilter } from 'react-aria-components';
 import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
@@ -28,6 +29,112 @@ interface ProductVariantModalProps {
   ) => boolean;
 }
 
+/**
+ * Single-value attribute picker using the same React Aria pattern as the main
+ * option picker: searchable popover and a custom-value field
+ * inside the popover (no separate custom-input mode step).
+ */
+function AttributeSingleSelect({ id, name, index, values, value, isNumberType, onChange, validateValue }: {
+  id: string;
+  name: string;
+  index: number;
+  values: string[];
+  value: string;
+  isNumberType: boolean;
+  onChange: (value: string) => void;
+  validateValue: (raw: string) => string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [custom, setCustom] = useState('');
+  const { contains } = useFilter({ sensitivity: 'base' });
+  const customError = custom.trim() ? validateValue(custom) : null;
+  const duplicate = values.find((item) => item.trim().toLowerCase() === custom.trim().toLowerCase());
+  const canAdd = custom.trim().length > 0 && !customError;
+
+  const addCustom = () => {
+    if (customError) return;
+    if (duplicate) {
+      onChange(duplicate);
+      setCustom('');
+      setOpen(false);
+      return;
+    }
+    if (!canAdd) return;
+    const trimmed = custom.trim();
+    onChange(isNumberType ? String(Number(trimmed)) : trimmed);
+    setCustom('');
+    setOpen(false);
+  };
+
+  return (
+    <Select
+      id={id}
+      selectedKey={value || null}
+      onSelectionChange={(key) => {
+        if (key == null) return;
+        onChange(String(key));
+        setOpen(false);
+      }}
+      isOpen={open}
+      onOpenChange={(next) => { setOpen(next); if (!next) setCustom(''); }}
+      allowsEmptyCollection
+      placeholder={`اختر ${name}`}
+      className="min-w-0 space-y-1.5"
+    >
+      <Label className="flex items-center gap-1.5 text-xs font-bold text-brand-dark">
+        <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full bg-brand-primary/10 text-[10px] font-black text-brand-primary">{index + 1}</span>
+        {name}
+      </Label>
+      <AriaButton type="button" className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-brand-border/80 bg-white px-3 text-right text-xs font-bold text-brand-dark hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-brand-primary">
+        <SelectValue>
+          {({ isPlaceholder }) => (isPlaceholder || !value ? (
+            <span className="text-brand-muted">اختر {name}</span>
+          ) : (
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 break-words">{value}</span>
+            </span>
+          ))}
+        </SelectValue>
+        <ChevronDown aria-hidden="true" size={16} className={`shrink-0 text-brand-muted ${open ? 'rotate-180' : ''}`} />
+      </AriaButton>
+      <Popover placement="bottom start" className="z-50 max-h-[min(32rem,var(--available-height))] w-[var(--trigger-width)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-brand-border bg-white p-3 shadow-lg" dir="rtl">
+        <Autocomplete filter={contains}>
+          <SearchField aria-label={`بحث في ${name}`} className="block" onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}>
+            <Input autoFocus placeholder={`بحث في ${name}`} className="h-11 w-full rounded-lg border border-brand-border bg-white px-3 text-sm text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary" />
+          </SearchField>
+          <ListBox aria-label={`قيم ${name}`} items={values.map((item) => ({ id: item, name: item }))} renderEmptyState={() => <span className="block px-2 py-3 text-xs text-brand-muted">لا توجد قيم مطابقة.</span>} className="my-2 max-h-44 overflow-y-auto outline-none">
+            {(item) => <ListBoxItem id={item.id} textValue={item.name} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-brand-dark outline-none data-[focused]:bg-brand-surface data-[selected]:font-bold">
+              {({ isSelected }) => <><span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${isSelected ? 'border-brand-primary bg-brand-primary' : 'border-brand-border bg-white'}`}>{isSelected && <span className="size-2 rounded-full bg-white" />}</span><span className="min-w-0 break-words">{item.name}</span></>}
+            </ListBoxItem>}
+          </ListBox>
+        </Autocomplete>
+
+        <div className="mt-1 space-y-1.5 border-t border-brand-border/60 pt-3">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              inputMode={isNumberType ? 'decimal' : 'text'}
+              maxLength={isNumberType ? undefined : 80}
+              value={custom}
+              aria-label={`قيمة ${name} مخصصة`}
+              placeholder={`قيمة ${name} مخصصة`}
+              onChange={(event) => setCustom(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }}
+              className="h-11 min-w-0 flex-1 rounded-lg border border-brand-border bg-white px-3 text-sm text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary"
+            />
+            <Button type="button" size="sm" variant="outline" className="min-h-11" disabled={!canAdd} onClick={addCustom}>إضافة</Button>
+          </div>
+          {customError
+            ? <p className="text-xs text-red-600">{customError}</p>
+            : duplicate && custom.trim().length > 0
+              ? <p className="text-xs text-brand-muted">«{custom.trim()}» موجودة في القائمة أعلاه وستُختار.</p>
+              : <p className="text-xs text-brand-muted">القيم المقترحة من القسم، ويمكنك كتابة قيمة أخرى.</p>}
+        </div>
+      </Popover>
+    </Select>
+  );
+}
+
 export function ProductVariantModal({
   isOpen,
   onClose,
@@ -48,7 +155,6 @@ export function ProductVariantModal({
   const [compareAtPrice, setCompareAtPrice] = useState<number | ''>(defaultCompareAtPrice);
   const [stock, setStock] = useState<number | ''>(defaultStock);
   const [image, setImage] = useState<string | undefined>(undefined);
-  const [customInputMode, setCustomInputMode] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -60,6 +166,10 @@ export function ProductVariantModal({
     focusable()[0]?.focus();
     const trapFocus = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
+      // React Aria popovers render in a portal outside the dialog element;
+      // while focus is inside one, let the overlay handle Tab instead of hijacking it.
+      const active = document.activeElement;
+      if (active instanceof Element && (active.closest('[data-overlay-container]') || active.closest('[data-rac]') || active.closest('[role="listbox"]'))) return;
       const elements = focusable();
       if (!elements.length) return;
       const first = elements[0];
@@ -156,82 +266,30 @@ export function ProductVariantModal({
           <div className="space-y-3">
             {requiredKeys.map((key, keyIndex) => {
               const catDef = categoryAttributes.find((a) => getAttributeKey(a) === key);
+              const currentVal = attributes[key] || '';
               const allKnownValues = Array.from(
                 new Set([
                   ...(catDef?.values || []),
                   ...(selectedAttributeValues[key] || []),
                   ...existingRows.map((r) => r.attributes[key]).filter(Boolean),
+                  currentVal,
                 ].map((v) => v.trim()))
               ).filter(Boolean);
 
-              const currentVal = attributes[key] || '';
-              const isCustom = customInputMode[key] || false;
               const isNumberType = normalizeAttributeType(catDef?.type) === 'number';
 
               return (
                 <div key={key} className="space-y-1.5">
-                  <label htmlFor={`${formId}-${key}`} className="text-xs font-bold text-brand-dark flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-brand-primary/10 text-brand-primary text-[10px] font-black flex items-center justify-center">
-                        {keyIndex + 1}
-                      </span>
-                      <span>{getAttributeDisplayName(key)}</span>
-                    </span>
-                  </label>
-
-                  {/* Dropdown */}
-                  <div className="relative">
-                    <select
-                      id={`${formId}-${key}`}
-                      value={isCustom ? '__CUSTOM__' : currentVal}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '__CUSTOM__') {
-                          setCustomInputMode((prev) => ({ ...prev, [key]: true }));
-                          setAttributes((prev) => ({ ...prev, [key]: '' }));
-                        } else {
-                          setCustomInputMode((prev) => ({ ...prev, [key]: false }));
-                          setAttributes((prev) => ({ ...prev, [key]: val }));
-                        }
-                      }}
-                      className="w-full min-h-11 px-3 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary cursor-pointer appearance-none"
-                    >
-                      <option value="">-- اختر {getAttributeDisplayName(key)} --</option>
-                      {allKnownValues.map((val) => (
-                        <option key={val} value={val}>
-                          {val}
-                        </option>
-                      ))}
-                      <option value="__CUSTOM__">كتابة قيمة مخصصة أخرى...</option>
-                    </select>
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-brand-muted text-xs">
-                      <ChevronDown aria-hidden="true" size={16} />
-                    </div>
-                  </div>
-
-                  {/* Custom Input */}
-                  {isCustom && (
-                    <div className="pt-1 animate-in fade-in">
-                      <input
-                        type={isNumberType ? 'number' : 'text'}
-                        maxLength={isNumberType ? undefined : 80}
-                        aria-label={`قيمة مخصصة لـ ${getAttributeDisplayName(key)}`}
-                        placeholder={
-                          isNumberType
-                            ? `أدخل رقماً لـ ${getAttributeDisplayName(key)}...`
-                            : `اكتب قيمة جديدة لـ ${getAttributeDisplayName(key)}...`
-                        }
-                        value={currentVal}
-                        onChange={(e) =>
-                          setAttributes((prev) => ({ ...prev, [key]: e.target.value }))
-                        }
-                        className="w-full min-h-11 px-3 text-xs font-medium rounded-xl border border-brand-border/80 bg-brand-canvas/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary"
-                      />
-                      {currentVal.trim() && getAttributeValueError(key, currentVal) && (
-                        <p className="pt-1 text-xs text-red-600">{getAttributeValueError(key, currentVal)}</p>
-                      )}
-                    </div>
-                  )}
+                  <AttributeSingleSelect
+                    id={`${formId}-${key}`}
+                    name={getAttributeDisplayName(catDef ?? key)}
+                    index={keyIndex}
+                    values={allKnownValues}
+                    value={currentVal}
+                    isNumberType={isNumberType}
+                    onChange={(val) => setAttributes((prev) => ({ ...prev, [key]: val }))}
+                    validateValue={(raw) => getAttributeValueError(key, raw)}
+                  />
                 </div>
               );
             })}

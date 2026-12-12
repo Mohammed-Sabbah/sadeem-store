@@ -4,9 +4,8 @@ import { useMemo, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { Autocomplete, Button as AriaButton, Input, Label, ListBox, ListBoxItem, Popover, SearchField, Select, SelectValue, useFilter } from 'react-aria-components';
 import { Button } from '@/components/ui/button';
-import { getAttributeDisplayName, getAttributeKey, isColorAttribute, normalizeAttributeType } from '@/shared/lib/attributeUtils';
+import { getAttributeDisplayName, getAttributeKey, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
-import { COLOR_SWATCHES } from '../../types/product-studio.types';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import type { useVariantMatrix } from '../../hooks/useVariantMatrix';
 
@@ -46,19 +45,6 @@ function validateCustomValue(raw: string, type?: string) {
   return { value: trimmed, error: null };
 }
 
-function ColorDot({ attributeKey, value, size = 'size-3' }: { attributeKey: string; value: string; size?: string }) {
-  if (!isColorAttribute(attributeKey)) return null;
-  const swatch = COLOR_SWATCHES[value];
-  if (!swatch) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className={`${size} shrink-0 rounded-full shadow-2xs`}
-      style={{ backgroundColor: swatch.hex, border: swatch.border ? '1px solid #D1D5DB' : 'none' }}
-    />
-  );
-}
-
 function AttributePicker({ attribute, selected, onChange }: {
   attribute: CategoryVariantAttribute;
   selected: string[];
@@ -67,7 +53,6 @@ function AttributePicker({ attribute, selected, onChange }: {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
   const { contains } = useFilter({ sensitivity: 'base' });
-  const key = getAttributeKey(attribute);
   const name = getAttributeDisplayName(attribute);
   const values = Array.from(new Set([...(attribute.values || []), ...selected]));
   const attributeType = normalizeAttributeType(attribute.type);
@@ -109,7 +94,7 @@ function AttributePicker({ attribute, selected, onChange }: {
             </SearchField>
             <ListBox aria-label={`قيم ${name}`} items={values.map((value) => ({ id: value, name: value }))} renderEmptyState={() => <span className="block px-2 py-3 text-xs text-brand-muted">لا توجد قيم مطابقة.</span>} className="my-2 max-h-44 overflow-y-auto outline-none">
               {(item) => <ListBoxItem id={item.id} textValue={item.name} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-brand-dark outline-none data-[focused]:bg-brand-surface data-[selected]:font-bold">
-                {({ isSelected }) => <><span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white'}`}>{isSelected && <Check size={14} />}</span><ColorDot attributeKey={key} value={item.name} /><span className="min-w-0 break-words">{item.name}</span></>}
+                {({ isSelected }) => <><span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white'}`}>{isSelected && <Check size={14} />}</span><span className="min-w-0 break-words">{item.name}</span></>}
               </ListBoxItem>}
             </ListBox>
           </Autocomplete>
@@ -146,7 +131,6 @@ function AttributePicker({ attribute, selected, onChange }: {
         <ul className="flex flex-wrap items-center gap-1.5" aria-label={`القيم المختارة لـ ${name}`}>
           {selected.map((value) => (
             <li key={value} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary-soft px-2 py-1 text-xs font-bold text-brand-dark">
-              <ColorDot attributeKey={key} value={value} />
               <span className="min-w-0 break-words">{value}</span>
               <button
                 type="button"

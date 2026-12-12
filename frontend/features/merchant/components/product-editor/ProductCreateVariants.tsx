@@ -35,12 +35,11 @@ export function ProductCreateVariants({
   const [bulkCompare, setBulkCompare] = useState('');
   const [attempted, setAttempted] = useState(false);
   const toast = useToast();
-  const hasPersistedRows = mode === 'edit' && rows.some((row) => row.dbId);
   const names = Object.fromEntries(attributes.map((attribute) => [getAttributeKey(attribute), getAttributeDisplayName(attribute)]));
-  const result = prepareBulk(rows, bulkPrice, hasPersistedRows ? '' : bulkStock, hasPersistedRows ? '' : bulkCompare);
+  const result = prepareBulk(rows, bulkPrice, bulkStock, bulkCompare);
   const applyBulk = () => {
     setAttempted(true);
-    const next = prepareBulk(rows, bulkPrice, hasPersistedRows ? '' : bulkStock, hasPersistedRows ? '' : bulkCompare);
+    const next = prepareBulk(rows, bulkPrice, bulkStock, bulkCompare);
     if (next.error) return;
     setRows(next.rows);
     setBulkPrice('');
@@ -82,12 +81,11 @@ export function ProductCreateVariants({
           <p className="mt-1 text-xs leading-relaxed text-brand-muted">اترك الحقول فارغة للإبقاء على قيمها الحالية.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">السعر (₪)</span><input className={inputClass} type="number" min="0.01" step="0.01" value={bulkPrice} onChange={(event) => setBulkPrice(event.target.value)} /></label>
-            {!hasPersistedRows && <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">الكمية</span><input className={inputClass} type="number" min="0" step="1" value={bulkStock} onChange={(event) => setBulkStock(event.target.value)} /></label>}
-            {!hasPersistedRows && <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">السعر قبل الخصم (اختياري)</span><input className={inputClass} type="number" min="0.01" step="0.01" value={bulkCompare} onChange={(event) => setBulkCompare(event.target.value)} /></label>}
+            <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">الكمية</span><input className={inputClass} type="number" min="0" step="1" value={bulkStock} onChange={(event) => setBulkStock(event.target.value)} /></label>
+            <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">السعر قبل الخصم (اختياري)</span><input className={inputClass} type="number" min="0.01" step="0.01" value={bulkCompare} onChange={(event) => setBulkCompare(event.target.value)} /></label>
           </div>
-          {hasPersistedRows && <p className="mt-2 text-xs text-brand-muted">تعديل الكمية والسعر قبل الخصم متاح للتوليفات الجديدة فقط من تفاصيلها.</p>}
           {attempted && result.error && <p role="alert" className="mt-3 text-xs font-bold text-brand-rose">{'row' in result ? `${result.error === 'missingPrice' ? 'أدخل السعر أولاً أو مع السعر قبل الخصم في' : 'يجب أن يكون السعر قبل الخصم أعلى من السعر في'} ${Object.entries(result.row.attributes).map(([key, value]) => `${names[key] || key}: ${value}`).join('، ') || 'التوليفة'}.` : result.error === 'money' ? 'أدخل سعراً أكبر من صفر وبحد أقصى منزلتين عشريتين.' : 'أدخل كمية صحيحة غير سالبة.'}</p>}
-          <Button className="mt-3" type="button" size="sm" disabled={!bulkPrice && (hasPersistedRows || (!bulkStock && !bulkCompare))} onClick={applyBulk}>تطبيق على التوليفات</Button>
+          <Button className="mt-3" type="button" size="sm" disabled={!bulkPrice && !bulkStock && !bulkCompare} onClick={applyBulk}>تطبيق على التوليفات</Button>
         </section>
       )}
 
@@ -150,14 +148,14 @@ export function ProductCreateVariants({
                       </label>
                       <label className="text-[11px] font-bold text-brand-dark">
                         <span className="block pb-1">الكمية</span>
-                        <input className={inputClass} type="number" inputMode="numeric" min="0" step="1" value={row.stock} readOnly={mode === 'edit' && Boolean(row.dbId)} onChange={(e) => onUpdate(index, { stock: e.target.value === '' ? '' : parseInt(e.target.value, 10) })} />
+                        <input className={inputClass} type="number" inputMode="numeric" min="0" step="1" value={row.stock} onChange={(e) => onUpdate(index, { stock: e.target.value === '' ? '' : parseInt(e.target.value, 10) })} />
                       </label>
                       <label className="col-span-2 text-[11px] font-bold text-brand-dark sm:col-span-1">
                         <span className="block pb-1">السعر قبل الخصم (اختياري)</span>
-                        <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.compareAtPrice ?? ''} readOnly={mode === 'edit' && Boolean(row.dbId)} onChange={(e) => onUpdate(index, { compareAtPrice: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
+                        <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.compareAtPrice ?? ''} onChange={(e) => onUpdate(index, { compareAtPrice: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
                       </label>
                     </div>
-                    {mode === 'edit' && <p className="mt-2 text-xs leading-6 text-brand-muted">{row.dbId ? 'تعديل الكمية والسعر قبل الخصم والصورة للتوليفة المحفوظة غير متاح حالياً.' : 'تستخدم التوليفة الجديدة صورة غلاف المنتج، وتُضاف مفعّلة.'}</p>}
+                    {mode === 'edit' && <p className="mt-2 text-xs leading-6 text-brand-muted">{row.dbId ? 'تعديل صورة التوليفة المحفوظة غير متاح حالياً.' : 'تستخدم التوليفة الجديدة صورة غلاف المنتج، وتُضاف مفعّلة.'}</p>}
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                       {mode === 'edit' && row.dbId && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={() => onToggleStatus?.(index)}>{row.status === 'inActive' || row.isEnabled === false ? 'تفعيل التوليفة' : 'إيقاف التوليفة'}</Button>}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

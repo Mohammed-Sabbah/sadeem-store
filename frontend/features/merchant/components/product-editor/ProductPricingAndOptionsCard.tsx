@@ -72,7 +72,7 @@ export function ProductPricingAndOptionsCard({
         basePrice={simpleRow?.price ?? basePrice} setBasePrice={simpleRow ? (value) => { setBasePrice(value); handleUpdateVariantRow(0, { price: value }); } : setBasePrice}
         baseStock={simpleRow?.stock ?? baseStock} setBaseStock={simpleRow ? (value) => handleUpdateVariantRow(0, { stock: value }) : setBaseStock}
         baseCompareAtPrice={simpleRow?.compareAtPrice ?? baseCompareAtPrice} setBaseCompareAtPrice={simpleRow ? (value) => handleUpdateVariantRow(0, { compareAtPrice: value }) : setBaseCompareAtPrice}
-        persisted={Boolean(simpleRow?.dbId)} />}
+        />}
       {simpleRow?.dbId && <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-brand-muted">{simpleRow.status === 'inActive' || simpleRow.isEnabled === false ? 'الصنف معطّل' : 'الصنف مفعّل'}</span>
         <button type="button" className="min-h-11 rounded-lg border border-brand-border px-4 text-xs font-bold text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary" onClick={() => matrix.handleToggleVariantStatus(0)}>

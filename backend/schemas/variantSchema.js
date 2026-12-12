@@ -154,8 +154,8 @@ const validateVariantPatch = [
                 throw new Error('Variant update contains unsupported fields');
             }
             if (!req.files?.length &&
-                !['price', 'stock', 'attributes', 'status', 'image'].some((field) => variant[field] !== undefined)) {
-                throw new Error('Provide price, stock, attributes, status, or an uploaded image to update');
+                !['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image'].some((field) => variant[field] !== undefined)) {
+                throw new Error('Provide price, compare-at price, stock, attributes, status, or an uploaded image to update');
             }
             if (variant.price !== undefined && (
                 !Number.isFinite(Number(variant.price)) ||

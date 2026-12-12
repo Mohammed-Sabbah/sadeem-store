@@ -35,4 +35,4 @@ The older [backend API draft](../backend/docs/API_DOCS.md) is retained for histo
 
 ## Scope and verification
 
-The repository is a two-package monorepo. The backend is CommonJS JavaScript with Express 4 and Mongoose 8; the frontend is TypeScript/React with Next.js App Router. No migrations, background worker, or scheduler were found in the checked-in source inventory. Backend test files were not present although a test script is declared; the frontend has selected `.test.mjs` files but no package-level test script. Deployment topology and production environment values are UNKNOWN.
+The repository is a two-package monorepo. The backend is CommonJS JavaScript with Express 4 and Mongoose 8. The frontend is TypeScript/React with Next.js App Router. No migrations, background worker, or scheduler were found in the checked-in source inventory. The backend runs focused tests with `npm test`. The frontend has selected test files and runs them directly with Node. Deployment topology and production environment values are UNKNOWN. See [testing and deployment](development/TESTING_DEPLOYMENT.md).

@@ -26,11 +26,14 @@ export async function saveEditedProduct(payload: SaveProductStudioPayload) {
     }
     const original = rawDbVariants.find((v) => String(v._id) === String(row.dbId))!;
     const originalImage = original.images?.[0] || original.image;
-    if (Number(row.stock) !== Number(original.stock) || Number(row.compareAtPrice || 0) !== Number(original.compareAtPrice || 0) || (row.image || undefined) !== (originalImage || undefined)) {
-      throw new Error('لا يمكن تعديل المخزون أو السعر قبل الخصم أو صورة التوليفة المحفوظة من هذه الصفحة.');
+    if ((row.image || undefined) !== (originalImage || undefined)) {
+      throw new Error('لا يمكن تعديل صورة التوليفة المحفوظة من هذه الصفحة.');
     }
     const update: (typeof updates)[number] = { variantId: String(row.dbId) };
     if (Number(row.price) !== Number(original.price)) update.price = Number(row.price);
+    if (Number(row.stock) !== Number(original.stock)) update.stock = Number(row.stock);
+    const compareAtPrice = row.compareAtPrice === '' || row.compareAtPrice == null ? null : Number(row.compareAtPrice);
+    if (compareAtPrice !== (original.compareAtPrice ?? null)) update.compareAtPrice = compareAtPrice;
     const oldStatus = original.status || (original.isActive === false ? 'inActive' : 'active');
     const status = row.status === 'inActive' ? 'inActive' : 'active';
     if (status !== oldStatus) update.status = status;
@@ -41,8 +44,12 @@ export async function saveEditedProduct(payload: SaveProductStudioPayload) {
   }
   if (!variantsRows.length && rawDbVariants.length && !deleted.includes(String(rawDbVariants[0]._id))) {
     const original = rawDbVariants[0];
-    if (Number(payload.baseStock) !== Number(original.stock) || Number(payload.baseCompareAtPrice || 0) !== Number(original.compareAtPrice || 0)) throw new Error('لا يمكن تعديل المخزون أو السعر قبل الخصم للتوليفة المحفوظة من هذه الصفحة.');
-    if (Number(payload.basePrice) !== Number(original.price)) updates.push({ variantId: String(original._id), price: Number(payload.basePrice) });
+    const update: (typeof updates)[number] = { variantId: String(original._id) };
+    if (Number(payload.basePrice) !== Number(original.price)) update.price = Number(payload.basePrice);
+    if (Number(payload.baseStock) !== Number(original.stock)) update.stock = Number(payload.baseStock);
+    const compareAtPrice = payload.baseCompareAtPrice === '' || payload.baseCompareAtPrice == null ? null : Number(payload.baseCompareAtPrice);
+    if (compareAtPrice !== (original.compareAtPrice ?? null)) update.compareAtPrice = compareAtPrice;
+    if (Object.keys(update).length > 1) updates.push(update);
   }
   const initialCategory = typeof product.categoryId === 'object' && product.categoryId ? product.categoryId._id : product.categoryId;
   const initialImages = product.images || [];

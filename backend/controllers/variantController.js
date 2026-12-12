@@ -122,6 +122,7 @@ async function updateVariants(req, res, next) {
             isDeleted: { $ne: true },
         });
         const activeById = new Map(activeVariants.map((variant) => [String(variant._id), variant]));
+        const originalStockById = new Map(activeVariants.map((variant) => [String(variant._id), variant.stock]));
         const targetVariants = updates.map((update) => activeById.get(String(getVariantId(update))));
         if (targetVariants.some((variant) => !variant)) {
             return error(res, 404, 'Variant not found');
@@ -152,7 +153,7 @@ async function updateVariants(req, res, next) {
         }
 
         const hasChanges = targetVariants.some((variant) =>
-            ['price', 'stock', 'attributes', 'status', 'image']
+            ['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image']
                 .some((field) => variant.isModified(field))
         );
         if (!hasChanges) {
@@ -172,6 +173,7 @@ async function updateVariants(req, res, next) {
                 const originalVariant = activeVariants.find((item) => String(item._id) === String(variant._id));
                 const setFields = {};
                 if (variant.isModified('price')) setFields.price = variant.price;
+                if (variant.isModified('compareAtPrice')) setFields.compareAtPrice = variant.compareAtPrice;
                 if (variant.isModified('attributes')) setFields.attributes = variant.attributes;
                 if (variant.isModified('variantKey')) setFields.variantKey = variant.variantKey;
                 if (variant.isModified('status')) setFields.status = variant.status;
@@ -186,7 +188,7 @@ async function updateVariants(req, res, next) {
                     _id: variant._id,
                     productId: product._id,
                     isDeleted: { $ne: true },
-                    ...(stockUpdate && { stock: originalVariant.stock }),
+                    ...(stockUpdate && { stock: originalStockById.get(String(variant._id)) }),
                 };
                 const updated = await Variant.findOneAndUpdate(
                     filter,

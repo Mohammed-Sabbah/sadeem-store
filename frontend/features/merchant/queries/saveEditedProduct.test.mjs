@@ -36,11 +36,25 @@ test('updates only changed supported fields and does not delete omitted variants
   assert.equal(JSON.stringify(calls[0][2]), JSON.stringify([{ variantId: 'v', price: 12 }]));
 });
 
-test('rejects unsupported persisted stock changes before writes', async () => {
-  const { saveEditedProduct, payload, calls } = setup();
-  payload.variantsRows[0].stock = 9; payload.cleanTitle = 'new';
-  await assert.rejects(saveEditedProduct(payload), /المخزون/);
-  assert.equal(calls.length, 0);
+test('sends changed stock and compare-at price, including clear, and skips unchanged', async () => {
+  const a = setup();
+  await a.saveEditedProduct(a.payload);
+  assert.equal(a.calls.length, 0);
+  a.payload.variantsRows[0].stock = 9; a.payload.variantsRows[0].compareAtPrice = 20;
+  await a.saveEditedProduct(a.payload);
+  assert.equal(JSON.stringify(a.calls[0][2]), JSON.stringify([{ variantId: 'v', stock: 9, compareAtPrice: 20 }]));
+  const b = setup(); b.payload.rawDbVariants[0].compareAtPrice = 20;
+  await b.saveEditedProduct(b.payload);
+  assert.equal(JSON.stringify(b.calls[0][2]), JSON.stringify([{ variantId: 'v', compareAtPrice: null }]));
+});
+
+test('sends simple fallback changes and rejects changed persisted image', async () => {
+  const a = setup(); a.payload.variantsRows = []; a.payload.baseStock = 8; a.payload.baseCompareAtPrice = 20;
+  await a.saveEditedProduct(a.payload);
+  assert.equal(JSON.stringify(a.calls[0][2]), JSON.stringify([{ variantId: 'v', stock: 8, compareAtPrice: 20 }]));
+  const b = setup(); b.payload.variantsRows[0].image = 'other';
+  await assert.rejects(b.saveEditedProduct(b.payload), /صورة/);
+  assert.equal(b.calls.length, 0);
 });
 
 test('reconstructs gallery order from upload response', async () => {

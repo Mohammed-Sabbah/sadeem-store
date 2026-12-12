@@ -25,7 +25,6 @@ const allowedOrigins = new Set(
   [
     process.env.WEBSITE_URL,
     process.env.CORS_ALLOWED_ORIGINS,
-    'http://192.168.1.4:3000'
   ].filter(Boolean)
     .flatMap((value) => value.split(','))
     .map((value) => value.trim().replace(/\/$/, ''))
@@ -37,6 +36,7 @@ if (allowedOrigins.size === 0) {
     throw new Error('WEBSITE_URL or CORS_ALLOWED_ORIGINS must be configured in production');
   }
   allowedOrigins.add('http://localhost:3000');
+  allowedOrigins.add('http://127.0.0.1:3000');
 }
 
 app.use(

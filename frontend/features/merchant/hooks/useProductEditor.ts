@@ -163,6 +163,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     matrixHook.setActiveOptionKeys(Array.from(collectedOptionKeys));
     matrixHook.setSelectedAttributeValues(parsedValues);
     matrixHook.setVariantsRows(initialRows);
+    matrixHook.seedAppliedOptions(Array.from(collectedOptionKeys), parsedValues);
 
     if (loadedVariants.length > 0) {
       setBasePrice(loadedVariants[0].price !== undefined ? loadedVariants[0].price : '');
@@ -190,6 +191,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
   const hasOptions = matrixHook.activeOptionKeys.length > 0;
   const hasVariantsUnderTheHood = matrixHook.variantsRows.length > 0;
+
+  const applyEditOptions = () => {
+    const { removed, restored } = matrixHook.applyEditOptions(basePrice, baseCompareAtPrice, baseStock);
+    setDeletedDbIds((previous) => Array.from(new Set([...previous.filter((id) => !restored.includes(id)), ...removed])));
+  };
 
   // Remove a variant row (track DB id for deletion in edit mode)
   const handleRemoveVariantRow = useCallback(
@@ -229,6 +235,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     }
 
     if (!product) return false;
+    if (matrixHook.hasPendingOptions) return true;
 
     // Check basic info
     const initialTitle = product.title || product.name || '';
@@ -310,6 +317,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     baseStock,
     deletedDbIds,
     matrixHook.activeOptionKeys,
+    matrixHook.hasPendingOptions,
     matrixHook.variantsRows,
     product,
     rawDbVariants,
@@ -559,6 +567,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     handleSetCoverImage: mediaHook.handleSetCoverImage,
     matrix: matrixHook,
     handleRemoveVariantRow,
+    applyEditOptions,
     handleClearAllVariantRows,
     singleVariantRequiredKeys,
     galleryPickerRowIdx,

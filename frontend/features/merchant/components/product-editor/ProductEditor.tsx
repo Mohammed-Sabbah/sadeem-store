@@ -21,9 +21,9 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
   const editor = useProductEditor({ mode, productId });
   const [createVariantMode, setCreateVariantMode] = useState(false);
   const save = (event?: React.FormEvent) => {
-    if (mode === 'create' && createVariantMode && editor.matrix.hasPendingOptions) {
+    if ((mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions) {
       event?.preventDefault();
-      editor.setErrorMessage('حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل إضافة المنتج.');
+      editor.setErrorMessage('حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل حفظ المنتج.');
       return;
     }
     if (mode === 'create' && createVariantMode && editor.categorySupportsVariants && editor.matrix.variantsRows.length === 0) {
@@ -125,6 +125,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           categorySupportsVariants={editor.categorySupportsVariants}
           categoryAttributes={editor.categoryAttributes}
           matrix={editor.matrix}
+          onApplyEditOptions={editor.applyEditOptions}
           onRemoveVariantRow={editor.handleRemoveVariantRow}
           onClearAllRows={editor.handleClearAllVariantRows}
           onOpenGalleryPicker={(idx) => editor.setGalleryPickerRowIdx(idx)}
@@ -139,7 +140,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           enabledVariantsCount={enabledVariantsCount}
           isDirty={editor.isDirty}
           isSubmitting={editor.isSubmitting}
-          hasPendingOptions={mode === 'create' && createVariantMode && editor.matrix.hasPendingOptions}
+          hasPendingOptions={(mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions}
         />
       </form>
 

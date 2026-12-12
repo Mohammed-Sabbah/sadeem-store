@@ -4,17 +4,12 @@ import { useState, useCallback } from 'react';
 import type { VariantRowState } from '../types/product-studio.types';
 import { getAttributeDisplayName } from '@/shared/lib/attributeUtils';
 import { useToast } from '@/components/ui/toast';
+import { planEditOptions, sameCombination, snapshotOptions, type OptionSnapshot } from './editOptionPlan';
 
 interface UseVariantMatrixOptions {
   initialOptionKeys?: string[];
   initialSelectedValues?: Record<string, string[]>;
   initialRows?: VariantRowState[];
-}
-
-type OptionSnapshot = { keys: string[]; values: Record<string, string[]> };
-
-function snapshotOptions(keys: string[], values: Record<string, string[]>): OptionSnapshot {
-  return { keys: [...keys], values: Object.fromEntries(keys.map((key) => [key, [...(values[key] || [])]])) };
 }
 
 function sameOptions(a: OptionSnapshot, b: OptionSnapshot) {
@@ -37,7 +32,26 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   );
   const [variantsRows, setVariantsRows] = useState<VariantRowState[]>(options.initialRows || []);
   const [appliedOptions, setAppliedOptions] = useState<OptionSnapshot | null>(null);
+  const [optionRemovedRows, setOptionRemovedRows] = useState<VariantRowState[]>([]);
   const hasPendingOptions = appliedOptions !== null && !sameOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues));
+
+  const seedAppliedOptions = useCallback((keys: string[], values: Record<string, string[]>) => {
+    setAppliedOptions(snapshotOptions(keys, values));
+  }, []);
+  const editPlan = appliedOptions ? planEditOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues), variantsRows, optionRemovedRows) : null;
+  const applyEditOptions = useCallback((price: number | '', compareAtPrice: number | '', stock: number | '') => {
+    if (!appliedOptions) return { removed: [], restored: [] };
+    const plan = planEditOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues), variantsRows, optionRemovedRows);
+    if (!plan.valid) return { removed: [], restored: [] };
+    const additions: VariantRowState[] = plan.additions.map((attributes) => ({
+      id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, source: 'generated', attributes,
+      price, compareAtPrice, stock, sku: '', status: 'active', isEnabled: true,
+    }));
+    setVariantsRows([...variantsRows.filter((row) => !plan.removals.includes(row)), ...plan.restored, ...additions]);
+    setOptionRemovedRows([...optionRemovedRows.filter((row) => !plan.restored.includes(row)), ...plan.removals]);
+    setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
+    return { removed: plan.removals.flatMap((row) => row.dbId ? [row.dbId] : []), restored: plan.restored.flatMap((row) => row.dbId ? [row.dbId] : []) };
+  }, [activeOptionKeys, appliedOptions, selectedAttributeValues, variantsRows, optionRemovedRows]);
 
   const revertOptions = useCallback(() => {
     if (!appliedOptions) return;
@@ -235,15 +249,12 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       image?: string,
       compareAtPrice: number | '' = ''
     ) => {
-      // Check if duplicate exists
-      const isDuplicate = variantsRows.some((row) =>
-        Object.entries(attributes).every(
-          ([k, v]) => String(row.attributes[k] || '').trim().toLowerCase() === String(v || '').trim().toLowerCase()
-        ) && Object.keys(row.attributes).length === Object.keys(attributes).length
-      );
-
-      if (isDuplicate) {
+      if (variantsRows.some((row) => sameCombination(row.attributes, attributes))) {
         toast.error('توليفة مكررة', 'هذه التوليفة موجودة بالفعل في الجدول.');
+        return false;
+      }
+      if (optionRemovedRows.some((row) => row.dbId && sameCombination(row.attributes, attributes))) {
+        toast.error('توليفة بانتظار الإزالة', 'أعد اختيار قيمها ثم حدّث التوليفات لاستعادة الصف المحفوظ.');
         return false;
       }
 
@@ -266,7 +277,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       toast.trust('تمت الإضافة', 'تمت إضافة التوليفة بنجاح إلى الجدول');
       return true;
     },
-    [variantsRows, toast, activeOptionKeys, selectedAttributeValues]
+    [variantsRows, optionRemovedRows, toast, activeOptionKeys, selectedAttributeValues]
   );
 
   const resetMatrix = useCallback(() => {
@@ -281,6 +292,9 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
     setActiveOptionKeys,
     selectedAttributeValues,
     hasPendingOptions,
+    seedAppliedOptions,
+    editPlan,
+    applyEditOptions,
     revertOptions,
     setSelectedAttributeValues,
     variantsRows,

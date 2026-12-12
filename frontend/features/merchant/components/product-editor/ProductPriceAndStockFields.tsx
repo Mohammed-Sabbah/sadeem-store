@@ -18,6 +18,7 @@ export function ProductPriceAndStockFields({
   baseCompareAtPrice, setBaseCompareAtPrice,
 }: Props) {
   const [showComparePrice, setShowComparePrice] = useState(false);
+  const compareInvalid = baseCompareAtPrice !== '' && basePrice !== '' && Number(baseCompareAtPrice) <= Number(basePrice);
   return (
         <div className={`grid ${mode === 'create' ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'} gap-4 animate-in fade-in`}>
           <div className="min-w-0">
@@ -31,6 +32,8 @@ export function ProductPriceAndStockFields({
               step="0.01"
               required
               value={basePrice}
+              aria-invalid={compareInvalid || undefined}
+              aria-describedby={compareInvalid ? 'product-compare-error' : undefined}
               onChange={(e) => setBasePrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
               placeholder={mode === 'edit' ? 'مثال: 45' : undefined}
               className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
@@ -75,14 +78,14 @@ export function ProductPriceAndStockFields({
               min="0.01"
               step="0.01"
               value={baseCompareAtPrice}
+              aria-invalid={compareInvalid || undefined}
+              aria-describedby={compareInvalid ? 'product-compare-error' : undefined}
               onChange={(e) => setBaseCompareAtPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
               placeholder={mode === 'edit' ? 'مثال: 60' : undefined}
               className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
             />
-            {baseCompareAtPrice !== '' &&
-              basePrice !== '' &&
-              Number(baseCompareAtPrice) <= Number(basePrice) && (
-                <p className="text-[11px] font-bold text-red-600 mt-1">
+            {compareInvalid && (
+                <p id="product-compare-error" role="alert" className="text-[11px] font-bold text-red-600 mt-1">
                   يجب أن يكون أكبر من سعر البيع
                 </p>
               )}

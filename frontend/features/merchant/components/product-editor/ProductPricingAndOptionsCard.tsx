@@ -4,6 +4,7 @@ import React from 'react';
 import { ProductPriceAndStockFields } from './ProductPriceAndStockFields';
 import { ProductCreateVariants } from './ProductCreateVariants';
 import { ProductOptionPicker } from './ProductOptionPicker';
+import { ProductStatusSwitch } from './ProductStatusSwitch';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import type { useVariantMatrix } from '../../hooks/useVariantMatrix';
@@ -23,6 +24,7 @@ interface ProductPricingAndOptionsCardProps {
   categoryAttributes: CategoryVariantAttribute[];
   matrix: ReturnType<typeof useVariantMatrix>;
   onRemoveVariantRow: (index: number) => void;
+  onApplyEditOptions: () => void;
   onClearAllRows?: () => void;
   onOpenGalleryPicker: (rowIndex: number) => void;
   onOpenAddSingleModal: () => void;
@@ -44,6 +46,7 @@ export function ProductPricingAndOptionsCard({
   categoryAttributes,
   matrix,
   onRemoveVariantRow,
+  onApplyEditOptions,
   onOpenGalleryPicker,
   onOpenAddSingleModal,
   coverImage,
@@ -73,17 +76,30 @@ export function ProductPricingAndOptionsCard({
         baseStock={simpleRow?.stock ?? baseStock} setBaseStock={simpleRow ? (value) => handleUpdateVariantRow(0, { stock: value }) : setBaseStock}
         baseCompareAtPrice={simpleRow?.compareAtPrice ?? baseCompareAtPrice} setBaseCompareAtPrice={simpleRow ? (value) => handleUpdateVariantRow(0, { compareAtPrice: value }) : setBaseCompareAtPrice}
         />}
-      {simpleRow?.dbId && <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-brand-muted">{simpleRow.status === 'inActive' || simpleRow.isEnabled === false ? 'الصنف معطّل' : 'الصنف مفعّل'}</span>
-        <button type="button" className="min-h-11 rounded-lg border border-brand-border px-4 text-xs font-bold text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary" onClick={() => matrix.handleToggleVariantStatus(0)}>
-          {simpleRow.status === 'inActive' || simpleRow.isEnabled === false ? 'تفعيل الصنف' : 'إيقاف الصنف'}
-        </button>
-        {categorySupportsVariants && <button type="button" className="min-h-11 rounded-lg border border-brand-border px-4 text-xs font-bold text-brand-dark focus-visible:outline-2 focus-visible:outline-brand-primary" onClick={onOpenAddSingleModal}>إضافة توليفة يدوياً</button>}
-      </div>}
+      {simpleRow?.dbId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-border/70 bg-brand-bg/60 px-3.5 py-2.5">
+          <ProductStatusSwitch
+            checked={simpleRow.status !== 'inActive' && simpleRow.isEnabled !== false}
+            label="حالة الصنف"
+            activeText="الصنف مفعّل"
+            inactiveText="الصنف معطّل"
+            onToggle={() => matrix.handleToggleVariantStatus(0)}
+          />
+          {categorySupportsVariants && (
+            <button
+              type="button"
+              className="min-h-11 cursor-pointer rounded-btn border border-brand-border bg-brand-surface px-4 text-xs font-bold text-brand-dark transition-colors hover:bg-brand-primary-soft focus-visible:outline-2 focus-visible:outline-brand-primary"
+              onClick={onOpenAddSingleModal}
+            >
+              إضافة توليفة يدوياً
+            </button>
+          )}
+        </div>
+      )}
       {(mode === 'edit' || (createVariantMode && categorySupportsVariants)) && <>
         {categorySupportsVariants && <div className="border-t border-brand-border/60 pt-5">
           <ProductOptionPicker mode={mode} attributes={categoryAttributes} matrix={matrix} basePrice={basePrice}
-            baseCompareAtPrice={baseCompareAtPrice} baseStock={baseStock} onAdd={onOpenAddSingleModal} />
+            baseCompareAtPrice={baseCompareAtPrice} baseStock={baseStock} onAdd={onOpenAddSingleModal} onApplyEditOptions={onApplyEditOptions} />
         </div>}
         {variantsRows.length > 0 && !simpleRow && <ProductCreateVariants rows={variantsRows} onUpdate={handleUpdateVariantRow}
           onRemove={onRemoveVariantRow} onPickImage={onOpenGalleryPicker} onAdd={onOpenAddSingleModal}

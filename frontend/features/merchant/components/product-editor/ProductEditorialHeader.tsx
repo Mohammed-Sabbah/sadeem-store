@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { ProductStatusSwitch } from './ProductStatusSwitch';
 import type { ProductItem } from '../../types/merchant.types';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 
@@ -32,7 +33,7 @@ export function ProductEditorialHeader({
   return (
     <div className="space-y-4">
       {/* Top Editorial Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-3 border-b border-brand-border/60">
+      <div className="flex flex-col gap-3 border-b border-brand-border/60 pb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="flex items-center gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -44,32 +45,20 @@ export function ProductEditorialHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className={mode === 'edit' ? 'flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end' : 'hidden'}>
           {mode === 'edit' && (
             <>
               {/* Active Status Switcher */}
               {isRejected ? (
                 <div
-                  className="min-h-11 px-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-bold flex items-center gap-1.5 shadow-2xs select-none"
+                  className="min-h-11 px-3 rounded-btn border border-red-200 bg-red-50 text-red-700 text-xs font-bold flex items-center gap-1.5 shadow-2xs select-none"
                   title="لا يمكن تفعيل الصنف لأنه موقوف إدارياً بواسطة إدارة سَدِيم"
                 >
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                   <span>موقوف إدارياً</span>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={onToggleActive}
-                  aria-pressed={isProductActive}
-                  className={`min-h-11 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 ${
-                    isProductActive
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full ${isProductActive ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  <span>{isProductActive ? 'المنتج مفعّل' : 'المنتج مخفي'}</span>
-                </button>
+                <ProductStatusSwitch checked={isProductActive} label="حالة المنتج" activeText="المنتج مفعّل" inactiveText="المنتج مخفي" onToggle={onToggleActive} variant="pill" />
               )}
 
               {/* Delete Trigger */}
@@ -77,7 +66,7 @@ export function ProductEditorialHeader({
                 <button
                   type="button"
                   onClick={onDelete}
-                  className="min-h-11 px-3 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 text-red-600 hover:text-red-700 text-xs font-bold transition-colors cursor-pointer shadow-2xs active:scale-95"
+                  className="min-h-11 px-3 rounded-btn border border-red-200 bg-red-50/50 hover:bg-red-50 text-red-600 hover:text-red-700 text-xs font-bold transition-colors cursor-pointer shadow-2xs active:scale-95"
                   title="حذف هذا الصنف نهائياً"
                 >
                   حذف المنتج

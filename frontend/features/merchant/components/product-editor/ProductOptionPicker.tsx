@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { Autocomplete, Button as AriaButton, Input, Label, ListBox, ListBoxItem, Popover, SearchField, Select, SelectValue, useFilter } from 'react-aria-components';
 import { Button } from '@/components/ui/button';
+import { Drawer } from '@/components/ui/drawer';
 import { getAttributeDisplayName, getAttributeKey, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
 import type { ProductEditorMode } from '../../types/product-studio.types';
@@ -17,6 +18,7 @@ interface Props {
   baseCompareAtPrice: number | '';
   baseStock: number | '';
   onAdd: () => void;
+  onApplyEditOptions: () => void;
 }
 
 /**
@@ -154,7 +156,29 @@ const sameCombination = (attributes: Record<string, string>, combo: Record<strin
     && keys.every((key) => String(attributes[key] ?? '').trim().toLowerCase() === combo[key].trim().toLowerCase());
 };
 
-export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseCompareAtPrice, baseStock, onAdd }: Props) {
+export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseCompareAtPrice, baseStock, onAdd, onApplyEditOptions }: Props) {
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const updateButton = useRef<HTMLButtonElement>(null);
+  const pickerContainer = useRef<HTMLDivElement>(null);
+  const confirmBody = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!confirmRemoval) return;
+    const trigger = updateButton.current;
+    const container = pickerContainer.current;
+    const dialog = confirmBody.current?.closest<HTMLElement>('[role="dialog"]');
+    const buttons = () => Array.from(dialog?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+    buttons()[0]?.focus();
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = buttons();
+      if (!items.length) return;
+      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.shiftKey && current <= 0) { event.preventDefault(); items[items.length - 1].focus(); }
+      else if (!event.shiftKey && (current === items.length - 1 || current < 0)) { event.preventDefault(); items[0].focus(); }
+    };
+    document.addEventListener('keydown', trap);
+    return () => { document.removeEventListener('keydown', trap); requestAnimationFrame(() => (trigger && !trigger.disabled ? trigger : container)?.focus()); };
+  }, [confirmRemoval]);
   const { activeOptionKeys, selectedAttributeValues, variantsRows, setActiveOptionKeys, setSelectedAttributeValues } = matrix;
   const hasRows = variantsRows.length > 0;
 
@@ -204,10 +228,15 @@ export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseC
         ? `${plan.total} توليفة جاهزة للتوليد.`
         : `تحديث التوليفات: يبقى ${plan.kept} كما هو، يُضاف ${plan.missing}، يُحذف ${plan.removed} من التوليفات المولدة. تبقى التوليفات المضافة يدوياً.`;
 
-  const showGenerate = mode === 'create' || !hasRows || (plan?.missing ?? 0) > 0;
+  const editPlan = matrix.editPlan;
+  const label = (values: Record<string, string>) => Object.entries(values).map(([key, value]) => `${getAttributeDisplayName(attributes.find((attribute) => getAttributeKey(attribute) === key) || key)}: ${value}`).join('، ');
+  const preview = (title: string, items: Record<string, string>[]) => items.length <= 3
+    ? <p>{title}: {items.map(label).join(' ؛ ')}</p>
+    : <details><summary className="min-h-11 cursor-pointer py-2">{title}: {items.slice(0, 3).map(label).join(' ؛ ')}، و{items.length - 3} أخرى</summary><ul className="list-inside list-disc">{items.map((item, index) => <li key={index}>{label(item)}</li>)}</ul></details>;
+  const savedRemovals = editPlan?.removals.filter((row) => row.dbId) ?? [];
 
   return (
-    <div className="space-y-4">
+    <div ref={pickerContainer} tabIndex={-1} className="space-y-4">
       <div className="space-y-4">
         {renderedAttributes.map((attribute) => {
           const key = getAttributeKey(attribute);
@@ -216,26 +245,40 @@ export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseC
       </div>
 
       <p className="text-xs leading-relaxed text-brand-muted" role="status">
-        {mode === 'create' && matrix.hasPendingOptions ? 'تغيّرت الخيارات. حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل إضافة المنتج. ' : ''}{status}
+        {mode === 'edit' && matrix.hasPendingOptions
+          ? editPlan?.valid ? `التغييرات المعلقة: إضافة ${editPlan.additions.length}، استعادة ${editPlan.restored.length}، إزالة ${editPlan.removals.length}.` : 'اختر قيمة لخيار واحد على الأقل لتحديث التوليفات، أو تراجع عن التغييرات.'
+          : <>{mode === 'create' && matrix.hasPendingOptions ? 'تغيّرت الخيارات. حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل إضافة المنتج. ' : ''}{status}</>}
       </p>
+      {mode === 'edit' && matrix.hasPendingOptions && editPlan?.valid && <div className="space-y-1 text-xs leading-6 text-brand-dark">
+        {editPlan.additions.length > 0 && preview('ستُضاف', editPlan.additions)}
+        {editPlan.restored.length > 0 && preview('ستُستعاد', editPlan.restored.map((row) => row.attributes))}
+        {editPlan.removals.length > 0 && preview('ستُزال', editPlan.removals.map((row) => row.attributes))}
+      </div>}
 
       <div className="flex flex-wrap gap-2">
-        {showGenerate && (
+        {
           <Button
+            ref={updateButton}
             type="button"
             size="sm"
             className="min-h-11"
-            disabled={!complete && !(mode === 'create' && matrix.hasPendingOptions && activeOptionKeys.length === 0)}
-            onClick={() => matrix.handleGenerateCartesian(basePrice, baseCompareAtPrice, baseStock, { keepRemoved: mode === 'edit' })}
+            disabled={mode === 'edit' ? !matrix.hasPendingOptions || !editPlan?.valid : !complete && !(matrix.hasPendingOptions && activeOptionKeys.length === 0)}
+            onClick={() => mode === 'edit' ? savedRemovals.length ? setConfirmRemoval(true) : onApplyEditOptions() : matrix.handleGenerateCartesian(basePrice, baseCompareAtPrice, baseStock)}
           >
             {mode === 'edit'
-              ? hasRows ? `إضافة التوليفات (${plan?.missing ?? 0})` : 'توليد التوليفات'
+              ? 'تحديث التوليفات'
               : hasRows || matrix.hasPendingOptions ? 'تحديث التوليفات' : 'توليد التوليفات'}
           </Button>
-        )}
-        {mode === 'create' && matrix.hasPendingOptions && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={matrix.revertOptions}>التراجع عن تغييرات الخيارات</Button>}
+        }
+        {matrix.hasPendingOptions && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={matrix.revertOptions}>التراجع عن تغييرات الخيارات</Button>}
         {!hasRows && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={onAdd}>إضافة توليفة يدوياً</Button>}
       </div>
+      <Drawer isOpen={confirmRemoval} onClose={() => setConfirmRemoval(false)} title="تأكيد إزالة التوليفات" size="sm"
+        footer={<div className="flex gap-2"><Button type="button" variant="outline" className="flex-1" onClick={() => setConfirmRemoval(false)}>إلغاء</Button><Button type="button" variant="danger" className="flex-1" onClick={() => { onApplyEditOptions(); setConfirmRemoval(false); }}>تأكيد التحديث</Button></div>}>
+        <div ref={confirmBody}><p className="text-sm leading-6 text-brand-muted">ستُزال التوليفات المحفوظة التالية عند حفظ المنتج:</p>
+        <ul className="mt-2 list-inside list-disc text-sm leading-6">{savedRemovals.map((row) => <li key={row.id}>{label(row.attributes)}</li>)}</ul>
+        </div>
+      </Drawer>
     </div>
   );
 }

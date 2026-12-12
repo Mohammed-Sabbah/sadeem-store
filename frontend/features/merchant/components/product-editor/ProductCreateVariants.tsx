@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { prepareBulk } from './prepareCreateVariantBulk';
+import { ProductStatusSwitch } from './ProductStatusSwitch';
 import { useToast } from '@/components/ui/toast';
 import { getAttributeDisplayName, getAttributeKey } from '@/shared/lib/attributeUtils';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
@@ -100,6 +101,8 @@ export function ProductCreateVariants({
             const panelId = `create-variant-panel-${row.id}`;
             const outOfStock = row.stock !== '' && Number(row.stock) === 0;
             const thumb = row.image || coverImage;
+            const compareInvalid = row.compareAtPrice !== '' && row.compareAtPrice !== undefined && row.price !== '' && Number(row.compareAtPrice) <= Number(row.price);
+            const compareErrorId = `${panelId}-compare-error`;
             return (
               <div key={row.id} className="bg-white">
                 <button
@@ -114,7 +117,7 @@ export function ProductCreateVariants({
                     {thumb && <Image src={thumb} alt="" width={40} height={40} unoptimized className="size-10 object-cover" />}
                   </span>
 
-                  <span className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm sm:col-start-2">
+                  <span className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:col-start-2">
                     {pairs.length
                       ? pairs.map(([key, value], pairIndex) => (
                         <span key={key} className="inline-flex min-w-0 max-w-full items-baseline gap-x-1">
@@ -124,7 +127,11 @@ export function ProductCreateVariants({
                         </span>
                       ))
                       : <span className="text-brand-dark">توليفة بلا خيارات</span>}
-                    {mode === 'edit' && <span className="text-xs text-brand-muted">{row.status === 'inActive' || row.isEnabled === false ? 'معطّلة' : 'مفعّلة'}</span>}
+                    {mode === 'edit' && (
+                      row.status === 'inActive' || row.isEnabled === false
+                        ? <span className="inline-flex items-center rounded-full border border-brand-border bg-brand-bg px-2 py-0.5 text-[11px] font-bold text-brand-muted">معطّلة</span>
+                        : <span className="inline-flex items-center rounded-full border border-brand-trust-border bg-brand-trust-soft px-2 py-0.5 text-[11px] font-bold text-brand-trust">مفعّلة</span>
+                    )}
                   </span>
 
                   <span className="col-start-2 row-start-1 flex min-w-0 flex-col items-end gap-x-3 gap-y-0.5 text-xs sm:col-span-2 sm:col-start-3 sm:grid sm:grid-cols-[7rem_7rem] sm:items-center">
@@ -144,7 +151,7 @@ export function ProductCreateVariants({
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(3,minmax(0,11rem))] sm:justify-start">
                       <label className="text-[11px] font-bold text-brand-dark">
                         <span className="block pb-1">السعر (₪)</span>
-                        <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.price} onChange={(e) => onUpdate(index, { price: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
+                        <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.price} aria-invalid={compareInvalid || undefined} aria-describedby={compareInvalid ? compareErrorId : undefined} onChange={(e) => onUpdate(index, { price: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
                       </label>
                       <label className="text-[11px] font-bold text-brand-dark">
                         <span className="block pb-1">الكمية</span>
@@ -152,18 +159,31 @@ export function ProductCreateVariants({
                       </label>
                       <label className="col-span-2 text-[11px] font-bold text-brand-dark sm:col-span-1">
                         <span className="block pb-1">السعر قبل الخصم (اختياري)</span>
-                        <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.compareAtPrice ?? ''} onChange={(e) => onUpdate(index, { compareAtPrice: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
+                        <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.compareAtPrice ?? ''} aria-invalid={compareInvalid || undefined} aria-describedby={compareInvalid ? compareErrorId : undefined} onChange={(e) => onUpdate(index, { compareAtPrice: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
                       </label>
                     </div>
+                    {compareInvalid && <p id={compareErrorId} role="alert" className="mt-1 text-xs font-bold text-brand-rose">يجب أن يكون السعر قبل الخصم أكبر من سعر البيع.</p>}
                     {mode === 'edit' && <p className="mt-2 text-xs leading-6 text-brand-muted">{row.dbId ? 'تعديل صورة التوليفة المحفوظة غير متاح حالياً.' : 'تستخدم التوليفة الجديدة صورة غلاف المنتج، وتُضاف مفعّلة.'}</p>}
-                    <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                      {mode === 'edit' && row.dbId && <Button type="button" size="sm" className="min-h-11" variant="outline" onClick={() => onToggleStatus?.(index)}>{row.status === 'inActive' || row.isEnabled === false ? 'تفعيل التوليفة' : 'إيقاف التوليفة'}</Button>}
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Button type="button" size="sm" variant={row.image ? 'soft' : 'outline'} disabled={mode === 'edit'} onClick={() => onPickImage(index)}>
-                          <ImagePlus aria-hidden="true" size={16} />
-                          {row.image ? 'تغيير الصورة' : 'اختيار صورة'}
-                        </Button>
-                        {!row.image && <span className="text-[11px] font-medium text-brand-muted">تستخدم صورة الغلاف</span>}
+                    <div className="mt-3 flex flex-col gap-3 border-t border-brand-border/50 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {mode === 'edit' && row.dbId && (
+                          <ProductStatusSwitch
+                            checked={row.status !== 'inActive' && row.isEnabled !== false}
+                            label="حالة التوليفة"
+                            activeText="التوليفة مفعّلة"
+                            inactiveText="التوليفة معطّلة"
+                            onToggle={() => onToggleStatus?.(index)}
+                            variant="pill"
+                            className="w-full justify-between sm:w-auto"
+                          />
+                        )}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <Button type="button" size="sm" variant={row.image ? 'soft' : 'outline'} disabled={mode === 'edit'} onClick={() => onPickImage(index)}>
+                            <ImagePlus aria-hidden="true" size={16} />
+                            {row.image ? 'تغيير الصورة' : 'اختيار صورة'}
+                          </Button>
+                          {!row.image && <span className="text-[11px] font-medium text-brand-muted">تستخدم صورة الغلاف</span>}
+                        </div>
                       </div>
                       <Button type="button" size="sm" variant="danger" className="w-full sm:w-auto" onClick={() => removeRow(index)}>حذف التوليفة</Button>
                     </div>

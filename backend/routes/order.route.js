@@ -33,6 +33,8 @@ const {
     validateCancelOrderItemStatus,
     validateUpdateRestaurantOrderStatus
 } = require("../schemas/orderSchema")
+const { validatePaymentId, validateConfirmPayment } = require("../schemas/jawwalPaySchema")
+const jawwalPayController = require("../controllers/jawwalPay.controller")
 
 // Get User Orders
 router.get("/", authorize(ROLE.USER), validateListOrders, getOrders)
@@ -49,6 +51,27 @@ router.post(
     authorize(ROLE.USER),
     validateCalculateOrderTotal,
     calculateOrderTotal
+)
+
+router.post(
+    "/jawwal-pay/payments/:paymentId/confirm",
+    authorize(ROLE.USER),
+    validateConfirmPayment,
+    jawwalPayController.confirmPayment
+)
+
+router.get(
+    "/jawwal-pay/payments/:paymentId",
+    authorize(ROLE.USER),
+    validatePaymentId,
+    jawwalPayController.getPayment
+)
+
+router.post(
+    "/jawwal-pay/payments/:paymentId/cancel",
+    authorize(ROLE.USER),
+    validatePaymentId,
+    jawwalPayController.cancelPayment
 )
 
 // Get Order By Id

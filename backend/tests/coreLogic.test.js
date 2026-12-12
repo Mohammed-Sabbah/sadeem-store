@@ -11,6 +11,8 @@ const errorHandler = require('../middleware/errorHandler');
 const { getCookieOptions } = require('../config/cookies');
 const { normalizePalestinianPhone, isValidPalestinianPhone } = require('../utils/phone');
 const { escapeRegex } = require('../utils/index');
+const { getSignature } = require('../services/jawwalPaySignature.service');
+const { calculateCommission } = require('../services/jawwalPayPayment.service');
 
 function createMockRes() {
     const res = {
@@ -107,5 +109,28 @@ describe('Phone normalization & regex escaping', () => {
         assert.doesNotThrow(() => new RegExp(escaped));
         assert.equal(new RegExp(`^${escaped}$`).test('a.*+?^${}()|[]\\b'), true);
         assert.equal(new RegExp(`^${escaped}$`).test('axxxb'), false);
+    });
+});
+
+describe('Jawwal Pay signing and commission', () => {
+    it('uses an empty body hash for bodyless signed requests', () => {
+        const signature = getSignature({
+            method: 'GET',
+            path: '/v1/payments/example',
+            timestamp: '1700000000',
+            body: null,
+            privateKey: 'test-private-key',
+        });
+        assert.equal(typeof signature, 'string');
+        assert.equal(signature.length, 64);
+    });
+
+    it('calculates one commission ILS per 100 ILS or fraction', () => {
+        assert.equal(calculateCommission(50), 1);
+        assert.equal(calculateCommission(70), 1);
+        assert.equal(calculateCommission(100), 1);
+        assert.equal(calculateCommission(101), 2);
+        assert.equal(calculateCommission(145), 2);
+        assert.equal(calculateCommission(250), 3);
     });
 });

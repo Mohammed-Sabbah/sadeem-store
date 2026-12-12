@@ -463,6 +463,25 @@ export const merchantService = {
   /**
    * تحديث الحقول الأساسية للمنتج فقط (PATCH /api/products/:id)
    */
+  async getEditorProductById(productId: string, listQuery?: string): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
+    const requested = Number(new URLSearchParams(listQuery || '').get('page'));
+    const first = Number.isInteger(requested) && requested > 0 && requested <= 1000000 ? requested : 1;
+    const fetchPage = (page: number) => getRequest<{ products: unknown[]; pagination: { totalPages: number } }>(`/api/products/seller?page=${page}&limit=${MERCHANT_INVENTORY_PAGE_SIZE}`);
+    const initial = await fetchPage(first);
+    if (!initial.success || !initial.data) return { success: false, message: initial.message || 'تعذر جلب المنتج' };
+    const find = (items: unknown[]) => items.map((item) => this.mapProductItem(item)).find((item) => String(item._id) === String(productId));
+    const found = find(initial.data.products);
+    if (found) return { success: true, data: found };
+    for (let page = 1; page <= initial.data.pagination.totalPages; page++) {
+      if (page === first) continue;
+      const result = await fetchPage(page);
+      if (!result.success || !result.data) return { success: false, message: result.message || 'تعذر جلب المنتج' };
+      const item = find(result.data.products);
+      if (item) return { success: true, data: item };
+    }
+    return { success: false, message: 'المنتج غير موجود في متجرك' };
+  },
+
   async updateProductBase(
     productId: string,
     data: {
@@ -475,7 +494,7 @@ export const merchantService = {
       imageFiles?: File[];
       status?: 'active' | 'inActive';
     }
-  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
     try {
       const hasFiles = Array.isArray(data.imageFiles) && data.imageFiles.length > 0;
       const keptUrls = (data.existingImages || data.images || []).filter(
@@ -511,7 +530,7 @@ export const merchantService = {
       if (hasFiles || Object.keys(patchBody).length > 0) {
         const baseRes = await patchRequest(`/api/products/${productId}`, patchBody);
         if (!baseRes.success) {
-          return { success: false, message: baseRes.message || 'فشل تحديث بيانات المنتج الأساسية' };
+          return { success: false, statusCode: baseRes.statusCode, message: baseRes.message || 'فشل تحديث بيانات المنتج الأساسية' };
         }
         return { success: true, data: baseRes.data };
       }
@@ -536,7 +555,7 @@ export const merchantService = {
       stock: number;
       image?: string;
     }>
-  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
     return postRequest(`/api/products/${productId}/variants`, variants);
   },
 
@@ -554,7 +573,7 @@ export const merchantService = {
       attributes?: Record<string, string | number | boolean>;
       image?: string;
     }>
-  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
     return patchRequest(`/api/products/${productId}/variants`, updates);
   },
 
@@ -564,7 +583,7 @@ export const merchantService = {
   async batchDeleteVariants(
     productId: string,
     variantIds: string[]
-  ): Promise<{ success: boolean; message?: string }> {
+  ): Promise<{ success: boolean; message?: string; statusCode?: number }> {
     if (!variantIds.length) return { success: true };
     return deleteRequest(`/api/products/${productId}/variants`, variantIds);
   },

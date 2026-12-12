@@ -54,7 +54,7 @@ export function ProductStickyBottomBar({
         )}
 
         <div className="flex w-full items-center gap-2 sm:ms-auto sm:w-auto">
-          {!isEdit && (
+          {(
             <Link
               href={listHref}
               className="inline-flex min-h-11 flex-1 items-center justify-center rounded-btn border border-brand-border px-5 text-sm font-bold text-brand-dark transition-colors hover:bg-brand-primary-soft focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:outline-offset-2 sm:flex-none"

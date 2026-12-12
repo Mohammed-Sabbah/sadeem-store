@@ -15,6 +15,7 @@ interface Props {
   onRemoveImage: (index: number) => void;
   onMoveImage?: (from: number, to: number) => void;
   onSetCoverImage?: (index: number) => void;
+  protectedImages?: string[];
 }
 
 export function ProductCreateGallery({
@@ -26,6 +27,7 @@ export function ProductCreateGallery({
   onRemoveImage,
   onMoveImage,
   onSetCoverImage,
+  protectedImages = [],
 }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -80,8 +82,9 @@ export function ProductCreateGallery({
             <button type="button" className={action} disabled={index === 0 || !onSetCoverImage} onClick={() => onSetCoverImage?.(index)}>تعيين غلاف</button>
             <button type="button" className={action} disabled={index === 0 || !onMoveImage} onClick={() => onMoveImage?.(index, index - 1)}>نقل للأمام</button>
             <button type="button" className={action} disabled={index === images.length - 1 || !onMoveImage} onClick={() => onMoveImage?.(index, index + 1)}>نقل للخلف</button>
-            <Button type="button" variant="danger" onClick={() => { onRemoveImage(index); setSelected(null); }}>حذف</Button>
+            <Button type="button" variant="danger" disabled={protectedImages.includes(images[index])} onClick={() => { onRemoveImage(index); setSelected(null); }}>حذف</Button>
           </div>
+          {protectedImages.includes(images[index]) && <p className="text-xs leading-6 text-brand-muted">لا يمكن حذف الصورة لأنها مرتبطة بتوليفة محفوظة.</p>}
         </div>
       )}
       <p role="status" className="text-xs leading-6 text-brand-muted">{mediaMessage}</p>

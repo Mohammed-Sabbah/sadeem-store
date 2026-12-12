@@ -11,11 +11,12 @@ interface Props {
   setBaseStock: (value: number | '') => void;
   baseCompareAtPrice: number | '';
   setBaseCompareAtPrice: (value: number | '') => void;
+  persisted?: boolean;
 }
 
 export function ProductPriceAndStockFields({
   mode, basePrice, setBasePrice, baseStock, setBaseStock,
-  baseCompareAtPrice, setBaseCompareAtPrice,
+  baseCompareAtPrice, setBaseCompareAtPrice, persisted = false,
 }: Props) {
   const [showComparePrice, setShowComparePrice] = useState(false);
   return (
@@ -48,6 +49,7 @@ export function ProductPriceAndStockFields({
               step="1"
               required
               value={baseStock}
+              readOnly={persisted}
               onChange={(e) => setBaseStock(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
               placeholder={mode === 'edit' ? 'مثال: 10' : undefined}
               className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all"
@@ -75,6 +77,7 @@ export function ProductPriceAndStockFields({
               min="0.01"
               step="0.01"
               value={baseCompareAtPrice}
+              readOnly={persisted}
               onChange={(e) => setBaseCompareAtPrice(e.target.value === '' ? '' : parseFloat(e.target.value))}
               placeholder={mode === 'edit' ? 'مثال: 60' : undefined}
               className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all tabular-nums"
@@ -87,6 +90,7 @@ export function ProductPriceAndStockFields({
                 </p>
               )}
           </div>}
+          {persisted && <p className="col-span-full text-xs leading-6 text-brand-muted">تعديل الكمية والسعر قبل الخصم للمنتج المحفوظ غير متاح حالياً.</p>}
         </div>
   );
 }

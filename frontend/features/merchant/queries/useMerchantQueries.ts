@@ -5,6 +5,7 @@ import { ApiError } from '@/shared/lib/coreApi';
 import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
 import { merchantKeys } from './merchant.keys';
 import { merchantService } from '../services/merchant.service';
+import { saveEditedProduct } from './saveEditedProduct';
 import type {
   MerchantDashboardOverview,
   CollectingQueueOrder,
@@ -79,17 +80,19 @@ export function useMerchantProductsQuery() {
 /**
  * 3. Single Product Detail Query
  */
-export function useMerchantProductDetailQuery(productId: string | undefined | null, listQuery?: string) {
+export function useMerchantProductDetailQuery(productId: string | undefined, storeId: string | undefined, listQuery?: string) {
   return useQuery<ProductItem | null>({
-    queryKey: merchantKeys.productDetail(productId || ''),
+    queryKey: merchantKeys.productEditor(productId || '', storeId || ''),
     queryFn: async () => {
       if (!productId) return null;
-      const res = await merchantService.getProductById(productId, listQuery);
+      const res = await merchantService.getEditorProductById(productId, listQuery);
       if (!res.success) throw new Error(res.message || 'تعذر جلب المنتج');
       return res.data || null;
     },
-    enabled: Boolean(productId),
-    staleTime: 1000 * 60 * 3,
+    enabled: Boolean(productId && storeId),
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
@@ -321,12 +324,10 @@ export function useSaveProductStudioMutation() {
     mutationFn: async (payload: SaveProductStudioPayload) => {
       const {
         mode,
-        productId,
         cleanTitle,
         description,
         categoryId,
         attributeTypes,
-        hasOptions,
         basePrice,
         baseCompareAtPrice,
         baseStock,
@@ -334,9 +335,6 @@ export function useSaveProductStudioMutation() {
         images,
         imageFiles,
         variantsRows,
-        rawDbVariants = [],
-        deletedDbIds = [],
-        product,
       } = payload;
 
       const existingKeptUrls = images.filter(
@@ -400,140 +398,15 @@ export function useSaveProductStudioMutation() {
 
         return { productId: createRes.data._id, title: cleanTitle };
       } else {
-        // mode === 'edit'
-        if (!productId) {
-          throw new Error('معرف الصنف مفقود');
-        }
-
-        const hasActiveVariant = variantsRows.some((r) => r.status === 'active');
-        const targetProductActive =
-          variantsRows.length > 0 ? hasActiveVariant && isProductActive : isProductActive;
-
-        const productStatus: 'active' | 'inActive' | undefined =
-          product && product.isActive !== targetProductActive
-            ? targetProductActive
-              ? 'active'
-              : 'inActive'
-            : undefined;
-
-        const baseUpdatePayload = {
-          title: cleanTitle,
-          name: cleanTitle,
-          description: description.trim(),
-          categoryId: hasOptions ? undefined : categoryId,
-          images: existingKeptUrls,
-          existingImages: existingKeptUrls,
-          imageFiles: imageFiles.length > 0 ? imageFiles : undefined,
-          status: productStatus,
-        };
-
-        const baseRes = await merchantService.updateProductBase(productId, baseUpdatePayload);
-        if (!baseRes.success) {
-          throw new Error(baseRes.message || 'فشل تحديث البيانات الأساسية للصنف');
-        }
-
-        // Variants Batch Sync
-        if (variantsRows.length === 0) {
-          // Simple product sync
-          const defaultVar = rawDbVariants[0];
-          if (defaultVar && defaultVar._id) {
-            const keptId = String(defaultVar._id);
-            const extraIds = Array.from(
-              new Set([
-                ...rawDbVariants.slice(1).map((v) => String(v._id)),
-                ...deletedDbIds.filter((id) => String(id) !== keptId),
-              ])
-            );
-
-            await merchantService.batchUpdateVariants(productId, [
-              {
-                variantId: keptId,
-                price: Number(basePrice) || 0,
-                compareAtPrice: baseCompareAtPrice !== '' ? Number(baseCompareAtPrice) : null,
-                stock: Number(baseStock) || 0,
-                status: targetProductActive ? 'active' : 'inActive',
-              },
-            ]);
-
-            if (extraIds.length > 0) {
-              await merchantService.batchDeleteVariants(productId, extraIds);
-            }
-          }
-        } else {
-          // Multi-variant batch sync
-          const toDeleteIds = Array.from(
-            new Set([
-              ...deletedDbIds,
-              ...rawDbVariants
-                .map((v) => String(v._id))
-                .filter((id) => !variantsRows.some((r) => String(r.dbId) === id)),
-            ])
-          );
-
-          if (toDeleteIds.length > 0) {
-            await merchantService.batchDeleteVariants(productId, toDeleteIds);
-          }
-
-          const toUpdateList: Array<{
-            variantId: string;
-            price?: number;
-            compareAtPrice?: number | null;
-            stock?: number;
-            status?: 'active' | 'inActive';
-            attributes?: Record<string, string | number | boolean>;
-            image?: string;
-          }> = [];
-          const toCreateList: Array<{ attributes: Record<string, string | number | boolean>; price: number; compareAtPrice?: number; stock: number; image?: string }> = [];
-
-          for (const row of variantsRows) {
-            const variantStatus = row.status === 'inActive' ? ('inActive' as const) : ('active' as const);
-
-            if (row.dbId) {
-              toUpdateList.push({
-                variantId: row.dbId,
-                attributes: coerceAttributesForSave(row.attributes, attributeTypes),
-                price: Number(row.price),
-                compareAtPrice:
-                  row.compareAtPrice !== '' && row.compareAtPrice !== undefined
-                    ? Number(row.compareAtPrice)
-                    : null,
-                stock: Number(row.stock),
-                status: variantStatus,
-                image: row.image,
-              });
-            } else {
-              toCreateList.push({
-                attributes: coerceAttributesForSave(row.attributes, attributeTypes),
-                price: Number(row.price),
-                compareAtPrice:
-                  row.compareAtPrice !== '' && row.compareAtPrice !== undefined
-                    ? Number(row.compareAtPrice)
-                    : undefined,
-                stock: Number(row.stock),
-                ...(row.image && (row.image.startsWith('http://') || row.image.startsWith('https://'))
-                  ? { image: row.image }
-                  : {}),
-              });
-            }
-          }
-
-          if (toUpdateList.length > 0) {
-            await merchantService.batchUpdateVariants(productId, toUpdateList);
-          }
-
-          if (toCreateList.length > 0) {
-            await merchantService.batchCreateVariants(productId, toCreateList);
-          }
-        }
-
-        return { productId, title: cleanTitle };
+        return saveEditedProduct(payload);
       }
     },
     onSettled: (_result, _error, payload) => {
       // Earlier editor steps may persist even when a later step fails.
       void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
-      if (payload.createSession?.productId) void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(payload.createSession.productId) });
+      const detailId = payload.productId || payload.createSession?.productId;
+      if (detailId) void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(detailId), refetchType: 'none' });
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });

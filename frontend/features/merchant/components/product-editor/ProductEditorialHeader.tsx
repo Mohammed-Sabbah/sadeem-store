@@ -37,28 +37,10 @@ export function ProductEditorialHeader({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-xl font-black text-brand-dark">
-                {mode === 'edit' ? 'تعديل الصنف' : 'إضافة منتج'}
+                {mode === 'edit' ? 'تعديل المنتج' : 'إضافة منتج'}
               </h1>
-              {mode === 'edit' && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
-                سَدِيم
-              </span>}
-              {mode === 'edit' && (
-                isRejected ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
-                    موقوف إدارياً
-                  </span>
-                ) : isProductActive ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    معروض للزبائن
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                    متوقف مؤقتاً
-                  </span>
-                )
-              )}
+              {mode === 'edit' && product?.approveStatus && <span className="rounded-full border border-brand-border px-2 py-0.5 text-[10px] font-bold text-brand-muted">{isRejected ? 'مرفوض' : product.approveStatus === 'approved' ? 'معتمد' : 'بانتظار المراجعة'}</span>}
             </div>
-            {mode === 'edit' && <p className="text-xs text-brand-muted mt-0.5">عدّل الأسعار والمخزون والتفاصيل مع التحديث المباشر للمتجر</p>}
           </div>
         </div>
 
@@ -68,7 +50,7 @@ export function ProductEditorialHeader({
               {/* Active Status Switcher */}
               {isRejected ? (
                 <div
-                  className="h-9 px-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-bold flex items-center gap-1.5 shadow-2xs select-none"
+                  className="min-h-11 px-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-bold flex items-center gap-1.5 shadow-2xs select-none"
                   title="لا يمكن تفعيل الصنف لأنه موقوف إدارياً بواسطة إدارة سَدِيم"
                 >
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
@@ -78,14 +60,15 @@ export function ProductEditorialHeader({
                 <button
                   type="button"
                   onClick={onToggleActive}
-                  className={`h-9 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 ${
+                  aria-pressed={isProductActive}
+                  className={`min-h-11 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 ${
                     isProductActive
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                       : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${isProductActive ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  <span>{isProductActive ? 'الصنف معروض' : 'الصنف معطل'}</span>
+                  <span>{isProductActive ? 'المنتج مفعّل' : 'المنتج مخفي'}</span>
                 </button>
               )}
 
@@ -94,10 +77,10 @@ export function ProductEditorialHeader({
                 <button
                   type="button"
                   onClick={onDelete}
-                  className="h-9 px-3 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 text-red-600 hover:text-red-700 text-xs font-bold transition-colors cursor-pointer shadow-2xs active:scale-95"
+                  className="min-h-11 px-3 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 text-red-600 hover:text-red-700 text-xs font-bold transition-colors cursor-pointer shadow-2xs active:scale-95"
                   title="حذف هذا الصنف نهائياً"
                 >
-                  حذف الصنف
+                  حذف المنتج
                 </button>
               )}
             </>
@@ -149,7 +132,8 @@ export function ProductEditorialHeader({
             <button
               type="button"
               onClick={onClearError}
-              className="text-red-600 hover:text-red-900 text-sm font-black p-1 cursor-pointer"
+              aria-label="إغلاق رسالة الخطأ"
+              className="min-h-11 min-w-11 text-red-600 hover:text-red-900 text-sm font-black p-1 cursor-pointer"
             >
               ✕
             </button>
@@ -167,7 +151,8 @@ export function ProductEditorialHeader({
             <button
               type="button"
               onClick={onClearSuccess}
-              className="text-emerald-700 hover:text-emerald-900 text-sm font-black p-1 cursor-pointer"
+              aria-label="إغلاق رسالة النجاح"
+              className="min-h-11 min-w-11 text-emerald-700 hover:text-emerald-900 text-sm font-black p-1 cursor-pointer"
             >
               ✕
             </button>

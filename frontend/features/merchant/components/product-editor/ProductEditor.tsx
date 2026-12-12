@@ -69,7 +69,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
   ).length;
 
   return (
-    <div className={`w-full space-y-6 pb-28 font-almarai text-right ${mode === 'edit' ? '' : 'mx-auto max-w-[1500px]'}`}>
+    <div className="mx-auto w-full max-w-[1500px] space-y-6 pb-28 font-almarai text-right">
       {/* Top Editorial Header */}
       <ProductEditorialHeader
         mode={mode}
@@ -107,6 +107,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           onRemoveImage={editor.handleRemoveImage}
           onMoveImage={editor.handleMoveImage}
           onSetCoverImage={editor.handleSetCoverImage}
+          protectedImages={mode === 'edit' ? (editor.product?.variants || []).flatMap((variant) => [...(variant.images || []), ...(variant.image ? [variant.image] : [])]) : []}
         />
 
         {/* Card 2: Pricing, Stock & Progressive Options */}
@@ -183,7 +184,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         categoryAttributes={editor.categoryAttributes}
         selectedAttributeValues={editor.matrix.selectedAttributeValues}
         existingRows={editor.matrix.variantsRows}
-        images={editor.images}
+        images={mode === 'edit' ? [] : editor.images}
         defaultPrice={editor.basePrice}
         defaultCompareAtPrice={editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}

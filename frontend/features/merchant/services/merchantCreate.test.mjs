@@ -16,11 +16,24 @@ class FakeFormData {
 }
 function serviceWith(api) {
   const exports = {};
-  vm.runInNewContext(compiled, { exports, FormData: FakeFormData, console, require: (id) => id.includes('coreApi') ? api : {} });
+  vm.runInNewContext(compiled, { exports, FormData: FakeFormData, URLSearchParams, console, require: (id) => id.includes('coreApi') ? api : {} });
   exports.merchantService.mapProductItem = (p) => p;
   exports.merchantService.getProductById = async () => ({ success: false });
   return exports.merchantService;
 }
+
+test('editor resolves only unfiltered seller pages and never falls back to public product', async () => {
+  const paths = [];
+  const service = serviceWith({ getRequest: async (path) => {
+    paths.push(path);
+    const page = Number(new URL(path, 'https://example.test').searchParams.get('page'));
+    return { success: true, data: { products: page === 2 ? [{ _id: 'wanted' }] : [], pagination: { totalPages: 2 } } };
+  } });
+  const result = await service.getEditorProductById('wanted', 'page=1&search=hidden&status=active');
+  assert.equal(result.data._id, 'wanted');
+  assert.equal(paths.length, 2);
+  assert.ok(paths.every((path) => path.startsWith('/api/products/seller?') && !path.includes('search=') && !path.includes('status=')));
+});
 function form(count = 9) {
   return { name: 'Product', categoryId: 'category', isSimple: false, imageFiles: ['cover-file', 'selected-file'], images: ['cover-preview', 'selected-preview'], variants: Array.from({ length: count }, (_, i) => ({ attributes: { Size: i + 1, Color: 'Red' }, price: 10, stock: 1, image: 'selected-preview', status: i === 0 ? 'inActive' : 'active' })) };
 }

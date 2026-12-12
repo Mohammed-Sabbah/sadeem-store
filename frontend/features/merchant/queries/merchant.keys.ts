@@ -8,4 +8,5 @@ export const merchantKeys = {
   productCategories: () => [...merchantKeys.all, 'product-categories'] as const,
   productList: (query: string) => [...merchantKeys.products(), query] as const,
   productDetail: (id: string) => [...merchantKeys.all, 'product', id] as const,
+  productEditor: (id: string, storeId: string) => [...merchantKeys.productDetail(id), 'editor', storeId] as const,
 };

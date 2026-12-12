@@ -13,5 +13,5 @@ export default function EditProductPage({ params }: EditProductPageProps) {
   const routeParams = useParams();
   const id = resolvedParams?.id || (routeParams?.id as string);
 
-  return <ProductEditor mode="edit" productId={id} />;
+  return <ProductEditor key={id} mode="edit" productId={id} />;
 }

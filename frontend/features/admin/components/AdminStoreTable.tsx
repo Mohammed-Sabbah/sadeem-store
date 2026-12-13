@@ -10,7 +10,7 @@ interface AdminStoreTableProps {
   stores: AdminStoreItem[];
   onApprove: (storeId: string) => void;
   onReject: (storeId: string) => void;
-  onToggleStatus: (storeId: string) => void;
+  onToggleStatus: (storeId: string, reason?: string) => void;
   onViewDetails: (store: AdminStoreItem) => void;
   isBusy?: boolean;
 }
@@ -43,9 +43,9 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
     }
   };
 
-  const handleConfirmFreeze = (_reason: string) => {
+  const handleConfirmFreeze = (reason: string) => {
     if (storeToFreeze) {
-      onToggleStatus(storeToFreeze._id);
+      onToggleStatus(storeToFreeze._id, reason);
       setStoreToFreeze(null);
     }
   };

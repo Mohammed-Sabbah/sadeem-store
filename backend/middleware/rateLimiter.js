@@ -23,7 +23,8 @@ function getAuthIdentifier(req) {
  */
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 300,
+    max: 1500,
+    skip: () => process.env.NODE_ENV !== 'production',
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res) => {

@@ -1,7 +1,9 @@
 const mongoose = require("mongoose");
 const Notification = require("../models/Notification.model");
+const User = require("../models/User");
 const {
     ROLE,
+    STATUS,
     NOTIFICATION_TYPE,
     NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums");
@@ -14,6 +16,18 @@ const notificationContent = {
     [NOTIFICATION_TYPE.STORE_NEW_ORDER]: {
         title: "طلب جديد",
         message: "لديك طلب جديد، يرجى مراجعته.",
+    },
+    [NOTIFICATION_TYPE.ADMIN_NEW_DEPOSIT]: {
+        title: "طلب شحن رصيد جديد",
+        message: "قدّم زبون طلب شحن محفظة بانتظار المراجعة.",
+    },
+    [NOTIFICATION_TYPE.ADMIN_NEW_WITHDRAWAL]: {
+        title: "طلب سحب رصيد جديد",
+        message: "قدّم زبون طلب سحب رصيد بانتظار المراجعة.",
+    },
+    [NOTIFICATION_TYPE.ADMIN_TASK_FAILED]: {
+        title: "فشل مهمة توصيل",
+        message: "انتهت مهمة توصيل بوجود طلبات فاشلة تحتاج إعادة محاولة.",
     },
 };
 
@@ -45,7 +59,8 @@ async function createNotification({
         (type === NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED &&
             (recipientRole !== ROLE.DRIVER || reference.model !== NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK)) ||
         (type === NOTIFICATION_TYPE.STORE_NEW_ORDER &&
-            (recipientRole !== ROLE.SELLER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER))
+            (recipientRole !== ROLE.SELLER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
+        (type.startsWith("ADMIN_") && recipientRole !== ROLE.ADMIN)
     ) {
         throw new Error("Notification recipient or reference is incompatible");
     }
@@ -176,8 +191,35 @@ async function markNotificationRead({ recipientId, notificationId }) {
     return existing;
 }
 
+async function notifyAdmins({ type, reference, eventKeyPrefix, session = null }) {
+    try {
+        const admins = await User.find({
+            role: ROLE.ADMIN,
+            status: STATUS.ACTIVE,
+            isDeleted: { $ne: true },
+        })
+            .select("_id")
+            .lean();
+        await Promise.all(
+            admins.map((admin) =>
+                createNotification({
+                    recipientId: admin._id,
+                    recipientRole: ROLE.ADMIN,
+                    type,
+                    reference,
+                    eventKey: `${eventKeyPrefix}:${admin._id.toString()}`,
+                    session,
+                }).catch(() => null)
+            )
+        );
+    } catch {
+        // Admin notification errors should never fail primary business operations
+    }
+}
+
 module.exports = {
     createNotification,
+    notifyAdmins,
     getNotifications,
     getUnreadCount,
     markNotificationRead,

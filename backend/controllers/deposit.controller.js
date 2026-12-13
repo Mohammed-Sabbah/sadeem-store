@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { success } = require("../utils/responses")
 const { createDeposit, approveDeposit, rejectDeposit } = require("../services/deposit.service")
+const { recordAuditLog } = require("../services/auditLog.service")
 
 async function createDepositRequest(req, res, next) {
     try {
@@ -34,6 +35,19 @@ async function approveDepositRequest(req, res, next) {
             proofReviewed: req.body.proofReviewed === true || req.body.proofReviewed === "true",
             idempotencyKey: req.get("Idempotency-Key"),
         })
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "deposit_approved",
+            targetModel: "Transaction",
+            targetId: transaction._id,
+            summary: `اعتماد طلب إيداع بمبلغ ${transaction.amount} ₪`,
+            metadata: {
+                amount: transaction.amount,
+                userId: transaction.userId,
+                transferProvider: transaction.transferProvider || null,
+                referenceId: transaction.referenceId || null,
+            },
+        });
         return success(res, 200, {
             message: 'Deposit approved successfully',
             transaction,
@@ -51,6 +65,18 @@ async function rejectDepositRequest(req, res, next) {
             rejectReason: req.body.rejectReason,
             idempotencyKey: req.get("Idempotency-Key"),
         })
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "deposit_rejected",
+            targetModel: "Transaction",
+            targetId: transaction._id,
+            summary: `رفض طلب إيداع بمبلغ ${transaction.requestedAmount || transaction.amount || 0} ₪${req.body.rejectReason ? `: ${req.body.rejectReason}` : ""}`,
+            metadata: {
+                amount: transaction.requestedAmount || transaction.amount || 0,
+                userId: transaction.userId,
+                rejectReason: req.body.rejectReason || null,
+            },
+        });
         return success(res, 200, {
             message: 'Deposit rejected successfully',
             transaction,

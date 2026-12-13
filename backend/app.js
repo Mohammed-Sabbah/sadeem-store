@@ -150,6 +150,7 @@ app.use('/api/admin', commissionRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/payment-accounts', require('./routes/paymentAccount.route'));
 
 app.use(notFound);
 app.use(errorHandler);

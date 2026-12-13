@@ -9,6 +9,7 @@ const { success } = require("../utils/responses");
 const error = require("../utils/error");
 const { sanitizeUser } = require("../utils/user");
 const userService = require("../services/user.service");
+const { recordAuditLog } = require("../services/auditLog.service");
 
 // user
 exports.getMe = async (req, res, next) => {
@@ -79,6 +80,14 @@ exports.listUser = async (req, res, next) => {
 exports.changeUserStatus = async (req, res, next) => {
     try {
         const user = await userService.changeUserStatus(req.params.id, req.body.status);
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'user_status_changed',
+            targetModel: 'User',
+            targetId: req.params.id,
+            summary: `تغيير حالة المستخدم "${user?.name || req.params.id}" إلى ${req.body.status}`,
+            metadata: { status: req.body.status },
+        });
         return success(res, 200, { user });
     } catch (err) {
         next(err);
@@ -88,6 +97,14 @@ exports.changeUserStatus = async (req, res, next) => {
 exports.changeDriverStatus = async (req, res, next) => {
     try {
         const driver = await userService.changeDriverStatus(req.params.id, req.body.status);
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'driver_status_changed',
+            targetModel: 'User',
+            targetId: req.params.id,
+            summary: `تغيير حالة المندوب "${driver?.name || req.params.id}" إلى ${req.body.status}`,
+            metadata: { status: req.body.status },
+        });
         return success(res, 200, { driver });
     } catch (err) {
         next(err);
@@ -115,6 +132,14 @@ exports.createDriver = async (req, res, next) => {
             mustChangePassword: true,
         };
         const driver = await User.create(driverData);
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'driver_created',
+            targetModel: 'User',
+            targetId: driver._id,
+            summary: `إنشاء حساب مندوب توصيل: ${driver.name}`,
+            metadata: { phoneNumber: driver.phoneNumber },
+        });
         const safeDriver = sanitizeUser(driver);
         const smsResult = await sendSms(
             `تم إنشاء حساب مندوب لك في سديم. كلمة المرور المؤقتة: ${temporaryPassword}`,

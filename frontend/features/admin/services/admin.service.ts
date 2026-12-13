@@ -5,6 +5,8 @@ import type {
   AdminStoreItem,
   AdminUserItem,
   AdminWalletTransactionItem,
+  DeliveryBoardResponse,
+  PaymentAccountItem,
 } from '../types/admin.types';
 import type { BackendOrder, OrderPagination } from '@/features/orders/types/order.types';
 import { formatDeliveryAddress } from '@/features/orders/services/order.service';
@@ -15,15 +17,52 @@ export const adminService = {
   /**
    * جلب كافة المتاجر في النظام للإدارة
    */
-  async getStores(): Promise<{ success: boolean; data: AdminStoreItem[]; count: number }> {
+  async getStores(params?: {
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    success: boolean;
+    data: AdminStoreItem[];
+    count: number;
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
     try {
-      const res = await getRequest<{ stores: AdminStoreItem[]; count: number }>('/api/stores/admin');
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await getRequest<{
+        stores: AdminStoreItem[];
+        count: number;
+        pagination?: { page: number; limit: number; total: number; totalPages: number };
+      }>(`/api/stores/admin${query}`);
       if (res.success && res.data?.stores) {
-        return { success: true, data: res.data.stores, count: res.data.count || res.data.stores.length };
+        const total = res.data.pagination?.total ?? res.data.count ?? res.data.stores.length;
+        return {
+          success: true,
+          data: res.data.stores,
+          count: res.data.count || res.data.stores.length,
+          pagination: res.data.pagination || {
+            page: params?.page || 1,
+            limit: params?.limit || res.data.stores.length || 50,
+            total,
+            totalPages: 1,
+          },
+        };
       }
-      return { success: false, data: [], count: 0 };
+      return {
+        success: false,
+        data: [],
+        count: 0,
+        pagination: { page: 1, limit: params?.limit || 50, total: 0, totalPages: 1 },
+      };
     } catch {
-      return { success: false, data: [], count: 0 };
+      return {
+        success: false,
+        data: [],
+        count: 0,
+        pagination: { page: 1, limit: params?.limit || 50, total: 0, totalPages: 1 },
+      };
     }
   },
 
@@ -54,9 +93,9 @@ export const adminService = {
   /**
    * تجميد أو تنشيط المتجر
    */
-  async toggleStoreStatus(storeId: string): Promise<{ success: boolean; message?: string }> {
+  async toggleStoreStatus(storeId: string, reason?: string): Promise<{ success: boolean; message?: string }> {
     try {
-      const res = await patchRequest(`/api/stores/${storeId}/toggle-status`, {});
+      const res = await patchRequest(`/api/stores/${storeId}/toggle-status`, reason ? { reason } : {});
       return { success: res.success, message: res.message };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر تعديل حالة المتجر' };
@@ -172,6 +211,37 @@ export const adminService = {
   /**
    * مهام التوصيل ومناديب التوصيل
    */
+  async getDeliveryBoard(params?: {
+    hubRegionId?: string;
+    type?: string;
+    search?: string;
+    attention?: string;
+    selectedOrderIds?: string[];
+  }): Promise<{ success: boolean; data?: DeliveryBoardResponse; message?: string; statusCode?: number }> {
+    try {
+      const qs = new URLSearchParams();
+      if (params?.hubRegionId) qs.set('hubRegionId', params.hubRegionId);
+      if (params?.type) qs.set('type', params.type);
+      if (params?.search) qs.set('search', params.search);
+      if (params?.attention) qs.set('attention', params.attention);
+      if (params?.selectedOrderIds?.length) qs.set('selectedOrderIds', params.selectedOrderIds.join(','));
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await getRequest<DeliveryBoardResponse>(`/api/delivery/board${query}`);
+      return { success: res.success, data: res.data, message: res.message, statusCode: res.statusCode };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحميل لوحة التوصيل', statusCode: err?.statusCode };
+    }
+  },
+
+  async getDeliveryTaskById(taskId: string): Promise<{ success: boolean; data?: AdminDeliveryTask; message?: string; statusCode?: number }> {
+    try {
+      const res = await getRequest<{ deliveryTask: AdminDeliveryTask }>(`/api/delivery/${taskId}`);
+      return { success: res.success, data: res.data?.deliveryTask, message: res.message, statusCode: res.statusCode };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر جلب تفاصيل المهمة', statusCode: err?.statusCode };
+    }
+  },
+
   async getDeliveryTasks(): Promise<{ success: boolean; data: AdminDeliveryTask[] }> {
     try {
       const res = await getRequest<{ deliveryTasks: AdminDeliveryTask[] }>('/api/delivery');
@@ -181,15 +251,19 @@ export const adminService = {
     }
   },
 
-  async createDeliveryTask(orderIds: string[]): Promise<{
+  async createDeliveryTask(orderIds: string[], driverId?: string | null): Promise<{
     success: boolean;
     data?: { deliveryTask?: AdminDeliveryTask; tasks?: AdminDeliveryTask[] };
     message?: string;
+    statusCode?: number;
   }> {
     try {
       const res = await postRequest<{
         deliveryTask?: AdminDeliveryTask;
-      }>('/api/delivery', { orderIds });
+      }>('/api/delivery', {
+        orderIds,
+        ...(driverId ? { driverId } : {}),
+      });
       const deliveryTask = res.data?.deliveryTask;
       return {
         success: res.success,
@@ -197,12 +271,14 @@ export const adminService = {
           ? { deliveryTask, tasks: [deliveryTask] }
           : { tasks: [] },
         message: res.message,
+        statusCode: res.statusCode,
       };
-    } catch (err: unknown) {
+    } catch (err: any) {
       return {
         success: false,
         data: { tasks: [] },
-        message: err instanceof Error ? err.message : 'تعذر إنشاء مهمة التوصيل',
+        message: err?.message || 'تعذر إنشاء مهمة التوصيل',
+        statusCode: err?.statusCode,
       };
     }
   },
@@ -356,8 +432,14 @@ export const adminService = {
   async getDriverBalance(driverId: string): Promise<{ success: boolean; data: AdminBalanceSummary }> {
     try {
       const res = await getRequest<any>(`/api/delivery/driver/${driverId}/balance`);
-      const bal = res.data?.balance || res.data || { pending: 0, available: 0 };
-      return { success: res.success, data: { pending: Number(bal.pending || 0), available: Number(bal.available || 0) } };
+      const bal = res.data?.balance || res.data || {};
+      return {
+        success: res.success,
+        data: {
+          pending: Number(bal.pending ?? 0),
+          available: Number(bal.available ?? bal.balance ?? 0),
+        },
+      };
     } catch {
       return { success: false, data: { pending: 0, available: 0 } };
     }
@@ -402,15 +484,52 @@ export const adminService = {
   /**
    * جلب كافة المنتجات للإدارة
    */
-  async getProducts(): Promise<{ success: boolean; data: any[]; count: number }> {
+  async getProducts(params?: {
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    success: boolean;
+    data: any[];
+    count: number;
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
     try {
-      const res = await getRequest<{ products: any[]; count: number }>('/api/products/admin');
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await getRequest<{
+        products: any[];
+        count: number;
+        pagination?: { page: number; limit: number; total: number; totalPages: number };
+      }>(`/api/products/admin${query}`);
       if (res.success && res.data?.products) {
-        return { success: true, data: res.data.products, count: res.data.count || res.data.products.length };
+        const total = res.data.pagination?.total ?? res.data.count ?? res.data.products.length;
+        return {
+          success: true,
+          data: res.data.products,
+          count: res.data.count || res.data.products.length,
+          pagination: res.data.pagination || {
+            page: params?.page || 1,
+            limit: params?.limit || res.data.products.length || 50,
+            total,
+            totalPages: 1,
+          },
+        };
       }
-      return { success: false, data: [], count: 0 };
+      return {
+        success: false,
+        data: [],
+        count: 0,
+        pagination: { page: 1, limit: params?.limit || 50, total: 0, totalPages: 1 },
+      };
     } catch {
-      return { success: false, data: [], count: 0 };
+      return {
+        success: false,
+        data: [],
+        count: 0,
+        pagination: { page: 1, limit: params?.limit || 50, total: 0, totalPages: 1 },
+      };
     }
   },
 
@@ -610,6 +729,288 @@ export const adminService = {
       return { success: res.success, message: res.message, data: res.data };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر رفض السحب' };
+    }
+  },
+
+  /**
+   * جلب إعدادات عمولة المنصة
+   */
+  async getCommissionSettings(): Promise<{ success: boolean; data?: { commissionPercentage: number; updatedAt?: string }; message?: string }> {
+    try {
+      const res = await getRequest<{ commission: { commissionPercentage: number; updatedAt?: string } }>('/api/admin/settings/commission');
+      if (res.success && res.data?.commission) {
+        return { success: true, data: res.data.commission };
+      }
+      return { success: false, message: res.message || 'تعذر جلب إعدادات العمولة' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر جلب إعدادات العمولة' };
+    }
+  },
+
+  /**
+   * تحديث نسبة عمولة المنصة
+   */
+  async updateCommissionSettings(commissionPercentage: number): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest<{ commission: any }>('/api/admin/settings/commission', { commissionPercentage });
+      return { success: res.success, data: res.data?.commission, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث نسبة العمولة' };
+    }
+  },
+
+  /**
+   * جلب توزيع نسب أرباح التوصيل
+   */
+  async getDeliveryEarningsConfig(): Promise<{ success: boolean; data?: Record<string, Record<string, number>>; message?: string }> {
+    try {
+      const res = await getRequest<{ earningsConfig: Record<string, Record<string, number>> }>('/api/delivery/earnings-config');
+      if (res.success && res.data?.earningsConfig) {
+        return { success: true, data: res.data.earningsConfig };
+      }
+      return { success: false, message: res.message || 'تعذر جلب توزيع أرباح التوصيل' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر جلب توزيع أرباح التوصيل' };
+    }
+  },
+
+  /**
+   * تحديث نسب مراحل التوصيل لنوع طلب محدد
+   */
+  async updateDeliveryEarningsConfig(
+    deliveryType: string,
+    stagePercentages: Record<string, number>
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/delivery/earnings-config/${deliveryType}`, stagePercentages);
+      return { success: res.success, data: res.data, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث نسب التوصيل' };
+    }
+  },
+
+  /**
+   * جلب مراكز التجميع (Hubs)
+   */
+  async getHubs(): Promise<{ success: boolean; data: any[]; message?: string }> {
+    try {
+      const res = await getRequest<{ hubs: any[] }>('/api/hubs');
+      return { success: res.success, data: res.data?.hubs || [], message: res.message };
+    } catch (err: any) {
+      return { success: false, data: [], message: err?.message || 'تعذر جلب المراكز' };
+    }
+  },
+
+  async createHub(payload: {
+    name: string;
+    address: {
+      region: string;
+      city: string;
+      detailedAddress: string;
+      coordinates: { lat: number; lng: number };
+    };
+  }): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await postRequest<{ hub: any }>('/api/hubs', payload);
+      return { success: res.success, data: res.data?.hub, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إنشاء المركز' };
+    }
+  },
+
+  async updateHub(
+    hubId: string,
+    payload: {
+      name?: string;
+      address?: {
+        region: string;
+        city: string;
+        detailedAddress: string;
+        coordinates: { lat: number; lng: number };
+      };
+    }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest<{ hub: any }>(`/api/hubs/${hubId}`, payload);
+      return { success: res.success, data: res.data?.hub, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث المركز' };
+    }
+  },
+
+  async toggleHubStatus(hubId: string): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest<{ hub: any }>(`/api/hubs/${hubId}/status`, {});
+      return { success: res.success, data: res.data?.hub, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تغيير حالة المركز' };
+    }
+  },
+
+  /**
+   * جلب جميع المناطق والمدن للإدارة
+   */
+  async getRegions(): Promise<{ success: boolean; data: any[]; message?: string }> {
+    try {
+      const res = await getRequest<{ list: any[] }>('/api/regions');
+      return { success: res.success, data: res.data?.list || [], message: res.message };
+    } catch (err: any) {
+      return { success: false, data: [], message: err?.message || 'تعذر جلب المناطق' };
+    }
+  },
+
+  async createRegion(payload: {
+    id: string;
+    name: string;
+    center: { lat: number; lng: number };
+    isActive?: boolean;
+  }): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await postRequest<{ region: any }>('/api/regions', payload);
+      return { success: res.success, data: res.data?.region, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إنشاء المنطقة' };
+    }
+  },
+
+  async addRegionCity(
+    regionId: string,
+    payload: { id: string; name: string; center: { lat: number; lng: number } }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await postRequest<{ region: any }>(`/api/regions/${regionId}/cities`, payload);
+      return { success: res.success, data: res.data?.region, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إضافة المدينة' };
+    }
+  },
+
+  async updateRegionStatus(regionId: string, isActive: boolean): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest<{ region: any }>(`/api/regions/${regionId}/status`, { isActive });
+      return { success: res.success, data: res.data?.region, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث حالة المنطقة' };
+    }
+  },
+
+  async updateRegionCenter(
+    regionId: string,
+    center: { lat: number; lng: number }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest<{ region: any }>(`/api/regions/${regionId}/center`, { center });
+      return { success: res.success, data: res.data?.region, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث إحداثيات المنطقة' };
+    }
+  },
+
+  async updateCityCenter(
+    regionId: string,
+    cityId: string,
+    center: { lat: number; lng: number }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await patchRequest<{ region: any }>(`/api/regions/${regionId}/cities/${cityId}/center`, { center });
+      return { success: res.success, data: res.data?.region, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث إحداثيات المدينة' };
+    }
+  },
+
+  async deleteCategoryVariantAttribute(
+    categoryId: string,
+    attributeKey: string
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await deleteRequest(`/api/categories/${categoryId}/variant-attributes/${encodeURIComponent(attributeKey)}`);
+      return { success: res.success, data: res.data, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر حذف الخاصية' };
+    }
+  },
+
+  async getPaymentAccounts(): Promise<{ success: boolean; data: PaymentAccountItem[]; message?: string }> {
+    try {
+      const res = await getRequest<{ accounts: PaymentAccountItem[] }>('/api/payment-accounts/admin');
+      return { success: res.success, data: res.data?.accounts || [], message: res.message };
+    } catch (err: any) {
+      return { success: false, data: [], message: err?.message || 'تعذر جلب حسابات الدفع' };
+    }
+  },
+
+  async createPaymentAccount(payload: Omit<PaymentAccountItem, '_id'>): Promise<{ success: boolean; data?: PaymentAccountItem; message?: string }> {
+    try {
+      const res = await postRequest<{ account: PaymentAccountItem }>('/api/payment-accounts/admin', payload);
+      return { success: res.success, data: res.data?.account, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر إنشاء حساب الدفع' };
+    }
+  },
+
+  async updatePaymentAccount(id: string, payload: Partial<Omit<PaymentAccountItem, '_id'>>): Promise<{ success: boolean; data?: PaymentAccountItem; message?: string }> {
+    try {
+      const res = await patchRequest<{ account: PaymentAccountItem }>(`/api/payment-accounts/admin/${id}`, payload);
+      return { success: res.success, data: res.data?.account, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تحديث حساب الدفع' };
+    }
+  },
+
+  async togglePaymentAccountStatus(id: string): Promise<{ success: boolean; data?: PaymentAccountItem; message?: string }> {
+    try {
+      const res = await patchRequest<{ account: PaymentAccountItem }>(`/api/payment-accounts/admin/${id}/status`, {});
+      return { success: res.success, data: res.data?.account, message: res.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'تعذر تغيير حالة حساب الدفع' };
+    }
+  },
+
+  async getOverview(): Promise<{
+    success: boolean;
+    data?: {
+      metrics: any;
+      pendingStoresList: AdminStoreItem[];
+      pendingDispatchOrders: any[];
+      pendingWalletItems: AdminWalletTransactionItem[];
+    };
+  }> {
+    try {
+      const res = await getRequest<any>('/api/admin/overview');
+      return { success: res.success, data: res.data };
+    } catch {
+      return { success: false };
+    }
+  },
+
+  async getAuditLogs(params?: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    targetModel?: string;
+    search?: string;
+  }): Promise<{
+    success: boolean;
+    logs: any[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    try {
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      if (params?.action) qs.set('action', params.action);
+      if (params?.targetModel) qs.set('targetModel', params.targetModel);
+      if (params?.search) qs.set('search', params.search);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await getRequest<any>(`/api/admin/audit-logs${query}`);
+      return {
+        success: res.success,
+        logs: res.data?.logs || [],
+        pagination: res.data?.pagination || { page: 1, limit: 30, total: 0, totalPages: 1 },
+      };
+    } catch {
+      return { success: false, logs: [], pagination: { page: 1, limit: 30, total: 0, totalPages: 1 } };
     }
   },
 };

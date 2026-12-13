@@ -8,7 +8,19 @@ import type { TransferProvider } from '../types/wallet.types';
 export const USER_WALLET_KEYS = {
   wallet: ['user', 'wallet'] as const,
   transactions: (params?: any) => ['user', 'wallet', 'transactions', params] as const,
+  paymentAccounts: ['public', 'payment-accounts'] as const,
 };
+
+export function usePublicPaymentAccountsQuery() {
+  return useQuery({
+    queryKey: USER_WALLET_KEYS.paymentAccounts,
+    queryFn: async () => {
+      const res = await walletService.getPublicPaymentAccounts();
+      return res.data;
+    },
+    staleTime: 60_000,
+  });
+}
 
 export function useUserWalletQuery(options?: {
   enabled?: boolean;

@@ -2,7 +2,7 @@ const express = require('express');
 const { ROLE } = require('../constants/enums');
 
 // Middlewares
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate, authorize, optionalAuthenticate } = require('../middleware/auth');
 
 // Controllers
 const {
@@ -26,7 +26,7 @@ const {
 const router = express.Router();
 
 // Get All Categories
-router.get('/', getAllCategories);
+router.get('/', optionalAuthenticate, getAllCategories);
 
 // Get Category By Slug
 router.get('/:slug', validateCategorySlug, getCategoryBySlug);

@@ -18,6 +18,7 @@ const { findProduct } = require("../services/product.service")
 const { withMongoTransaction } = require("../config/db")
 const { deleteImages } = require("../services/cloudinary.service")
 const createError = require("../utils/error")
+const { recordAuditLog } = require("../services/auditLog.service")
 
 function getUploadedImage(req, variants, index) {
     const uploadIndex = variants
@@ -288,6 +289,14 @@ async function updateVariantsApproval(req, res, next) {
 
         await product.populate('categoryId', 'title slug variantAttributes');
         await product.populate({ path: 'storeId', select: 'name' });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'variants_approval_updated',
+            targetModel: 'Product',
+            targetId: product._id,
+            summary: `مراجعة خيارات منتج "${product.title}" (${updates.length} خيار)`,
+            metadata: { count: updates.length },
+        });
         return success(res, 200, { product: await getProductResponse(product) });
     } catch (err) {
         return next(err);

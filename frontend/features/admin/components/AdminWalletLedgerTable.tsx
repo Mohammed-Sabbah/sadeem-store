@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { AdminWalletTransactionItem } from '../types/admin.types';
+import { CopyableId } from './CopyableId';
 
 interface AdminWalletLedgerTableProps {
   transactions: AdminWalletTransactionItem[];
@@ -137,9 +138,28 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* Type Filter */}
+          <select
+            aria-label="تصفية حسب نوع المعاملة"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="h-9 px-2.5 rounded-lg border border-brand-border bg-brand-surface text-brand-dark font-bold cursor-pointer"
+          >
+            <option value="all">كل الأنواع</option>
+            <option value="deposit">إيداع وشحن</option>
+            <option value="withdrawal">سحب رصيد</option>
+            <option value="purchase">دفع طلب</option>
+            <option value="refund">استرداد نقدي</option>
+            <option value="store_earning">أرباح متجر</option>
+            <option value="store_payout">صرف متجر</option>
+            <option value="platform_commission">عمولة المنصة</option>
+            <option value="driver_earning">أرباح توصيل</option>
+            <option value="driver_payout">صرف مندوب</option>
+          </select>
+
           {/* Status Filter */}
-          <div className="flex items-center gap-1">
-            {['all', 'pending', 'approved', 'rejected'].map((st) => (
+          <div className="flex flex-wrap items-center gap-1">
+            {['all', 'pending', 'approved', 'completed', 'rejected'].map((st) => (
               <button
                 key={st}
                 type="button"
@@ -153,6 +173,8 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                 {st === 'all' && 'كافة الحالات'}
                 {st === 'pending' && 'معلقة'}
                 {st === 'approved' && 'معتمدة'}
+                {st === 'completed' && 'مكتملة'}
+                {st === 'rejected' && 'مرفوضة'}
                 {st === 'rejected' && 'مرفوضة'}
               </button>
             ))}
@@ -227,9 +249,14 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                           <span className="font-black text-brand-dark block">
                             {item.userId?.name || 'مستخدم سَدِيم'}
                           </span>
-                          <span className="text-[11px] font-mono text-brand-muted block dir-ltr text-right">
-                            {item.userId?.phoneNumber || `#${item._id.slice(-6).toUpperCase()}`}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {item.userId?.phoneNumber && (
+                              <span className="text-[11px] font-mono text-brand-muted dir-ltr">
+                                {item.userId.phoneNumber}
+                              </span>
+                            )}
+                            <CopyableId id={item._id} />
+                          </div>
                         </div>
                       </td>
 
@@ -265,9 +292,7 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                             <span>📎 معاينة الإشعار</span>
                           </button>
                         ) : item.referenceId ? (
-                          <span className="text-[11px] font-mono text-brand-muted">
-                            {item.referenceId}
-                          </span>
+                          <CopyableId id={String(item.referenceId)} />
                         ) : item.rejectReason ? (
                           <span className="text-[11px] text-red-700 block truncate max-w-xs" title={item.rejectReason}>
                             السبب: {item.rejectReason}

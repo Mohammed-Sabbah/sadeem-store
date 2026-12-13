@@ -402,19 +402,25 @@ function WalletContent() {
                   <span className="text-base font-extrabold text-[var(--brand-muted)]">₪</span>
                 </div>
 
-                {/* Clean hairline breakdown (no extra nested boxes) */}
-                <dl className="grid grid-cols-2 gap-4 py-3 border-y border-[var(--brand-border)] m-0">
+                {/* Clean hairline breakdown with clear explanations */}
+                <dl className="grid grid-cols-2 gap-4 py-3.5 border-y border-[var(--brand-border)] m-0">
                   <div>
-                    <dt className="text-[11px] font-semibold text-[var(--brand-muted)]">قابل للسحب</dt>
-                    <dd className="m-0 mt-0.5 text-sm font-extrabold text-[var(--brand-dark)] tabular-nums">
+                    <dt className="text-[11px] font-bold text-[var(--brand-muted)]">قابل للسحب</dt>
+                    <dd className="m-0 mt-0.5 text-base font-black text-[var(--brand-dark)] tabular-nums">
                       {withdrawableBalance.toFixed(2)} ₪
                     </dd>
+                    <span className="block text-[10px] text-[var(--brand-muted)] mt-0.5">
+                      متاح للشراء أو السحب النقدي
+                    </span>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-semibold text-[var(--brand-muted)]">رصيد متاجر</dt>
-                    <dd className="m-0 mt-0.5 text-sm font-extrabold text-[var(--brand-primary-hover)] tabular-nums">
+                    <dt className="text-[11px] font-bold text-[var(--brand-muted)]">رصيد متاجر</dt>
+                    <dd className="m-0 mt-0.5 text-base font-black text-[var(--brand-primary-hover)] tabular-nums">
                       {storeCreditBalance.toFixed(2)} ₪
                     </dd>
+                    <span className="block text-[10px] text-[var(--brand-muted)] mt-0.5">
+                      يُخصم أولاً عند الشراء فقط
+                    </span>
                   </div>
                 </dl>
 

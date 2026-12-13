@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Region = require('../models/Region');
 const { STATUS, APPROVE_STATUS } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { recordAuditLog } = require('../services/auditLog.service');
 const { withMongoTransaction } = require('../config/db');
 const { buildAdminStoresFilter, escapeRegex } = require('../utils/adminStoreFilters');
 const { getStoreType, isStoreOpenNow } = require('../utils/storeHours');
@@ -100,6 +101,14 @@ async function createStorePayout(req, res, next) {
             amount: req.body.amount,
             adminId: req.user._id,
             idempotencyKey: req.get('Idempotency-Key'),
+        });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'store_payout_created',
+            targetModel: 'Transaction',
+            targetId: transaction._id,
+            summary: `صرف مستحقات متجر بمبلغ ${transaction.amount} ₪`,
+            metadata: { storeId: req.params.id, amount: transaction.amount },
         });
         return success(res, 201, { transaction });
     } catch (err) {
@@ -200,6 +209,13 @@ async function approveStore(req, res, next) {
             return error(res, result.errorStatus, result.errorMessage);
         }
 
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'store_approved',
+            targetModel: 'Store',
+            targetId: result.store._id,
+            summary: `اعتماد متجر "${result.store.name}"`,
+        });
         return success(res, 200, {
             message: 'Store approved successfully',
             store: result.store.toObject(),
@@ -272,16 +288,28 @@ async function getAdminStores(req, res, next) {
             filteredOwnerIds,
         });
 
+        const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
-        const stores = await Store.find(filter)
-            .populate('ownerId', 'name phoneNumber')
-            .sort({ createdAt: -1 })
-            .limit(limit)
-            .lean();
+        const skip = (page - 1) * limit;
+        const [stores, total] = await Promise.all([
+            Store.find(filter)
+                .populate('ownerId', 'name phoneNumber')
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            Store.countDocuments(filter),
+        ]);
 
         return success(res, 200, {
             stores,
             count: stores.length,
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.ceil(total / limit) || 1,
+            },
         });
     } catch (err) {
         return next(err);
@@ -296,11 +324,30 @@ async function toggleStoreStatus(req, res, next) {
         if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
             return error(res, 409, 'Only approved stores can have their active status toggled');
         }
-        store.status = store.status === STATUS.ACTIVE ? STATUS.IN_ACTIVE : STATUS.ACTIVE;
+        const nextStatus = store.status === STATUS.ACTIVE ? STATUS.IN_ACTIVE : STATUS.ACTIVE;
+        store.status = nextStatus;
+        if (nextStatus === STATUS.IN_ACTIVE) {
+            const rawReason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+            store.freezeReason = rawReason || null;
+            store.frozenAt = new Date();
+        } else {
+            store.freezeReason = null;
+            store.frozenAt = null;
+        }
         await store.save();
         if (store.status === STATUS.IN_ACTIVE && store.ownerId) {
             await revokeRefreshFamiliesForUser(store.ownerId);
         }
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: nextStatus === STATUS.IN_ACTIVE ? 'store_frozen' : 'store_activated',
+            targetModel: 'Store',
+            targetId: store._id,
+            summary: nextStatus === STATUS.IN_ACTIVE
+                ? `تجميد متجر "${store.name}"${store.freezeReason ? `: ${store.freezeReason}` : ''}`
+                : `تفعيل متجر "${store.name}"`,
+            metadata: { freezeReason: store.freezeReason },
+        });
         return success(res, 200, {
             message: `Store ${store.status === STATUS.ACTIVE ? 'activated' : 'frozen'} successfully`,
             store: store.toObject(),
@@ -322,6 +369,13 @@ async function rejectStore(req, res, next) {
         if (store.ownerId) {
             await revokeRefreshFamiliesForUser(store.ownerId);
         }
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'store_rejected',
+            targetModel: 'Store',
+            targetId: store._id,
+            summary: `رفض طلب متجر "${store.name}"`,
+        });
         return success(res, 200, { message: 'Store rejected successfully', store: store.toObject() });
     } catch (err) {
         return next(err);

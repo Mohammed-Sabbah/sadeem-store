@@ -79,11 +79,9 @@ router.get("/me/analytics/orders",
     getMyStoreOrdersAnalytics
 )
 
-router.patch('/:id/toggle-status',
-    authorize(ROLE.SELLER),
- validateStoreId,
-  toggleStoreStatus);
 router.use(authorize(ROLE.ADMIN))
+
+router.patch('/:id/toggle-status', validateStoreId, toggleStoreStatus);
 
 router.get('/:id/balance', validateStoreId, getStoreBalance);
 router.post(

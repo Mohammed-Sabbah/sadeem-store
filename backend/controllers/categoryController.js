@@ -1,7 +1,9 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Variant = require('../models/Variant');
+const { ROLE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { recordAuditLog } = require('../services/auditLog.service');
 const { validateVariantsAgainstCategoryDefinitions } = require('../utils/variant');
 const {
     slugify,
@@ -22,7 +24,8 @@ async function getVariantAttributeCompatibilityError(categoryId, definitions) {
 
 async function getAllCategories(req, res, next) {
     try {
-        const categories = await Category.find({ isActive: true })
+        const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
+        const categories = await Category.find(filter)
             .sort({ order: 1, title: 1, createdAt: 1 })
             .lean();
 
@@ -67,6 +70,13 @@ async function createCategory(req, res, next) {
             slug,
             variantAttributes: variantAttributes || [],
             isActive: true,
+        });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'category_created',
+            targetModel: 'Category',
+            targetId: category._id,
+            summary: `إضافة تصنيف "${category.title}"`,
         });
 
         return success(res, 201, {
@@ -157,6 +167,14 @@ async function updateCategory(req, res, next) {
             if (!categoryExists) return error(res, 404, 'Category not found');
             return error(res, 409, 'Category cannot be updated while assignments are in progress or deletion is underway');
         }
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'category_updated',
+            targetModel: 'Category',
+            targetId: category._id,
+            summary: `تعديل تصنيف "${category.title}"`,
+            metadata: { isActive: category.isActive },
+        });
 
         return success(res, 200, {
             message: 'Category updated successfully',
@@ -212,6 +230,13 @@ async function deleteCategoryVariantAttribute(req, res, next) {
             if (!categoryExists) return error(res, 404, 'Category not found');
             return error(res, 409, 'Category cannot be updated while assignments are in progress or deletion is underway');
         }
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'category_attribute_deleted',
+            targetModel: 'Category',
+            targetId: updatedCategory._id,
+            summary: `حذف سمة "${attributeKey}" من تصنيف "${updatedCategory.title}"`,
+        });
 
         return success(res, 200, {
             message: 'Variant attribute deleted successfully',
@@ -276,6 +301,13 @@ async function deleteCategory(req, res, next) {
             return error(res, 409, 'Category could not be deleted because its state changed');
         }
         deletionLockAcquired = false;
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'category_deleted',
+            targetModel: 'Category',
+            targetId: deletedCategory._id,
+            summary: `حذف تصنيف "${deletedCategory.title}"`,
+        });
 
         return success(res, 200, {
             message: 'Category deleted successfully',

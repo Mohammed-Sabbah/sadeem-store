@@ -7,7 +7,8 @@ const {
     getEligibleWallet,
     restoreWalletBalance,
 } = require("./walletService");
-const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE } = require("../constants/enums");
+const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE, NOTIFICATION_TYPE, NOTIFICATION_REFERENCE_MODEL } = require("../constants/enums");
+const { notifyAdmins } = require("./notification.service");
 const error = require("../utils/error");
 const { withWalletIdempotency } = require("./walletIdempotency");
 
@@ -42,7 +43,7 @@ const createWithdrawal = async ({
             .createHash("sha256")
             .update(`${userId}:${key}`)
             .digest("hex")}`;
-        return createTransaction({
+        const tx = await createTransaction({
             walletId: wallet._id,
             userId,
             amount: withdrawalAmount,
@@ -53,6 +54,13 @@ const createWithdrawal = async ({
             createdBy: userId,
             idempotencyKey: transactionKey,
         }, session);
+        await notifyAdmins({
+            type: NOTIFICATION_TYPE.ADMIN_NEW_WITHDRAWAL,
+            reference: { model: NOTIFICATION_REFERENCE_MODEL.TRANSACTION, id: tx._id },
+            eventKeyPrefix: `ADMIN_NEW_WITHDRAWAL:${tx._id.toString()}`,
+            session,
+        });
+        return tx;
     });
 };
 

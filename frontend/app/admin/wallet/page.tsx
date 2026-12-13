@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   useAdminWalletTransactionsQuery,
   useAdminWalletPendingCountQuery,
@@ -18,7 +19,11 @@ export default function AdminWalletPage() {
     });
 
   const { data: allTransactionsRes, isLoading: isLoadingAll, refetch: refetchAll } =
-    useAdminWalletTransactionsQuery(viewMode === 'ledger' ? { limit: 100, refetchInterval: 5000 } : undefined);
+    useAdminWalletTransactionsQuery({
+      limit: 100,
+      enabled: viewMode === 'ledger',
+      refetchInterval: viewMode === 'ledger' ? 5000 : false,
+    });
 
   const {
     approveDeposit,
@@ -39,6 +44,12 @@ export default function AdminWalletPage() {
 
   const pendingItems = pendingStats?.pendingItems || [];
   const allTransactions = allTransactionsRes?.data || [];
+  const pendingDepositsSum = pendingItems
+    .filter((t) => t.type === 'deposit')
+    .reduce((s, t) => s + (Number(t.amount) || Number(t.requestedAmount) || 0), 0);
+  const pendingWithdrawalsSum = pendingItems
+    .filter((t) => t.type === 'withdrawal')
+    .reduce((s, t) => s + (Number(t.amount) || Number(t.requestedAmount) || 0), 0);
 
   const handleRefresh = () => {
     refetchPending();
@@ -49,8 +60,8 @@ export default function AdminWalletPage() {
 
   return (
     <div className="space-y-6 font-almarai text-right">
-      {/* 1. Header Mission & View Toggles */}
-      <div className="bg-brand-card rounded-[14px] border border-brand-border p-5 sm:p-7 shadow-2xs space-y-4">
+      {/* 1. Header Mission & Executive KPIs */}
+      <div className="bg-brand-card rounded-[14px] border border-brand-border p-5 sm:p-6 shadow-2xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -64,11 +75,17 @@ export default function AdminWalletPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            {/* Live Polling Pulse Status */}
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <Link
+              href="/admin/payment-accounts"
+              className="h-9 px-3.5 rounded-[8px] border border-brand-primary/30 bg-brand-primary-soft text-brand-primary hover:bg-brand-primary hover:text-white text-xs font-black transition-all inline-flex items-center no-underline"
+            >
+              إدارة حسابات الدفع ←
+            </Link>
+
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>تحديث تلقائي حي (كل 3ث)</span>
+              <span>تحديث حي</span>
             </span>
 
             <button
@@ -83,6 +100,45 @@ export default function AdminWalletPage() {
               </svg>
               <span>تحديث</span>
             </button>
+          </div>
+        </div>
+
+        {/* Executive KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3.5 flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold text-brand-muted block">طلبات شحن معلقة</span>
+              <strong className="text-lg font-black text-brand-trust tabular-nums">
+                {pendingDepositsSum.toFixed(2)} ₪
+              </strong>
+            </div>
+            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-brand-card border border-brand-border text-brand-dark">
+              {pendingStats?.pendingDepositsCount || 0} طلب
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3.5 flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold text-brand-muted block">طلبات سحب معلقة</span>
+              <strong className="text-lg font-black text-amber-700 tabular-nums">
+                {pendingWithdrawalsSum.toFixed(2)} ₪
+              </strong>
+            </div>
+            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-brand-card border border-brand-border text-brand-dark">
+              {pendingStats?.pendingWithdrawalsCount || 0} طلب
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3.5 flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold text-brand-muted block">إجمالي المبالغ قيد المراجعة</span>
+              <strong className="text-lg font-black text-brand-dark tabular-nums">
+                {(pendingStats?.totalPendingAmount || 0).toFixed(2)} ₪
+              </strong>
+            </div>
+            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-brand-card border border-brand-border text-brand-dark">
+              {pendingStats?.totalPendingCount || 0} إجمالي
+            </span>
           </div>
         </div>
 

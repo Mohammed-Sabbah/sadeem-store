@@ -20,6 +20,7 @@ const {
 } = require('../utils/variant');
 
 const productService = require("../services/product.service")
+const { recordAuditLog } = require("../services/auditLog.service")
 
 // Public Filters
 const publicProductFilter = {
@@ -173,16 +174,28 @@ async function getSellerProducts(req, res, next) {
 
 async function getAdminProducts(req, res, next) {
     try {
+        const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
-        const products = await Product.find({ isDeleted: false })
-            .populate('categoryId', 'title slug variantAttributes')
-            .populate({ path: 'storeId', select: 'name' })
-            .sort({ createdAt: -1 })
-            .limit(limit);
+        const skip = (page - 1) * limit;
+        const [products, total] = await Promise.all([
+            Product.find({ isDeleted: false })
+                .populate('categoryId', 'title slug variantAttributes')
+                .populate({ path: 'storeId', select: 'name' })
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit),
+            Product.countDocuments({ isDeleted: false }),
+        ]);
 
         return success(res, 200, {
             products: await getProductsWithVariants(products),
             count: products.length,
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.ceil(total / limit) || 1,
+            },
         });
     } catch (err) {
         return next(err);
@@ -363,6 +376,16 @@ async function updateProductApproval(req, res, next) {
         if (!product) {
             return error(res, 404, 'Product not found');
         }
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: req.body.approveStatus === APPROVE_STATUS.APPROVED ? 'product_approved' : 'product_rejected',
+            targetModel: 'Product',
+            targetId: product._id,
+            summary: req.body.approveStatus === APPROVE_STATUS.APPROVED
+                ? `اعتماد منتج "${product.title}"`
+                : `رفض منتج "${product.title}"${req.body.reason ? `: ${req.body.reason}` : ''}`,
+            metadata: { reason: req.body.reason || null },
+        });
         return success(res, 200, { product: await getProductResponse(product) });
     } catch (err) {
         return next(err);

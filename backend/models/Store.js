@@ -108,6 +108,15 @@ const storeSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        freezeReason: {
+            type: String,
+            trim: true,
+            default: null,
+        },
+        frozenAt: {
+            type: Date,
+            default: null,
+        },
         isDeleted: {
             type: Boolean,
             default: false,

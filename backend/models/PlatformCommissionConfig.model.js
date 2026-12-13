@@ -12,7 +12,7 @@ const platformCommissionConfigSchema = new mongoose.Schema(
         commissionPercentage: {
             type: Number,
             required: true,
-            default: 10,
+            default: 7,
             min: 0,
             max: 100,
         },

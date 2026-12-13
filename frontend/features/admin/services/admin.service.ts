@@ -319,16 +319,16 @@ export const adminService = {
   async createDriver(payload: {
     name: string;
     phoneNumber: string;
-  }): Promise<{ success: boolean; message?: string; temporaryPassword?: string }> {
+  }): Promise<{ success: boolean; message?: string; smsSent?: boolean }> {
     try {
-      const res = await postRequest<{ temporaryPassword?: string }>('/api/users/driver', {
+      const res = await postRequest<{ smsSent?: boolean }>('/api/users/driver', {
         name: payload.name.trim(),
         phoneNumber: payload.phoneNumber.replace(/[\s-]/g, ''),
       });
       return {
         success: res.success,
         message: res.message,
-        temporaryPassword: res.data?.temporaryPassword,
+        smsSent: res.data?.smsSent,
       };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر إضافة المندوب' };

@@ -4,6 +4,7 @@ const Wallet = require("../models/Wallet");
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { ROLE } = require("../constants/enums");
+const { sendSms } = require("../utils/sms");
 const { success } = require("../utils/responses");
 const error = require("../utils/error");
 const { sanitizeUser } = require("../utils/user");
@@ -115,9 +116,13 @@ exports.createDriver = async (req, res, next) => {
         };
         const driver = await User.create(driverData);
         const safeDriver = sanitizeUser(driver);
+        const smsResult = await sendSms(
+            `تم إنشاء حساب مندوب لك في سديم. كلمة المرور المؤقتة: ${temporaryPassword}`,
+            phoneNumber
+        );
         return success(res, 201, {
             ...safeDriver,
-            temporaryPassword,
+            smsSent: smsResult?.status !== 'error',
         });
     } catch (err) {
         next(err);

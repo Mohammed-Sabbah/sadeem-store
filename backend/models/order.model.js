@@ -144,8 +144,8 @@ const orderItemSchema = new mongoose.Schema(
         cancellationReason: String,
         cancelledAt: Date,
         cancelledBy: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "User"
+            type: String,
+            default: null
         }
     },
     { _id: false }

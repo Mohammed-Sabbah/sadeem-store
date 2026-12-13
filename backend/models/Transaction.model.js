@@ -45,7 +45,8 @@ const transactionSchema = new mongoose.Schema(
             ref: 'User',
             required: function () {
                 return this.type !== TRANSACTION_TYPE.PLATFORM_COMMISSION &&
-                    this.type !== TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND;
+                        this.type !== TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND &&
+                        this.type !== TRANSACTION_TYPE.JAWAL_PAY_COMMISSION;
             },
             index: true,
         },

@@ -85,6 +85,8 @@ const {
     cancelPendingStoreEarning,
     reverseProcessedStoreEarning,
 } = require("./storeBalance.service");
+const { createTransaction } = require("./transaction.service");
+const jawwalPayPaymentService = require("./jawwalPayPayment.service");
 
 // Helpers
 const resolveExternalDeliveryRouting = async ({
@@ -302,7 +304,7 @@ const divideByStore = async (items, session) => {
     }));
 };
 
-const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryAddress }, session) => {
+const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryAddress, paymentStatus }, session) => {
     const createdOrders = [];
 
     for (const order of orders) {
@@ -317,6 +319,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
             deliveryPhone,
             deliveryAddress,
             deliveryPlan: order.deliveryPlan,
+            paymentStatus: paymentStatus || PAYMENT_STATUS.PAID,
         }], { session });
 
         createdOrders.push(createdOrder);
@@ -447,10 +450,6 @@ const increaseVariantsStock = async (items, session) => {
 
 }
 
-const payWithJawwalPay = () => {
-
-}
-
 const payWithWallet = async (orderGroup, session, idempotencyKey) => {
     await payForOrder({
         orderGroupId: orderGroup._id,
@@ -469,8 +468,6 @@ const proccessPayment = async (orderGroup, session, idempotencyKey) => {
             await payWithWallet(orderGroup, session, idempotencyKey)
             break;
         case PAYMENT_METHODS.JAWWALPAY:
-            throw error("JawwalPay is not implemented yet", 501)
-            // payWithJawwalPay()
             break;
         default: throw error("Invalid Payment Method")
     }
@@ -804,7 +801,7 @@ const listOrder = async ({ orderId, actor, storeId }) => {
 
 const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod, idempotencyKey }) => {
     assertOwner(userId, ownerId);
-    return withWalletIdempotency({
+    const checkoutResult = await withWalletIdempotency({
         userId,
         idempotencyKey,
         operation: "order_checkout",
@@ -874,13 +871,36 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 paymentMethod,
                 subtotal,
                 deliveryFee,
-                totalAmount
+                totalAmount,
+                paymentStatus: paymentMethod === PAYMENT_METHODS.JAWWALPAY
+                    ? PAYMENT_STATUS.PENDING
+                    : PAYMENT_STATUS.PAID,
             }],
             { session }
         );
 
         // process Payment - with wallet in v1
         await proccessPayment(orderGroup, session, key)
+        let jawwalPaymentId = null;
+        if (paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+            const jawwalPayment = await jawwalPayPaymentService.createJawwalPayment({
+                userId,
+                orderGroupId: orderGroup._id,
+                amount: totalAmount,
+                mobile: deliveryPhone,
+                idempotencyKey: key,
+                checkoutPayload: {
+                    ownerId,
+                    cartRevision,
+                    expectedSubtotal,
+                    items,
+                    deliveryAddress,
+                    deliveryPhone,
+                },
+                session,
+            });
+            jawwalPaymentId = jawwalPayment._id;
+        }
 
         // create the store orders
         const subOrders = await createStoresOrders({
@@ -888,7 +908,10 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             userId,
             orderGroupId: orderGroup._id,
             deliveryAddress,
-            deliveryPhone
+            deliveryPhone,
+            paymentStatus: paymentMethod === PAYMENT_METHODS.JAWWALPAY
+                ? PAYMENT_STATUS.PENDING
+                : PAYMENT_STATUS.PAID,
         }, session)
 
         const ownerByStoreId = new Map(
@@ -929,8 +952,31 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
 
         createdOrderGroup = orderGroup
         createdOrders = subOrders
-        return { createdOrderGroup, createdOrders }
+        return { createdOrderGroup, createdOrders, jawwalPaymentId }
     });
+
+    if (paymentMethod === PAYMENT_METHODS.JAWWALPAY && checkoutResult?.jawwalPaymentId) {
+        try {
+            const providerPayment = await jawwalPayPaymentService.initiateCheckoutPayment(
+                checkoutResult.jawwalPaymentId
+            );
+            return {
+                ...checkoutResult,
+                jawwalPayment: providerPayment,
+            };
+        } catch (providerError) {
+            return {
+                ...checkoutResult,
+                jawwalPayment: await mongoose.model("JawwalPayment")
+                    .findById(checkoutResult.jawwalPaymentId)
+                    .lean(),
+                providerError: providerError.statusCode
+                    ? `Jawwal Pay request failed (${providerError.statusCode})`
+                    : "Jawwal Pay request failed",
+            };
+        }
+    }
+    return checkoutResult;
 }
 
 const cancelOrderItem = async ({
@@ -1197,12 +1243,27 @@ const cancelOrderItem = async ({
         // refund the user 
         const refundAmount = roundMoney(oldTotalAmount - totalAmount)
         if (refundAmount > 0) {
-            await refundOrderItemsCancellation({
-                orderGroupId: orderGroup._id,
-                userId: orderGroup.userId,
-                amount: refundAmount,
-                idempotencyKey: key,
-            }, session);
+            if (orderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+                const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                }).session(session);
+                if (jawwalPayment?.status === "paid") {
+                    await jawwalPayPaymentService.refundJawwalItemsCancellation({
+                        orderGroupId: orderGroup._id,
+                        userId: orderGroup.userId,
+                        amount: refundAmount,
+                        idempotencyKey: key,
+                    }, session);
+                }
+            } else {
+                await refundOrderItemsCancellation({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                    amount: refundAmount,
+                    idempotencyKey: key,
+                }, session);
+            }
         }
         await recalculateTaskDriverEarningsForOrderGroups({
             orderGroupIds: [orderGroup._id],
@@ -1285,6 +1346,30 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
 };
 
 const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
+    if (user?._id) {
+        const groupForCancellation = await OrderGroup.findOne({
+            _id: orderGroupId,
+            ...(user.role === ROLE.USER ? { userId: user._id } : {}),
+        }).lean();
+        if (groupForCancellation?.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+            const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                orderGroupId: groupForCancellation._id,
+                userId: groupForCancellation.userId,
+            }).lean();
+            if (jawwalPayment && jawwalPayment.status !== "paid") {
+                try {
+                    await jawwalPayPaymentService.cancelCheckoutPayment({
+                        paymentId: jawwalPayment._id,
+                        userId: groupForCancellation.userId,
+                    });
+                } catch (providerError) {
+                    if (providerError.statusCode !== 409) {
+                        throw providerError;
+                    }
+                }
+            }
+        }
+    }
     const operationKey = idempotencyKey ||
         `order-cancel:${String(orderGroupId)}`;
     return withWalletIdempotency({
@@ -1407,11 +1492,25 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             throw error("OrderGroup cancellation is not allowed in the current delivery state", 409)
 
         // refund order
-        await refundOrder({
-            orderGroupId: orderGroup._id,
-            userId: orderGroup.userId,
-            idempotencyKey: key,
-        }, session)
+        if (existingOrderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+            const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                orderGroupId: orderGroup._id,
+                userId: orderGroup.userId,
+            }).session(session);
+            if (jawwalPayment?.status === "paid") {
+                await jawwalPayPaymentService.refundJawwalOrder({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                    idempotencyKey: key,
+                }, session)
+            }
+        } else {
+            await refundOrder({
+                orderGroupId: orderGroup._id,
+                userId: orderGroup.userId,
+                idempotencyKey: key,
+            }, session)
+        }
 
         // update variants stock
         const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)

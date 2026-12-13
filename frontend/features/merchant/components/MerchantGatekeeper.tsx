@@ -84,7 +84,7 @@ export default function MerchantGatekeeper({
             <div>
               <span className="text-brand-muted block mb-0.5">نقطة الـ GPS:</span>
               <span className="text-brand-dark font-mono font-medium text-[11px] bg-white px-2 py-0.5 rounded border border-brand-border inline-block">
-                {store.address?.coordinates ? `${store.address.coordinates.lat.toFixed(4)}, ${store.address.coordinates.lng.toFixed(4)}` : 'مسجلة'}
+                {typeof store.address?.coordinates?.lat === 'number' && typeof store.address?.coordinates?.lng === 'number' ? `${store.address.coordinates.lat.toFixed(4)}, ${store.address.coordinates.lng.toFixed(4)}` : 'مسجلة'}
               </span>
             </div>
           </div>

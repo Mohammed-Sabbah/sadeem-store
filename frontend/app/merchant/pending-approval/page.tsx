@@ -144,7 +144,7 @@ export default function MerchantPendingApprovalPage() {
             <div>
               <span className="text-brand-muted block mb-0.5 font-bold">نقطة الاستلام والـ GPS:</span>
               <span className="font-mono text-[11px] text-brand-dark bg-brand-surface px-2 py-0.5 rounded-[6px] border border-brand-border inline-block">
-                {store?.address?.coordinates
+                {typeof store?.address?.coordinates?.lat === 'number' && typeof store?.address?.coordinates?.lng === 'number'
                   ? `${store.address.coordinates.lat.toFixed(4)}, ${store.address.coordinates.lng.toFixed(4)}`
                   : 'معتمدة على الخريطة'}
               </span>

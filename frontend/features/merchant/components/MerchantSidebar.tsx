@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ClipboardList, ExternalLink, Home, LayoutGrid, LogOut, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
@@ -29,6 +29,7 @@ const activeLink = 'border-brand-primary-border bg-brand-primary-soft text-brand
 
 export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { logout } = useAuth();
   const { store, handleToggleStoreStatus, isTogglingStoreStatus } = useMerchantContext();
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
@@ -138,7 +139,7 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
         </Link>
         <button
           type="button"
-          onClick={() => { onNavigate?.(); void logout(); }}
+          onClick={() => { onNavigate?.(); void logout().then(() => router.replace('/auth/login')); }}
           className={`${linkBase} w-full cursor-pointer bg-transparent text-start hover:bg-brand-rose-soft hover:text-brand-rose`}
         >
           <LogOut className="h-[18px] w-[18px] flex-none" strokeWidth={1.8} aria-hidden="true" /><span>تسجيل الخروج</span>

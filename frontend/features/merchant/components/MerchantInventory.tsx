@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { merchantInventoryService } from '../services/merchantInventory.service';
 import { MERCHANT_INVENTORY_PAGE_SIZE } from '../services/inventory.constants';
 import type { SellerProduct, SellerVariant } from '../services/product.service';
-import { merchantKeys } from '../queries/merchant.keys';
+import { useMerchantKeys } from '../queries/useMerchantKeys';
 import { shouldRetryMerchantQuery, useMerchantDashboardQuery } from '../queries/useMerchantQueries';
 import { merchantService } from '../services/merchant.service';
 
@@ -65,6 +65,7 @@ function InventoryDialog({ product, editorHref, onClose, onEdit, onSaved }: {
     onEdit: () => void;
     onSaved: () => void;
 }) {
+    const { keys: merchantKeys } = useMerchantKeys();
     const body = useRef<HTMLDivElement>(null);
     const client = useQueryClient();
     const [stocks, setStocks] = useState<Record<string, string>>(() => Object.fromEntries(product.variants.map(v => [v._id, typeof v.stock === 'number' ? String(v.stock) : ''])));
@@ -213,6 +214,7 @@ function InventoryDialog({ product, editorHref, onClose, onEdit, onSaved }: {
   </Drawer>;
 }
 function InventoryContent() {
+    const { keys: merchantKeys, owner } = useMerchantKeys();
     const params = useSearchParams();
     const router = useRouter();
     const current = params.toString();
@@ -226,10 +228,10 @@ function InventoryContent() {
     const trigger = useRef<HTMLButtonElement | null>(null);
     const heading = useRef<HTMLHeadingElement>(null);
     const query = listQuery(f);
-    const result = useQuery({ queryKey: merchantKeys.productList(query), queryFn: () => merchantInventoryService.list(query), enabled: !unsupported });
+    const result = useQuery({ queryKey: merchantKeys.productList(query), queryFn: () => merchantInventoryService.list(query), enabled: Boolean(owner?.storeId) && !unsupported });
     const dashboard = useMerchantDashboardQuery();
     const outQuery = 'stockStatus=out_of_stock&limit=1';
-    const outCount = useQuery({ queryKey: merchantKeys.productList(outQuery), queryFn: () => merchantInventoryService.list(outQuery), staleTime: 30_000, retry: shouldRetryMerchantQuery });
+    const outCount = useQuery({ queryKey: merchantKeys.productList(outQuery), queryFn: () => merchantInventoryService.list(outQuery), enabled: Boolean(owner?.storeId), staleTime: 30_000, retry: shouldRetryMerchantQuery });
     function summaryValue(value: number | undefined, loading: boolean, error: boolean) {
         if (loading) return <span role="status" className="text-xs font-normal text-brand-muted">جارٍ التحميل…</span>;
         if (error || value === undefined) return <span role="status" className="text-xs font-normal text-brand-muted">تعذر التحميل</span>;

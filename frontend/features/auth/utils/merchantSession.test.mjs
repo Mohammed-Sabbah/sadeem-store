@@ -194,6 +194,38 @@ test('provider startup/StrictMode and explicit recovery join one in-flight check
   assert.equal(requests, 2);
 });
 
+test('a late session check cannot restore an older user after logout or account switch', async () => {
+  for (const transition of ['logout', 'switch']) {
+    const h = reactHarness();
+    let release;
+    const result = new Promise((resolve) => { release = resolve; });
+    const load = sourceLoader({ react: h.react, '@/features/auth/services/auth.service': { authService: { getMe: () => result, logout: async () => {} } } });
+    const provider = load('context/AuthContext.tsx').AuthProvider({ children: null });
+    const pending = provider.props.value.checkSession();
+    if (transition === 'logout') await provider.props.value.logout();
+    else provider.props.value.setSessionUser({ id: 'new', role: 'seller', status: 'active' });
+    const count = h.updates.length;
+    release({ success: true, data: { user: { id: 'old', role: 'seller', status: 'active' } } });
+    await pending;
+    assert.equal(h.updates.length, count);
+  }
+});
+
+test('session checks do not read the old cookie while logout is pending', async () => {
+  const h = reactHarness();
+  let release, requests = 0;
+  const logout = new Promise((resolve) => { release = resolve; });
+  const load = sourceLoader({ react: h.react, '@/features/auth/services/auth.service': { authService: { getMe: async () => { requests++; return { success: true, data: eligible }; }, logout: () => logout } } });
+  const provider = load('context/AuthContext.tsx').AuthProvider({ children: null });
+  const pending = provider.props.value.logout();
+  assert.equal((await provider.props.value.checkSession()).success, false);
+  assert.equal(requests, 0);
+  release();
+  await pending;
+  await provider.props.value.checkSession();
+  assert.equal(requests, 1);
+});
+
 function loginHarness(result, initialHref = 'http://localhost:3000/auth/login?recovery=merchant&redirect=%2Fmerchant%2Fproducts%2F123%3Fq%3Da%2520b') {
   const h = reactHarness();
   const navigations = [], errors = [];

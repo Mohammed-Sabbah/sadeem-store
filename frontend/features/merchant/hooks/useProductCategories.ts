@@ -1,21 +1,23 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useContext } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { taxonomyService, type CategoryItem } from '@/features/store/services/taxonomy.service';
 import { withNormalizedAttributeType } from '@/shared/lib/attributeUtils';
 import { merchantKeys } from '../queries/merchant.keys';
+import { MerchantPublicQueryClientContext } from '../queries/merchantPublicClient';
 
 const EMPTY_CATEGORIES: CategoryItem[] = [];
 
 export function useProductCategories(initialCategoryId?: string, autoSelect = true) {
+  const publicClient = useContext(MerchantPublicQueryClientContext);
   const query = useQuery({
     queryKey: merchantKeys.productCategories(),
     queryFn: taxonomyService.fetchCategoriesStrict,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-  });
+  }, publicClient);
   const categories = query.data ?? EMPTY_CATEGORIES;
   const [chosenCategoryId, setCategoryId] = useState<string | undefined>(initialCategoryId);
   const categoryId = chosenCategoryId ?? (autoSelect ? categories[0]?._id ?? '' : '');

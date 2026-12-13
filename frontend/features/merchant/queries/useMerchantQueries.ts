@@ -3,7 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/shared/lib/coreApi';
 import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
-import { merchantKeys } from './merchant.keys';
+import { useMerchantKeys } from './useMerchantKeys';
 import { merchantService } from '../services/merchant.service';
 import { saveEditedProduct } from './saveEditedProduct';
 import type {
@@ -29,8 +29,10 @@ export function shouldRetryMerchantQuery(failureCount: number, error: unknown): 
  * 1. Store Profile Query
  */
 export function useMerchantProfileQuery() {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<StoreProfile>({
     queryKey: merchantKeys.profile(),
+    enabled: Boolean(owner?.accountId),
     queryFn: () => merchantService.getStoreProfileOrThrow(),
     staleTime: 1000 * 60 * 5,
     retry: shouldRetryMerchantQuery,
@@ -41,10 +43,11 @@ export function useMerchantProfileQuery() {
  * 1b. Store Dashboard Overview Query
  */
 export function useMerchantDashboardQuery(enabled = true) {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<MerchantDashboardOverview>({
     queryKey: merchantKeys.dashboard(),
     queryFn: () => merchantService.getDashboardOverview(),
-    enabled,
+    enabled: enabled && Boolean(owner?.storeId),
     staleTime: 30 * 1000,
     retry: shouldRetryMerchantQuery,
   });
@@ -54,10 +57,11 @@ export function useMerchantDashboardQuery(enabled = true) {
  * 1c. Collecting Queue Query (oldest pending orders first)
  */
 export function useMerchantCollectingQueueQuery(limit = 5, enabled = true) {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<CollectingQueueOrder[]>({
     queryKey: merchantKeys.collectingQueue(limit),
     queryFn: () => merchantService.getCollectingQueue(limit),
-    enabled,
+    enabled: enabled && Boolean(owner?.storeId),
     staleTime: 0,
     retry: shouldRetryMerchantQuery,
   });
@@ -67,7 +71,9 @@ export function useMerchantCollectingQueueQuery(limit = 5, enabled = true) {
  * 2. Merchant Products Query
  */
 export function useMerchantProductsQuery() {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<ProductItem[]>({
+    enabled: Boolean(owner?.storeId),
     queryKey: merchantKeys.products(),
     queryFn: async () => {
       const res = await merchantService.getMyProducts();
@@ -81,6 +87,7 @@ export function useMerchantProductsQuery() {
  * 3. Single Product Detail Query
  */
 export function useMerchantProductDetailQuery(productId: string | undefined, storeId: string | undefined, listQuery?: string) {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<ProductItem | null>({
     queryKey: merchantKeys.productEditor(productId || '', storeId || ''),
     queryFn: async () => {
@@ -89,7 +96,7 @@ export function useMerchantProductDetailQuery(productId: string | undefined, sto
       if (!res.success) throw new Error(res.message || 'تعذر جلب المنتج');
       return res.data || null;
     },
-    enabled: Boolean(productId && storeId),
+    enabled: Boolean(owner?.storeId && productId && storeId && owner.storeId === storeId),
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -100,6 +107,7 @@ export function useMerchantProductDetailQuery(productId: string | undefined, sto
  * 4. Toggle Product Active Mutation (Optimistic Update)
  */
 export function useToggleProductActiveMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -109,6 +117,7 @@ export function useToggleProductActiveMutation() {
     onMutate: async ({ productId, currentActive }) => {
       // Cancel outgoing queries to avoid overwriting our optimistic update
       await queryClient.cancelQueries({ queryKey: merchantKeys.products() });
+      if (!isCurrent()) return;
 
       // Snapshot previous value
       const previousProducts = queryClient.getQueryData<ProductItem[]>(merchantKeys.products());
@@ -135,6 +144,7 @@ export function useToggleProductActiveMutation() {
       return { previousProducts, previousDetail, productId };
     },
     onError: (_err, _vars, context) => {
+      if (!isCurrent()) return;
       // Rollback on error
       if (context?.previousProducts) {
         queryClient.setQueryData(merchantKeys.products(), context.previousProducts);
@@ -144,45 +154,37 @@ export function useToggleProductActiveMutation() {
       }
     },
     onSettled: () => {
+      if (!isCurrent()) return;
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
     },
   });
 }
 
 /**
- * 5. Delete Product Mutation (Instant 0ms Optimistic Removal)
+ * 5. Delete Product Mutation
  */
 export function useDeleteProductMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (productId: string) => {
-      return merchantService.deleteProduct(productId);
-    },
-    onMutate: async (productId: string) => {
-      // Cancel outgoing queries
-      await queryClient.cancelQueries({ queryKey: merchantKeys.products() });
-
-      // Snapshot previous products
-      const previousProducts = queryClient.getQueryData<ProductItem[]>(merchantKeys.products());
-
-      // Optimistically remove from list immediately (0ms feedback)
-      if (previousProducts) {
-        queryClient.setQueryData<ProductItem[]>(
-          merchantKeys.products(),
-          previousProducts.filter((p) => p._id !== productId)
-        );
+      const result = await merchantService.deleteProduct(productId);
+      if (!result.success) {
+        if (!result.statusCode || result.statusCode === 408 || result.statusCode >= 500) {
+          throw new DeleteOutcomeUnknownError();
+        }
+        throw new Error(result.message || 'تعذر حذف المنتج');
       }
-
-      return { previousProducts, productId };
+      return result;
     },
-    onError: (_err, _productId, context) => {
-      // Rollback on error
-      if (context?.previousProducts) {
-        queryClient.setQueryData(merchantKeys.products(), context.previousProducts);
-      }
+    onError: (error) => {
+      if (!isCurrent() || !(error instanceof DeleteOutcomeUnknownError)) return;
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
     },
-    onSettled: (_data, _err, productId) => {
+    onSuccess: (_data, productId) => {
+      if (!isCurrent()) return;
       void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
       queryClient.removeQueries({ queryKey: merchantKeys.productDetail(productId) });
@@ -190,10 +192,17 @@ export function useDeleteProductMutation() {
   });
 }
 
+class DeleteOutcomeUnknownError extends Error {
+  constructor() {
+    super('تعذر التأكد من نتيجة الحذف. راجع قائمة المنتجات قبل إعادة المحاولة.');
+  }
+}
+
 /**
  * 6. Quick Stock Update Mutation (Optimistic Update)
  */
 export function useQuickStockMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -210,6 +219,7 @@ export function useQuickStockMutation() {
     },
     onMutate: async ({ productId, newStock, variantId }) => {
       await queryClient.cancelQueries({ queryKey: merchantKeys.products() });
+      if (!isCurrent()) return;
       const previousProducts = queryClient.getQueryData<ProductItem[]>(merchantKeys.products());
       const clampedStock = Math.max(0, newStock);
 
@@ -244,11 +254,13 @@ export function useQuickStockMutation() {
       return { previousProducts };
     },
     onError: (_err, _vars, context) => {
+      if (!isCurrent()) return;
       if (context?.previousProducts) {
         queryClient.setQueryData(merchantKeys.products(), context.previousProducts);
       }
     },
     onSettled: () => {
+      if (!isCurrent()) return;
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
     },
   });
@@ -258,6 +270,7 @@ export function useQuickStockMutation() {
  * 7. Create Product Mutation
  */
 export function useCreateProductMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -265,6 +278,7 @@ export function useCreateProductMutation() {
       return merchantService.createProduct(formData);
     },
     onSuccess: () => {
+      if (!isCurrent()) return;
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
     },
   });
@@ -274,6 +288,7 @@ export function useCreateProductMutation() {
  * 8. Update Product Mutation
  */
 export function useUpdateProductMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -281,6 +296,7 @@ export function useUpdateProductMutation() {
       return merchantService.updateProduct(productId, data);
     },
     onSuccess: (res, { productId }) => {
+      if (!isCurrent()) return;
       if (res.data) {
         queryClient.setQueryData(merchantKeys.productDetail(productId), res.data);
       }
@@ -318,6 +334,7 @@ export interface SaveProductStudioPayload {
 }
 
 export function useSaveProductStudioMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -402,6 +419,7 @@ export function useSaveProductStudioMutation() {
       }
     },
     onSettled: (_result, _error, payload) => {
+      if (!isCurrent()) return;
       // Earlier editor steps may persist even when a later step fails.
       void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
@@ -409,6 +427,7 @@ export function useSaveProductStudioMutation() {
       if (detailId) void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(detailId), refetchType: 'none' });
     },
     onSuccess: (result) => {
+      if (!isCurrent()) return;
       void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
       if (result.productId) {
         void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(result.productId) });
@@ -419,8 +438,10 @@ export function useSaveProductStudioMutation() {
 
 
 export function useMerchantBalanceQuery() {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<{ pending: number; available: number }>({
     queryKey: merchantKeys.balance(),
+    enabled: Boolean(owner?.storeId),
     queryFn: async () => {
       const res = await merchantService.getStoreBalance();
       return res.data;
@@ -431,6 +452,7 @@ export function useMerchantBalanceQuery() {
 }
 
 export function useUpdateStoreProfileMutation() {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: {
@@ -446,6 +468,7 @@ export function useUpdateStoreProfileMutation() {
       return res.data;
     },
     onSuccess: (updatedStore) => {
+      if (!isCurrent()) return;
       queryClient.setQueryData(merchantKeys.profile(), updatedStore);
       void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
     },

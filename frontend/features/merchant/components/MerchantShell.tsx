@@ -1,7 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import { MerchantCacheActiveContext, MerchantPublicQueryClientContext } from '../queries/merchantPublicClient';
+import Link from 'next/link';
 import { MerchantProvider } from '../context/MerchantContext';
 import MerchantSidebar from './MerchantSidebar';
 import MerchantMobileHeader from './MerchantMobileHeader';
@@ -48,6 +52,65 @@ function MerchantShellContent({ children }: { children: React.ReactNode }) {
   );
 }
 
+function MerchantCache({ children }: { children: React.ReactNode }) {
+  const publicClient = useQueryClient();
+  const [client] = useState(() => new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false },
+    },
+  }));
+  const lifecycle = useRef(0);
+  const active = useRef(true);
+  useEffect(() => {
+    const lifecycleRef = lifecycle;
+    active.current = true;
+    lifecycleRef.current++;
+    return () => {
+      active.current = false;
+      const generation = ++lifecycleRef.current;
+      queueMicrotask(() => {
+        if (lifecycleRef.current !== generation) return;
+        void client.cancelQueries();
+        client.clear();
+      });
+    };
+  }, [client]);
+  return (
+    <MerchantPublicQueryClientContext.Provider value={publicClient}>
+      <MerchantCacheActiveContext.Provider value={() => active.current}>
+        <QueryClientProvider client={client}>
+          <MerchantProvider>
+            <MerchantShellContent>{children}</MerchantShellContent>
+          </MerchantProvider>
+        </QueryClientProvider>
+      </MerchantCacheActiveContext.Provider>
+    </MerchantPublicQueryClientContext.Provider>
+  );
+}
+
 export default function MerchantShell({ children }: { children: React.ReactNode }) {
-  return <MerchantProvider><MerchantShellContent>{children}</MerchantShellContent></MerchantProvider>;
+  const { verifiedMerchant, isLoading, checkSession } = useAuth();
+  const pathname = usePathname();
+  if (pathname === '/merchant/join' || pathname === '/merchant/pending-approval') {
+    return <MerchantShellContent>{children}</MerchantShellContent>;
+  }
+  if (!verifiedMerchant) {
+    return (
+      <main className="p-6 text-center" dir="rtl" role={isLoading ? 'status' : 'alert'}>
+        {isLoading ? 'جارٍ التحقق من الجلسة…' : (
+          <>
+            تعذر التحقق من جلسة التاجر.{' '}
+            <button type="button" className="min-h-11 underline" onClick={() => void checkSession()}>
+              إعادة المحاولة
+            </button>{' '}
+            <Link className="inline-flex min-h-11 items-center underline" href="/auth/login">
+              تسجيل الدخول
+            </Link>
+          </>
+        )}
+      </main>
+    );
+  }
+  const { accountId, storeId, generation } = verifiedMerchant;
+  return <MerchantCache key={JSON.stringify([accountId, storeId, generation])}>{children}</MerchantCache>;
 }

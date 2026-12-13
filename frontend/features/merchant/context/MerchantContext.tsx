@@ -4,7 +4,7 @@ import React, { createContext, useContext, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { useMerchantProfileQuery } from '../queries/useMerchantQueries';
-import { merchantKeys } from '../queries/merchant.keys';
+import { useMerchantKeys } from '../queries/useMerchantKeys';
 import { merchantService } from '../services/merchant.service';
 import type { StoreProfile } from '../types/merchant.types';
 
@@ -24,6 +24,7 @@ interface MerchantContextValue {
 const MerchantContext = createContext<MerchantContextValue | null>(null);
 
 export function MerchantProvider({ children }: { children: React.ReactNode }) {
+  const { keys: merchantKeys, isCurrent } = useMerchantKeys();
   const queryClient = useQueryClient();
   const toast = useToast();
   const profileQuery = useMerchantProfileQuery();
@@ -41,6 +42,7 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
       return res.data;
     },
     onSuccess: (updatedStore) => {
+      if (!isCurrent()) return;
       queryClient.setQueryData(merchantKeys.profile(), updatedStore);
       void queryClient.invalidateQueries({ queryKey: merchantKeys.profile() });
     },
@@ -52,11 +54,13 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
     const nextStatus = currentlyPaused ? 'active' : 'inActive';
     try {
       await toggleStoreStatusMutation.mutateAsync(nextStatus);
+      if (!isCurrent()) return;
       toast.trust(
         nextStatus === 'active' ? 'تم فتح المتجر' : 'تم إيقاف المتجر مؤقتاً',
         nextStatus === 'active' ? 'تم فتح المتجر لاستقبال الطلبات.' : 'تم إيقاف استقبال الطلبات مؤقتاً.'
       );
     } catch (err: unknown) {
+      if (!isCurrent()) return;
       toast.error(
         'تعذر تغيير حالة المتجر',
         err instanceof Error ? err.message : 'تعذر تغيير حالة المتجر، حاول مجدداً'

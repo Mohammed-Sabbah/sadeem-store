@@ -452,10 +452,11 @@ export const merchantService = {
   /**
    * حذف منتج من قاعدة البيانات (Soft Delete)
    */
-  async deleteProduct(productId: string): Promise<{ success: boolean; message?: string }> {
+  async deleteProduct(productId: string): Promise<{ success: boolean; message?: string; statusCode?: number }> {
     try {
-      const res = await deleteRequest(`/api/products/${productId}`);
-      return { success: res.success, message: res.message };
+      const res = await deleteRequest<{ success?: boolean; message?: string; msg?: string }>(`/api/products/${productId}`);
+      const rejected = res.data?.success === false;
+      return { success: res.success && !rejected, message: rejected ? res.data?.message || res.data?.msg || res.message : res.message, statusCode: res.statusCode };
     } catch (err: unknown) {
       return { success: false, message: (err instanceof Error ? err.message : '') || 'تعذر حذف المنتج' };
     }

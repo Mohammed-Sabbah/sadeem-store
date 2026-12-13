@@ -20,6 +20,7 @@ import { getAttributeKey, getAttributeDisplayName, normalizeAttributeType } from
 import type { CreateProductSession } from '../services/merchant.service';
 import type { SaveProductStudioPayload } from '../queries/useMerchantQueries';
 import { EditSaveUncertainError } from '../queries/saveEditedProduct';
+import { useMerchantKeys } from '../queries/useMerchantKeys';
 
 const CREATE_RECOVERY_KEY = 'merchant-product-create-recovery';
 function readRecoveryMarker(key: string): string | null {
@@ -39,6 +40,12 @@ interface UseProductEditorOptions {
 }
 
 export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
+  const { isCurrent } = useMerchantKeys();
+  const pageActive = useRef(true);
+  useEffect(() => {
+    pageActive.current = true;
+    return () => { pageActive.current = false; };
+  }, []);
   const router = useRouter();
   const returnQuery = useSearchParams().get('returnQuery');
   const listHref = productListHref(returnQuery);
@@ -472,6 +479,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       if (mode === 'create') writeRecoveryMarker(recoveryKey, 'unknown');
       await saveMutation.mutateAsync(payload);
       if (mode === 'create') writeRecoveryMarker(recoveryKey);
+      if (!isCurrent() || !pageActive.current) return;
 
       toast.trust(
         mode === 'create' ? 'تم بنجاح' : 'تم الحفظ',
@@ -481,6 +489,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       );
       router.push(listHref);
     } catch (err: unknown) {
+      if (!isCurrent() || !pageActive.current) return;
       console.error('Error saving product via mutation:', err);
       const msg = err instanceof EditSaveUncertainError
         ? `${err.outcome === 'partial' ? 'حُفظت بعض التغييرات وتعذر إكمال الباقي' : 'تعذر تأكيد نتيجة الحفظ وقد تكون بعض التغييرات حُفظت'}: ${err.message}. راجع المنتج في القائمة وأعد فتحه قبل الحفظ مجدداً.`
@@ -503,9 +512,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     try {
       await saveMutation.mutateAsync(createPayloadRef.current);
       writeRecoveryMarker(recoveryKey);
+      if (!isCurrent() || !pageActive.current) return;
       toast.trust('تم الحفظ', 'اكتمل حفظ المنتج وتوليفاته.');
       router.push(listHref);
     } catch (err: unknown) {
+      if (!isCurrent() || !pageActive.current) return;
       setRecovery({ productId: createSession.current.productId, canRetry: true, message: err instanceof Error ? err.message : 'تعذر إكمال الحفظ، حاول مجدداً.' });
     } finally {
       savingRef.current = false;
@@ -518,12 +529,14 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     setErrorMessage(null);
     try {
       await deleteMutation.mutateAsync(productId);
+      if (!isCurrent() || !pageActive.current) return;
       toast.trust('تم الحذف', 'تم حذف الصنف من الكتالوج بنجاح.');
       router.push(listHref);
     } catch (err: unknown) {
+      if (!isCurrent() || !pageActive.current) return;
       setErrorMessage((err instanceof Error ? err.message : '') || 'حدث خطأ أثناء محاولة حذف الصنف');
     } finally {
-      setShowDeleteModal(false);
+      if (isCurrent() && pageActive.current) setShowDeleteModal(false);
     }
   };
 

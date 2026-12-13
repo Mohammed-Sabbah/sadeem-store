@@ -8,6 +8,7 @@ import {
   useMerchantProfileQuery,
 } from '@/features/merchant/queries/useMerchantQueries';
 import { orderService } from '@/features/orders/services/order.service';
+import { useMerchantKeys } from '@/features/merchant/queries/useMerchantKeys';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { SITE_BRAND } from '@/config/siteConfig';
 import {
@@ -23,6 +24,7 @@ function formatIls(amount: number) {
 }
 
 export default function MerchantWalletPage() {
+  const { keys, owner } = useMerchantKeys();
   const { data: store, isLoading: isLoadingStore } = useMerchantProfileQuery();
   const {
     data: balance = { available: 0, pending: 0 },
@@ -31,7 +33,8 @@ export default function MerchantWalletPage() {
   } = useMerchantBalanceQuery();
 
   const { data: ordersRes, isLoading: isLoadingOrders } = useQuery({
-    queryKey: ['merchant', 'wallet-orders-summary'],
+    queryKey: keys.walletOrdersSummary(),
+    enabled: Boolean(owner?.storeId),
     queryFn: () => orderService.getStoreOrders({ limit: 50 }),
     staleTime: 60_000,
   });

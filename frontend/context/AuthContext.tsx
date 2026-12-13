@@ -41,6 +41,7 @@ export interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  verifiedMerchant: { accountId: string; storeId: string | null; generation: number } | null;
   setSessionUser: (user: BackendUserDto | Record<string, unknown>) => void;
   logout: () => Promise<void>;
   updateUser: (fields: Partial<UserProfile>) => void;
@@ -99,14 +100,20 @@ const AUTH_STORAGE_KEY = 'sadeem_user_session';
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [verifiedMerchant, setVerifiedMerchant] = useState<AuthContextType['verifiedMerchant']>(null);
   const sessionCheck = useRef<Promise<ServiceResult<UserResponse>> | null>(null);
+  const sessionGeneration = useRef(0);
+  const logoutPending = useRef(false);
 
   const checkSession = useCallback((): Promise<ServiceResult<UserResponse>> => {
+    if (logoutPending.current) return Promise.resolve({ success: false, statusCode: 401, message: 'جارٍ تسجيل الخروج.' });
     if (sessionCheck.current) return sessionCheck.current;
+    const generation = sessionGeneration.current;
     setIsLoading(true);
     const pending = (async () => {
       try {
         const res = await authService.getMe();
+        if (generation !== sessionGeneration.current) return res;
         if (res.success && res.data?.user) {
           const profile = mapBackendUserToProfile(
             res.data.user,
@@ -116,22 +123,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           if (profile.status === 'active') {
             setUser(profile);
+            setVerifiedMerchant(res.data.user.role === 'seller' && res.data.user.status === 'active' && typeof profile.id === 'string' && Boolean(profile.id.trim())
+              ? { accountId: profile.id, storeId: typeof res.data.store?._id === 'string' ? res.data.store._id : null, generation }
+              : null);
           } else {
             setUser(null);
+            setVerifiedMerchant(null);
           }
         } else {
           setUser(null);
+          setVerifiedMerchant(null);
         }
         return res;
       } catch {
-        setUser(null);
+        if (generation === sessionGeneration.current) {
+          setUser(null);
+          setVerifiedMerchant(null);
+        }
         return { success: false, statusCode: 500, message: 'تعذر الاتصال بالخادم، يرجى المحاولة لاحقاً.' };
       } finally {
-        setIsLoading(false);
+        if (generation === sessionGeneration.current) setIsLoading(false);
       }
     })();
     sessionCheck.current = pending;
-    void pending.finally(() => { sessionCheck.current = null; });
+    void pending.finally(() => { if (sessionCheck.current === pending) sessionCheck.current = null; });
     return pending;
   }, []);
 
@@ -140,7 +155,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void checkSession();
 
     const handleSessionExpired = () => {
+      sessionGeneration.current++;
+      sessionCheck.current = null;
       setUser(null);
+      setVerifiedMerchant(null);
+      setIsLoading(false);
       try {
         localStorage.removeItem(AUTH_STORAGE_KEY);
       } catch {}
@@ -155,6 +174,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [checkSession]);
 
   const setSessionUser = useCallback((rawUser: BackendUserDto | Record<string, unknown>) => {
+    sessionGeneration.current++;
+    sessionCheck.current = null;
+    setIsLoading(false);
+    setVerifiedMerchant(null);
     const profile = mapBackendUserToProfile(rawUser);
 
     if (profile.status === 'active') {
@@ -165,12 +188,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
+    sessionGeneration.current++;
+    const generation = sessionGeneration.current;
+    sessionCheck.current = null;
+    setUser(null);
+    setVerifiedMerchant(null);
+    setIsLoading(true);
     try {
       await authService.logout();
     } catch (e) {
       console.error('Logout error:', e);
     } finally {
-      setUser(null);
+      logoutPending.current = false;
+      if (generation === sessionGeneration.current) setIsLoading(false);
       try {
         localStorage.removeItem(AUTH_STORAGE_KEY);
         localStorage.removeItem('sadeem_last_order');
@@ -192,12 +224,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       isAuthenticated: !!user && user.status === 'active',
       isLoading,
+      verifiedMerchant,
       setSessionUser,
       logout,
       updateUser,
       checkSession,
     }),
-    [user, isLoading, setSessionUser, logout, updateUser, checkSession]
+    [user, isLoading, verifiedMerchant, setSessionUser, logout, updateUser, checkSession]
   );
 
   return (

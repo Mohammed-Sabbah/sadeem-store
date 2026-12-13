@@ -260,8 +260,6 @@ export function useAdminStoreMutations() {
     isApproving: approveMutation.isPending,
     rejectStore: rejectMutation.mutate,
     isRejecting: rejectMutation.isPending,
-    toggleStoreStatus: toggleStatusMutation.mutate,
-    isToggling: toggleStatusMutation.isPending,
   };
 }
 

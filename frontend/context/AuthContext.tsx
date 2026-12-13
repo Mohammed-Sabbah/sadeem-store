@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { authService, type BackendUserDto, type UserResponse } from '@/features/auth/services/auth.service';
 
 export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
@@ -78,7 +79,7 @@ function mapBackendUserToProfile(
     name: u.name || '',
     phone: u.phoneNumber || u.phone || '',
 
-    city: u.city || 'دير البلح',
+    city: u.city || u.addresses?.[0]?.city || '',
     address: u.address,
     addresses: u.addresses || [],
     role: normalizeRole(u.role),
@@ -96,6 +97,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const AUTH_STORAGE_KEY = 'sadeem_user_session';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -131,6 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const handleSessionExpired = () => {
       setUser(null);
+      queryClient.clear();
       try {
         localStorage.removeItem(AUTH_STORAGE_KEY);
       } catch {}
@@ -142,17 +145,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         window.removeEventListener('auth:session_expired', handleSessionExpired);
       };
     }
-  }, [checkSession]);
+  }, [checkSession, queryClient]);
 
   const setSessionUser = useCallback((rawUser: BackendUserDto | Record<string, unknown>) => {
     const profile = mapBackendUserToProfile(rawUser);
+    queryClient.clear();
 
     if (profile.status === 'active') {
       setUser(profile);
     } else {
       setUser(null);
     }
-  }, []);
+  }, [queryClient]);
 
   const logout = useCallback(async () => {
     try {
@@ -161,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Logout error:', e);
     } finally {
       setUser(null);
+      queryClient.clear();
       try {
         localStorage.removeItem(AUTH_STORAGE_KEY);
         localStorage.removeItem('sadeem_last_order');
@@ -168,7 +173,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error(e);
       }
     }
-  }, []);
+  }, [queryClient]);
 
   const updateUser = useCallback((fields: Partial<UserProfile>) => {
     setUser((prev) => {

@@ -8,7 +8,8 @@ async function startServer() {
     try {
         await connectDB();
     } catch (error) {
-        console.warn('Server started without a MongoDB connection. Set MONGODB_URI to enable database features.');
+        console.error('Failed to connect to MongoDB. Exiting.', error);
+        process.exit(1);
     }
 
     app.listen(port, () => {

@@ -118,7 +118,10 @@ function WalletContent() {
 
   const { user, isAuthenticated, isLoading: isLoadingAuth, updateUser } = useAuth();
 
-  const { data: txRes, isLoading: isLoadingTx } = useUserTransactionsQuery({ limit: 60 });
+  const { data: txRes, isLoading: isLoadingTx } = useUserTransactionsQuery({
+    limit: 60,
+    enabled: Boolean(isAuthenticated),
+  });
   const transactions = useMemo(() => txRes?.data || [], [txRes?.data]);
   const pendingTransactions = useMemo(
     () => transactions.filter((t) => t.status === 'pending'),

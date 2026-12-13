@@ -40,6 +40,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
     return <BrandLoader fullScreen label="جارٍ التحقق من صلاحيات الإدارة..." />;
   }
 
+  if (!isAuthenticated) {
+    return null;
+  }
+
   // Unauthorized access (not admin)
   if (user && user.role !== 'admin') {
     return (

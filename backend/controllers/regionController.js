@@ -40,7 +40,6 @@ async function getAllRegions(req, res, next) {
 
 async function getRegionById(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
         const region = await Region.findOne({ id: req.params.id, ...filter }).lean();
 

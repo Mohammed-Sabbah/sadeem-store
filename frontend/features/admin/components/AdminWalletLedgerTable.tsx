@@ -48,6 +48,24 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
             مرفوض
           </span>
         );
+      case 'completed':
+        return (
+          <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+            مكتمل
+          </span>
+        );
+      case 'refunded':
+        return (
+          <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
+            مسترد بالكامل
+          </span>
+        );
+      case 'partially_refund':
+        return (
+          <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
+            مسترد جزئياً
+          </span>
+        );
       case 'cancelled':
         return (
           <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 border border-stone-200">
@@ -73,6 +91,24 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
         return <span className="text-stone-700 font-bold">دفع طلب</span>;
       case 'refund':
         return <span className="text-emerald-700 font-black">استرداد نقدي</span>;
+      case 'driver_earning':
+        return <span className="text-emerald-700 font-bold">أرباح توصيل</span>;
+      case 'driver_payout':
+        return <span className="text-brand-dark font-bold">صرف مستحقات مندوب</span>;
+      case 'store_order_amount':
+        return <span className="text-stone-700 font-bold">قيمة طلب متجر</span>;
+      case 'store_earning':
+        return <span className="text-emerald-700 font-bold">أرباح متجر</span>;
+      case 'platform_commission':
+        return <span className="text-amber-800 font-bold">عمولة المنصة</span>;
+      case 'platform_commission_refund':
+        return <span className="text-amber-700 font-bold">عكس عمولة المنصة</span>;
+      case 'store_earning_refund':
+        return <span className="text-red-700 font-bold">عكس أرباح متجر</span>;
+      case 'store_order_refund':
+        return <span className="text-red-700 font-bold">استرداد طلب متجر</span>;
+      case 'store_payout':
+        return <span className="text-brand-dark font-bold">صرف مستحقات متجر</span>;
       default:
         return <span className="text-brand-muted">{type}</span>;
     }

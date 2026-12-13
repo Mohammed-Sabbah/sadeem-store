@@ -601,7 +601,6 @@ const reverseProcessedStoreEarning = async ({
         await commission.save({ session });
     }
 
-    order.financialSnapshot.grossEligibleAmount = nextGross;
     order.financialSnapshot.commissionPercentage = nextSnapshot.commissionPercentage;
     order.financialSnapshot.commissionAmount = nextSnapshot.commissionAmount;
     order.financialSnapshot.storeNetEarnings = nextSnapshot.storeNetEarnings;

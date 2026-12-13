@@ -26,7 +26,7 @@ function parsePositiveMoney(value, label) {
     const amount = Number(value);
 
     if (
-        amount < 0 ||
+        amount <= 0 ||
         amount > 100000000 ||
         !isMoneyAmount(amount)
     ) {

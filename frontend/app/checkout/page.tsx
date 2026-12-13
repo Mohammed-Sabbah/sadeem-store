@@ -13,6 +13,7 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { orderService } from '@/features/orders/services/order.service';
+import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import {
@@ -258,6 +259,7 @@ export default function CheckoutPage() {
             const gid = matchedRecent.orderGroupId || matchedRecent._id;
             orderIdempRef.current = null;
             queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+            queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
             await refreshCart();
             submitLockRef.current = false;
             router.push(`/order-success?orderId=${gid}`);
@@ -304,6 +306,7 @@ export default function CheckoutPage() {
     }
 
     queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+    queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
     await refreshCart();
     submitLockRef.current = false;
     router.push(`/order-success?orderId=${realOrderId}`);

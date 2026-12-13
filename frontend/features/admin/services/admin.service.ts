@@ -363,9 +363,21 @@ export const adminService = {
     }
   },
 
-  async createDriverPayout(driverId: string, amount: number): Promise<{ success: boolean; message?: string }> {
+  async createDriverPayout(
+    driverId: string,
+    amount: number,
+    idempotencyKey: string = generateIdempotencyKey()
+  ): Promise<{ success: boolean; message?: string }> {
     try {
-      const res = await postRequest(`/api/delivery/driver/${driverId}/payouts`, { amount });
+      const res = await postRequest(
+        `/api/delivery/driver/${driverId}/payouts`,
+        { amount },
+        {
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+        }
+      );
       return { success: res.success, message: res.message };
     } catch (err: any) {
       return { success: false, message: err?.message || 'تعذر صرف مستحقات المندوب' };

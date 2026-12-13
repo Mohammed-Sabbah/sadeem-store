@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
+import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/types/order.types';
@@ -446,6 +447,7 @@ export default function OrdersPage() {
         );
 
         queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+        queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
         try {
           const walletRes = await walletService.getWallet();
           if (walletRes.success && walletRes.data && user) {

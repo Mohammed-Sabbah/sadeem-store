@@ -6,6 +6,7 @@ const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
 
 const app = express();
+app.disable('x-powered-by');
 
 if (process.env.TRUST_PROXY !== undefined) {
   const rawTrustProxy = process.env.TRUST_PROXY.trim();
@@ -25,7 +26,7 @@ const allowedOrigins = new Set(
   [
     process.env.FRONTEND_URL,
     process.env.CORS_ALLOWED_ORIGINS,
-    'http://192.168.1.4:3000'
+    ...(process.env.NODE_ENV !== 'production' ? ['http://192.168.1.4:3000'] : []),
   ].filter(Boolean)
     .flatMap((value) => value.split(','))
     .map((value) => value.trim().replace(/\/$/, ''))
@@ -34,7 +35,7 @@ const allowedOrigins = new Set(
 
 if (allowedOrigins.size === 0) {
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('WEBSITE_URL or CORS_ALLOWED_ORIGINS must be configured in production');
+    throw new Error('FRONTEND_URL or CORS_ALLOWED_ORIGINS must be configured in production');
   }
   allowedOrigins.add('http://localhost:3000');
 }
@@ -117,6 +118,10 @@ const gzipJsonResponse = require("./middleware/gzipResponse")
 const hubRoutes = require("./routes/hub.routes")
 const commissionRoutes = require("./routes/commission.route")
 const notificationRoutes = require("./routes/notification.route")
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

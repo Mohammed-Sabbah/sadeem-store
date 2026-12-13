@@ -105,8 +105,8 @@ export function MealsStrip({
               className="flex flex-col items-center gap-2 min-w-[98px] w-[26vw] max-w-[116px] sm:w-[116px] min-[801px]:w-[126px] shrink-0 animate-pulse"
               aria-hidden="true"
             >
-              <div className="w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] bg-[#EFE3D2]" />
-              <div className="h-3.5 w-16 rounded bg-[#EFE3D2]" />
+              <div className="w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] bg-[#E2D2BA]" />
+              <div className="h-3.5 w-16 rounded bg-[#E2D2BA]" />
             </div>
           ))}
         </div>
@@ -150,7 +150,7 @@ export function MealsStrip({
           })}
         </div>
       ) : (
-        <div className="rounded-[14px] border border-[#E7D8C3] bg-white/90 px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="rounded-[14px] border border-[#D9C4A6] bg-white/90 px-4 py-3.5 flex items-center justify-between gap-3">
           <p className="text-[12.5px] font-bold text-[var(--brand-dark)] m-0">
             {restaurants.length > 0
               ? 'تتوفر مطاعم مسجّلة، وبانتظار نشر أولى الوجبات.'

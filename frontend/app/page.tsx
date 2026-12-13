@@ -101,8 +101,8 @@ export default function HomePage() {
       <CategoryStrip categories={categories} isLoading={isLoading} />
 
       {/* 3. FEATURED MEALS STRIP */}
-      <SectionWave fill="#FAF5EE" circleSize={26} className="mt-4" />
-      <div className="w-full bg-[#FAF5EE] border-b border-[#EFE3D2] py-5 sm:py-7">
+      <SectionWave fill="#F2E7D5" circleSize={26} className="mt-4" />
+      <div className="w-full bg-[#F2E7D5] border-b border-[#E2CEB0] py-5 sm:py-7">
         <MealsStrip
           meals={restaurantMeals}
           restaurants={restaurants}
@@ -112,10 +112,10 @@ export default function HomePage() {
       <div className="h-5 sm:h-7" aria-hidden="true" />
 
       {/* Top Edge: Small Side-by-Side Circles into Curated Products Section */}
-      <SectionWave fill="#EDF3F6" circleSize={26} />
+      <SectionWave fill="#E2EBF0" circleSize={26} />
 
       {/* 3. CURATED PRODUCTS SECTION (Straight bottom edge) */}
-      <div className="w-full bg-[#EDF3F6] border-b border-[#DCE6EC] py-6 sm:py-9">
+      <div className="w-full bg-[#E2EBF0] border-b border-[#CEDCE4] py-6 sm:py-9">
         <section
           id="catalog"
           className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full"
@@ -202,10 +202,10 @@ export default function HomePage() {
       <div className="h-5 sm:h-7" aria-hidden="true" />
 
       {/* Top Edge: Small Side-by-Side Circles into Stores Section */}
-      <SectionWave fill="#F1F2F8" circleSize={26} />
+      <SectionWave fill="#E6E8F2" circleSize={26} />
 
       {/* 4. CURATED RESTAURANTS & LOCAL STORES SECTION (Straight bottom edge) */}
-      <div className="w-full bg-[#F1F2F8] border-b border-[#E1E4EF] py-5 sm:py-8 space-y-4">
+      <div className="w-full bg-[#E6E8F2] border-b border-[#D2D6E6] py-5 sm:py-8 space-y-4">
         <RestaurantsStrip restaurants={restaurants} isLoading={isStoresLoading} />
         <CuratedStores stores={stores} isLoading={isStoresLoading} />
       </div>

@@ -35,7 +35,7 @@ export function RestaurantsStrip({
     >
       <div className="flex items-center justify-between gap-3 mb-3.5">
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-700 inline-flex items-center justify-center">
+          <span className="w-7 h-7 rounded-full bg-amber-200/80 text-amber-900 inline-flex items-center justify-center">
             <UtensilsCrossed className="w-4 h-4" />
           </span>
           <h2
@@ -79,7 +79,7 @@ export function RestaurantsStrip({
               href={`/store/${store.id}`}
               className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-[#E7D8C3] hover:border-[var(--brand-primary)] rounded-[var(--radius-card)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-hover)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
             >
-              <div className="relative aspect-video bg-amber-50 overflow-hidden">
+              <div className="relative aspect-video bg-amber-100/70 overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"

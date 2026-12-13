@@ -19,9 +19,7 @@ function getSignature({ method, path, timestamp, body, privateKey }) {
   const normalizedBody = hasBody
     ? normalizeBody(body).replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     : '';
-  const bodyHash = hasBody
-    ? crypto.createHash('sha256').update(normalizedBody, 'utf8').digest('hex')
-    : '';
+  const bodyHash = crypto.createHash('sha256').update(normalizedBody, 'utf8').digest('hex');
   const canonical = `${String(method).toUpperCase()}\n${path}\n${String(timestamp)}\n${bodyHash}`;
   return crypto.createHmac('sha256', privateKey).update(canonical, 'utf8').digest('hex');
 }

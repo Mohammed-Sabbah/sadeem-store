@@ -357,6 +357,18 @@ export default function OrdersPage() {
     const idx = parcel.stageIndex;
 
     const isRestaurant = isRestaurantSubOrders(parcel.subOrders);
+    const groupPaymentMethod = parcel.subOrders.find((o) => o.orderGroup?.paymentMethod)?.orderGroup?.paymentMethod || 'wallet';
+    const groupPaymentStatus = parcel.subOrders.find((o) => o.orderGroup?.paymentStatus)?.orderGroup?.paymentStatus || parcel.subOrders[0]?.paymentStatus || 'paid';
+    const paymentMethodLabel = groupPaymentMethod === 'jawwalpay'
+      ? 'جوال باي (Jawwal Pay)'
+      : `محفظة ${SITE_BRAND.name}`;
+    const paymentTimelineDesc = groupPaymentMethod === 'jawwalpay'
+      ? (groupPaymentStatus === 'pending'
+          ? 'بانتظار تأكيد الدفع عبر جوال باي'
+          : groupPaymentStatus === 'cancelled'
+          ? 'تم إلغاء عملية الدفع عبر جوال باي'
+          : 'تم السداد عبر جوال باي')
+      : `تم السداد من رصيد محفظة ${SITE_BRAND.name}`;
     const detail: OrderDetail = {
       id: parcel.orderGroupId,
       orderGroupId: parcel.orderGroupId,
@@ -369,7 +381,7 @@ export default function OrdersPage() {
       subtotal: parcel.subtotal,
       deliveryFee: parcel.deliveryFee,
       total: parcel.total,
-      paymentMethod: `محفظة ${SITE_BRAND.name}`,
+      paymentMethod: paymentMethodLabel,
       destination: {
         town: SITE_BRAND.defaultRegionLabel,
         area: SITE_BRAND.defaultRegionLabel,
@@ -382,7 +394,7 @@ export default function OrdersPage() {
         {
           status: 'placed',
           title: 'تم تأكيد وحجز الطلب',
-          description: `تم السداد من رصيد محفظة ${SITE_BRAND.name}`,
+          description: paymentTimelineDesc,
           isCompleted: idx >= 0 || isDelivered,
           isCurrent: idx === 0,
         },

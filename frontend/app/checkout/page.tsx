@@ -13,6 +13,7 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { orderService } from '@/features/orders/services/order.service';
+import type { BackendJawwalPayment } from '@/features/orders/types/order.types';
 import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import { walletService } from '@/features/wallet/services/wallet.service';
@@ -36,6 +37,15 @@ import {
 import { SITE_BRAND } from '@/config/siteConfig';
 
 const DELIVERY_PHONE_REGEX = /^\+?[0-9\s()-]{8,20}$/;
+
+function isValidJawwalMobile(phone: string): boolean {
+  let cleaned = phone.trim().replace(/[\s()-]/g, '');
+  if (cleaned.startsWith('+970')) cleaned = `0${cleaned.slice(4)}`;
+  else if (cleaned.startsWith('00970')) cleaned = `0${cleaned.slice(5)}`;
+  else if (cleaned.startsWith('970')) cleaned = `0${cleaned.slice(3)}`;
+  else if (/^5[96]\d{7}$/.test(cleaned)) cleaned = `0${cleaned}`;
+  return /^(059|056)\d{7}$/.test(cleaned);
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -69,6 +79,49 @@ export default function CheckoutPage() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [billSheetOpen, setBillSheetOpen] = useState(false);
   const [fetchedWalletBalance, setFetchedWalletBalance] = useState<number | null>(null);
+  const [jawwalSession, setJawwalSession] = useState<{
+    orderGroupId: string | null;
+    payment: BackendJawwalPayment;
+    providerError?: string;
+  } | null>(null);
+  const [jawwalOtp, setJawwalOtp] = useState('');
+  const [jawwalMobile, setJawwalMobile] = useState('');
+  const [jawwalBusy, setJawwalBusy] = useState(false);
+  const [jawwalError, setJawwalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!jawwalSession) return;
+    const st = jawwalSession.payment.status;
+    if (st !== 'processing' && st !== 'unknown') return;
+
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      if (cancelled) return;
+      const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
+      if (cancelled) return;
+      if (res.success && res.data?.payment) {
+        const updated = res.data.payment;
+        if (updated.status === 'paid') {
+          clearInterval(timer);
+          queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
+          await refreshCart();
+          setJawwalSession(null);
+          router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
+          return;
+        }
+        setJawwalSession((prev) => (prev ? { ...prev, payment: updated } : null));
+        if (updated.status === 'failed' || updated.status === 'cancelled') {
+          clearInterval(timer);
+          setJawwalError('تعذر إتمام الدفع عبر جوال باي');
+        }
+      }
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [jawwalSession, queryClient, refreshCart, router]);
 
   const isRestaurantOrder = useMemo(
     () => items.some((it) => it.product.vendor?.storeType === 'restaurant'),
@@ -235,7 +288,10 @@ export default function CheckoutPage() {
           : {}),
       },
       deliveryPhone: normalizedDeliveryPhone,
-      paymentMethod: 'wallet' as const,
+      ...(paymentMethod === 'jawwalpay'
+        ? { jawwalMobile: normalizePhoneDigits(jawwalMobile || normalizedDeliveryPhone) }
+        : {}),
+      paymentMethod,
     };
     const payloadSignature = JSON.stringify(orderPayload);
     if (orderIdempRef.current?.signature !== payloadSignature) {
@@ -255,7 +311,7 @@ export default function CheckoutPage() {
             const createdMs = new Date(ord.createdAt).getTime();
             return Number.isFinite(createdMs) && createdMs >= submitStartedAt - 15000;
           });
-          if (matchedRecent) {
+          if (matchedRecent && (paymentMethod !== 'jawwalpay' || matchedRecent.paymentStatus === 'paid')) {
             const gid = matchedRecent.orderGroupId || matchedRecent._id;
             orderIdempRef.current = null;
             queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
@@ -305,10 +361,37 @@ export default function CheckoutPage() {
       // ignore wallet refresh failure
     }
 
+    const jawwalPayment = res.data.order.jawwalPayment;
+    if (paymentMethod === 'jawwalpay') {
+      if (jawwalPayment && jawwalPayment.status === 'paid') {
+        queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+        queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
+        await refreshCart();
+        submitLockRef.current = false;
+        router.push(`/order-success?orderId=${jawwalPayment.orderGroupId || realOrderId}`);
+        return;
+      }
+      setIsSubmitting(false);
+      setJawwalOtp('');
+      setJawwalError(res.data.order.providerError || null);
+      setJawwalSession(
+        jawwalPayment
+          ? {
+              orderGroupId: jawwalPayment.orderGroupId || realOrderId || null,
+              payment: jawwalPayment,
+              providerError: res.data.order.providerError,
+            }
+          : null
+      );
+      submitLockRef.current = false;
+      return;
+    }
+
     queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
     queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
     await refreshCart();
     submitLockRef.current = false;
+
     router.push(`/order-success?orderId=${realOrderId}`);
   };
 
@@ -331,6 +414,11 @@ export default function CheckoutPage() {
     }
     if (!isDeliveryPhoneValid) {
       setOrderError('يرجى إدخال رقم جوال صحيح للتوصيل (8 أرقام على الأقل)');
+      return;
+    }
+    const effectiveJawwalMobile = normalizePhoneDigits(jawwalMobile || normalizedDeliveryPhone);
+    if (paymentMethod === 'jawwalpay' && !isValidJawwalMobile(effectiveJawwalMobile)) {
+      setOrderError('الدفع عبر جوال باي يتطلب إدخال رقم جوال فلسطيني صالح (059 أو 056)');
       return;
     }
     if (!canCheckout) {
@@ -372,6 +460,229 @@ export default function CheckoutPage() {
         <p className="text-[13px] text-[var(--brand-muted)] font-bold">
           جارٍ التحقق من الحساب ونقلك لمتابعة إتمام الطلب...
         </p>
+      </main>
+    );
+  }
+
+  if (jawwalSession) {
+    return (
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8 sm:py-12">
+        <div className="max-w-lg mx-auto p-5 sm:p-6 rounded-[var(--radius-card)] border-2 border-[var(--brand-primary)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] space-y-4 text-right">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icons/payment/jawwal-pay.png"
+                alt="Jawwal Pay"
+                width={38}
+                height={38}
+                className="w-[38px] h-[38px] rounded-[8px] bg-white p-1 object-contain border border-[var(--brand-border)] shrink-0"
+              />
+              <div>
+                <h1 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                  تأكيد الدفع عبر جوال باي (OTP)
+                </h1>
+                <p className="text-xs text-[var(--brand-muted)] m-0">
+                  الطلب محجوز وبانتظار إدخال رمز التحقق لإتمام الدفع
+                </p>
+              </div>
+            </div>
+            <strong className="text-base font-extrabold tabular-nums text-[var(--brand-primary-hover)] shrink-0">
+              <bdi>{jawwalSession.payment.amount.toLocaleString('en-US')} ₪</bdi>
+            </strong>
+          </div>
+
+          <div className="p-3 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-xs text-[var(--brand-muted)] space-y-1">
+            <div>
+              تم إرسال رمز التحقق إلى الرقم:{' '}
+              <bdi className="font-bold text-[var(--brand-dark)]" dir="ltr">
+                {jawwalSession.payment.mobile}
+              </bdi>
+            </div>
+            {typeof jawwalSession.payment.remainingOtpAttempts === 'number' && (
+              <div>
+                المحاولات المتبقية:{' '}
+                <strong className="tabular-nums text-[var(--brand-dark)]">
+                  {jawwalSession.payment.remainingOtpAttempts}
+                </strong>
+              </div>
+            )}
+          </div>
+
+          {jawwalError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[10px] bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-xs font-bold"
+            >
+              {jawwalError}
+            </div>
+          )}
+
+          {jawwalSession.payment.status === 'failed' || jawwalSession.payment.status === 'cancelled' ? (
+            <Button
+              variant="glow"
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                setJawwalSession(null);
+                setJawwalOtp('');
+                setJawwalError(null);
+              }}
+            >
+              العودة وإعادة المحاولة
+            </Button>
+          ) : jawwalSession.payment.status === 'processing' || jawwalSession.payment.status === 'unknown' ? (
+            <div className="p-4 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] flex items-center gap-3">
+              <div className="w-5 h-5 rounded-full border-2 border-[var(--brand-primary)] border-t-transparent animate-spin shrink-0" />
+              <div className="text-xs font-bold text-[var(--brand-dark)]">
+                تم إرسال رمز التحقق وجارٍ تأكيد الدفع مع بوابة جوال باي... يرجى الانتظار.
+              </div>
+            </div>
+          ) : jawwalSession.payment.status === 'creation_pending' ? (
+            <Button
+              variant="glow"
+              size="lg"
+              className="w-full"
+              disabled={jawwalBusy}
+              onClick={async () => {
+                setJawwalBusy(true);
+                setJawwalError(null);
+                const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
+                setJawwalBusy(false);
+                if (res.success && res.data?.payment) {
+                  const updated = res.data.payment;
+                  if (updated.status === 'paid') {
+                    queryClient.invalidateQueries({
+                      queryKey: CUSTOMER_ORDERS_KEYS.activeCount,
+                    });
+                    await refreshCart();
+                    setJawwalSession(null);
+                    router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
+                    return;
+                  }
+                  setJawwalSession({ ...jawwalSession, payment: updated });
+                } else {
+                  setJawwalError(res.message || 'تعذر الاتصال ببوابة جوال باي');
+                }
+              }}
+            >
+              {jawwalBusy ? 'جارٍ إعادة المحاولة...' : 'إعادة محاولة إرسال رمز OTP'}
+            </Button>
+          ) : (
+            <div className="space-y-3">
+              <label
+                htmlFor="jawwal-otp-inline-input"
+                className="block text-xs font-bold text-[var(--brand-dark)]"
+              >
+                أدخل رمز التحقق (OTP) المرسل إلى جوالك
+              </label>
+              <input
+                id="jawwal-otp-inline-input"
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
+                autoFocus
+                maxLength={10}
+                value={jawwalOtp}
+                onChange={(e) => setJawwalOtp(e.target.value.replace(/[^0-9]/g, ''))}
+                placeholder="••••••"
+                className="w-full h-12 px-3 rounded-[10px] border border-[var(--brand-border)] bg-white text-center text-xl font-extrabold tracking-widest focus:outline-none focus:border-[var(--brand-primary)]"
+              />
+              <Button
+                variant="glow"
+                size="lg"
+                className="w-full"
+                disabled={jawwalBusy || jawwalOtp.length < 4}
+                onClick={async () => {
+                  setJawwalBusy(true);
+                  setJawwalError(null);
+                  const res = await orderService.confirmJawwalPayment(
+                    jawwalSession.payment._id,
+                    jawwalOtp
+                  );
+                  setJawwalBusy(false);
+                  if (res.success && res.data?.payment) {
+                    const updated = res.data.payment;
+                    if (updated.status === 'paid') {
+                      queryClient.invalidateQueries({
+                        queryKey: CUSTOMER_ORDERS_KEYS.activeCount,
+                      });
+                      await refreshCart();
+                      setJawwalSession(null);
+                      router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
+                      return;
+                    }
+                    setJawwalSession({ ...jawwalSession, payment: updated });
+                    if (updated.status === 'otp_rejected') {
+                      setJawwalError(updated.providerMessage || 'رمز التحقق غير صحيح، يرجى المحاولة مرة أخرى');
+                    } else if (updated.status === 'otp_required') {
+                      setJawwalError(updated.providerMessage || 'لم يتم تأكيد الرمز بعد لدى البوابة، تأكد من الرمز وحاول مجدداً');
+                    } else if (updated.status === 'failed' || updated.status === 'cancelled') {
+                      setJawwalError(updated.providerMessage || 'تعذر إتمام الدفع عبر جوال باي');
+                    }
+                  } else {
+                    setJawwalError(res.message || 'تعذر تأكيد الدفع');
+                  }
+                }}
+              >
+                {jawwalBusy ? 'جارٍ التأكيد...' : 'تأكيد الدفع وإتمام الطلب'}
+              </Button>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--brand-border)]">
+            <button
+              type="button"
+              disabled={jawwalBusy}
+              onClick={async () => {
+                setJawwalBusy(true);
+                setJawwalError(null);
+                const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
+                setJawwalBusy(false);
+                if (res.success && res.data?.payment) {
+                  const updated = res.data.payment;
+                  if (updated.status === 'paid') {
+                    queryClient.invalidateQueries({
+                      queryKey: CUSTOMER_ORDERS_KEYS.activeCount,
+                    });
+                    await refreshCart();
+                    setJawwalSession(null);
+                    router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
+                    return;
+                  }
+                  setJawwalSession({ ...jawwalSession, payment: updated });
+                } else {
+                  setJawwalError(res.message || 'تعذر تحديث الحالة');
+                }
+              }}
+              className="text-xs font-bold text-[var(--brand-primary-hover)] bg-transparent border-0 cursor-pointer hover:underline"
+            >
+              تحديث حالة الدفع
+            </button>
+
+            <button
+              type="button"
+              disabled={jawwalBusy}
+              onClick={async () => {
+                setJawwalBusy(true);
+                setJawwalError(null);
+                if (jawwalSession.orderGroupId) {
+                  await orderService.cancelOrder(jawwalSession.orderGroupId);
+                  setJawwalBusy(false);
+                  setJawwalSession(null);
+                  router.push('/orders');
+                } else {
+                  await orderService.cancelJawwalPayment(jawwalSession.payment._id);
+                  setJawwalBusy(false);
+                  setJawwalSession(null);
+                }
+              }}
+              className="text-xs font-bold text-[var(--brand-rose)] bg-transparent border-0 cursor-pointer hover:underline"
+            >
+              {jawwalSession.orderGroupId ? 'إلغاء الطلب' : 'إلغاء الدفع والعودة'}
+            </button>
+          </div>
+        </div>
       </main>
     );
   }
@@ -714,29 +1025,29 @@ export default function CheckoutPage() {
                 </span>
               </label>
 
-              {/* Jawwal Pay (Coming soon) */}
-              <div
-                aria-disabled="true"
-                className="flex items-center gap-3 min-h-[60px] px-3 py-2.5 rounded-[10px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] opacity-75"
+              {/* Jawwal Pay */}
+              <label
+                className={`flex items-center gap-3 min-h-[60px] px-3 py-2.5 rounded-[10px] border cursor-pointer transition-colors ${
+                  paymentMethod === 'jawwalpay'
+                    ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-tint)]'
+                    : 'border-[var(--brand-border)] bg-white hover:border-[var(--brand-primary)]/40'
+                }`}
               >
                 <input
                   type="radio"
                   name="payment"
                   value="jawwalpay"
-                  disabled
                   checked={paymentMethod === 'jawwalpay'}
-                  className="w-4 h-4 shrink-0"
+                  onChange={() => setPaymentMethod('jawwalpay')}
+                  className="w-4 h-4 accent-[var(--brand-primary)] shrink-0"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <strong className="text-[13px] sm:text-sm font-extrabold text-[var(--brand-dark)]">
-                      جوال باي
-                    </strong>
-                    <Badge variant="neutral" size="sm">
-                      قريباً
-                    </Badge>
-                  </div>
-                  <small className="block text-xs text-[var(--brand-muted)]">الدفع عبر البوابة</small>
+                  <strong className="block text-[13px] sm:text-sm font-extrabold text-[var(--brand-dark)]">
+                    جوال باي (Jawwal Pay)
+                  </strong>
+                  <small className="block text-xs text-[var(--brand-muted)]">
+                    الدفع الفوري عبر رمز التحقق OTP على رقمك
+                  </small>
                 </div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -746,8 +1057,33 @@ export default function CheckoutPage() {
                   height={40}
                   className="w-[40px] h-[40px] rounded-[8px] bg-white p-1 object-contain border border-[var(--brand-border)] shrink-0"
                 />
-              </div>
+              </label>
             </div>
+
+            {/* Jawwal Pay Mobile Input */}
+            {paymentMethod === 'jawwalpay' && (
+              <div className="p-3 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] space-y-2">
+                <label
+                  htmlFor="jawwal-mobile-input"
+                  className="block text-xs font-bold text-[var(--brand-dark)]"
+                >
+                  رقم جوال محفظة جوال باي (لإرسال رمز التحقق OTP)
+                </label>
+                <input
+                  id="jawwal-mobile-input"
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  value={jawwalMobile || normalizedDeliveryPhone}
+                  onChange={(e) => setJawwalMobile(e.target.value)}
+                  placeholder="059xxxxxxx"
+                  className="w-full h-10 px-3 rounded-[8px] border border-[var(--brand-border)] bg-white text-sm font-bold text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)]"
+                />
+                <p className="m-0 text-[11px] text-[var(--brand-muted)]">
+                  بعد الضغط على تأكيد الدفع، سيصلك رمز تحقق OTP وتظهر خانة إدخاله هنا في نفس الصفحة.
+                </p>
+              </div>
+            )}
 
             {/* Wallet Shortfall Helper */}
             {paymentMethod === 'wallet' && !isWalletSufficient && (

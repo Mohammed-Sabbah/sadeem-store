@@ -16,7 +16,6 @@ const jawwalPaymentSchema = new mongoose.Schema(
     },
     paymentReference: {
       type: String,
-      default: null,
       trim: true
     },
     providerIdempotencyKey: {
@@ -75,6 +74,9 @@ const jawwalPaymentSchema = new mongoose.Schema(
 
 jawwalPaymentSchema.index({ userId: 1, createdAt: -1 });
 jawwalPaymentSchema.index({ providerIdempotencyKey: 1 }, { unique: true });
-jawwalPaymentSchema.index({ paymentReference: 1 }, { unique: true, sparse: true });
+jawwalPaymentSchema.index(
+  { paymentReference: 1 },
+  { unique: true, partialFilterExpression: { paymentReference: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('JawwalPayment', jawwalPaymentSchema);

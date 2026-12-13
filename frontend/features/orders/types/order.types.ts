@@ -35,13 +35,48 @@ export interface DeliveryAddressObject {
   isDefault?: boolean;
 }
 
+export type BackendPaymentStatus =
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'unknown'
+  | 'refunded';
+
+export type JawwalPaymentStatus =
+  | 'creation_pending'
+  | 'otp_required'
+  | 'otp_rejected'
+  | 'processing'
+  | 'unknown'
+  | 'paid'
+  | 'failed'
+  | 'cancelled';
+
+export interface BackendJawwalPayment {
+  _id: string;
+  userId: string;
+  orderGroupId: string | null;
+  paymentReference?: string | null;
+  amount: number;
+  currency: string;
+  mobile: string;
+  status: JawwalPaymentStatus;
+  providerStatus?: string | null;
+  providerMessage?: string | null;
+  remainingOtpAttempts?: number | null;
+  settledAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface BackendOrderGroupSummary {
   _id: string;
   subtotal: number;
   deliveryFee: number;
   totalAmount: number;
   paymentMethod?: 'wallet' | 'jawwalpay';
-  paymentStatus?: 'paid' | 'refunded';
+  paymentStatus?: BackendPaymentStatus;
   status?: BackendOrderGroup['status'];
 }
 
@@ -56,7 +91,7 @@ export interface BackendOrder {
   deliveryAddressDetails?: DeliveryAddressObject | null;
   deliveryPhone: string;
   subtotal: number;
-  paymentStatus: 'paid' | 'refunded';
+  paymentStatus: BackendPaymentStatus;
   status:
     | 'pending'
     | 'preparing'
@@ -86,7 +121,7 @@ export interface BackendOrderGroup {
   deliveryFee: number;
   totalAmount: number;
   paymentMethod: 'wallet' | 'jawwalpay';
-  paymentStatus: 'paid' | 'refunded';
+  paymentStatus: BackendPaymentStatus;
   status:
     | 'pending'
     | 'preparing'

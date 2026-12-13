@@ -24,6 +24,7 @@ const {
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS,
     ORDER_STATUS,
+    PAYMENT_STATUS,
     ROLE,
     STATUS,
     TRANSACTION_TYPE,
@@ -422,7 +423,7 @@ async function createDeliveryTask({ orderIds, driverId = null, authenticatedUser
         let rawVerificationCodes = [];
         rawVerificationCodes = [];
         const orders = await Order.find({ _id: { $in: normalizedOrderIds } })
-            .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+            .select("_id orderGroupId storeId status paymentStatus deliveryAddress deliveryPlan")
             .session(session)
             .lean();
         const ordersById = new Map(
@@ -434,6 +435,9 @@ async function createDeliveryTask({ orderIds, driverId = null, authenticatedUser
 
         const taskLegs = normalizedOrderIds.map((orderId) => {
             const order = ordersById.get(orderId);
+            if (order.paymentStatus && order.paymentStatus !== PAYMENT_STATUS.PAID) {
+                throw error("Order payment has not been settled yet", 409);
+            }
             assertOrderDeliveryPlan(order);
             const readyLegs = order.deliveryPlan.legs
                 .filter(({ status }) => status === DELIVERY_LEG_STATUS.READY)

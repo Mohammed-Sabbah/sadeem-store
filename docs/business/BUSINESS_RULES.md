@@ -31,7 +31,7 @@ Status vocabulary: **Implemented** means directly enforced by current route/serv
 
 ## Conflicts and unknowns
 
-- Backend enum includes `jawwalpay`; payment processor does not.
+- Jawwal Pay checkout creates a pending `JawwalPayment` and settles/notifies stores only after provider `paid` confirmation; refunds for settled Jawwal Pay orders credit the user's `storeCreditBalance` because no provider refund endpoint is used.
 - Frontend return-policy copy promises inspection/exchange/refund behaviors absent from backend.
 - Root README's earlier fixed 10-shekel delivery statement does not match server fee calculation.
 - Real-world payout settlement provider, operating procedures, production values, and external payment accounts are UNKNOWN.

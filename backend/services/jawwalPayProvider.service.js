@@ -11,19 +11,20 @@ function configValue(...names) {
 
 function getConfig() {
   return {
-    baseUrl: (configValue('JAWAL_PAY_BASE_URL', 'JAWALPAY_BASE_URL') || 'https://api.leadersms.ps').replace(/\/$/, ''),
+    baseUrl: (configValue('JAWAL_PAY_BASE_URL', 'JAWWAL_PAY_BASE_URL', 'JAWALPAY_BASE_URL', 'JAWWALPAY_BASE_URL') || 'https://api.leadersms.ps').replace(/\/$/, ''),
     authMode: (configValue('JAWAL_PAY_AUTH_MODE', 'JAWWAL_PAY_AUTH_MODE') || '').toUpperCase(),
-    username: configValue('JAWAL_PAY_API_USERNAME', 'JAWALPAY_API_USERNAME'),
-    password: configValue('JAWAL_PAY_API_PASSWORD', 'JAWALPAY_API_PASSWORD'),
-    clientId: configValue('JAWAL_PAY_CLIENT_ID', 'JAWALPAY_CLIENT_ID'),
-    clientSecret: configValue('JAWAL_PAY_CLIENT_SECRET', 'JAWALPAY_CLIENT_SECRET'),
+    username: configValue('JAWAL_PAY_API_USERNAME', 'JAWWAL_PAY_API_USERNAME', 'JAWAL_PAY_USERNAME', 'JAWWAL_PAY_USERNAME', 'JAWALPAY_API_USERNAME', 'JAWWALPAY_API_USERNAME'),
+    password: configValue('JAWAL_PAY_API_PASSWORD', 'JAWWAL_PAY_API_PASSWORD', 'JAWAL_PAY_PASSWORD', 'JAWWAL_PAY_PASSWORD', 'JAWALPAY_API_PASSWORD', 'JAWWALPAY_API_PASSWORD'),
+    clientId: configValue('JAWAL_PAY_CLIENT_ID', 'JAWWAL_PAY_CLIENT_ID', 'JAWALPAY_CLIENT_ID', 'JAWWALPAY_CLIENT_ID'),
+    clientSecret: configValue('JAWAL_PAY_CLIENT_SECRET', 'JAWWAL_PAY_CLIENT_SECRET', 'JAWALPAY_CLIENT_SECRET', 'JAWWALPAY_CLIENT_SECRET'),
     privateKey: configValue('JAWAL_PAY_PRIVATE_KEY', 'JAWWAL_PAY_PRIVATE_KEY'),
-    timeout: Number(configValue('JAWAL_PAY_REQUEST_TIMEOUT', 'JAWWAL_PAY_REQUEST_TIMEOUT') || 15000),
+    timeout: Number(configValue('JAWAL_PAY_REQUEST_TIMEOUT', 'JAWWAL_PAY_REQUEST_TIMEOUT', 'JAWAL_PAY_TIMEOUT_MS', 'JAWWAL_PAY_TIMEOUT_MS') || 15000),
   };
 }
 
 let oauthToken = null;
 let oauthExpiresAt = 0;
+let oauthInFlight = null;
 let lastTimestamp = 0;
 
 async function fetchWithTimeout(url, options, timeout) {
@@ -38,26 +39,35 @@ async function fetchWithTimeout(url, options, timeout) {
 
 async function getOAuthToken(config) {
   if (oauthToken && oauthExpiresAt > Date.now() + 30000) return oauthToken;
+  if (oauthInFlight) return oauthInFlight;
   if (!config.clientId || !config.clientSecret) throw new Error('Jawwal Pay OAuth credentials are not configured');
 
-  const body = new URLSearchParams({ grant_type: 'client_credentials' });
-  const response = await fetchWithTimeout(
-    `${config.baseUrl}/oauth/token`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
+  oauthInFlight = (async () => {
+    const body = new URLSearchParams({ grant_type: 'client_credentials' });
+    const response = await fetchWithTimeout(
+      `${config.baseUrl}/oauth/token`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body,
       },
-      body,
-    },
-    config.timeout
-  );
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.access_token) throw new Error('Jawwal Pay authentication failed');
-  oauthToken = data.access_token;
-  oauthExpiresAt = Date.now() + (Number(data.expires_in || 3600) * 1000);
-  return oauthToken;
+      config.timeout
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) throw new Error('Jawwal Pay authentication failed');
+    oauthToken = data.access_token;
+    oauthExpiresAt = Date.now() + (Number(data.expires_in || 3600) * 1000);
+    return oauthToken;
+  })();
+
+  try {
+    return await oauthInFlight;
+  } finally {
+    oauthInFlight = null;
+  }
 }
 
 async function request(method, path, body = null, idempotencyKey = null) {

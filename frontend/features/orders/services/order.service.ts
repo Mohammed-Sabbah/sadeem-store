@@ -1,5 +1,6 @@
 import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
+  BackendJawwalPayment,
   BackendOrder,
   BackendOrderGroup,
   DeliveryAddressObject,
@@ -113,6 +114,7 @@ export interface CreateOrderPayload {
     isDefault?: boolean;
   };
   deliveryPhone: string;
+  jawwalMobile?: string;
   paymentMethod: 'wallet' | 'jawwalpay';
 }
 
@@ -270,6 +272,9 @@ export const orderService = {
       order: {
         createdOrderGroup: BackendOrderGroup;
         createdOrders: BackendOrder[];
+        jawwalPaymentId?: string | null;
+        jawwalPayment?: BackendJawwalPayment | null;
+        providerError?: string;
       };
     };
     message?: string;
@@ -279,6 +284,9 @@ export const orderService = {
         order: {
           createdOrderGroup: BackendOrderGroup;
           createdOrders: BackendOrder[];
+          jawwalPaymentId?: string | null;
+          jawwalPayment?: BackendJawwalPayment | null;
+          providerError?: string;
         };
       }>('/api/orders', payload, {
         timeoutMs: 90000,
@@ -296,6 +304,77 @@ export const orderService = {
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'تعذر تأكيد الطلب';
       return { success: false, statusCode: 500, message: errorMsg };
+    }
+  },
+
+  async confirmJawwalPayment(
+    paymentId: string,
+    otp: string
+  ): Promise<{
+    success: boolean;
+    data?: { payment: BackendJawwalPayment };
+    message?: string;
+  }> {
+    try {
+      const res = await postRequest<{ payment: BackendJawwalPayment }>(
+        `/api/orders/jawwal-pay/payments/${paymentId}/confirm`,
+        { otp },
+        { timeoutMs: 30000 }
+      );
+      if (res.success && res.data) {
+        return { success: true, data: res.data };
+      }
+      return { success: false, message: res.message || 'تعذر تأكيد رمز التحقق' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر تأكيد رمز التحقق',
+      };
+    }
+  },
+
+  async getJawwalPayment(paymentId: string): Promise<{
+    success: boolean;
+    data?: { payment: BackendJawwalPayment };
+    message?: string;
+  }> {
+    try {
+      const res = await getRequest<{ payment: BackendJawwalPayment }>(
+        `/api/orders/jawwal-pay/payments/${paymentId}`,
+        { timeoutMs: 30000 }
+      );
+      if (res.success && res.data) {
+        return { success: true, data: res.data };
+      }
+      return { success: false, message: res.message || 'تعذر الاستعلام عن حالة الدفع' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر الاستعلام عن حالة الدفع',
+      };
+    }
+  },
+
+  async cancelJawwalPayment(paymentId: string): Promise<{
+    success: boolean;
+    data?: { payment: BackendJawwalPayment };
+    message?: string;
+  }> {
+    try {
+      const res = await postRequest<{ payment: BackendJawwalPayment }>(
+        `/api/orders/jawwal-pay/payments/${paymentId}/cancel`,
+        {},
+        { timeoutMs: 30000 }
+      );
+      if (res.success && res.data) {
+        return { success: true, data: res.data };
+      }
+      return { success: false, message: res.message || 'تعذر إلغاء عملية الدفع' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'تعذر إلغاء عملية الدفع',
+      };
     }
   },
 

@@ -16,6 +16,7 @@ const OrderGroup = require('../models/OrderGroup.model');
 const Order = require('../models/order.model');
 const Delivery = require('../models/delivery.model');
 const Transaction = require('../models/Transaction.model');
+const JawwalPayment = require('../models/JawwalPayment.model');
 const {
     ROLE,
     STATUS,
@@ -368,6 +369,31 @@ async function ensureOrderGroupScenario({
         await orderGroup.save();
     } else {
         orders = await Order.find({ orderGroupId: orderGroup._id }).sort({ createdAt: 1 });
+    }
+
+    if (paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+        const existingJawwalPayment = await JawwalPayment.findOne({ providerIdempotencyKey: seedKey });
+        if (!existingJawwalPayment) {
+            await JawwalPayment.create({
+                userId: user._id,
+                orderGroupId: orderGroup._id,
+                paymentReference: seedKey,
+                providerIdempotencyKey: seedKey,
+                amount: orderGroup.totalAmount,
+                mobile: user.phoneNumber,
+                checkoutPayload: {
+                    ownerId: user._id.toString(),
+                    cartRevision: 0,
+                    expectedSubtotal: orderGroup.subtotal,
+                    items: [],
+                    deliveryAddress,
+                    deliveryPhone: user.phoneNumber,
+                },
+                status: paymentStatus === PAYMENT_STATUS.PAID ? 'paid' : 'creation_pending',
+                providerStatus: paymentStatus === PAYMENT_STATUS.PAID ? 'paid' : 'pending',
+                settledAt: paymentStatus === PAYMENT_STATUS.PAID ? (createdAt || new Date()) : null,
+            });
+        }
     }
 
     if (purchaseTxSpec) {

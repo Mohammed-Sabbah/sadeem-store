@@ -57,6 +57,7 @@ const placeOrder = async (req, res, next) => {
             items: req.body.items,
             deliveryAddress: req.body.deliveryAddress,
             deliveryPhone: req.body.deliveryPhone,
+            jawwalMobile: req.body.jawwalMobile,
             paymentMethod: req.body.paymentMethod,
             idempotencyKey: req.get("Idempotency-Key"),
         })

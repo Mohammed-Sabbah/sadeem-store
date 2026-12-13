@@ -1,0 +1,91 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+    roundMoney,
+    isMoneyAmount,
+    parsePositiveMoney,
+    parseNonNegativeMoney,
+} = require('../utils/wallet');
+const errorHandler = require('../middleware/errorHandler');
+const { getCookieOptions } = require('../config/cookies');
+
+function createMockRes() {
+    const res = {
+        statusCode: 200,
+        body: null,
+        headersSent: false,
+        status(code) {
+            this.statusCode = code;
+            return this;
+        },
+        json(payload) {
+            this.body = payload;
+            return this;
+        },
+    };
+    return res;
+}
+
+describe('Wallet money parsing & rounding', () => {
+    it('rounds floating-point sums to two decimal places', () => {
+        assert.equal(roundMoney(0.1 + 0.2), 0.3);
+        assert.equal(roundMoney(19.995), 20);
+        assert.equal(isMoneyAmount(12.34), true);
+        assert.equal(isMoneyAmount(12.345), false);
+    });
+
+    it('parsePositiveMoney rejects 0, negative, and >2 decimals with 400', () => {
+        assert.throws(() => parsePositiveMoney(0, 'Deposit amount'), (err) => err.statusCode === 400);
+        assert.throws(() => parsePositiveMoney(-5, 'Deposit amount'), (err) => err.statusCode === 400);
+        assert.throws(() => parsePositiveMoney(10.123, 'Deposit amount'), (err) => err.statusCode === 400);
+        assert.throws(() => parsePositiveMoney('', 'Deposit amount'), (err) => err.statusCode === 400);
+        assert.equal(parsePositiveMoney('25.50', 'Deposit amount'), 25.5);
+    });
+
+    it('parseNonNegativeMoney allows 0 for split wallet buckets and rejects negatives', () => {
+        assert.equal(parseNonNegativeMoney(0, 'Store credit'), 0);
+        assert.equal(parseNonNegativeMoney(15.25, 'Withdrawable'), 15.25);
+        assert.throws(() => parseNonNegativeMoney(-0.01, 'Store credit'), (err) => err.statusCode === 400);
+    });
+});
+
+describe('Error handler security & upload error mapping', () => {
+    it('maps MulterError to 400 instead of 500', () => {
+        const res = createMockRes();
+        const err = new Error('File too large');
+        err.name = 'MulterError';
+        const origConsoleError = console.error;
+        console.error = () => {};
+        try {
+            errorHandler(err, {}, res, () => {});
+        } finally {
+            console.error = origConsoleError;
+        }
+        assert.equal(res.statusCode, 400);
+        assert.equal(res.body.msg, 'File too large');
+    });
+
+    it('hides internal error messages on 500', () => {
+        const res = createMockRes();
+        const err = new Error('MongoNetworkError: internal topology details');
+        const origConsoleError = console.error;
+        console.error = () => {};
+        try {
+            errorHandler(err, {}, res, () => {});
+        } finally {
+            console.error = origConsoleError;
+        }
+        assert.equal(res.statusCode, 500);
+        assert.equal(res.body.msg, 'Something went wrong');
+    });
+});
+
+describe('Cookie options', () => {
+    it('sets httpOnly, sameSite lax, and millisecond maxAge', () => {
+        const opts = getCookieOptions(900);
+        assert.equal(opts.httpOnly, true);
+        assert.equal(opts.sameSite, 'lax');
+        assert.equal(opts.maxAge, 900000);
+    });
+});

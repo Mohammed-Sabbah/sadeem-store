@@ -272,9 +272,11 @@ async function getAdminStores(req, res, next) {
             filteredOwnerIds,
         });
 
+        const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
         const stores = await Store.find(filter)
             .populate('ownerId', 'name phoneNumber')
             .sort({ createdAt: -1 })
+            .limit(limit)
             .lean();
 
         return success(res, 200, {
@@ -329,6 +331,7 @@ async function rejectStore(req, res, next) {
 
 async function getPublicStores(req, res, next) {
     try {
+        const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
         const stores = await Store.find({
             status: STATUS.ACTIVE,
             approveStatus: APPROVE_STATUS.APPROVED,
@@ -340,6 +343,7 @@ async function getPublicStores(req, res, next) {
                 select: '_id status isDeleted',
                 match: { status: STATUS.ACTIVE, isDeleted: false },
             })
+            .limit(limit)
             .lean();
 
         const activeStores = stores

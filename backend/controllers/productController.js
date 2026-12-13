@@ -173,10 +173,12 @@ async function getSellerProducts(req, res, next) {
 
 async function getAdminProducts(req, res, next) {
     try {
+        const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
         const products = await Product.find({ isDeleted: false })
             .populate('categoryId', 'title slug variantAttributes')
             .populate({ path: 'storeId', select: 'name' })
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .limit(limit);
 
         return success(res, 200, {
             products: await getProductsWithVariants(products),

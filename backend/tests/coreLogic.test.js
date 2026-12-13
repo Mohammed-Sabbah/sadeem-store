@@ -9,6 +9,8 @@ const {
 } = require('../utils/wallet');
 const errorHandler = require('../middleware/errorHandler');
 const { getCookieOptions } = require('../config/cookies');
+const { normalizePalestinianPhone, isValidPalestinianPhone } = require('../utils/phone');
+const { escapeRegex } = require('../utils/index');
 
 function createMockRes() {
     const res = {
@@ -87,5 +89,23 @@ describe('Cookie options', () => {
         assert.equal(opts.httpOnly, true);
         assert.equal(opts.sameSite, 'lax');
         assert.equal(opts.maxAge, 900000);
+    });
+});
+
+describe('Phone normalization & regex escaping', () => {
+    it('normalizes valid Palestinian mobile numbers and rejects invalid ones', () => {
+        assert.equal(normalizePalestinianPhone('+970591234567'), '0591234567');
+        assert.equal(normalizePalestinianPhone('00970 56-123-4567'), '0561234567');
+        assert.equal(normalizePalestinianPhone('591234567'), '0591234567');
+        assert.equal(isValidPalestinianPhone('0591234567'), true);
+        assert.equal(isValidPalestinianPhone('0521234567'), false);
+        assert.equal(normalizePalestinianPhone('invalid'), null);
+    });
+
+    it('escapes regex metacharacters to prevent ReDoS/injection', () => {
+        const escaped = escapeRegex('a.*+?^${}()|[]\\b');
+        assert.doesNotThrow(() => new RegExp(escaped));
+        assert.equal(new RegExp(`^${escaped}$`).test('a.*+?^${}()|[]\\b'), true);
+        assert.equal(new RegExp(`^${escaped}$`).test('axxxb'), false);
     });
 });

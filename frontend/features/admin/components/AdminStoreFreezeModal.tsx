@@ -12,7 +12,7 @@ interface AdminStoreFreezeModalProps {
 
 const FREEZE_REASON_PRESETS = [
   'إغلاق مؤقت بناءً على طلب التاجر',
-  'مخالفة معايير التسعير أو التوصيل الموحد',
+  'مخالفة معايير التسعير أو جودة الخدمة',
   'شكاوى متكررة من الزبائن حول جودة المنتجات',
   'تأخر مستمر في تسليم الطرود لمندوب سَدِيم',
 ];
@@ -48,7 +48,7 @@ export const AdminStoreFreezeModal: React.FC<AdminStoreFreezeModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reason.trim()) {
-      setError('يرجى توضيح سبب التجميد ليظهر للتاجر');
+      setError('يرجى كتابة سبب التجميد للتأكيد (سيتم إيقاف المتجر فوراً)');
       return;
     }
     onConfirm(reason.trim());

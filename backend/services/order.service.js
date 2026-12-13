@@ -1186,7 +1186,6 @@ const cancelOrderItem = async ({
         // refund the user 
         const refundAmount = roundMoney(oldTotalAmount - totalAmount)
         if (refundAmount > 0) {
-            console.log(`Refunding ${refundAmount} to user ${orderGroup.userId} for order group ${orderGroup._id}`)
             await refundOrderItemsCancellation({
                 orderGroupId: orderGroup._id,
                 userId: orderGroup.userId,

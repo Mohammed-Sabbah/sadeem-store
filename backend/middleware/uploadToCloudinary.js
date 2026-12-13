@@ -39,11 +39,22 @@ const uploadImages = (folder) => {
 
             for (const file of files) {
                 if (file.size > MAX_IMAGE_SIZE) {
-                    throw new Error("Image size must not exceed 10 MB");
+                    const err = new Error("Image size must not exceed 10 MB");
+                    err.statusCode = 400;
+                    throw err;
                 }
-                const metadata = await sharp(file.buffer).metadata();
+                let metadata;
+                try {
+                    metadata = await sharp(file.buffer).metadata();
+                } catch {
+                    const err = new Error("Invalid or corrupted image file");
+                    err.statusCode = 400;
+                    throw err;
+                }
                 if (!metadata.format || !SUPPORTED_FORMATS.has(metadata.format)) {
-                    throw new Error("Unsupported image format");
+                    const err = new Error("Unsupported image format");
+                    err.statusCode = 400;
+                    throw err;
                 }
             }
 

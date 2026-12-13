@@ -240,7 +240,10 @@ async function createProduct(req, res, next) {
                 images[0],
                 { storeType: req.store.storeType }
             );
-            if (err) return error(res, err.code, err.msg);
+            if (err) {
+                await cleanupUploadedProductImages(req);
+                return error(res, err.code, err.msg);
+            }
 
             const product = await productService.createProductWithVariants({
                 storeId: req.store._id,
@@ -305,6 +308,7 @@ async function updateProduct(req, res, next) {
                     targetCategory.variantAttributes
                 );
                 if (compatibilityError) {
+                    await cleanupUploadedProductImages(req);
                     return error(
                         res,
                         409,

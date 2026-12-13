@@ -145,8 +145,12 @@ function WalletContent() {
 
   // Sync fresh wallet balance to AuthContext
   useEffect(() => {
-    if (wallet?.balance !== undefined && user && user.walletBalance !== wallet.balance) {
-      updateUser({ walletBalance: wallet.balance });
+    if (!wallet || !user) return;
+    const spendable =
+      Number(wallet.withdrawableBalance || 0) + Number(wallet.storeCreditBalance || 0) ||
+      Number(wallet.balance || 0);
+    if (user.walletBalance !== spendable) {
+      updateUser({ walletBalance: spendable });
     }
   }, [wallet, user, updateUser]);
 

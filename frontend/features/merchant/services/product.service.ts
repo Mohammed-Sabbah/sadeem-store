@@ -70,7 +70,7 @@ export const sellerProductService = {
       .then((result) => result.categories);
   },
 
-  updateProduct(productId: string, values: Partial<Pick<SellerProduct, 'title' | 'description' | 'image' | 'categoryId' | 'status'>>) {
+  updateProduct(productId: string, values: Partial<Pick<SellerProduct, 'title' | 'description' | 'categoryId' | 'status'>>) {
     return unwrap(patchRequest<{ product: SellerProduct }>(`/api/products/${productId}`, values))
       .then((result) => result.product);
   },

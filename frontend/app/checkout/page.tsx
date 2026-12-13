@@ -65,7 +65,7 @@ export default function CheckoutPage() {
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [draftPhone, setDraftPhone] = useState('');
   const [phoneModalError, setPhoneModalError] = useState<string | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<'jawwal' | 'wallet'>('wallet');
+  const [paymentMethod, setPaymentMethod] = useState<'jawwalpay' | 'wallet'>('wallet');
   const [orderError, setOrderError] = useState<string | null>(null);
   const [billSheetOpen, setBillSheetOpen] = useState(false);
   const [fetchedWalletBalance, setFetchedWalletBalance] = useState<number | null>(null);
@@ -722,9 +722,9 @@ export default function CheckoutPage() {
                 <input
                   type="radio"
                   name="payment"
-                  value="jawwal"
+                  value="jawwalpay"
                   disabled
-                  checked={paymentMethod === 'jawwal'}
+                  checked={paymentMethod === 'jawwalpay'}
                   className="w-4 h-4 shrink-0"
                 />
                 <div className="flex-1 min-w-0">

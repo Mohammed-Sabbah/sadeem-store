@@ -1954,7 +1954,7 @@ async function completeDeliveryTask({
                             userId: null,
                             amount: commissionAmount,
                             type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-                            status: TRANSACTION_STATUS.APPROVED,
+                            status: TRANSACTION_STATUS.COMPLETED,
                             referenceId: task._id.toString(),
                             idempotencyKey: commissionKey,
                             commissionPercentage: 30,
@@ -2193,8 +2193,13 @@ async function cancelTasksForOrders({
                 outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
             )
         ) {
-            task.status = DELIVERY_TASK_STATUS.COMPLETED;
-            task.completedAt = task.completedAt || new Date();
+            const hasFailedItem = task.items.some(
+                ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.FAILED
+            );
+            task.status = hasFailedItem
+                ? DELIVERY_TASK_STATUS.FAILED
+                : DELIVERY_TASK_STATUS.COMPLETED;
+            task.completedAt = hasFailedItem ? null : (task.completedAt || new Date());
         }
         task.driverEarning = roundMoney(
             task.items.reduce((sum, item) => sum + item.driverEarning, 0)

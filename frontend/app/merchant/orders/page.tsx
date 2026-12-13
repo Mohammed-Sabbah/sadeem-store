@@ -3,11 +3,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder, BackendOrderItem } from '@/features/orders/types/order.types';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useMerchantProfileQuery } from '@/features/merchant/queries/useMerchantQueries';
+import { merchantKeys } from '@/features/merchant/queries/merchant.keys';
 import RestaurantOrderActions from '@/features/merchant/components/RestaurantOrderActions';
 
 const formatPrice = (val: number) => {
@@ -15,6 +17,7 @@ const formatPrice = (val: number) => {
 };
 
 export default function MerchantOrdersPage() {
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -127,6 +130,9 @@ export default function MerchantOrdersPage() {
       );
 
       if (res.success) {
+        queryClient.invalidateQueries({ queryKey: ['merchant', 'dashboard-orders'] });
+        queryClient.invalidateQueries({ queryKey: ['merchant', 'wallet-orders-summary'] });
+        queryClient.invalidateQueries({ queryKey: merchantKeys.balance() });
         // Optimistically update local order and item
         setOrders((prev) =>
           (Array.isArray(prev) ? prev : []).map((ord) => {

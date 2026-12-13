@@ -4,6 +4,7 @@ const WalletTransaction = require('../models/Transaction.model');
 const { updateTransaction, createTransaction } = require("./transaction.service")
 const {
     parsePositiveMoney,
+    parseNonNegativeMoney,
     roundMoney,
 } = require("../utils/wallet")
 const error = require("../utils/error")
@@ -15,15 +16,15 @@ const {
 
 // Helpers
 const getSpendableBalance = (wallet) => {
-    return wallet.storeCreditBalance + wallet.withdrawableBalance
+    return roundMoney((wallet.storeCreditBalance || 0) + (wallet.withdrawableBalance || 0))
 }
 
 const calculateWalletBalanceDeduction = (wallet, amount) => {
-    const storeCreditDeduction = Math.min(
+    const storeCreditDeduction = roundMoney(Math.min(
         amount,
         wallet.storeCreditBalance
-    );
-    const withdrawableDeduction = amount - storeCreditDeduction;
+    ));
+    const withdrawableDeduction = roundMoney(amount - storeCreditDeduction);
 
     return {
         storeCreditDeduction,
@@ -80,8 +81,8 @@ const getEligibleWallet = async (userId, session) => {
 };
 
 const increaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCreditBalance = 0 }, session) => {
-    const withdrawableBalanceAmount = parsePositiveMoney(withdrawableBalance)
-    const storeCreditBalanceAmount = parsePositiveMoney(storeCreditBalance)
+    const withdrawableBalanceAmount = parseNonNegativeMoney(withdrawableBalance, 'Withdrawable balance')
+    const storeCreditBalanceAmount = parseNonNegativeMoney(storeCreditBalance, 'Store credit balance')
 
     const updatedWallet = await Wallet.updateOne(
         {
@@ -106,8 +107,8 @@ const increaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCre
 }
 
 const restoreWalletBalance = async ({ userId, withdrawableBalance = 0, storeCreditBalance = 0 }, session) => {
-    const withdrawableBalanceAmount = parsePositiveMoney(withdrawableBalance);
-    const storeCreditBalanceAmount = parsePositiveMoney(storeCreditBalance);
+    const withdrawableBalanceAmount = parseNonNegativeMoney(withdrawableBalance, 'Withdrawable balance');
+    const storeCreditBalanceAmount = parseNonNegativeMoney(storeCreditBalance, 'Store credit balance');
     const updatedWallet = await Wallet.updateOne(
         { userId },
         {
@@ -126,8 +127,8 @@ const restoreWalletBalance = async ({ userId, withdrawableBalance = 0, storeCred
 };
 
 const decreaseWalletBalance = async ({ userId, withdrawableBalance = 0, storeCreditBalance = 0 }, session) => {
-    const withdrawableBalanceAmount = parsePositiveMoney(withdrawableBalance)
-    const storeCreditBalanceAmount = parsePositiveMoney(storeCreditBalance)
+    const withdrawableBalanceAmount = parseNonNegativeMoney(withdrawableBalance, 'Withdrawable balance')
+    const storeCreditBalanceAmount = parseNonNegativeMoney(storeCreditBalance, 'Store credit balance')
     const updatedWallet = await Wallet.updateOne(
         {
             userId,
@@ -158,7 +159,7 @@ const payForOrder = async ({ amount, userId, orderGroupId, idempotencyKey }, ses
     if (!session)
         throw error("A session is required for wallet payment");
 
-    const pureAmount = parsePositiveMoney(amount)
+    const pureAmount = parsePositiveMoney(amount, 'Payment amount')
     const wallet = await getEligibleWallet(userId, session);
 
     const walletBalance = getSpendableBalance(wallet)

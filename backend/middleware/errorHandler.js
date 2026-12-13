@@ -21,6 +21,10 @@ function errorHandler(err, req, res, next) {
         return error(res, 409, message);
     }
 
+    if (err.name === 'MulterError') {
+        return error(res, 400, err.message || 'خطأ في رفع الملف');
+    }
+
     if (err.name === 'ValidationError') {
         const messages = Object.values(err.errors || {}).map((e) => e.message);
         const message = messages.length > 0 ? messages.join('، ') : 'بيانات الإدخال غير صالحة';

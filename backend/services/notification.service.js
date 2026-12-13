@@ -109,7 +109,8 @@ async function getNotifications({ recipientId, limit = 20, cursor }) {
     if (!mongoose.Types.ObjectId.isValid(recipientId)) {
         throw new Error("A valid recipient ID is required");
     }
-    const pageSize = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), 100) : 20;
+    const parsedLimit = Number(limit);
+    const pageSize = Number.isInteger(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 20;
 
     const filter = { recipientId };
     if (cursor) {

@@ -152,7 +152,7 @@ async function updateVariants(req, res, next) {
         }
 
         const hasChanges = targetVariants.some((variant) =>
-            ['price', 'stock', 'attributes', 'status', 'image']
+            ['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image']
                 .some((field) => variant.isModified(field))
         );
         if (!hasChanges) {
@@ -172,6 +172,7 @@ async function updateVariants(req, res, next) {
                 const originalVariant = activeVariants.find((item) => String(item._id) === String(variant._id));
                 const setFields = {};
                 if (variant.isModified('price')) setFields.price = variant.price;
+                if (variant.isModified('compareAtPrice')) setFields.compareAtPrice = variant.compareAtPrice;
                 if (variant.isModified('attributes')) setFields.attributes = variant.attributes;
                 if (variant.isModified('variantKey')) setFields.variantKey = variant.variantKey;
                 if (variant.isModified('status')) setFields.status = variant.status;

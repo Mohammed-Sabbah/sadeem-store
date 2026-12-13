@@ -149,12 +149,10 @@ export const authService = {
 
   updateProfile: (data: {
     name?: string;
-    phoneNumber?: string;
     addresses?: Array<unknown>;
   }) => {
     const payload: Record<string, unknown> = {};
     if (data.name !== undefined) payload.name = data.name.trim();
-    if (data.phoneNumber !== undefined) payload.phoneNumber = cleanPhone(data.phoneNumber);
     if (data.addresses !== undefined) payload.addresses = data.addresses;
     return patchRequest<UserResponse>('/api/users/profile', payload);
   },

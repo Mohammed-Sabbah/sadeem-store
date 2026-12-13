@@ -33,7 +33,7 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 const loadingState = (owner: string | null): CartState => ({ owner, items: [], revision: null, status: 'loading', error: null });
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'تعذر حفظ السلة، حاول مجددًا';
 async function transferLock<T>(work: () => T): Promise<T> {
-  if (!navigator.locks) throw new Error('نقل السلة يحتاج متصفحًا حديثًا واتصالًا آمنًا');
+  if (typeof navigator === 'undefined' || !navigator.locks) return Promise.resolve(work());
   return navigator.locks.request('sadeem-cart-transfer', work);
 }
 

@@ -31,10 +31,10 @@ export function ThreePillarsBanner() {
           </div>
           <div>
             <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0 tabular-nums">
-              توصيل {SITE_BRAND.unifiedDeliveryFeeIls} ₪ ثابت
+              توصيل يبدأ من {SITE_BRAND.unifiedDeliveryFeeIls} ₪
             </h3>
             <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
-              أجرة توصيل ثابتة لطلبك داخل المحافظة الوسطى مهما تعددت المتاجر.
+              تُحسب أجرة التوصيل بشفافية حسب المسافة وعدد المتاجر داخل منطقتك.
             </p>
           </div>
         </div>

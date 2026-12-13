@@ -10,7 +10,7 @@ const isMoneyAmount = (value) => {
     return Math.abs(value - roundedAmount) <= precisionTolerance;
 };
 
-function parsePositiveMoney(value, label) {
+function parseMoneyWithMin(value, label = 'Amount', min = 0) {
     if (
         value === '' ||
         value === null ||
@@ -26,7 +26,7 @@ function parsePositiveMoney(value, label) {
     const amount = Number(value);
 
     if (
-        amount <= 0 ||
+        (min > 0 ? amount <= 0 : amount < 0) ||
         amount > 100000000 ||
         !isMoneyAmount(amount)
     ) {
@@ -40,8 +40,17 @@ function parsePositiveMoney(value, label) {
     return roundMoney(amount);
 }
 
+function parsePositiveMoney(value, label = 'Amount') {
+    return parseMoneyWithMin(value, label, 0.01);
+}
+
+function parseNonNegativeMoney(value, label = 'Amount') {
+    return parseMoneyWithMin(value, label, 0);
+}
+
 module.exports = {
     roundMoney,
     isMoneyAmount,
     parsePositiveMoney,
-}
+    parseNonNegativeMoney,
+};

@@ -92,7 +92,7 @@ export default function PolicyPage() {
                 1. التوصيل والرسوم
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُجمع الطلبات في شحنة واحدة وتُحسب أجرة التوصيل مرة واحدة بقيمة {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط، مهما كان عدد المتاجر المشاركة.
+                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُجمع الطلبات في شحنة واحدة وتُحسب أجرة التوصيل ديناميكياً حسب المسافة وعدد المتاجر (تبدأ من {SITE_BRAND.unifiedDeliveryFeeIls} ₪).
               </p>
             </section>
 

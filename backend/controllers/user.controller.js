@@ -39,21 +39,10 @@ exports.getMe = async (req, res, next) => {
 
 exports.updateProfile = async (req, res, next) => {
     try {
-        const { name, phoneNumber, addresses } = req.body;
+        const { name, addresses } = req.body;
         const updates = {};
         if (typeof name === 'string' && name.trim()) updates.name = name.trim();
-        if (typeof phoneNumber === 'string' && phoneNumber.trim()) updates.phoneNumber = phoneNumber.trim();
         if (Array.isArray(addresses)) updates.addresses = addresses;
-
-        if (updates.phoneNumber) {
-            const conflict = await userService.checkRegistrationConflicts(
-                updates.phoneNumber,
-                req.user._id
-            );
-            if (conflict) {
-                throw error(conflict, 409);
-            }
-        }
 
         const updatedUser = await User.findByIdAndUpdate(
             req.user._id,

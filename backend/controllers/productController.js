@@ -212,7 +212,8 @@ async function createProduct(req, res, next) {
     let productCreated = false;
     try {
         const { title, description, price, compareAtPrice, stock, variants, categoryId } = req.body || {}
-        const category = await productService.reserveActiveCategory(categoryId);
+        const effectiveCategoryId = req.store?.categoryId || categoryId;
+        const category = await productService.reserveActiveCategory(effectiveCategoryId);
         if (!category) {
             await cleanupUploadedProductImages(req);
             return error(res, 400, 'Select an active category');

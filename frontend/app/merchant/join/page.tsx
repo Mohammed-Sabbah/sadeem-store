@@ -41,6 +41,7 @@ export default function MerchantJoinPage() {
     trigger,
     watch,
     setValue,
+    clearErrors,
     selectedLat,
     selectedLng,
     selectedGovernorate,
@@ -384,10 +385,10 @@ export default function MerchantJoinPage() {
 
                   {/* STEP 1: Store & Location */}
                   <div className={step === 1 ? 'space-y-5' : 'hidden'}>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className={`grid grid-cols-1 ${storeTypeValue !== 'restaurant' ? 'sm:grid-cols-2' : ''} gap-4`}>
                       <div>
                         <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
-                          اسم المتجر <span className="text-[var(--brand-rose)]">*</span>
+                          اسم المتجر / المطعم <span className="text-[var(--brand-rose)]">*</span>
                         </label>
                         <input
                           type="text"
@@ -406,34 +407,36 @@ export default function MerchantJoinPage() {
                         )}
                       </div>
 
-                      <div>
-                        <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
-                          فئة المتجر <span className="text-[var(--brand-rose)]">*</span>
-                        </label>
-                        <select
-                          {...register('category')}
-                          disabled={isLoadingTaxonomy}
-                          className={`${inputBaseClass} ${
-                            errors.category
-                              ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
-                              : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
-                          }`}
-                        >
-                          <option value="">
-                            {isLoadingTaxonomy ? 'جارٍ تحميل التصنيفات...' : '-- اختر الفئة --'}
-                          </option>
-                          {categories.map((cat) => (
-                            <option key={cat._id} value={cat._id}>
-                              {cat.title}
+                      {storeTypeValue !== 'restaurant' && (
+                        <div>
+                          <label className="block text-[13px] font-bold text-[var(--brand-dark)] mb-1.5">
+                            فئة المتجر <span className="text-[var(--brand-rose)]">*</span>
+                          </label>
+                          <select
+                            {...register('category')}
+                            disabled={isLoadingTaxonomy}
+                            className={`${inputBaseClass} ${
+                              errors.category
+                                ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
+                                : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
+                            }`}
+                          >
+                            <option value="">
+                              {isLoadingTaxonomy ? 'جارٍ تحميل التصنيفات...' : '-- اختر الفئة --'}
                             </option>
-                          ))}
-                        </select>
-                        {errors.category && (
-                          <p className="text-xs text-[var(--brand-rose)] mt-1.5 font-bold m-0">
-                            {errors.category.message}
-                          </p>
-                        )}
-                      </div>
+                            {categories.map((cat) => (
+                              <option key={cat._id} value={cat._id}>
+                                {cat.title}
+                              </option>
+                            ))}
+                          </select>
+                          {errors.category && (
+                            <p className="text-xs text-[var(--brand-rose)] mt-1.5 font-bold m-0">
+                              {errors.category.message}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Store Activity & Delivery Type */}
@@ -472,7 +475,11 @@ export default function MerchantJoinPage() {
 
                         <button
                           type="button"
-                          onClick={() => setValue('storeType', 'restaurant', { shouldValidate: true })}
+                          onClick={() => {
+                            setValue('storeType', 'restaurant', { shouldValidate: true });
+                            setValue('category', '', { shouldValidate: false });
+                            clearErrors('category');
+                          }}
                           className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-start gap-3 ${
                             storeTypeValue === 'restaurant'
                               ? 'bg-amber-50/70 border-amber-500 ring-2 ring-amber-500/20'
@@ -684,7 +691,7 @@ export default function MerchantJoinPage() {
                           'storeType',
                           'openingTime',
                           'closingTime',
-                          'category',
+                          ...(storeTypeValue !== 'restaurant' ? (['category'] as const) : []),
                           'governorate',
                           'city',
                           'storeAddress',
@@ -866,6 +873,28 @@ export default function MerchantJoinPage() {
                           <IconAlertTriangle size={16} className="shrink-0" aria-hidden="true" />
                           <span>توجد بيانات ناقصة أو غير صالحة، يرجى مراجعتها قبل الإرسال:</span>
                         </div>
+                        <ul className="m-0 pr-5 space-y-1 text-[11px] font-medium">
+                          {[
+                            errors.storeName?.message,
+                            errors.storeType?.message,
+                            errors.openingTime?.message,
+                            errors.closingTime?.message,
+                            errors.category?.message,
+                            errors.governorate?.message,
+                            errors.city?.message,
+                            errors.storeAddress?.message,
+                            errors.lat?.message,
+                            errors.lng?.message,
+                            errors.name?.message,
+                            errors.phone?.message,
+                            errors.password?.message,
+                            errors.confirmPassword?.message,
+                          ]
+                            .filter(Boolean)
+                            .map((msg, i) => (
+                              <li key={i}>{msg}</li>
+                            ))}
+                        </ul>
                         <div className="flex flex-wrap gap-2">
                           {hasStep1Error && (
                             <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
@@ -915,12 +944,14 @@ export default function MerchantJoinPage() {
                                 : ''}
                             </dd>
                           </div>
-                          <div>
-                            <dt className="text-[var(--brand-muted)]">التصنيف</dt>
-                            <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
-                              {categoryLabel}
-                            </dd>
-                          </div>
+                          {storeTypeValue !== 'restaurant' && (
+                            <div>
+                              <dt className="text-[var(--brand-muted)]">التصنيف</dt>
+                              <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">
+                                {categoryLabel}
+                              </dd>
+                            </div>
+                          )}
                           <div>
                             <dt className="text-[var(--brand-muted)]">العنوان</dt>
                             <dd className="m-0 font-bold text-[var(--brand-dark)] mt-0.5">

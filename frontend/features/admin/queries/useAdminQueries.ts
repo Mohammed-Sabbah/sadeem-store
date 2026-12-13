@@ -459,10 +459,12 @@ export function useAdminWalletMutations() {
     mutationFn: ({
       transactionId,
       payoutReference,
+      amount,
     }: {
       transactionId: string;
       payoutReference?: string;
-    }) => adminService.approveWithdrawal(transactionId, payoutReference),
+      amount?: number;
+    }) => adminService.approveWithdrawal(transactionId, { payoutReference, amount }),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تم اعتماد السحب وتوثيق مرجع الحوالة');

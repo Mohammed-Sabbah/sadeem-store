@@ -361,30 +361,32 @@ export function Header() {
               />
             </Link>
 
-            <button
-              type="button"
-              onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
-              className="flex items-center gap-1.5 border-0 border-s border-[var(--brand-border)] ps-2.5 min-[801px]:ps-3.5 bg-transparent text-right leading-tight cursor-pointer hover:opacity-80 transition-opacity"
-              title={
-                selectedAddress
-                  ? `${selectedAddress.governorateName} — ${selectedAddress.city}`
-                  : 'حدد عنوان التوصيل'
-              }
-            >
-              <IconMapPin size={14} className="text-[var(--brand-primary)] shrink-0" aria-hidden="true" />
-              <div className="min-w-0">
-                <small className="block text-[10px] min-[801px]:text-[11px] text-[var(--brand-muted)] font-medium">
-                  {SITE_BRAND.deliveryBadgeLabel}
-                </small>
-                <strong
-                  className={`block text-[11.5px] min-[801px]:text-[13px] font-bold whitespace-nowrap truncate max-w-[130px] sm:max-w-[180px] ${
-                    selectedAddress ? 'text-[var(--brand-dark)]' : 'text-amber-700'
-                  }`}
-                >
-                  {selectedAddress ? selectedAddress.governorateName : 'حدد عنوان'}
-                </strong>
-              </div>
-            </button>
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
+                className="flex items-center gap-1.5 border-0 border-s border-[var(--brand-border)] ps-2.5 min-[801px]:ps-3.5 bg-transparent text-right leading-tight cursor-pointer hover:opacity-80 transition-opacity"
+                title={
+                  selectedAddress
+                    ? `${selectedAddress.governorateName} — ${selectedAddress.city}`
+                    : 'حدد عنوان التوصيل'
+                }
+              >
+                <IconMapPin size={14} className="text-[var(--brand-primary)] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <small className="block text-[10px] min-[801px]:text-[11px] text-[var(--brand-muted)] font-medium">
+                    {SITE_BRAND.deliveryBadgeLabel}
+                  </small>
+                  <strong
+                    className={`block text-[11.5px] min-[801px]:text-[13px] font-bold whitespace-nowrap truncate max-w-[130px] sm:max-w-[180px] ${
+                      selectedAddress ? 'text-[var(--brand-dark)]' : 'text-amber-700'
+                    }`}
+                  >
+                    {selectedAddress ? selectedAddress.governorateName : 'حدد عنوان'}
+                  </strong>
+                </div>
+              </button>
+            )}
           </div>
 
           {/* Calm Pill Search Form synced with URL query */}

@@ -36,7 +36,6 @@ import {
   IconWallet,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
-import { normalizePalestinianPhoneClient } from '@/features/auth/schemas/auth.schema';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import {
   resolveRegionAndCity,
@@ -88,7 +87,6 @@ export default function AccountPage() {
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [editName, setEditName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -249,7 +247,6 @@ export default function AccountPage() {
   const handleOpenEditProfile = () => {
     if (!user) return;
     setEditName(user.name);
-    setEditPhone(user.phone || '');
     setIsEditProfileOpen(true);
   };
 
@@ -261,23 +258,14 @@ export default function AccountPage() {
       return;
     }
 
-    const trimmedPhone = editPhone.trim();
-    const cleanPhone = trimmedPhone ? normalizePalestinianPhoneClient(trimmedPhone) : undefined;
-    if (trimmedPhone && !cleanPhone) {
-      toastError('يرجى إدخال رقم جوال فلسطيني صالح (059xxxxxxx أو 056xxxxxxx)');
-      return;
-    }
-
     setIsSavingProfile(true);
     try {
       const res = await authService.updateProfile({
         name: trimmedName,
-        ...(cleanPhone ? { phoneNumber: cleanPhone } : {}),
       });
       if (res.success && res.data?.user) {
         updateUser({
           name: res.data.user.name || trimmedName,
-          phone: res.data.user.phoneNumber || cleanPhone || user?.phone || '',
         });
         setIsEditProfileOpen(false);
         toastSuccess('تم تحديث بياناتك الشخصية');
@@ -915,17 +903,20 @@ export default function AccountPage() {
 
           <div>
             <label htmlFor="acc-edit-phone" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
-              رقم الجوال
+              رقم الجوال (لتسجيل الدخول)
             </label>
             <input
               id="acc-edit-phone"
               type="tel"
-              value={editPhone}
-              onChange={(e) => setEditPhone(e.target.value)}
+              value={user?.phone || ''}
+              readOnly
+              disabled
               dir="ltr"
-              placeholder="059xxxxxxx"
-              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm font-mono text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)]/60 text-sm font-mono text-[var(--brand-muted)] cursor-not-allowed"
             />
+            <p className="text-[11px] text-[var(--brand-muted)] mt-1 mb-0">
+              رقم الجوال مرتبط بتسجيل الدخول ولا يمكن تعديله من هنا. يمكنك تحديد رقم مختلف عند إتمام الطلب.
+            </p>
           </div>
         </form>
       </BottomSheet>

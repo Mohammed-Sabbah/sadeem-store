@@ -34,5 +34,14 @@ export function resolvePostAuthDestination(
     return '/driver';
   }
 
+  if (
+    safeRedirect &&
+    (safeRedirect.startsWith('/merchant') ||
+      safeRedirect.startsWith('/admin') ||
+      safeRedirect.startsWith('/driver'))
+  ) {
+    return '/';
+  }
+
   return safeRedirect || '/';
 }

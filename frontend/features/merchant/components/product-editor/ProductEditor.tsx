@@ -73,6 +73,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           onCategoryChange={editor.handleCategoryChange}
           categories={editor.categories}
           isLoadingCategories={editor.isLoadingCategories}
+          hideCategoryPicker={editor.hideCategoryPicker}
           hasOptions={editor.hasOptions}
           description={editor.description}
           setDescription={editor.setDescription}

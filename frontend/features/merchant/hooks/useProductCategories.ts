@@ -3,10 +3,20 @@
 import { useState, useEffect, useMemo } from 'react';
 import { taxonomyService, type CategoryItem } from '@/features/store/services/taxonomy.service';
 
-export function useProductCategories(initialCategoryId?: string) {
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
+function isRestaurantCategory(cat: CategoryItem): boolean {
+  const haystack = `${cat.slug || ''} ${cat.title || ''}`.toLowerCase();
+  return /(restaurant|meal|food|مطعم|مطاعم|وجبات|مأكولات|طعام)/.test(haystack);
+}
+
+export function useProductCategories(
+  initialCategoryId?: string,
+  options?: { isRestaurant?: boolean; lockedCategoryId?: string | null }
+) {
+  const isRestaurant = Boolean(options?.isRestaurant);
+  const lockedCategoryId = options?.lockedCategoryId || '';
+  const [allCategories, setAllCategories] = useState<CategoryItem[]>([]);
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
-  const [categoryId, setCategoryId] = useState(initialCategoryId || '');
+  const [categoryId, setCategoryId] = useState(initialCategoryId || lockedCategoryId || '');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -15,10 +25,7 @@ export function useProductCategories(initialCategoryId?: string) {
       .fetchCategories()
       .then((cats) => {
         if (!isMounted) return;
-        setCategories(cats);
-        if (cats.length > 0 && !categoryId) {
-          setCategoryId(cats[0]._id);
-        }
+        setAllCategories(cats);
       })
       .catch((err) => {
         console.error('Error fetching categories:', err);
@@ -32,6 +39,30 @@ export function useProductCategories(initialCategoryId?: string) {
       isMounted = false;
     };
   }, []);
+
+  const categories = useMemo(() => {
+    if (lockedCategoryId) {
+      const locked = allCategories.filter((c) => c._id === lockedCategoryId);
+      if (locked.length > 0) return locked;
+    }
+    if (!isRestaurant) return allCategories;
+    const matched = allCategories.filter(isRestaurantCategory);
+    return matched.length > 0 ? matched : allCategories;
+  }, [allCategories, isRestaurant, lockedCategoryId]);
+
+  // Keep categoryId aligned with locked/store category
+  useEffect(() => {
+    if (lockedCategoryId && categories.some((c) => c._id === lockedCategoryId)) {
+      if (categoryId !== lockedCategoryId) {
+        setCategoryId(lockedCategoryId);
+      }
+      return;
+    }
+    if (categories.length === 0) return;
+    if (!categoryId || (isRestaurant && !categories.some((c) => c._id === categoryId))) {
+      setCategoryId(categories[0]._id);
+    }
+  }, [categories, categoryId, isRestaurant, lockedCategoryId]);
 
   // Sync if initialCategoryId is provided later (e.g. edit mode after fetch)
   useEffect(() => {

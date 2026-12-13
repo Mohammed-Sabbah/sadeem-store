@@ -106,7 +106,7 @@ export function createMerchantJoinSchema(
 
     category: z
       .string()
-      .min(1, 'يرجى اختيار تصنيف المتجر من القائمة المعتمدة'),
+      .optional(),
     governorate: z
       .string()
       .min(1, 'يرجى تحديد المحافظة'),
@@ -145,7 +145,16 @@ export function createMerchantJoinSchema(
     }
   )
   .superRefine((data, ctx) => {
-    if (data.storeType !== 'restaurant') return;
+    if (data.storeType !== 'restaurant') {
+      if (!data.category || !data.category.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'يرجى اختيار تصنيف المتجر من القائمة المعتمدة',
+          path: ['category'],
+        });
+      }
+      return;
+    }
     const hhmmRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
     if (!data.openingTime || !hhmmRegex.test(data.openingTime)) {
       ctx.addIssue({

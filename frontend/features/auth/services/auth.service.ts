@@ -95,6 +95,9 @@ export const authService = {
       store: {
         name: data.storeName.trim(),
         storeType: data.storeType || 'general',
+        ...(data.storeType !== 'restaurant' && data.category
+          ? { categoryId: data.category }
+          : {}),
         ...(data.storeType === 'restaurant'
           ? {
               openingTime: data.openingTime?.trim(),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,6 +16,8 @@ import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 export function useMerchantJoin() {
   const router = useRouter();
   const { activeRegions } = useRegionCatalog();
+  const activeRegionsRef = useRef(activeRegions);
+  activeRegionsRef.current = activeRegions;
   const [submitted, setSubmitted] = useState(false);
   const [registeredStoreName, setRegisteredStoreName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
@@ -32,7 +34,12 @@ export function useMerchantJoin() {
     watch,
     formState: { errors, isSubmitting },
   } = useForm<MerchantJoinFormValues>({
-    resolver: zodResolver(createMerchantJoinSchema(activeRegions)),
+    resolver: (values, context, options) =>
+      zodResolver(createMerchantJoinSchema(activeRegionsRef.current))(
+        values,
+        context,
+        options
+      ),
     defaultValues: {
       name: '',
       phone: '',
@@ -153,6 +160,7 @@ export function useMerchantJoin() {
     trigger,
     watch,
     setValue,
+    clearErrors,
     selectedLat,
     selectedLng,
     selectedGovernorate,

@@ -46,8 +46,18 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const [galleryPickerRowIdx, setGalleryPickerRowIdx] = useState<number | null>(null);
   const [showAddSingleModal, setShowAddSingleModal] = useState(false);
 
+  const isRestaurant = store?.storeType === 'restaurant';
+  const storeCategoryId =
+    typeof store?.categoryId === 'object' && store?.categoryId !== null
+      ? store.categoryId._id
+      : store?.categoryId || null;
+  const hideCategoryPicker = Boolean(storeCategoryId || isRestaurant);
+
   // Sub-hooks
-  const categoriesHook = useProductCategories();
+  const categoriesHook = useProductCategories(undefined, {
+    isRestaurant,
+    lockedCategoryId: storeCategoryId,
+  });
   const mediaHook = useProductMedia();
   const matrixHook = useVariantMatrix();
 
@@ -440,6 +450,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     setBaseStock,
     isProductActive,
     setIsProductActive,
+    isRestaurant,
+    hideCategoryPicker,
     categories: categoriesHook.categories,
     isLoadingCategories: categoriesHook.isLoadingCategories,
     categoryId: categoriesHook.categoryId,

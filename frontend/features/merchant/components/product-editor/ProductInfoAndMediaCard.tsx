@@ -14,6 +14,7 @@ interface ProductInfoAndMediaCardProps {
   onCategoryChange: (newId: string) => void;
   categories: CategoryItem[];
   isLoadingCategories: boolean;
+  hideCategoryPicker?: boolean;
   hasOptions: boolean;
   description: string;
   setDescription: (value: string) => void;
@@ -35,6 +36,7 @@ export function ProductInfoAndMediaCard({
   onCategoryChange,
   categories,
   isLoadingCategories,
+  hideCategoryPicker = false,
   hasOptions,
   description,
   setDescription,
@@ -96,8 +98,8 @@ export function ProductInfoAndMediaCard({
         </span>
       </div>
 
-      {/* Desktop 2-Column Inline Row: Title & Category Dropdown */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Desktop Inline Row: Title & optional Category Dropdown (hidden when store category is locked) */}
+      <div className={`grid grid-cols-1 ${hideCategoryPicker ? '' : 'md:grid-cols-2'} gap-4`}>
         {/* Product Title */}
         <div>
           <label className="text-xs font-bold text-brand-dark block mb-1.5">
@@ -123,49 +125,51 @@ export function ProductInfoAndMediaCard({
           )}
         </div>
 
-        {/* Unified Category Selection Dropdown */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-bold text-brand-dark">
-              قسم الصنف <span className="text-red-500">*</span>
-            </label>
-            {hasOptions && (
-              <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
-                لتغيير القسم، يرجى حذف الخيارات أدناه أولاً
-              </span>
+        {/* Unified Category Selection (hidden when store category is already determined at registration) */}
+        {!hideCategoryPicker && (
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-bold text-brand-dark">
+                قسم الصنف <span className="text-red-500">*</span>
+              </label>
+              {hasOptions && (
+                <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
+                  لتغيير القسم، يرجى حذف الخيارات أدناه أولاً
+                </span>
+              )}
+            </div>
+            {isLoadingCategories ? (
+              <div className="h-11 rounded-xl bg-brand-surface/40 animate-pulse border border-brand-border/60" />
+            ) : (
+              <div className="relative">
+                <select
+                  value={categoryId}
+                  disabled={hasOptions}
+                  onChange={(e) => onCategoryChange(e.target.value)}
+                  className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {categories.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-brand-muted text-xs">
+                  ▼
+                </div>
+              </div>
+            )}
+            {hasOptions ? (
+              <p className="text-[10px] text-amber-700 font-bold mt-1">
+                لتغيير القسم، يرجى حذف الخيارات والتوليفات أولاً.
+              </p>
+            ) : (
+              <p className="text-[10px] text-brand-muted mt-1">
+                يحدد القسم تلقائياً الخيارات والصفات المتاحة لهذا الصنف وفق قاعدة بيانات سَدِيم.
+              </p>
             )}
           </div>
-          {isLoadingCategories ? (
-            <div className="h-11 rounded-xl bg-brand-surface/40 animate-pulse border border-brand-border/60" />
-          ) : (
-            <div className="relative">
-              <select
-                value={categoryId}
-                disabled={hasOptions}
-                onChange={(e) => onCategoryChange(e.target.value)}
-                className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border/80 bg-brand-surface/40 text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {categories.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-brand-muted text-xs">
-                ▼
-              </div>
-            </div>
-          )}
-          {hasOptions ? (
-            <p className="text-[10px] text-amber-700 font-bold mt-1">
-              لتغيير القسم، يرجى حذف الخيارات والتوليفات أولاً.
-            </p>
-          ) : (
-            <p className="text-[10px] text-brand-muted mt-1">
-              يحدد القسم تلقائياً الخيارات والصفات المتاحة لهذا الصنف وفق قاعدة بيانات سَدِيم.
-            </p>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Description */}

@@ -135,7 +135,9 @@ export default function AdminWalletPage() {
             pendingTransactions={pendingItems}
             onApproveDeposit={(id, amount) => approveDeposit({ transactionId: id, amount })}
             onRejectDeposit={(id, reason) => rejectDeposit({ transactionId: id, rejectReason: reason })}
-            onApproveWithdrawal={(id, ref) => approveWithdrawal({ transactionId: id, payoutReference: ref })}
+            onApproveWithdrawal={(id, ref, amount) =>
+              approveWithdrawal({ transactionId: id, payoutReference: ref, amount })
+            }
             onRejectWithdrawal={(id, reason) => rejectWithdrawal({ transactionId: id, rejectReason: reason })}
             isBusy={isBusy}
           />

@@ -39,6 +39,10 @@ const validateSellerStore = [
         .optional()
         .isIn(STORE_TYPE_VALUES)
         .withMessage(`Store type must be one of: ${STORE_TYPE_VALUES.join(', ')}`),
+    body('store.categoryId')
+        .optional({ nullable: true })
+        .isMongoId()
+        .withMessage('Store category ID must be a valid Mongo id'),
     body('store.openingTime')
         .if((_, { req }) => req.body?.store?.storeType === STORE_TYPE.RESTAURANT)
         .isString()
@@ -74,7 +78,6 @@ const validateSellerStore = [
     body('store').customSanitizer((store, { req }) => {
         const storeInput = store || {};
         const storeFields = { ...storeInput };
-        delete storeFields.categoryId;
         delete storeFields.categoryIdIsObjectId;
         const userInput = req.body.user || {};
         const address = storeInput.address || {};
@@ -84,6 +87,7 @@ const validateSellerStore = [
         return {
             ...storeFields,
             storeType,
+            categoryId: isRestaurant ? null : (storeInput.categoryId || null),
             openingTime: isRestaurant ? String(storeInput.openingTime || '').trim() : null,
             closingTime: isRestaurant ? String(storeInput.closingTime || '').trim() : null,
             address: {

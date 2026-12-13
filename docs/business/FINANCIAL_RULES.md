@@ -7,7 +7,7 @@ Financial values are stored as JavaScript numbers, validated/rounded through [`u
 - `Wallet` is one-per-User with stored `withdrawableBalance`, `storeCreditBalance`, currency and freeze/status fields; `totalBalance` is a virtual sum.
 - Wallet order payment is transactional and deducts store credit first, then withdrawable balance. A purchase `Transaction` stores amount, order-group reference and original allocations.
 - Deposit request creates a pending transaction with proof and transfer provider; admin approval credits withdrawable balance and approves it. If admin approves a corrected amount, service creates a replacement approved deposit transaction and cancels original.
-- Withdrawal request reserves funds by decrementing withdrawable balance and creates pending transaction. Approval changes status; rejection restores amount in a transaction.
+- Withdrawal request reserves funds by decrementing withdrawable balance and creates pending transaction. Full approval changes status; partial approval (less than requested amount) restores the remaining difference to withdrawable balance, creates a replacement approved withdrawal transaction, and cancels the original; rejection restores the full amount in a transaction.
 - Full/partial refunds use the purchase transaction plus approved refund history to cap cumulative refunds. For partial refunds, the implementation refunds the withdrawable allocation first, then store credit; a full refund restores the remaining original allocations.
 
 ## Store balances, commission, payout

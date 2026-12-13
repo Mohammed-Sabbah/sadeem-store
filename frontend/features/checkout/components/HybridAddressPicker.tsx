@@ -4,15 +4,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { IconCheck, IconCrosshair } from '@/components/ui/icons';
 import {
   getCurrentGpsPosition,
-  normalizePhoneDigits,
   type MatchedLocation,
   type Coordinates,
 } from '@/shared/lib/geolocation';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 
 export interface AddressFormData {
-  recipientName: string;
-  phone: string;
   governorateId: string;
   governorateName: string;
   cityId: string;
@@ -35,8 +32,6 @@ export function HybridAddressPicker({
   isSubmitting = false,
 }: HybridAddressPickerProps) {
   const { regions, isLoading } = useRegionCatalog();
-  const [recipientName, setRecipientName] = useState(initialData?.recipientName || '');
-  const [phone, setPhone] = useState(initialData?.phone || '');
   const initialRegion = regions.find((region) =>
     region.id === initialData?.governorateId || region.name === initialData?.governorateName
   ) || regions[0];
@@ -64,8 +59,6 @@ export function HybridAddressPicker({
   useEffect(() => {
     if (!currentGov || !currentCity) return;
     onAddressChangeRef.current({
-      recipientName,
-      phone: normalizePhoneDigits(phone),
       governorateId: currentGov?.id || '',
       governorateName: currentGov.name,
       cityId: currentCity.id,
@@ -87,11 +80,8 @@ export function HybridAddressPicker({
     if (!finalGov) return;
     const finalCityId = updated.cityId ?? cityId;
     const finalCity = finalGov.cities.find((c) => c.id === finalCityId) || finalGov.cities[0];
-    const nextPhone = updated.phone !== undefined ? updated.phone : phone;
 
     onAddressChange({
-      recipientName: updated.recipientName ?? recipientName,
-      phone: normalizePhoneDigits(nextPhone),
       governorateId: finalGovId,
       governorateName: finalGov.name,
       cityId: finalCity.id,
@@ -141,47 +131,7 @@ export function HybridAddressPicker({
 
   return (
     <div className="flex flex-col gap-4 font-almarai text-right">
-      {/* 1. Recipient Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1">
-          <label className="text-xs font-bold text-brand-dark">
-            الاسم الكامل للمستلم <span className="text-brand-primary">*</span>
-          </label>
-          <input
-            type="text"
-            className="w-full min-h-[44px] px-3 py-2 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors"
-            value={recipientName}
-            onChange={(e) => {
-              setRecipientName(e.target.value);
-              notifyChange({ recipientName: e.target.value });
-            }}
-            placeholder="الاسم الثلاثي للمستلم"
-            required
-            disabled={isSubmitting}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label className="text-xs font-bold text-brand-dark">
-            رقم جوال للتواصل عند الاستلام <span className="text-brand-primary">*</span>
-          </label>
-          <input
-            type="tel"
-            dir="ltr"
-            className="w-full min-h-[44px] px-3 py-2 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] text-right tabular-nums transition-colors"
-            value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value);
-              notifyChange({ phone: e.target.value });
-            }}
-            placeholder="059xxxxxxx أو 056xxxxxxx"
-            required
-            disabled={isSubmitting}
-          />
-        </div>
-      </div>
-
-      {/* 2. Hybrid GPS Action Bar */}
+      {/* 1. Hybrid GPS Action Bar */}
       <div className="p-3.5 rounded-xl bg-brand-surface border border-brand-border-subtle flex flex-col gap-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">

@@ -23,7 +23,7 @@ if (process.env.TRUST_PROXY !== undefined) {
 
 const allowedOrigins = new Set(
   [
-    process.env.WEBSITE_URL,
+    process.env.FRONTEND_URL,
     process.env.CORS_ALLOWED_ORIGINS,
     'http://192.168.1.4:3000'
   ].filter(Boolean)

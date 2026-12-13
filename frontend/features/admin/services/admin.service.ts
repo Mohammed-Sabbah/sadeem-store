@@ -563,13 +563,16 @@ export const adminService = {
    */
   async approveWithdrawal(
     transactionId: string,
-    payoutReference?: string,
+    data?: { payoutReference?: string; amount?: number },
     idempotencyKey: string = generateIdempotencyKey()
   ): Promise<{ success: boolean; message?: string; data?: any }> {
     try {
       const res = await patchRequest(
         `/api/withdrawals/${transactionId}/approve`,
-        { payoutReference: payoutReference || '' },
+        {
+          payoutReference: data?.payoutReference || '',
+          ...(data?.amount !== undefined ? { amount: data.amount } : {}),
+        },
         { headers: { 'Idempotency-Key': idempotencyKey } }
       );
       return { success: res.success, message: res.message, data: res.data };

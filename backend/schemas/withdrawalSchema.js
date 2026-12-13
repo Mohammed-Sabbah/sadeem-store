@@ -70,6 +70,13 @@ const validateWithdrawalAction = [
         .isString().withMessage('Payout reference must be a string')
         .bail().trim().isLength({ max: 200 })
         .withMessage('Payout reference is too long'),
+    body('amount')
+        .optional()
+        .isFloat({ min: 0.01, max: 100000000, allow_leading_zeroes: false })
+        .withMessage('Approved withdrawal amount must be greater than zero')
+        .bail()
+        .custom((value) => Math.round(Number(value) * 100) === Number(value) * 100)
+        .withMessage('Approved amount must have at most two decimal places'),
     validateRequest,
 ];
 

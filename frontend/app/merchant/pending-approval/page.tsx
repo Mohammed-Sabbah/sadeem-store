@@ -1,230 +1,211 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Clock, MessageCircle, RefreshCw, Store, XCircle, ArrowRight } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { merchantService } from '@/features/merchant/services/merchant.service';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
+import { resolveRegionAndCity } from '@/shared/lib/geolocation';
 import { SITE_BRAND } from '@/config/siteConfig';
 import type { StoreProfile } from '@/features/merchant/types/merchant.types';
 
 export default function MerchantPendingApprovalPage() {
   const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { regions } = useRegionCatalog();
   const [store, setStore] = useState<StoreProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const fetchStatus = async () => {
-    setIsLoading(true);
+  const fetchStatus = useCallback(async (manual = false) => {
+    if (manual) setIsRefreshing(true);
+    else setIsLoading(true);
+
     try {
       const res = await merchantService.getStoreProfile();
-      if (res.data) {
+      if (res.success && res.data) {
         setStore(res.data);
         if (res.data.approveStatus === 'approved') {
           router.replace('/merchant/dashboard');
           return;
         }
+      } else {
+        setStore(null);
       }
-    } catch (err) {
-      console.error('Failed fetching store status:', err);
+    } catch {
+      setStore(null);
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      setStore(null);
+      setIsLoading(false);
+      return;
+    }
     void fetchStatus();
-  }, []);
+  }, [authLoading, isAuthenticated, fetchStatus]);
 
-  const handleSimulateApproval = () => {
-    const updated = merchantService.updateLocalStoreApproval('approved');
-    setStore(updated);
-    router.replace('/merchant/dashboard');
-  };
-
-  if (isLoading) {
+  if (authLoading || isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center font-almarai">
-        <div className="w-10 h-10 border-2 border-brand-primary border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-xs font-bold text-brand-muted">جارٍ التحقق من حالة اعتماد متجرك...</p>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center py-20 text-center font-almarai">
+        <div className="w-8 h-8 border-2 border-[var(--brand-primary)] border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs font-bold text-[var(--brand-muted)] m-0">
+          جارٍ التحقق من حالة الطلب...
+        </p>
       </div>
     );
   }
 
   const isRejected = store?.approveStatus === 'rejected';
+  const resolvedLocation = store?.address
+    ? resolveRegionAndCity(store.address.governorate, store.address.city, regions)
+    : null;
+
+  const whatsappText = store?.name
+    ? `مرحباً فريق ${SITE_BRAND.name}، أود الاستفسار عن حالة طلب تفعيل المتجر: ${store.name}`
+    : `مرحباً فريق ${SITE_BRAND.name}، أود الاستفسار عن حالة طلب تسجيل المتجر.`;
 
   return (
-    <div className="max-w-4xl mx-auto py-6 sm:py-12 px-4 text-right font-almarai">
-      {/* Dev Mode Helper Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-brand-primary-soft border border-brand-primary-border rounded-[12px] px-4 py-2.5 mb-6 text-xs text-brand-primary-hover">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-brand-primary" />
-          <span className="font-bold">
-            هذه الشاشة مخصصة للمتاجر التي لم يتم اعتمادها بعد (Pending Approval).
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={handleSimulateApproval}
-          className="font-black px-3 py-1.5 rounded-[8px] bg-brand-primary text-white hover:bg-brand-primary-hover transition-colors cursor-pointer text-[11px] border-0"
-          title="خاص بالمطورين والمدققين لاعتماد المتجر والدخول الفوري للداشبورد"
+    <div className="max-w-xl mx-auto py-8 sm:py-14 px-4 text-right font-almarai">
+      <div className="mb-5 flex items-center justify-between">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-dark)] no-underline transition-colors"
         >
-          ⚡ تفعيل واعتماد المتجر فوراً (Dev Mode)
-        </button>
+          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>العودة إلى {SITE_BRAND.name}</span>
+        </Link>
+
+        {isAuthenticated && (
+          <button
+            type="button"
+            onClick={() => void fetchStatus(true)}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>{isRefreshing ? 'جارٍ التحديث...' : 'تحديث الحالة'}</span>
+          </button>
+        )}
       </div>
 
-      {/* Main Status Container */}
-      <div className="bg-brand-surface rounded-[16px] border border-brand-border shadow-card overflow-hidden">
-        {/* Top Status Banner */}
-        <div className="p-6 sm:p-10 border-b border-brand-border bg-gradient-to-b from-brand-bg/70 to-brand-surface">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-            <div className="flex items-start gap-4 sm:gap-5">
-              <div
-                className={`w-14 h-14 rounded-[14px] flex items-center justify-center shrink-0 text-xl font-black border ${
+      <section className="bg-[var(--brand-surface)] rounded-2xl border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] overflow-hidden">
+        <div className="p-6 sm:p-8 space-y-5">
+          {/* Status Header */}
+          <div className="flex items-start gap-4">
+            <div
+              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+                isRejected
+                  ? 'bg-[var(--brand-rose-soft)] text-[var(--brand-rose)] border-[var(--brand-rose-border)]'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}
+            >
+              {isRejected ? (
+                <XCircle className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <Clock className="w-5 h-5" aria-hidden="true" />
+              )}
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <span
+                className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                   isRejected
-                    ? 'bg-brand-rose-soft text-brand-rose border-brand-rose-border'
-                    : 'bg-brand-primary-soft text-brand-primary border-brand-primary-border'
+                    ? 'bg-[var(--brand-rose-soft)] text-[var(--brand-rose)] border-[var(--brand-rose-border)]'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
               >
-                {isRejected ? '✕' : '⏳'}
+                {isRejected ? 'تم رفض الطلب' : 'بانتظار مراجعة الإدارة'}
+              </span>
+
+              <h1 className="font-alexandria text-lg sm:text-xl font-bold text-[var(--brand-dark)] m-0 pt-0.5">
+                {isRejected
+                  ? 'تعذر اعتماد المتجر بالبيانات الحالية'
+                  : 'طلب تسجيل المتجر قيد المراجعة'}
+              </h1>
+            </div>
+          </div>
+
+          <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-relaxed">
+            {isRejected
+              ? 'يرجى التواصل مع فريق العمليات لمراجعة سبب الرفض وتحديث البيانات المطلوبة.'
+              : 'تم استلام طلبك بنجاح وتأكيد رقم الجوال. يراجع فريق الإدارة بيانات المتجر والموقع حالياً، وسيتم تفعيل لوحة التحكم فور الموافقة.'}
+          </p>
+
+          {/* Real Store Details (only when fetched from backend) */}
+          {store && (
+            <div className="rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] p-4">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-dark)] mb-3">
+                <Store className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
+                <span>بيانات المتجر المسجل</span>
               </div>
 
-              <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span
-                    className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${
-                      isRejected
-                        ? 'bg-brand-rose-soft text-brand-rose border-brand-rose-border'
-                        : 'bg-brand-primary-soft text-brand-primary-hover border-brand-primary-border'
-                    }`}
-                  >
-                    {isRejected ? 'طلب غير مكتمل' : 'قيد المراجعة والمطابقة الميدانية'}
-                  </span>
-                  <span className="text-[11px] text-brand-muted">•</span>
-                  <span className="text-[11px] font-bold text-brand-muted">المحافظة الوسطى</span>
+              <dl className="m-0 divide-y divide-[var(--brand-border)] text-xs">
+                <div className="flex items-center justify-between gap-3 py-2 first:pt-0">
+                  <dt className="text-[var(--brand-muted)]">الاسم التجاري</dt>
+                  <dd className="m-0 font-bold text-[var(--brand-dark)]">{store.name}</dd>
                 </div>
 
-                <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-brand-dark m-0 tracking-tight">
-                  {isRejected
-                    ? 'اعتذار عن قبول المتجر حالياً'
-                    : 'طلب انضمام متجرك قيد التدقيق التشغيلي'}
-                </h1>
-                <p className="text-xs sm:text-sm text-brand-muted mt-1.5 m-0 leading-relaxed max-w-xl">
-                  {isRejected
-                    ? 'يرجى مراجعة فريق العمليات لتعديل بيانات المتجر أو التأكد من النطاق الجغرافي داخل المحافظة الوسطى.'
-                    : 'يقوم فريق عمليات سَدِيم بمراجعة تفاصيل المحل وجدولة نقطة الاستلام ضمن مسارات المندوبين.'}
-                </p>
-              </div>
-            </div>
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <dt className="text-[var(--brand-muted)]">نوع النشاط</dt>
+                  <dd className="m-0 font-bold text-[var(--brand-dark)]">
+                    {store.storeType === 'restaurant' ? 'مطعم / وجبات سريعة' : 'متجر عام'}
+                  </dd>
+                </div>
 
-            <button
-              type="button"
-              onClick={fetchStatus}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 text-xs font-bold rounded-[8px] border border-brand-border bg-brand-surface hover:bg-brand-bg text-brand-dark transition-colors cursor-pointer shrink-0"
-            >
-              <span>تحديث الحالة</span>
-              <span>↻</span>
-            </button>
+                {resolvedLocation && (
+                  <div className="flex items-center justify-between gap-3 py-2">
+                    <dt className="text-[var(--brand-muted)]">الموقع</dt>
+                    <dd className="m-0 font-bold text-[var(--brand-dark)]">
+                      {resolvedLocation.regionName} · {resolvedLocation.cityName}
+                    </dd>
+                  </div>
+                )}
+
+                {store.address?.detailedAddress && (
+                  <div className="flex items-start justify-between gap-3 py-2 last:pb-0">
+                    <dt className="text-[var(--brand-muted)] shrink-0">العنوان</dt>
+                    <dd className="m-0 font-medium text-[var(--brand-dark)] text-left">
+                      {store.address.detailedAddress}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            {SITE_BRAND.supportWhatsappNumber && (
+              <a
+                href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(whatsappText)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold no-underline transition-colors flex-1"
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                <span>التواصل مع الإدارة عبر واتساب</span>
+              </a>
+            )}
+
+            {!isAuthenticated && (
+              <Link
+                href="/auth/login?redirect=/merchant/dashboard"
+                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] hover:bg-[var(--brand-border)]/40 border border-[var(--brand-border)] text-[var(--brand-dark)] text-xs font-bold no-underline transition-colors"
+              >
+                تسجيل الدخول مجدداً
+              </Link>
+            )}
           </div>
         </div>
-
-        {/* Store Summary Strip */}
-        <div className="px-6 sm:px-10 py-5 bg-brand-bg/60 border-b border-brand-border">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div>
-              <span className="text-brand-muted block mb-0.5 font-bold">اسم المتجر المسجل:</span>
-              <strong className="text-brand-dark font-black text-sm">{store?.name || 'متجر مسجل'}</strong>
-            </div>
-
-            <div>
-              <span className="text-brand-muted block mb-0.5 font-bold">النطاق والمدينة:</span>
-              <strong className="text-brand-dark font-bold">
-                {store?.address?.city || 'غير محدد'}
-              </strong>
-            </div>
-
-            <div>
-              <span className="text-brand-muted block mb-0.5 font-bold">نقطة الاستلام والـ GPS:</span>
-              <span className="font-mono text-[11px] text-brand-dark bg-brand-surface px-2 py-0.5 rounded-[6px] border border-brand-border inline-block">
-                {store?.address?.coordinates
-                  ? `${store.address.coordinates.lat.toFixed(4)}, ${store.address.coordinates.lng.toFixed(4)}`
-                  : 'معتمدة على الخريطة'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3-Step Operations Progress */}
-        <div className="p-6 sm:p-10 space-y-6">
-          <h2 className="font-alexandria text-sm font-bold text-brand-dark m-0">
-            مراحل تدقيق وتفعيل متجرك على منصة سَدِيم:
-          </h2>
-
-          <div className="space-y-4">
-            <div className="flex items-start gap-4 p-4 rounded-[12px] bg-brand-trust-soft border border-brand-trust-border">
-              <div className="w-7 h-7 rounded-full bg-brand-trust text-white flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
-                ✓
-              </div>
-              <div>
-                <h3 className="text-xs font-black text-brand-dark m-0 mb-0.5">
-                  1. استلام الطلب وتأكيد الحدود الجغرافية
-                </h3>
-                <p className="text-[11px] text-brand-muted m-0 leading-relaxed">
-                  تم التحقق آلياً من تواجد المتجر داخل المحافظة الوسطى (مركز التوزيع والربط الميداني لشبكة سَدِيم).
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4 p-4 rounded-[12px] bg-brand-primary-soft border border-brand-primary-border">
-              <div className="w-7 h-7 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-black shrink-0 mt-0.5 animate-pulse">
-                2
-              </div>
-              <div>
-                <h3 className="text-xs font-black text-brand-dark m-0 mb-0.5">
-                  2. مطابقة نقطة الاستلام مع مسارات المندوبين
-                </h3>
-                <p className="text-[11px] text-brand-muted m-0 leading-relaxed">
-                  يراجع فريق الإدارة بيانات المتجر لتجهيز مسارات استلام الطلبيات من المتجر.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4 p-4 rounded-[12px] bg-brand-bg border border-brand-border opacity-75">
-              <div className="w-7 h-7 rounded-full bg-brand-border text-brand-muted flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
-                3
-              </div>
-              <div>
-                <h3 className="text-xs font-black text-brand-dark m-0 mb-0.5">
-                  3. فتح لوحة التاجر وبدء البيع فورياً
-                </h3>
-                <p className="text-[11px] text-brand-muted m-0 leading-relaxed">
-                  بمجرد اعتماد المتجر، ستتمكن تلقائياً من الوصول إلى لوحة الكتالوج وإدارة المنتجات والمخزون.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer Support Strip */}
-        <div className="px-6 sm:px-10 py-5 bg-brand-bg/60 border-t border-brand-border flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="text-xs text-brand-muted">
-            تحتاج مساعدة أو متابعة الطلب؟{' '}
-          <a
-            href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(`مرحباً فريق سَدِيم، أرجو متابعة تفعيل متجري: ${store?.name || ''}`)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-brand-primary hover:underline"
-          >
-            تواصل مع الإدارة عبر واتساب
-          </a>
-          </div>
-
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center min-h-[44px] text-xs font-bold text-brand-dark hover:text-brand-primary bg-brand-surface border border-brand-border px-4 rounded-[8px] no-underline transition-colors"
-          >
-            تصفح المتجر كمتسوق ↗
-          </Link>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

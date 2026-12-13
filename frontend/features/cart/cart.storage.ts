@@ -37,6 +37,16 @@ export function sanitizeItems(value: unknown): CartItem[] {
           name: typeof vendor?.name === 'string' ? vendor.name : 'بيانات المتجر غير متاحة',
           city: typeof vendor?.city === 'string' ? vendor.city : '',
           verified: vendor?.verified === true,
+          ...(vendor?.storeType === 'restaurant' || vendor?.storeType === 'general'
+            ? { storeType: vendor.storeType }
+            : {}),
+          ...(typeof vendor?.openingTime === 'string' || vendor?.openingTime === null
+            ? { openingTime: vendor.openingTime }
+            : {}),
+          ...(typeof vendor?.closingTime === 'string' || vendor?.closingTime === null
+            ? { closingTime: vendor.closingTime }
+            : {}),
+          ...(typeof vendor?.isOpen === 'boolean' ? { isOpen: vendor.isOpen } : {}),
         },
         variantId: typeof product.variantId === 'string' ? product.variantId : undefined,
         variantAttributes: Object.fromEntries(Object.entries(record(product.variantAttributes) || {}).flatMap(([name, value]) =>

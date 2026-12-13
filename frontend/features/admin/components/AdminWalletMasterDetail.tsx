@@ -8,7 +8,7 @@ interface AdminWalletMasterDetailProps {
   pendingTransactions: AdminWalletTransactionItem[];
   onApproveDeposit: (id: string, amount?: number) => void;
   onRejectDeposit: (id: string, reason: string) => void;
-  onApproveWithdrawal: (id: string, reference?: string) => void;
+  onApproveWithdrawal: (id: string, reference?: string, amount?: number) => void;
   onRejectWithdrawal: (id: string, reason: string) => void;
   isBusy?: boolean;
 }
@@ -75,11 +75,14 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
 
   const handleApprove = () => {
     if (!selectedItem) return;
+    const parsed = Number(correctedAmount);
+    const validAmount = !isNaN(parsed) && parsed > 0 ? parsed : undefined;
     if (selectedItem.type === 'deposit') {
-      const parsed = Number(correctedAmount);
-      onApproveDeposit(selectedItem._id, !isNaN(parsed) && parsed > 0 ? parsed : undefined);
+      onApproveDeposit(selectedItem._id, validAmount);
     } else {
-      onApproveWithdrawal(selectedItem._id, payoutRef.trim() || undefined);
+      const requested = selectedItem.amount || selectedItem.requestedAmount || 0;
+      if (validAmount !== undefined && validAmount > requested) return;
+      onApproveWithdrawal(selectedItem._id, payoutRef.trim() || undefined, validAmount);
     }
     advanceToNext();
   };
@@ -391,60 +394,87 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
             )}
 
             {/* Amount Verification / Correction Field */}
-            <div className="space-y-1.5 p-4 rounded-[8px] bg-brand-surface/70 border border-brand-border">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-brand-dark">
-                  المبلغ المعتمد للإيداع (شيكل)
-                </label>
-                <span className="text-[10px] text-brand-muted">
-                  المدعى بالطلب: {selectedItem.amount || selectedItem.requestedAmount} ₪
-                </span>
-              </div>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.01"
-                  value={correctedAmount}
-                  onChange={(e) => setCorrectedAmount(e.target.value)}
-                  className="w-full h-11 pr-4 pl-10 text-base font-black rounded-[8px] border border-brand-border bg-brand-card text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary font-mono transition-all"
-                />
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-muted pointer-events-none">
-                  ₪
-                </span>
-              </div>
-              {Number(correctedAmount) !== (selectedItem.amount || selectedItem.requestedAmount) && (
-                <p className="text-[11px] font-bold text-amber-800">
-                  ⚠️ سيتم اعتماد مبلغ مصحح ({correctedAmount} ₪) بدلاً من المبلغ المطلوب أصلاً.
-                </p>
-              )}
-            </div>
+            {(() => {
+              const requestedAmt = selectedItem.amount || selectedItem.requestedAmount || 0;
+              const parsedAmt = Number(correctedAmount);
+              const isWithdrawal = selectedItem.type === 'withdrawal';
+              const exceedsRequested = isWithdrawal && !isNaN(parsedAmt) && parsedAmt > requestedAmt;
+              const isPartialWithdrawal =
+                isWithdrawal && !isNaN(parsedAmt) && parsedAmt > 0 && parsedAmt < requestedAmt;
+              const remainingAmt = Math.max(0, Math.round((requestedAmt - parsedAmt) * 100) / 100);
 
-            {/* Decision Actions Bar */}
-            <div className="pt-3 border-t border-brand-border/60 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setItemToReject(selectedItem)}
-                disabled={isBusy}
-                className="h-11 px-5 rounded-[8px] border border-brand-border text-xs font-bold text-brand-muted hover:text-red-700 hover:bg-red-50 hover:border-red-200 transition-all cursor-pointer disabled:opacity-40"
-              >
-                رفض الطلب
-              </button>
-              <button
-                type="button"
-                onClick={handleApprove}
-                disabled={isBusy || Number(correctedAmount) <= 0}
-                className="flex-1 h-11 rounded-[8px] bg-brand-trust text-white text-xs font-black hover:bg-emerald-800 active:scale-95 transition-all cursor-pointer shadow-xs disabled:opacity-40 flex items-center justify-center gap-1.5"
-              >
-                <svg className="w-4 h-4 stroke-[2]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>
-                  {selectedItem.type === 'deposit'
-                    ? `اعتماد وشحن ${correctedAmount} ₪ في المحفظة`
-                    : `اعتماد سحب ${correctedAmount} ₪`}
-                </span>
-              </button>
-            </div>
+              return (
+                <>
+                  <div className="space-y-1.5 p-4 rounded-[8px] bg-brand-surface/70 border border-brand-border">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-brand-dark">
+                        {isWithdrawal ? 'المبلغ المعتمد للسحب (شيكل)' : 'المبلغ المعتمد للإيداع (شيكل)'}
+                      </label>
+                      <span className="text-[10px] text-brand-muted">
+                        المطلوب بالطلب: {requestedAmt} ₪
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        max={isWithdrawal ? requestedAmt : undefined}
+                        value={correctedAmount}
+                        onChange={(e) => setCorrectedAmount(e.target.value)}
+                        className="w-full h-11 pr-4 pl-10 text-base font-black rounded-[8px] border border-brand-border bg-brand-card text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary font-mono transition-all"
+                      />
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-muted pointer-events-none">
+                        ₪
+                      </span>
+                    </div>
+                    {exceedsRequested ? (
+                      <p className="text-[11px] font-bold text-red-700">
+                        ⚠️ لا يمكن اعتماد مبلغ سحب أكبر من المبلغ المطلوب ({requestedAmt} ₪).
+                      </p>
+                    ) : isPartialWithdrawal ? (
+                      <p className="text-[11px] font-bold text-amber-800">
+                        ⚠️ سيتم اعتماد سحب {parsedAmt} ₪ وإرجاع المتبقي ({remainingAmt} ₪) إلى رصيد المستخدم القابل للسحب تلقائياً.
+                      </p>
+                    ) : (
+                      !isWithdrawal &&
+                      parsedAmt !== requestedAmt && (
+                        <p className="text-[11px] font-bold text-amber-800">
+                          ⚠️ سيتم اعتماد مبلغ مصحح ({correctedAmount} ₪) بدلاً من المبلغ المطلوب أصلاً.
+                        </p>
+                      )
+                    )}
+                  </div>
+
+                  {/* Decision Actions Bar */}
+                  <div className="pt-3 border-t border-brand-border/60 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setItemToReject(selectedItem)}
+                      disabled={isBusy}
+                      className="h-11 px-5 rounded-[8px] border border-brand-border text-xs font-bold text-brand-muted hover:text-red-700 hover:bg-red-50 hover:border-red-200 transition-all cursor-pointer disabled:opacity-40"
+                    >
+                      رفض الطلب
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApprove}
+                      disabled={isBusy || isNaN(parsedAmt) || parsedAmt <= 0 || exceedsRequested}
+                      className="flex-1 h-11 rounded-[8px] bg-brand-trust text-white text-xs font-black hover:bg-emerald-800 active:scale-95 transition-all cursor-pointer shadow-xs disabled:opacity-40 flex items-center justify-center gap-1.5"
+                    >
+                      <svg className="w-4 h-4 stroke-[2]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      <span>
+                        {selectedItem.type === 'deposit'
+                          ? `اعتماد وشحن ${correctedAmount} ₪ في المحفظة`
+                          : `اعتماد سحب ${correctedAmount} ₪`}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </>
         ) : (
           <div className="py-24 text-center text-xs text-brand-muted">

@@ -596,7 +596,7 @@ function ProductDetailInner({ id }: { id: string }) {
 
           {/* Merchant + Positive Social Signals Row */}
           <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--brand-muted)] mb-2.5">
-            <p className="m-0 flex items-center flex-wrap gap-x-2">
+            <div className="flex items-center flex-wrap gap-x-2">
               {isAnonymousVendor ? (
                 <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-trust-deep)]">
                   <span>توريد مباشر عبر {SITE_BRAND.name}</span>
@@ -614,7 +614,7 @@ function ProductDetailInner({ id }: { id: string }) {
                   <RestaurantStatusBadge store={product.vendor} size="sm" />
                 </>
               )}
-            </p>
+            </div>
 
             <div className="flex items-center gap-2.5">
               {soldCount > 0 && (

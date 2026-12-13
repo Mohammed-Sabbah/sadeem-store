@@ -53,6 +53,11 @@ const storeSchema = new mongoose.Schema(
             enum: STORE_TYPE_VALUES,
             default: STORE_TYPE.GENERAL,
         },
+        categoryId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Category',
+            default: null,
+        },
         openingTime: {
             type: String,
             default: null,

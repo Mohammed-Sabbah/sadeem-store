@@ -23,6 +23,7 @@ async function approveWithdrawalRequest(req, res, next) {
         const transaction = await approveWithdrawal({
             adminId: req.user._id,
             transactionId: req.params.id,
+            amount: req.body.amount,
             payoutReference: req.body.payoutReference,
             idempotencyKey: req.get("Idempotency-Key"),
         });

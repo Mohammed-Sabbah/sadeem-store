@@ -21,7 +21,7 @@ export interface StoreProfile {
   closingTime?: string | null;
   isOpen?: boolean;
   isTemporarilyPaused?: boolean;
-  categoryId: string | { _id: string; title: string; slug: string; allowedOptions?: string[] };
+  categoryId?: string | { _id: string; title: string; slug: string; allowedOptions?: string[] } | null;
   categoryName?: string;
   address: StoreAddress;
   phoneNumber?: string;

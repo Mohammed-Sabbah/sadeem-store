@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const WalletTransaction = require("../models/Transaction.model");
 const { createTransaction, updateTransaction } = require("./transaction.service");
-const { parsePositiveMoney } = require("../utils/wallet");
+const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const {
     decreaseWalletBalance,
     getEligibleWallet,
@@ -59,6 +59,7 @@ const createWithdrawal = async ({
 const approveWithdrawal = async ({
     transactionId,
     adminId,
+    amount,
     payoutReference,
     idempotencyKey,
 }) => withWalletIdempotency({
@@ -67,6 +68,7 @@ const approveWithdrawal = async ({
     operation: "withdrawal_approve",
     payload: {
         transactionId: String(transactionId),
+        amount,
         payoutReference: payoutReference || "",
     },
 }, async (session) => {
@@ -80,22 +82,73 @@ const approveWithdrawal = async ({
     }
 
     await getEligibleWallet(transaction.userId, session);
-    const updates = {
+    const approvedAmount = amount === undefined
+        ? transaction.amount
+        : parsePositiveMoney(amount, "Withdrawal amount");
+    if (approvedAmount === 0) {
+        throw error("Withdrawal amount must be greater than zero", 400);
+    }
+    if (approvedAmount > transaction.amount) {
+        throw error("Approved withdrawal amount cannot exceed requested amount", 400);
+    }
+
+    const reviewedAt = new Date();
+    const referenceUpdate = payoutReference
+        ? { referenceId: String(payoutReference).trim() }
+        : {};
+
+    if (approvedAmount === transaction.amount) {
+        const updates = {
+            status: TRANSACTION_STATUS.APPROVED,
+            verifiedBy: adminId,
+            reviewedAt,
+            ...referenceUpdate,
+        };
+        return updateTransaction({
+            transactionId: transaction._id,
+            query: {
+                type: TRANSACTION_TYPE.WITHDRAWAL,
+                status: TRANSACTION_STATUS.PENDING,
+            },
+            updates,
+        }, session);
+    }
+
+    const remainingAmount = roundMoney(transaction.amount - approvedAmount);
+    await restoreWalletBalance({
+        userId: transaction.userId,
+        withdrawableBalance: remainingAmount,
+    }, session);
+
+    const replacement = await createTransaction({
+        walletId: transaction.walletId,
+        userId: transaction.userId,
+        amount: approvedAmount,
+        type: TRANSACTION_TYPE.WITHDRAWAL,
         status: TRANSACTION_STATUS.APPROVED,
+        balanceType: transaction.balanceType,
+        payoutDetails: transaction.payoutDetails,
+        createdBy: transaction.createdBy,
         verifiedBy: adminId,
-        reviewedAt: new Date(),
-        ...(payoutReference
-            ? { referenceId: String(payoutReference).trim() }
-            : {}),
-    };
-    return updateTransaction({
+        reviewedAt,
+        ...referenceUpdate,
+    }, session);
+
+    await updateTransaction({
         transactionId: transaction._id,
         query: {
             type: TRANSACTION_TYPE.WITHDRAWAL,
             status: TRANSACTION_STATUS.PENDING,
         },
-        updates,
+        updates: {
+            status: TRANSACTION_STATUS.CANCELLED,
+            verifiedBy: adminId,
+            reviewedAt,
+            rejectReason: `Replaced by partial withdrawal ${replacement._id}`,
+        },
     }, session);
+
+    return replacement;
 });
 
 const rejectWithdrawal = async ({

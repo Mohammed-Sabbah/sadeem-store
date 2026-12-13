@@ -13,7 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { authService } from '@/features/auth/services/auth.service';
 import { orderService } from '@/features/orders/services/order.service';
-import { resolveRegionAndCity, normalizePhoneDigits } from '@/shared/lib/geolocation';
+import { resolveRegionAndCity } from '@/shared/lib/geolocation';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/button';
@@ -38,8 +38,6 @@ export interface SavedDeliveryAddress {
   isGpsVerified?: boolean;
   isDefault?: boolean;
 }
-
-const DELIVERY_PHONE_REGEX = /^\+?[0-9\s()-]{8,20}$/;
 
 function storageKeyAddresses(ownerKey: string) {
   return `sadeem_delivery_addresses:${ownerKey}`;
@@ -209,21 +207,19 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
 
   const addAddress = useCallback(
     (addr: SavedDeliveryAddress) => {
-      let updatedSnapshot: SavedDeliveryAddress[] = [];
-      setAddedByOwner((prev) => {
-        const nextList = [addr, ...(prev[ownerKey] || [])];
-        updatedSnapshot = nextList;
-        try {
-          localStorage.setItem(storageKeyAddresses(ownerKey), JSON.stringify(nextList));
-        } catch {
-          // Ignore storage errors
-        }
-        return { ...prev, [ownerKey]: nextList };
-      });
+      const currentAdded = addedByOwner[ownerKey] || [];
+      const nextList = [addr, ...currentAdded];
+
+      setAddedByOwner((prev) => ({ ...prev, [ownerKey]: nextList }));
+      try {
+        localStorage.setItem(storageKeyAddresses(ownerKey), JSON.stringify(nextList));
+      } catch {
+        // Ignore storage errors
+      }
       selectAddress(addr.id);
 
       if (isAuthenticated && user) {
-        const mergedForProfile = [...updatedSnapshot, ...userAddresses];
+        const mergedForProfile = [...nextList, ...userAddresses];
         const seen = new Set<string>();
         const payload = mergedForProfile
           .filter((a) => {
@@ -243,11 +239,22 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
         void authService.updateProfile({ addresses: payload }).then((res) => {
           if (res.success && res.data?.user) {
             updateUser({ addresses: res.data.user.addresses || payload });
+            // Server now holds the canonical list; clear local staging to avoid stale duplicates
+            setAddedByOwner((prev) => {
+              const copy = { ...prev };
+              delete copy[ownerKey];
+              return copy;
+            });
+            try {
+              localStorage.removeItem(storageKeyAddresses(ownerKey));
+            } catch {
+              // Ignore storage errors
+            }
           }
         }).catch(() => {});
       }
     },
-    [ownerKey, selectAddress, isAuthenticated, user, userAddresses, updateUser, regions]
+    [addedByOwner, ownerKey, selectAddress, isAuthenticated, user, userAddresses, updateUser, regions]
   );
 
   // Build valid order items payload for backend calculate-total
@@ -391,14 +398,8 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
   const handleSaveNewAddress = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setAddressFormError(null);
-    if (!pickerData || !pickerData.recipientName.trim()) {
-      setAddressFormError('يرجى إدخال الاسم الكامل للمستلم');
-      return;
-    }
-
-    const cleanPhone = normalizePhoneDigits(pickerData.phone || '');
-    if (!DELIVERY_PHONE_REGEX.test(cleanPhone)) {
-      setAddressFormError('يرجى إدخال رقم جوال صحيح للتوصيل (8 أرقام على الأقل)');
+    if (!pickerData) {
+      setAddressFormError('يرجى تحديد المحافظة والمدينة والعنوان التفصيلي');
       return;
     }
 
@@ -413,8 +414,8 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
     const newAddr: SavedDeliveryAddress = {
       id: `addr-${Date.now()}`,
       tag: pickerData.tag || 'المنزل',
-      recipientName: pickerData.recipientName.trim(),
-      phone: cleanPhone,
+      recipientName: user?.name || '',
+      phone: user?.phone || '',
       governorateId: resolved.regionId,
       governorateName: resolved.regionName,
       cityId: resolved.cityId,
@@ -503,10 +504,10 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
                     </div>
 
                     <div className="text-[13px] font-extrabold text-[var(--brand-dark)]">
-                      {addr.recipientName} · <bdi dir="ltr">{addr.phone}</bdi>
+                      {addr.governorateName} · {addr.city}
                     </div>
                     <div className="text-xs text-[var(--brand-muted)]">
-                      {addr.governorateName} · {addr.city} — {addr.details}
+                      {addr.details}
                     </div>
                   </button>
                 );
@@ -527,8 +528,6 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
           <form onSubmit={handleSaveNewAddress} className="flex flex-col gap-4 text-right">
             <HybridAddressPicker
               initialData={{
-                recipientName: user?.name || '',
-                phone: user?.phone || '',
                 governorateId: regions[0]?.id || '',
                 cityId: regions[0]?.cities[0]?.id || '',
               }}

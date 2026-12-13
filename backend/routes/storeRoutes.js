@@ -1,10 +1,13 @@
 const router = require('express').Router();
+const upload = require("../middleware/upload");
+const uploadToCloudinary = require("../middleware/uploadToCloudinary");
 const {
     approveStore,
     getPublicStore,
     getPublicStores,
     getMyStore,
     updateMyStore,
+    uploadStoreLogo,
     getMyStoreBalance,
     getMyStoreDashboard,
     getMyStoreSalesAnalytics,
@@ -54,6 +57,12 @@ router.patch("/me",
     validateUpdateMyStore,
     updateMyStore
 )
+router.post('/me/logo',
+    authorize(ROLE.SELLER),
+    upload.single('logo'),
+    uploadToCloudinary('store-logos'),
+    uploadStoreLogo
+);
 router.get("/me/balance",
     authorize(ROLE.SELLER),
     getMyStoreBalance

@@ -24,6 +24,18 @@ async function getMyStore(req, res, next) {
     }
 }
 
+// Uploads go through uploadToCloudinary first; this only returns the hosted
+// URL. Persisting it stays with PATCH /me (single logo write path).
+async function uploadStoreLogo(req, res, next) {
+    try {
+        const logo = req.uploadedImages && req.uploadedImages[0];
+        if (!logo) return error(res, 400, 'Store logo image is required');
+        return success(res, 200, { logo });
+    } catch (err) {
+        next(err);
+    }
+}
+
 async function updateMyStore(req, res, next) {
     try {
         const store = await storeService.updateStoreProfile({
@@ -362,6 +374,7 @@ module.exports = {
     approveStore,
     getMyStore,
     updateMyStore,
+    uploadStoreLogo,
     getMyStoreBalance,
     getMyStoreDashboard,
     getMyStoreSalesAnalytics,

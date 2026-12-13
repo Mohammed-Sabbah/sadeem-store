@@ -79,7 +79,7 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | POST | `/api/stores/:id/payouts` | Admin | `createStorePayout` | Idempotency-Key + payout schema |
 | PATCH | `/api/stores/:id/approve` | Admin | `approveStore` | Store ID |
 | PATCH | `/api/stores/:id/reject` | Admin | `rejectStore` | Store ID |
-| PATCH | `/api/stores/:id/toggle-status` | Admin | `toggleStoreStatus` | Store ID |
+| PATCH | `/api/stores/me/toggle-status` | Approved active seller | `toggleStoreStatus` | Toggles the owner's temporary pause state |
 
 Source: [`routes/storeRoutes.js`](../../backend/routes/storeRoutes.js), [`controllers/storeController.js`](../../backend/controllers/storeController.js), [`controllers/transaction.controller.js`](../../backend/controllers/transaction.controller.js), schemas in [`backend/schemas/`](../../backend/schemas/).
 

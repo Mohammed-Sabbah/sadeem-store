@@ -51,17 +51,6 @@ export const adminService = {
     }
   },
 
-  /**
-   * تجميد أو تنشيط المتجر
-   */
-  async toggleStoreStatus(storeId: string): Promise<{ success: boolean; message?: string }> {
-    try {
-      const res = await patchRequest(`/api/stores/${storeId}/toggle-status`, {});
-      return { success: res.success, message: res.message };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر تعديل حالة المتجر' };
-    }
-  },
 
   /**
    * جلب رصيد متجر محدد وصرف دفعة أرباح للتاجر

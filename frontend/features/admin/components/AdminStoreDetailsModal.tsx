@@ -15,7 +15,6 @@ interface AdminStoreDetailsModalProps {
   onClose: () => void;
   onApprove?: (storeId: string) => void;
   onReject?: (storeId: string) => void;
-  onToggleStatus?: (storeId: string) => void;
   isBusy?: boolean;
 }
 
@@ -25,10 +24,9 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
   onClose,
   onApprove,
   onReject,
-  onToggleStatus,
   isBusy = false,
 }) => {
-  const [confirmAction, setConfirmAction] = useState<'reject' | 'toggle' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'reject' | null>(null);
   const [payoutAmount, setPayoutAmount] = useState('');
 
   const { data: balance = { pending: 0, available: 0 }, isLoading: isLoadingBalance } =
@@ -255,11 +253,7 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
           {confirmAction ? (
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2.5 text-xs">
               <p className="font-bold text-amber-900 m-0">
-                {confirmAction === 'reject'
-                  ? `تأكيد رفض طلب انضمام «${store.name}»؟`
-                  : isActive
-                  ? `تأكيد إيقاف متجر «${store.name}» مؤقتاً؟`
-                  : `تأكيد إعادة تنشيط متجر «${store.name}»؟`}
+                تأكيد رفض طلب انضمام «{store.name}»؟
               </p>
               <div className="flex items-center gap-2">
                 <button
@@ -267,7 +261,6 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
                   disabled={isBusy}
                   onClick={() => {
                     if (confirmAction === 'reject') onReject?.(store._id);
-                    else onToggleStatus?.(store._id);
                     setConfirmAction(null);
                     handleClose();
                   }}
@@ -306,19 +299,6 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
                 اعتماد وتفعيل المتجر
               </button>
             </div>
-          ) : isApproved ? (
-            <button
-              type="button"
-              onClick={() => setConfirmAction('toggle')}
-              disabled={isBusy}
-              className={`w-full h-9 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                isActive
-                  ? 'border border-amber-200 text-amber-800 hover:bg-amber-50'
-                  : 'bg-brand-dark text-white hover:bg-brand-dark/90'
-              }`}
-            >
-              {isActive ? 'إيقاف المتجر مؤقتاً' : 'إعادة تنشيط المتجر'}
-            </button>
           ) : null}
         </div>
       </div>

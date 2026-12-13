@@ -289,20 +289,22 @@ async function getAdminStores(req, res, next) {
 }
 
 async function toggleStoreStatus(req, res, next) {
-    const { id } = req.params;
     try {
-        const store = await Store.findOne({ _id: id, isDeleted: false });
+        const store = await Store.findOneAndUpdate(
+            {
+                _id: req.store._id,
+                ownerId: req.user._id,
+                isDeleted: false,
+                approveStatus: APPROVE_STATUS.APPROVED,
+            },
+            { $set: { isTemporarilyPaused: !req.store.isTemporarilyPaused } },
+            { new: true, runValidators: true }
+        );
         if (!store) return error(res, 404, 'Store not found');
-        if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
-            return error(res, 409, 'Only approved stores can have their active status toggled');
-        }
-        store.status = store.status === STATUS.ACTIVE ? STATUS.IN_ACTIVE : STATUS.ACTIVE;
-        await store.save();
-        if (store.status === STATUS.IN_ACTIVE && store.ownerId) {
-            await revokeRefreshFamiliesForUser(store.ownerId);
-        }
         return success(res, 200, {
-            message: `Store ${store.status === STATUS.ACTIVE ? 'activated' : 'frozen'} successfully`,
+            message: store.isTemporarilyPaused
+                ? 'Store temporarily paused successfully'
+                : 'Store reopened successfully',
             store: store.toObject(),
         });
     } catch (err) {

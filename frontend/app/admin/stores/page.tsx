@@ -19,10 +19,8 @@ export default function AdminStoresPage() {
   const {
     approveStore,
     rejectStore,
-    toggleStoreStatus,
     isApproving,
     isRejecting,
-    isToggling,
   } = useAdminStoreMutations();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,7 +40,7 @@ export default function AdminStoresPage() {
     });
   }, [stores, searchQuery, activeTab, selectedCity, selectedStoreType]);
 
-  const isBusy = isApproving || isRejecting || isToggling;
+  const isBusy = isApproving || isRejecting;
 
   return (
     <div className="space-y-6 font-almarai text-right">
@@ -88,7 +86,6 @@ export default function AdminStoresPage() {
             stores={filteredStores}
             onApprove={approveStore}
             onReject={rejectStore}
-            onToggleStatus={toggleStoreStatus}
             onViewDetails={(store) => setSelectedStore(store)}
             isBusy={isBusy}
           />
@@ -102,7 +99,6 @@ export default function AdminStoresPage() {
         onClose={() => setSelectedStore(null)}
         onApprove={approveStore}
         onReject={rejectStore}
-        onToggleStatus={toggleStoreStatus}
         isBusy={isBusy}
       />
     </div>

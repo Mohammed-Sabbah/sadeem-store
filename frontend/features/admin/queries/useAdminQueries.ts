@@ -274,28 +274,11 @@ export function useAdminStoreMutations() {
     },
   });
 
-  const toggleStatusMutation = useMutation({
-    mutationFn: (storeId: string) => adminService.toggleStoreStatus(storeId),
-    onSuccess: (res) => {
-      if (res.success) {
-        toast.success('تم تحديث حالة المتجر بنجاح');
-        queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
-      } else {
-        toast.error(res.message || 'تعذر تعديل حالة المتجر');
-      }
-    },
-    onError: () => {
-      toast.error('حدث خطأ أثناء تعديل حالة المتجر');
-    },
-  });
-
   return {
     approveStore: approveMutation.mutate,
     isApproving: approveMutation.isPending,
     rejectStore: rejectMutation.mutate,
     isRejecting: rejectMutation.isPending,
-    toggleStoreStatus: toggleStatusMutation.mutate,
-    isToggling: toggleStatusMutation.isPending,
   };
 }
 

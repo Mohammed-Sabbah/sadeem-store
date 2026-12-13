@@ -1,16 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import type { AdminStoreItem } from '../types/admin.types';
 import { readStoreAvailableBalance } from '../utils/storeFilters';
-import { AdminStoreFreezeModal } from './AdminStoreFreezeModal';
 
 interface AdminStoreTableProps {
   stores: AdminStoreItem[];
   onApprove: (storeId: string) => void;
   onReject: (storeId: string) => void;
-  onToggleStatus: (storeId: string) => void;
   onViewDetails: (store: AdminStoreItem) => void;
   isBusy?: boolean;
 }
@@ -19,34 +17,12 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
   stores,
   onApprove,
   onReject,
-  onToggleStatus,
   onViewDetails,
   isBusy = false,
 }) => {
-  const [storeToFreeze, setStoreToFreeze] = useState<AdminStoreItem | null>(null);
-
   const handleRejectConfirm = (store: AdminStoreItem) => {
     if (confirm(`هل أنت متأكد من رفض طلب انضمام متجر "${store.name}"؟`)) {
       onReject(store._id);
-    }
-  };
-
-  const handleToggleClick = (store: AdminStoreItem) => {
-    if (store.status === 'active') {
-      // Freezing requires mandatory reason modal per ADR 0007
-      setStoreToFreeze(store);
-    } else {
-      // Unfreezing
-      if (confirm(`هل أنت متأكد من فك تجميد وتنشيط متجر "${store.name}"؟`)) {
-        onToggleStatus(store._id);
-      }
-    }
-  };
-
-  const handleConfirmFreeze = (_reason: string) => {
-    if (storeToFreeze) {
-      onToggleStatus(storeToFreeze._id);
-      setStoreToFreeze(null);
     }
   };
 
@@ -206,19 +182,6 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                             رفض
                           </button>
                         </>
-                      ) : isApproved ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleClick(store)}
-                          disabled={isBusy}
-                          className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
-                            isActive
-                              ? 'border border-amber-200 text-amber-700 hover:bg-amber-50'
-                              : 'bg-brand-dark text-white hover:bg-brand-dark/90'
-                          }`}
-                        >
-                          {isActive ? 'تجميد' : 'فك التجميد'}
-                        </button>
                       ) : null}
 
                       {/* Link to Store Products */}
@@ -340,19 +303,6 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                         رفض
                       </button>
                     </>
-                  ) : isApproved ? (
-                    <button
-                      type="button"
-                      onClick={() => handleToggleClick(store)}
-                      disabled={isBusy}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold active:scale-95 ${
-                        isActive
-                          ? 'border border-amber-200 text-amber-700'
-                          : 'bg-brand-dark text-white'
-                      }`}
-                    >
-                      {isActive ? 'تجميد' : 'فك التجميد'}
-                    </button>
                   ) : null}
 
                   <Link
@@ -378,15 +328,6 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
           );
         })}
       </div>
-
-      {/* Mandatory Freeze Reason Modal per ADR 0007 */}
-      <AdminStoreFreezeModal
-        isOpen={Boolean(storeToFreeze)}
-        onClose={() => setStoreToFreeze(null)}
-        onConfirm={handleConfirmFreeze}
-        storeName={storeToFreeze?.name || ''}
-        isSubmitting={isBusy}
-      />
     </div>
   );
 };

@@ -23,6 +23,7 @@ export interface DrawerProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   dismissOnBackdrop?: boolean;
   showCloseButton?: boolean;
+  containFocus?: boolean;
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -41,6 +42,7 @@ export function Drawer({
   size = 'lg',
   dismissOnBackdrop = true,
   showCloseButton = true,
+  containFocus = false,
   children,
   className,
   bodyClassName,
@@ -48,12 +50,45 @@ export function Drawer({
   const [startY, setStartY] = useState<number | null>(null);
   const [currentY, setCurrentY] = useState<number>(0);
   const onCloseRef = useRef(onClose);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !containFocus || !dialog) return;
+
+    const opener = document.activeElement;
+    dialog.focus();
+
+    function keepFocusInside(event: KeyboardEvent) {
+      if (event.key !== 'Tab' || !dialog) return;
+
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'a[href], button, input, select, textarea, [tabindex]',
+      )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      const active = document.activeElement;
+      if (!first || !last) {
+        event.preventDefault();
+        dialog.focus();
+      } else if (active === dialog || !dialog.contains(active) || active === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+
+    document.addEventListener('keydown', keepFocusInside);
+    return () => {
+      document.removeEventListener('keydown', keepFocusInside);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [containFocus, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -109,7 +144,9 @@ export function Drawer({
 
   return (
     <div
-      className="fixed inset-0 z-[var(--z-modal)] flex items-end md:items-center md:justify-center md:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-end md:items-center md:justify-center md:p-4 animate-in fade-in duration-200 outline-none"
+      ref={dialogRef}
+      tabIndex={containFocus ? -1 : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}

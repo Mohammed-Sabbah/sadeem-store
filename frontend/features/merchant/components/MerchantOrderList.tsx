@@ -1,0 +1,98 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/ui/button';
+import { useMerchantOrders } from '../queries/useMerchantOrders';
+import { MerchantListToolbar, MerchantTable } from './MerchantListPresentation';
+import { itemCount, orderDate, orderNumber, orderStatuses } from './merchantOrderDisplay';
+import { parseOrderListParams } from './orderListParams';
+
+const state = 'px-4 py-12 text-center leading-[1.8] text-brand-muted';
+const cell = 'border-t border-brand-border px-[18px] py-[14px] text-[13px] max-[900px]:block max-[900px]:border-0 max-[900px]:p-0';
+
+export default function MerchantOrderList({ raw, onOpen }: { raw: string; onOpen: () => void }) {
+  const router = useRouter();
+  const params = new URLSearchParams(raw);
+  const { status: rawStatus, validStatus, search, page, apiQuery, normalized } = parseOrderListParams(raw);
+  const list = useMerchantOrders(apiQuery, validStatus);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!new URLSearchParams(raw).has('orderId')) requestAnimationFrame(() => {
+      if (document.activeElement === document.body) heading.current?.focus();
+    });
+  }, [raw]);
+  useEffect(() => { if (input.current) input.current.value = search; }, [search]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => {
+    if (normalized !== raw) router.replace(`/merchant/orders${normalized ? `?${normalized}` : ''}`, { scroll: false });
+  }, [normalized, raw, router]);
+
+  function navigate(values: Record<string, string>, resetPage = false) {
+    if (timer.current) clearTimeout(timer.current);
+    const next = new URLSearchParams(raw);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value); else next.delete(key);
+    }
+    if (resetPage) next.delete('page');
+    router.replace(`/merchant/orders${next.size ? `?${next}` : ''}`, { scroll: false });
+  }
+
+  return <>
+    {params.get('from') === 'home' && <Link href="/merchant" className="mb-3 inline-flex min-h-11 items-center font-bold text-brand-primary">→ الرئيسية</Link>}
+    <h1 ref={heading} tabIndex={-1} className="outline-none mb-5 text-xl font-bold sm:text-[1.75rem]">طلبات المتجر</h1>
+    {!validStatus ? <section className={`${state} rounded-[14px] border border-brand-border bg-brand-surface`} role="status">
+      <p>فلتر الحالة غير صالح.</p>
+      <Button variant="secondary" onClick={() => navigate({ status: '' }, true)}>عرض كل الطلبات</Button>
+    </section> : <section className="rounded-[14px] border border-brand-border bg-brand-surface" aria-label="قائمة الطلبات">
+      <MerchantListToolbar searchLabel="بحث برقم الطلب أو الصنف" searchPlaceholder="ابحث برقم الطلب أو الصنف"
+        searchInputRef={input} searchDefaultValue={search} searchMaxLength={100} filterLabel="تصفية الطلبات"
+        onSearchChange={value => {
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => navigate({ search: value.trim().slice(0, 100) }, true), 350);
+        }}
+        filters={[
+          { key: 'all', label: 'الكل', pressed: !rawStatus, onClick: () => navigate({ status: '' }, true) },
+          { key: 'open', label: 'جارية', pressed: rawStatus === 'open', onClick: () => navigate({ status: 'open' }, true) },
+          { key: 'delivered', label: 'مكتملة', pressed: rawStatus === 'delivered', onClick: () => navigate({ status: 'delivered' }, true) },
+          { key: 'cancelled', label: 'ملغاة', pressed: rawStatus === 'cancelled', onClick: () => navigate({ status: 'cancelled' }, true) },
+        ]} />
+      {rawStatus && !['open', 'delivered', 'cancelled'].includes(rawStatus) && <div className="flex flex-wrap items-center gap-2 px-3 pb-3 text-sm text-brand-muted">
+        <span>الحالة: {orderStatuses[rawStatus as keyof typeof orderStatuses] || rawStatus}</span>
+        <Button variant="secondary" onClick={() => navigate({ status: '' }, true)}>مسح الحالة</Button>
+      </div>}
+      {list.isLoading ? <div className={state} role="status">جارٍ تحميل الطلبات…</div>
+        : list.isError ? <div className={state} role="alert"><p>تعذر تحميل الطلبات.</p><Button variant="secondary" onClick={() => void list.refetch()}>إعادة المحاولة</Button></div>
+        : !list.data?.orders.length ? <div className={state}>
+          <p>لا توجد طلبات مطابقة.</p>
+          {(search || rawStatus) && <Button variant="secondary" onClick={() => navigate({ search: '', status: '' }, true)}>مسح البحث والفلاتر</Button>}
+        </div> : <MerchantTable columns={['الطلب', 'وقت الطلب', 'الحالة', 'الأصناف']}>
+          {list.data.orders.map(order => {
+            const next = new URLSearchParams(raw);
+            next.set('orderId', order._id);
+            return <tr key={order._id} className="relative hover:bg-brand-primary-soft has-[:focus-visible]:bg-brand-primary-soft max-[900px]:grid max-[900px]:grid-cols-2 max-[900px]:gap-3 max-[900px]:border-t max-[900px]:border-brand-border max-[900px]:p-3">
+              <td className={`${cell} font-bold`}><Link href={`/merchant/orders?${next}`} onClick={event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (timer.current) clearTimeout(timer.current);
+                if (input.current) input.current.value = search;
+                onOpen();
+              }} scroll={false} className="inline-flex min-h-11 items-center text-brand-primary after:absolute after:inset-0 after:content-['']">{orderNumber(order)}</Link></td>
+              <td className={cell}>{orderDate(order.createdAt)}</td>
+              <td className={cell}>{orderStatuses[order.status] || order.status}</td>
+              <td className={cell}>{itemCount(order.items.length)}</td>
+            </tr>;
+          })}
+        </MerchantTable>}
+      {list.data && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border p-3 text-sm">
+        <Button variant="secondary" disabled={!list.data.pagination.hasPreviousPage} onClick={() => navigate({ page: String(page - 1) })}>السابق</Button>
+        <span role="status">{list.data.pagination.totalOrders} طلب مطابق · صفحة {list.data.pagination.page} من {Math.max(1, list.data.pagination.totalPages)}{list.isFetching && ' · جارٍ التحديث'}</span>
+        <Button variant="secondary" disabled={!list.data.pagination.hasNextPage} onClick={() => navigate({ page: String(page + 1) })}>التالي</Button>
+      </div>}
+    </section>}
+  </>;
+}
+

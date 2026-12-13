@@ -47,6 +47,7 @@ export interface BackendOrderGroupSummary {
 
 export interface BackendOrder {
   _id: string;
+  orderNumber?: string | null;
   orderGroupId: string;
   orderGroup?: BackendOrderGroupSummary | null;
   storeId: BackendStoreRef;
@@ -54,7 +55,8 @@ export interface BackendOrder {
   items: BackendOrderItem[];
   deliveryAddress: string;
   deliveryAddressDetails?: DeliveryAddressObject | null;
-  deliveryPhone: string;
+  // Omitted from seller (merchant) responses; present for customer/admin/courier.
+  deliveryPhone?: string;
   subtotal: number;
   paymentStatus: 'paid' | 'refunded';
   status:
@@ -81,7 +83,8 @@ export interface BackendOrderGroup {
   userId: string;
   orders: string[] | BackendOrder[];
   deliveryAddress: string;
-  deliveryPhone: string;
+  // Omitted from seller (merchant) cancel responses; see BackendOrder.
+  deliveryPhone?: string;
   subtotal: number;
   deliveryFee: number;
   totalAmount: number;

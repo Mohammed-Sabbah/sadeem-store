@@ -1,4 +1,4 @@
-import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
+import { ApiError, getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
   BackendOrder,
   BackendOrderGroup,
@@ -224,6 +224,26 @@ function normalizeOrdersResponse(raw: any): ListOrdersResponse {
 }
 
 export const orderService = {
+  /** Seller list contract: reject malformed responses instead of inventing pagination. */
+  async getStoreOrdersOrThrow(query: string): Promise<ListOrdersResponse> {
+    const res = await getRequest<{ orders: ListOrdersResponse }>(`/api/orders/store?${query}`);
+    if (!res.success) throw new ApiError({ message: res.message || 'تعذر جلب طلبات المتجر', status: res.statusCode || 500 });
+    const data = res.data?.orders;
+    const p = data?.pagination;
+    if (!Array.isArray(data?.orders) || !p || !Number.isInteger(p.page) || !Number.isInteger(p.limit) ||
+        !Number.isInteger(p.totalOrders) || !Number.isInteger(p.totalPages) ||
+        typeof p.hasNextPage !== 'boolean' || typeof p.hasPreviousPage !== 'boolean') {
+      throw new Error('استجابة قائمة الطلبات غير مكتملة');
+    }
+    return { orders: data.orders.map(normalizeOrder), pagination: p };
+  },
+
+  async getStoreOrderOrThrow(id: string): Promise<BackendOrder> {
+    const res = await getRequest<{ order: BackendOrder }>(`/api/orders/${encodeURIComponent(id)}`);
+    if (!res.success) throw new ApiError({ message: res.message || 'تعذر جلب الطلب', status: res.statusCode || 500 });
+    if (!res.data?.order || !Array.isArray(res.data.order.items)) throw new Error('استجابة الطلب غير مكتملة');
+    return normalizeOrder(res.data.order);
+  },
   /**
    * حساب إجمالي الطلب وأجرة التوصيل الفعلية بناءً على العنوان والمتاجر
    */

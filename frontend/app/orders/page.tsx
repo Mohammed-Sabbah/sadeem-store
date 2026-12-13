@@ -221,7 +221,7 @@ export default function OrdersPage() {
           createdAt: order.createdAt,
           subtotal: 0,
           deliveryAddress: order.deliveryAddress,
-          deliveryPhone: order.deliveryPhone,
+          deliveryPhone: order.deliveryPhone || '',
           storesMap: new Map(),
           subOrders: [],
         });

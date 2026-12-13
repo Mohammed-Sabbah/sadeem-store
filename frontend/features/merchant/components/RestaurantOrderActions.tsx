@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { CheckCircle2, ChefHat, XCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { orderService } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
+import { restaurantActionsForStatus } from './merchantOrderDisplay';
 
 interface RestaurantOrderActionsProps {
   order: BackendOrder;
@@ -56,66 +58,79 @@ export default function RestaurantOrderActions({
     }
   };
 
-  if (order.status === 'pending') {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => void handleAccept()}
-          disabled={loadingAction !== null}
-          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
-        >
-          <ChefHat className="w-3.5 h-3.5" />
-          <span>{loadingAction === 'accept' ? 'جارٍ التأكيد...' : 'قبول وبدء التحضير'}</span>
-        </button>
+  const actions = restaurantActionsForStatus(order.status);
 
-        {!confirmCancel ? (
-          <button
-            type="button"
-            onClick={() => setConfirmCancel(true)}
-            disabled={loadingAction !== null}
-            className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-1"
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            <span>اعتذار / إلغاء</span>
-          </button>
-        ) : (
-          <div className="inline-flex items-center gap-1.5">
-            <button
+  if (actions.includes('accept')) {
+    if (confirmCancel) {
+      return (
+        <div className="space-y-2 rounded-[10px] border border-brand-rose-border bg-brand-surface p-2.5">
+          <p className="m-0 text-xs font-bold leading-5 text-brand-rose">إلغاء الطلب يعيد المبلغ إلى الزبون. تأكيد الإلغاء؟</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
               type="button"
+              variant="danger"
+              size="sm"
+              className="w-full whitespace-normal px-2"
+              disabled={loadingAction !== null}
               onClick={() => void handleCancelOrder()}
-              disabled={loadingAction !== null}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
             >
-              {loadingAction === 'cancel' ? 'جارٍ الإلغاء...' : 'تأكيد الإلغاء'}
-            </button>
-            <button
+              {loadingAction === 'cancel' ? 'جارٍ الإلغاء…' : 'تأكيد الإلغاء'}
+            </Button>
+            <Button
               type="button"
-              onClick={() => setConfirmCancel(false)}
+              variant="secondary"
+              size="sm"
+              className="w-full"
               disabled={loadingAction !== null}
-              className="px-2 py-1.5 rounded-lg border border-brand-border bg-white text-xs font-bold text-brand-muted cursor-pointer"
+              onClick={() => setConfirmCancel(false)}
             >
               تراجع
-            </button>
+            </Button>
           </div>
-        )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          size="sm"
+          className="w-full whitespace-normal px-2"
+          disabled={loadingAction !== null}
+          onClick={() => void handleAccept()}
+        >
+          <ChefHat className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{loadingAction === 'accept' ? 'جارٍ التأكيد…' : 'قبول وبدء التحضير'}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          size="sm"
+          className="w-full whitespace-normal px-2"
+          disabled={loadingAction !== null}
+          onClick={() => setConfirmCancel(true)}
+        >
+          <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>اعتذار / إلغاء</span>
+        </Button>
       </div>
     );
   }
 
-  if (order.status === 'preparing') {
+  if (actions.includes('ready')) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => void handleMarkReady()}
-          disabled={loadingAction !== null}
-          className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>{loadingAction === 'ready' ? 'جارٍ التحديث...' : 'الطلب جاهز للتوصيل'}</span>
-        </button>
-      </div>
+      <Button
+        type="button"
+        variant="trust"
+        size="sm"
+        className="w-full whitespace-normal"
+        disabled={loadingAction !== null}
+        onClick={() => void handleMarkReady()}
+      >
+        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>{loadingAction === 'ready' ? 'جارٍ التحديث…' : 'الطلب جاهز للتوصيل'}</span>
+      </Button>
     );
   }
 

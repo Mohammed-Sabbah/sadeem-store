@@ -233,7 +233,7 @@ const validateCalculateOrderTotal = [
 ];
 
 // Validate order listing filters
-const validateListOrders = [
+const createListOrdersValidator = (allowOpen = false) => [
     query("page")
         .optional()
         .isInt({ min: 1, max: 1000000 })
@@ -263,7 +263,7 @@ const validateListOrders = [
 
     query("status")
         .optional()
-        .isIn(ORDER_STATUS_VALUES)
+        .isIn(allowOpen ? [...ORDER_STATUS_VALUES, "open"] : ORDER_STATUS_VALUES)
         .withMessage("Unsupported order status"),
 
     query("storeId")
@@ -338,6 +338,9 @@ const validateListOrders = [
     validateRequest,
 ];
 
+const validateListOrders = createListOrdersValidator();
+const validateStoreListOrders = createListOrdersValidator(true);
+
 // Validate Update Order Item Status
 const validateCancelOrderItemStatus = [
     param("orderId")
@@ -398,6 +401,7 @@ module.exports = {
     validateCreateOrder,
     validateCalculateOrderTotal,
     validateListOrders,
+    validateStoreListOrders,
     validateCancelOrderItemStatus,
     validateUpdateRestaurantOrderStatus,
 };

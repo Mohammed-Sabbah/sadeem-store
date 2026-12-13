@@ -61,6 +61,20 @@ const attachOrderGroupSummaries = async (orders) => {
             : null,
     }));
 };
+// Sellers only receive the buyer's name and delivery address. Customer contact
+// details stay private to the customer, admin and assigned-courier surfaces.
+const stripCustomerContact = (order) => {
+    if (!order || typeof order !== "object") return order;
+    const plain = typeof order.toObject === "function" ? order.toObject() : { ...order };
+    delete plain.deliveryPhone;
+    if (plain.userId?.phoneNumber !== undefined) {
+        const buyer = { ...plain.userId };
+        delete buyer.phoneNumber;
+        plain.userId = buyer;
+    }
+    return plain;
+};
+
 const { calculateDeliveryFee } = require("./delivery.service");
 const {
     assertRegionsAreActive,
@@ -482,7 +496,7 @@ const listOrders = async ({
     limit = 10,
     sortBy = "createdAt",
     sortOrder = "desc",
-}) => {
+}, { sellerOpenStatus = false } = {}) => {
     if (!actor?.id || !actor?.role) {
         throw error("Authentication required", 401);
     }
@@ -528,7 +542,14 @@ const listOrders = async ({
     }
 
     // 2. Filter by order status.
-    if (status) {
+    if (sellerOpenStatus) {
+        if (actor.role !== ROLE.SELLER || status) {
+            throw error("Invalid order status", 400);
+        }
+        query.status = { $in: ORDER_STATUS_VALUES.filter(value =>
+            value !== ORDER_STATUS.DELIVERED && value !== ORDER_STATUS.CANCELLED
+        ) };
+    } else if (status) {
         if (!ORDER_STATUS_VALUES.includes(status)) {
             throw error("Invalid order status", 400);
         }
@@ -746,6 +767,10 @@ const listOrders = async ({
         orders = await attachOrderGroupSummaries(orders);
     }
 
+    if (actor.role === ROLE.SELLER) {
+        orders = orders.map(stripCustomerContact);
+    }
+
     return {
         orders,
         pagination: {
@@ -788,7 +813,9 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     if (!order) throw error("Order Not Found");
 
     const [enrichedOrder] = await attachOrderGroupSummaries([order]);
-    return enrichedOrder;
+    return actor.role === ROLE.SELLER
+        ? stripCustomerContact(enrichedOrder)
+        : enrichedOrder;
 };
 
 const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod, idempotencyKey }) => {
@@ -939,7 +966,8 @@ const cancelOrderItem = async ({
     const actingUserId = actorId || driver?._id;
     const operationKey = idempotencyKey ||
         `order-item-cancel:${orderId}:${variantId}`;
-    return withWalletIdempotency({
+    const sellerInitiated = Boolean(storeId) && !driverTaskId;
+    const result = await withWalletIdempotency({
         userId: actingUserId,
         idempotencyKey: operationKey,
         operation: "order_item_cancel",
@@ -1201,6 +1229,7 @@ const cancelOrderItem = async ({
         updatedOrder = orderGroup
         return updatedOrder;
     });
+    return sellerInitiated ? stripCustomerContact(result) : result;
 }
 
 const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => {
@@ -1277,7 +1306,8 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
 const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
     const operationKey = idempotencyKey ||
         `order-cancel:${String(orderGroupId)}`;
-    return withWalletIdempotency({
+    const isSeller = user?.role === ROLE.SELLER;
+    const result = await withWalletIdempotency({
         userId: user?._id,
         idempotencyKey: operationKey,
         operation: "order_cancel",
@@ -1472,6 +1502,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
         cancelledOrder = orderGroup
         return cancelledOrder;
     });
+    return isSeller ? stripCustomerContact(result) : result;
 }
 
 const cancelRestaurantStoreOrder = async ({ orderId, storeId, user, idempotencyKey }) => {

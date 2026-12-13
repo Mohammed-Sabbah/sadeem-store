@@ -34,12 +34,14 @@ const calculateOrderTotal = async (req, res, next) => {
 
 const getStoreOrders = async (req, res, next) => {
     try {
+        const { status, ...filters } = req.query
         const orders = await orderService.listOrders(
             {
-                ...req.query,
+                ...filters,
+                status: status === "open" ? undefined : status,
                 storeId: req.store._id,
                 actor: req.user
-            })
+            }, { sellerOpenStatus: status === "open" })
         return success(res, 200, { orders })
     } catch (err) {
         next(err)

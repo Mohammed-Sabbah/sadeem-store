@@ -28,6 +28,7 @@ const {
     validateOrderId,
     validateOrderGroupId,
     validateListOrders,
+    validateStoreListOrders,
     validateCreateOrder,
     validateCalculateOrderTotal,
     validateCancelOrderItemStatus,
@@ -38,7 +39,7 @@ const {
 router.get("/", authorize(ROLE.USER), validateListOrders, getOrders)
 
 // get Store Orders
-router.get("/store", authorize(ROLE.SELLER), validateListOrders, getStoreOrders)
+router.get("/store", authorize(ROLE.SELLER), validateStoreListOrders, getStoreOrders)
 
 // Get Admin Orders
 router.get("/admin", authorize(ROLE.ADMIN), validateListOrders, getOrders)

@@ -78,8 +78,9 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | GET | `/api/stores/admin` | Admin | `getAdminStores` | admin-store query schema |
 | GET | `/api/stores/:id` | Public | `getPublicStore` | Store ID |
 | PATCH | `/api/stores/me` | Seller role | `updateMyStore` | update schema |
-| GET | `/api/stores/me/balance` | Seller role | `getMyStoreBalance` | — |
-| GET | `/api/stores/me/transactions` | Seller role | `getMyStoreTransactions` | store transaction-history schema |
+| POST | `/api/stores/me/logo` | Seller role | `uploadStoreLogo` | `multipart` field `logo` (single image) through the shared multer + Cloudinary upload middleware; returns the hosted `{logo}` URL only — persistence stays with `PATCH /api/stores/me` (`logo` field, `''` removes it) |
+| GET | `/api/stores/me/balance` | Seller role | `getMyStoreBalance` | Embedded store `{pending, available}` balance |
+| GET | `/api/stores/me/transactions` | Seller role | `getMyStoreTransactions` | Store transaction-history schema (`type/status/page/limit/sortOrder`); each non-payout row carries `relatedOrder` (`_id`, `orderGroupId`, `status`, `subtotal`, `deliveredAt`, `createdAt` — no `orderNumber` selected) |
 | GET | `/api/stores/me/dashboard` | Seller role | `getMyStoreDashboard` | analytics query |
 | GET | `/api/stores/me/analytics/sales` | Seller role | `getMyStoreSalesAnalytics` | analytics query |
 | GET | `/api/stores/me/analytics/orders` | Seller role | `getMyStoreOrdersAnalytics` | analytics query |
@@ -139,13 +140,13 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
-| GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary |
+| GET | `/api/orders/store` | Seller | `getStoreOrders` | Order list query; `status=open` selects all statuses except delivered and cancelled before pagination; attaches `orderGroup` summary; seller responses omit `deliveryPhone` and `userId.phoneNumber`. See [validator](../../backend/schemas/orderSchema.js), [controller](../../backend/controllers/order.controller.js), and [service](../../backend/services/order.service.js). |
 | GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary |
 | POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
-| GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary |
+| GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema |
-| PATCH | `/api/orders/:orderGroupId/cancel` | User or admin | `cancelOrder` | OrderGroup ID |
-| PATCH | `/api/orders/:orderId/items/:variantId/cancel` | Seller | `cancelOrderItem` | cancellation status schema |
+| PATCH | `/api/orders/:orderGroupId/cancel` | User, seller or admin | `cancelOrder` | OrderGroup ID; seller responses omit `deliveryPhone` |
+| PATCH | `/api/orders/:orderId/items/:variantId/cancel` | Seller | `cancelOrderItem` | cancellation status schema; seller responses omit `deliveryPhone` |
 | GET | `/api/delivery/my-balance` | Driver | `getMyBalance` | — |
 | GET | `/api/delivery/earnings-config` | Admin | `getDeliveryEarningsConfig` | — |
 | PATCH | `/api/delivery/earnings-config/:deliveryType` | Admin | `updateDeliveryEarningsConfig` | stage percentage schema |

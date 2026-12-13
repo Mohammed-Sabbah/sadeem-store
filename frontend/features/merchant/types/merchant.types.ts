@@ -2,13 +2,23 @@ export type StoreApproveStatus = 'pending' | 'approved' | 'rejected';
 export type StoreStatus = 'active' | 'inActive';
 
 export interface StoreAddress {
-  governorate: string;
+  /** Backend field name; `governorate` is the legacy alias still seen in some payloads. */
+  region?: string;
+  governorate?: string;
   city: string;
   detailedAddress: string;
-  coordinates: {
-    lat: number;
-    lng: number;
+  coordinates?: {
+    lat?: number;
+    lng?: number;
   };
+}
+
+/** Payload shape accepted by PATCH /api/stores/me for the address subdocument. */
+export interface StoreAddressUpdate {
+  region: string;
+  city: string;
+  detailedAddress: string;
+  coordinates?: { lat: number; lng: number };
 }
 
 export interface StoreProfile {
@@ -150,4 +160,69 @@ export interface MerchantMetrics {
   outOfStockProducts: number;
   totalInventoryUnits: number;
   activeProducts: number;
+}
+
+/** Seller-scoped contract of GET /api/stores/me/transactions. */
+export type StoreTransactionType =
+  | 'store_earning'
+  | 'store_payout'
+  | 'store_earning_refund'
+  | 'platform_commission'
+  | 'platform_commission_refund'
+  | 'store_order_amount'
+  | 'store_order_refund';
+
+export type StoreTransactionStatus =
+  | 'pending'
+  | 'completed'
+  | 'approved'
+  | 'cancelled'
+  | 'refunded'
+  | 'partially_refund'
+  | 'rejected';
+
+export interface StoreRelatedOrder {
+  _id: string;
+  orderGroupId?: string;
+  /** Present only if the backend select includes it; UI falls back to a short id label. */
+  orderNumber?: string | null;
+  status?: string;
+  subtotal?: number;
+  deliveredAt?: string | null;
+  createdAt?: string;
+}
+
+export interface StoreTransaction {
+  _id: string;
+  type: StoreTransactionType | string;
+  status: StoreTransactionStatus | string;
+  amount: number;
+  referenceId?: string;
+  relatedOrder?: StoreRelatedOrder | null;
+  grossEligibleAmount?: number | null;
+  commissionAmount?: number | null;
+  storeNetEarnings?: number | null;
+  commissionPercentage?: number | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface StoreTransactionsPage {
+  transactions: StoreTransaction[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+/**
+ * Payout destination kept in the browser only (no backend endpoint yet);
+ * shaped to mirror the customer wallet transfer providers.
+ */
+export interface PayoutAccount {
+  transferProvider: 'jawwalpay' | 'palpay' | 'palestine';
+  accountName: string;
+  accountNumber: string;
 }

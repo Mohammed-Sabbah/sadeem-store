@@ -6,6 +6,7 @@ import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
 import { useMerchantKeys } from './useMerchantKeys';
 import { merchantService } from '../services/merchant.service';
 import { saveEditedProduct } from './saveEditedProduct';
+import { merchantOrderListRefetchInterval } from './merchantOrderPolling';
 import type {
   MerchantDashboardOverview,
   CollectingQueueOrder,
@@ -16,6 +17,7 @@ import type {
   StoreProfile,
   ProductFormData,
   ProductVariant,
+  StoreAddressUpdate,
 } from '../types/merchant.types';
 
 export function shouldRetryMerchantQuery(failureCount: number, error: unknown): boolean {
@@ -437,17 +439,33 @@ export function useSaveProductStudioMutation() {
 }
 
 
+const walletVisibilityState = () => (typeof document === 'undefined' ? undefined : document.visibilityState);
+
 export function useMerchantBalanceQuery() {
   const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<{ pending: number; available: number }>({
     queryKey: merchantKeys.balance(),
     enabled: Boolean(owner?.storeId),
-    queryFn: async () => {
-      const res = await merchantService.getStoreBalance();
-      return res.data;
-    },
+    queryFn: () => merchantService.getStoreBalanceOrThrow(),
     staleTime: 0,
     retry: shouldRetryMerchantQuery,
+    refetchInterval: () => merchantOrderListRefetchInterval(walletVisibilityState()),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useMerchantStoreTransactionsQuery(query: string, enabled: boolean) {
+  const { keys: merchantKeys, owner } = useMerchantKeys();
+  return useQuery({
+    queryKey: merchantKeys.transactionList(query),
+    queryFn: () => merchantService.getStoreTransactionsOrThrow(query),
+    enabled: enabled && Boolean(owner?.storeId),
+    staleTime: 0,
+    retry: shouldRetryMerchantQuery,
+    refetchInterval: () => merchantOrderListRefetchInterval(walletVisibilityState()),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -457,9 +475,12 @@ export function useUpdateStoreProfileMutation() {
   return useMutation({
     mutationFn: async (payload: {
       name?: string;
+      logo?: string;
       description?: string;
+      address?: StoreAddressUpdate;
       openingTime?: string;
       closingTime?: string;
+      isTemporarilyPaused?: boolean;
     }) => {
       const res = await merchantService.updateStoreProfile(payload);
       if (!res.success || !res.data) {

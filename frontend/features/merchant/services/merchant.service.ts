@@ -1,4 +1,4 @@
-import { getRequest, postRequest, patchRequest, deleteRequest, getOrThrow, ApiError } from '@/shared/lib/coreApi';
+import { getRequest, postRequest, patchRequest, deleteRequest, getOrThrow, postOrThrow, ApiError } from '@/shared/lib/coreApi';
 import { taxonomyService } from '@/features/store/services/taxonomy.service';
 import { getAttributeKey } from '@/shared/lib/attributeUtils';
 import { MERCHANT_INVENTORY_PAGE_SIZE } from './inventory.constants';
@@ -15,6 +15,8 @@ import type {
   ProductVariant,
   ProductFormData,
   MerchantMetrics,
+  StoreTransactionsPage,
+  StoreAddressUpdate,
 } from '../types/merchant.types';
 
 export interface CreateProductSession {
@@ -74,6 +76,40 @@ export const merchantService = {
       const message = err instanceof Error ? err.message : 'تعذر جلب رصيد المتجر';
       return { success: false, data: { pending: 0, available: 0 }, message };
     }
+  },
+
+  /** Strict balance read: failures must surface instead of looking like a zero balance. */
+  async getStoreBalanceOrThrow(): Promise<{ pending: number; available: number }> {
+    const raw = await getOrThrow<{ balance?: { pending?: unknown; available?: unknown } }>('/api/stores/me/balance');
+    const pending = raw?.balance?.pending;
+    const available = raw?.balance?.available;
+    if (typeof pending !== 'number' || !Number.isFinite(pending) || typeof available !== 'number' || !Number.isFinite(available)) {
+      throw new ApiError({ message: 'استجابة رصيد المتجر غير مكتملة', status: 500, code: 'INVALID_STORE_BALANCE_RESPONSE' });
+    }
+    return { pending, available };
+  },
+
+  /** Uploads a store logo file; returns the hosted URL (persistence stays with PATCH /me). */
+  async uploadStoreLogoOrThrow(file: File): Promise<string> {
+    const fd = new FormData();
+    fd.append('logo', file);
+    const raw = await postOrThrow<{ logo?: unknown }>('/api/stores/me/logo', fd, { timeoutMs: 60000 });
+    if (typeof raw?.logo !== 'string' || !raw.logo) {
+      throw new ApiError({ message: 'تعذر رفع صورة المتجر', status: 500, code: 'INVALID_STORE_LOGO_RESPONSE' });
+    }
+    return raw.logo;
+  },
+
+  /** Seller transaction ledger page (GET /api/stores/me/transactions); rejects malformed pages. */
+  async getStoreTransactionsOrThrow(query: string): Promise<StoreTransactionsPage> {
+    const raw = await getOrThrow<Partial<StoreTransactionsPage>>(`/api/stores/me/transactions?${query}`);
+    const paginationOk = Number.isInteger(raw?.total) && Number.isInteger(raw?.page) &&
+      Number.isInteger(raw?.limit) && Number.isInteger(raw?.totalPages) &&
+      typeof raw?.hasNextPage === 'boolean' && typeof raw?.hasPreviousPage === 'boolean';
+    if (!Array.isArray(raw?.transactions) || !paginationOk) {
+      throw new ApiError({ message: 'استجابة سجل الحركات غير مكتملة', status: 500, code: 'INVALID_STORE_TRANSACTIONS_RESPONSE' });
+    }
+    return raw as StoreTransactionsPage;
   },
 
   async getStoreProfile(): Promise<{ success: boolean; data: StoreProfile | null; message?: string }> {
@@ -155,7 +191,9 @@ export const merchantService = {
    */
   async updateStoreProfile(payload: {
     name?: string;
+    logo?: string;
     description?: string;
+    address?: StoreAddressUpdate;
     openingTime?: string;
     closingTime?: string;
     isTemporarilyPaused?: boolean;

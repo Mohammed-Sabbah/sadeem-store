@@ -1,16 +1,17 @@
 const isProduction = process.env.NODE_ENV === 'production';
+const isSecureCookie = isProduction || process.env.COOKIE_SECURE === 'true';
 
 const cookieOptions = {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isSecureCookie,
     path: '/',
 };
 
 const authScopedCookieOptions = {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isSecureCookie,
     path: '/api/auth',
 };
 

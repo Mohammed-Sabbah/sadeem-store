@@ -71,7 +71,7 @@ variantSchema.index(
     { productId: 1, variantKey: 1 },
     {
         unique: true,
-        partialFilterExpression: { isDeleted: false, variantKey: { $type: 'string', $ne: '' } },
+        partialFilterExpression: { isDeleted: false, variantKey: { $type: 'string', $gt: '' } },
     }
 );
 

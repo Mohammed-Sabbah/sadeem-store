@@ -274,7 +274,7 @@ orderSchema.index(
     {
         unique: true,
         partialFilterExpression: {
-            orderNumber: { $type: "string", $ne: "" },
+            orderNumber: { $type: "string", $gt: "" },
         },
     }
 );

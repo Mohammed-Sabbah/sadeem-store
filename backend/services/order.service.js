@@ -148,6 +148,17 @@ const validateOrderItems = async (items, session) => {
         throw error("Can't create an empty order");
     }
 
+    const mergedItemsMap = new Map();
+    for (const item of items) {
+        const key = String(item.variantId);
+        const qty = Number(item.quantity || 0);
+        mergedItemsMap.set(key, {
+            variantId: item.variantId,
+            quantity: (mergedItemsMap.get(key)?.quantity || 0) + qty,
+        });
+    }
+    const normalizedItems = Array.from(mergedItemsMap.values());
+
     const filters = {
         isDeleted: false,
         status: STATUS.ACTIVE,
@@ -155,7 +166,7 @@ const validateOrderItems = async (items, session) => {
     };
 
     const validatedItems = await Promise.all(
-        items.map(async ({ variantId, quantity }) => {
+        normalizedItems.map(async ({ variantId, quantity }) => {
 
             // 1. Find the variant
             const variant = await Variant.findOne({

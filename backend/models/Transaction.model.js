@@ -184,7 +184,7 @@ transactionSchema.index(
     {
         unique: true,
         partialFilterExpression: {
-            idempotencyKey: { $type: 'string', $ne: '' },
+            idempotencyKey: { $type: 'string', $gt: '' },
         },
     }
 );

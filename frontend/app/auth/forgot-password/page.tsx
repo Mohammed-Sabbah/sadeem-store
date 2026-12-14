@@ -87,7 +87,7 @@ function ForgotPasswordContent() {
                   ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] text-[var(--brand-primary-hover)]'
                   : isDone
                   ? 'bg-[var(--brand-trust-soft)] border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]'
-                  : 'bg-[#FAF9FE] border-[#EBE7F6] text-[var(--brand-muted)]'
+                  : 'bg-[var(--brand-bg)] border-[var(--brand-border)] text-[var(--brand-muted)]'
               }`}
             >
               {label}
@@ -122,12 +122,12 @@ function ForgotPasswordContent() {
               placeholder="0599123456"
               value={inputPhone}
               onChange={(e) => setInputPhone(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm font-mono text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm font-mono text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
               required
             />
           </div>
 
-          <Button type="submit" variant="glow" size="lg" isLoading={loading} className="w-full">
+          <Button type="submit" variant="glow" size="lg" isLoading={loading} className="w-full rounded-full">
             إرسال رمز التحقق
           </Button>
         </form>
@@ -135,7 +135,7 @@ function ForgotPasswordContent() {
 
       {step === 'verify' && (
         <form onSubmit={handleVerifySubmit} className="space-y-4">
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF9FE] border border-[#EBE7F6] text-[13px] text-[var(--brand-muted)]">
+          <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[13px] text-[var(--brand-muted)]">
             أُرسل الرمز للحساب{' '}
             <strong className="text-[var(--brand-dark)] font-mono" dir="ltr">
               {phoneNumber}
@@ -158,7 +158,7 @@ function ForgotPasswordContent() {
               placeholder="123456"
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-              className="w-full min-h-[52px] px-4 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-center text-xl font-extrabold tracking-[0.35em] text-[var(--brand-dark)] outline-none font-mono"
+              className="w-full min-h-[52px] px-4 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-center text-xl font-extrabold tracking-[0.35em] text-[var(--brand-dark)] outline-none font-mono"
               required
             />
           </div>
@@ -169,7 +169,7 @@ function ForgotPasswordContent() {
             size="lg"
             disabled={otpCode.length !== 6}
             isLoading={loading}
-            className="w-full"
+            className="w-full rounded-full"
           >
             تأكيد الرمز والمتابعة
           </Button>
@@ -208,7 +208,7 @@ function ForgotPasswordContent() {
                 placeholder="8 خانات على الأقل (حرف ورقم)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full min-h-[48px] ps-12 pe-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+                className="w-full min-h-[48px] ps-12 pe-3.5 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
                 required
               />
               <button
@@ -236,7 +236,7 @@ function ForgotPasswordContent() {
               placeholder="أعد إدخال كلمة المرور"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-base sm:text-sm text-[var(--brand-dark)] outline-none transition-all placeholder:text-[var(--brand-muted)]/60"
               required
             />
           </div>
@@ -247,7 +247,7 @@ function ForgotPasswordContent() {
             size="lg"
             disabled={password.length < 8}
             isLoading={loading}
-            className="w-full"
+            className="w-full rounded-full"
           >
             حفظ كلمة المرور الجديدة
           </Button>
@@ -264,7 +264,7 @@ function ForgotPasswordContent() {
           </p>
           <Link
             href={`/auth/login?redirect=${encodeURIComponent(redirectUrl)}`}
-            className="w-full min-h-[48px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold flex items-center justify-center no-underline transition-colors shadow-[var(--shadow-cta)]"
+            className="w-full min-h-[48px] rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-extrabold flex items-center justify-center no-underline transition-colors shadow-[var(--shadow-cta)]"
           >
             الانتقال لتسجيل الدخول
           </Link>

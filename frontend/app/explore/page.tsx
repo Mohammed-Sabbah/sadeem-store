@@ -62,6 +62,7 @@ function ExploreContent() {
   const urlTab = searchParams.get('tab') === 'stores' ? 'stores' : 'products';
   const urlQuery = searchParams.get('q') || '';
   const urlCategory = searchParams.get('category');
+  const urlDeals = searchParams.get('deals') === '1' || searchParams.get('deals') === 'true';
   const rawType = searchParams.get('type');
   const urlStoreType: 'all' | 'general' | 'restaurant' =
     rawType === 'restaurant' || rawType === 'general' ? rawType : 'all';
@@ -74,7 +75,7 @@ function ExploreContent() {
   const [selectedCity, setSelectedCity] = useState<string>('الكل');
   const [productSort, setProductSort] = useState<ProductSortOption>('featured');
   const [storeSort, setStoreSort] = useState<StoreSortOption>('featured');
-  const [onlyDeals, setOnlyDeals] = useState<boolean>(false);
+  const [onlyDeals, setOnlyDeals] = useState<boolean>(urlDeals);
   const [onlyInStock, setOnlyInStock] = useState<boolean>(false);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
 
@@ -84,6 +85,7 @@ function ExploreContent() {
     setStoreTypeFilter(urlStoreType);
     setSearchQuery(urlQuery);
     setSelectedCategory(urlCategory);
+    setOnlyDeals(urlDeals);
   }
 
   const [stores, setStores] = useState<CatalogStore[]>([]);
@@ -281,11 +283,21 @@ function ExploreContent() {
     categories.find((c) => c._id === selectedCategory)?.title || null;
 
   return (
-    <main className="min-h-[75vh] bg-[var(--brand-surface)]">
-      {/* Compact Editorial Top Header */}
-      <section className="border-b border-[var(--brand-border)] bg-[linear-gradient(180deg,var(--brand-surface)_0%,var(--brand-surface-alt)_100%)]">
-        <div className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-5">
+    <main className="min-h-[75vh] bg-[var(--brand-bg)]">
+      {/* Sadeem Cosmic Nebula Editorial Header */}
+      <section className="relative overflow-hidden [background:var(--sd-brand-gradient)] text-white border-b border-white/15">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -start-16 w-64 h-64 rounded-full bg-[#6E52F0]/35 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -end-16 w-72 h-72 rounded-full bg-[#1AB09D]/25 blur-3xl"
+        />
+
+        <div className="relative max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6">
           <Breadcrumbs
+            tone="dark"
             items={[
               { label: 'الرئيسية', href: '/' },
               {
@@ -298,19 +310,18 @@ function ExploreContent() {
           />
           <div className="flex flex-col min-[760px]:flex-row min-[760px]:items-center justify-between gap-3.5">
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-alexandria text-[20px] min-[801px]:text-[24px] font-bold text-[var(--brand-dark)] m-0 leading-[1.3]">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="font-alexandria text-[20px] min-[801px]:text-[25px] font-bold text-white m-0 leading-[1.3]">
                   {activeTab === 'products' ? 'تصفح منتجات الوسطى' : 'دليل متاجر الوسطى'}
                 </h1>
                 {!isLoading && (
-                  <Badge variant="neutral" size="sm">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFCF5C] text-[#0D1230] text-[11px] font-extrabold shadow-xs tabular-nums">
                     {activeTab === 'products'
                       ? `${resultCount} منتج`
                       : `${resultCount} متجر`}
-                  </Badge>
+                  </span>
                 )}
               </div>
-
             </div>
 
             {/* Segmented Tab Switcher + Single Filter Sheet Trigger */}
@@ -318,17 +329,17 @@ function ExploreContent() {
               <div
                 role="tablist"
                 aria-label="نوع التصفح"
-                className="inline-flex items-center p-1 rounded-[var(--radius-btn)] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)]"
+                className="inline-flex items-center p-1 rounded-[14px] bg-[#0D1230]/45 backdrop-blur-md border border-white/15"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'products'}
                   onClick={() => setActiveTab('products')}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[10px] text-[13px] font-bold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[10px] text-[13px] font-extrabold transition-all cursor-pointer border-0 ${
                     activeTab === 'products'
-                      ? 'bg-[var(--brand-primary)] text-white shadow-xs'
-                      : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                      ? 'bg-white text-[#0D1230] shadow-xs'
+                      : 'bg-transparent text-[#DCE3FA] hover:text-white'
                   }`}
                 >
                   <IconGrid size={15} aria-hidden="true" />
@@ -339,10 +350,10 @@ function ExploreContent() {
                   role="tab"
                   aria-selected={activeTab === 'stores'}
                   onClick={() => setActiveTab('stores')}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[10px] text-[13px] font-bold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[10px] text-[13px] font-extrabold transition-all cursor-pointer border-0 ${
                     activeTab === 'stores'
-                      ? 'bg-[var(--brand-primary)] text-white shadow-xs'
-                      : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                      ? 'bg-white text-[#0D1230] shadow-xs'
+                      : 'bg-transparent text-[#DCE3FA] hover:text-white'
                   }`}
                 >
                   <IconStore size={15} aria-hidden="true" />
@@ -353,34 +364,39 @@ function ExploreContent() {
               <button
                 type="button"
                 onClick={() => setIsFilterOpen(true)}
-                className={`inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-[var(--radius-btn)] border text-[13px] font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 min-h-[44px] px-4 rounded-[14px] border text-[13px] font-bold transition-colors cursor-pointer ${
                   activeAdvancedCount > 0
-                    ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary-border)] text-[var(--brand-primary-hover)]'
-                    : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)]'
+                    ? 'bg-[#FFCF5C] border-[#FFE08C] text-[#0D1230]'
+                    : 'bg-white/12 backdrop-blur-md border-white/25 text-white hover:bg-white/20'
                 }`}
               >
                 <IconSliders size={16} aria-hidden="true" />
                 <span>تصفية وترتيب</span>
                 {activeAdvancedCount > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--brand-primary)] text-white text-[11px] font-bold tabular-nums">
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#0D1230] text-white text-[11px] font-bold tabular-nums">
                     {activeAdvancedCount}
                   </span>
                 )}
               </button>
             </div>
           </div>
+        </div>
+      </section>
 
+      {/* Clean Elevated Quick Filter Bar */}
+      <section className="bg-[var(--brand-surface)] border-b border-[var(--brand-border)] shadow-[var(--shadow-subtle)]">
+        <div className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-3">
           {/* Single Clean Quick Filter Strip */}
-          <div className="mt-3.5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
             <button
               type="button"
               onClick={() =>
                 setStoreTypeFilter(storeTypeFilter === 'restaurant' ? 'all' : 'restaurant')
               }
-              className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-extrabold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                 storeTypeFilter === 'restaurant'
-                  ? 'bg-amber-600 text-white border-amber-600'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:border-amber-400'
+                  ? 'bg-[#FFCF5C] text-[#0D1230] border-[#F5B841]'
+                  : 'bg-[var(--sd-amber-soft)] text-[var(--brand-warning)] border-[var(--brand-warning-border)] hover:border-[#F5B841]'
               }`}
             >
               <UtensilsCrossed size={13} aria-hidden="true" />
@@ -391,10 +407,10 @@ function ExploreContent() {
               onClick={() =>
                 setStoreTypeFilter(storeTypeFilter === 'general' ? 'all' : 'general')
               }
-              className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+              className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-bold border transition-colors cursor-pointer ${
                 storeTypeFilter === 'general'
-                  ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                  : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                  ? 'bg-[#0D1230] text-white border-[#0D1230]'
+                  : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
               }`}
             >
               المتاجر العامة
@@ -404,10 +420,10 @@ function ExploreContent() {
                 <button
                   type="button"
                   onClick={() => setSelectedCategory(null)}
-                  className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+                  className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-bold border transition-colors cursor-pointer ${
                     !selectedCategory
-                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                      ? 'bg-[#0D1230] text-white border-[#0D1230]'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                   }`}
                 >
                   كل التصنيفات
@@ -420,10 +436,10 @@ function ExploreContent() {
                       key={cat._id}
                       type="button"
                       onClick={() => setSelectedCategory(isActive ? null : cat._id)}
-                      className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+                      className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-bold border transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                          : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                          ? 'bg-[#0D1230] text-white border-[#0D1230]'
+                          : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                       }`}
                     >
                       {cat.title}
@@ -440,10 +456,10 @@ function ExploreContent() {
                     key={city}
                     type="button"
                     onClick={() => setSelectedCity(city)}
-                    className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                    className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
                       isActive
-                        ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                        : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                        ? 'bg-[#0D1230] text-white border-[#0D1230]'
+                        : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                     }`}
                   >
                     {city !== 'الكل' && (
@@ -605,10 +621,10 @@ function ExploreContent() {
               <Link
                 key={store.id}
                 href={`/store/${store.id}`}
-                className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-hover)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
+                className="group flex flex-col overflow-hidden rounded-[22px] border border-[var(--brand-border)] bg-[var(--brand-surface)] hover:border-[var(--brand-primary-border)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-hover)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
               >
-                {/* 16:9 Clean Store Cover */}
-                <div className="relative aspect-video bg-[var(--brand-primary-soft)] overflow-hidden">
+                {/* 16:9 Cosmic-Overlay Store Cover */}
+                <div className="relative aspect-video bg-[#0D1230] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={
@@ -617,18 +633,18 @@ function ExploreContent() {
                     }
                     alt={store.name}
                     loading="lazy"
-                    className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-[#09121F]/70 via-transparent to-transparent pointer-events-none"
                   />
                   {typeof store.productsCount === 'number' && store.productsCount > 0 && (
-                    <div className="absolute bottom-2.5 end-2.5 z-10 pointer-events-none">
-                      <Badge
-                        variant="neutral"
-                        size="sm"
-                        className="bg-white/95 backdrop-blur-xs shadow-xs text-[var(--brand-dark)]"
-                      >
-                        <IconPackage size={11} aria-hidden="true" />
+                    <div className="absolute top-3 start-3 z-10 pointer-events-none">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md shadow-xs text-[11px] font-extrabold text-[#0D1230]">
+                        <IconPackage size={11} className="text-[var(--brand-primary)]" aria-hidden="true" />
                         <span>{store.productsCount} منتج</span>
-                      </Badge>
+                      </span>
                     </div>
                   )}
                 </div>
@@ -680,12 +696,12 @@ function ExploreContent() {
                   {/* Footer Row */}
                   <div className="mt-auto pt-2.5 border-t border-[var(--brand-border)]/70 flex items-center justify-between gap-2 text-[12px]">
                     <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-muted)]">
-                      <IconMapPin size={13} aria-hidden="true" />
+                      <IconMapPin size={13} className="text-[var(--brand-secondary)]" aria-hidden="true" />
                       <span>{store.city || SITE_BRAND.defaultRegionLabel}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-primary-hover)]">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--brand-bg)] group-hover:bg-[#0D1230] text-[#0D1230] group-hover:text-white text-[11px] font-extrabold transition-colors">
                       <span>دخول المتجر</span>
-                      <IconChevronLeft size={14} aria-hidden="true" />
+                      <IconChevronLeft size={13} aria-hidden="true" />
                     </span>
                   </div>
                 </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
@@ -8,21 +8,34 @@ import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
+import { catalogService, type CatalogProduct } from '@/features/catalog/catalog.service';
 import { DESKTOP_NAV_ITEMS, SITE_BRAND, isTransactionalPath } from '@/config/siteConfig';
 import {
-
+  IconChevronLeft,
   IconChevronRight,
   IconHeart,
   IconMapPin,
   IconSearch,
-
   IconShoppingCart,
   IconStore,
   IconUser,
   IconWallet,
   IconX,
-
 } from '@/components/ui/icons';
+
+function normalizeSearchText(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .trim();
+}
+
+let cachedCatalogSearchProducts: CatalogProduct[] | null = null;
+let cachedCatalogSearchAt = 0;
+const SEARCH_CACHE_TTL_MS = 60_000;
 
 function HeaderSearchInput({
   initialValue,
@@ -34,64 +47,297 @@ function HeaderSearchInput({
   onSearch: (query: string) => void;
 }) {
   const [value, setValue] = useState(initialValue);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialValue);
+  const [isOpen, setIsOpen] = useState(false);
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>(
+    () => cachedCatalogSearchProducts || []
+  );
+  const [isFetchingCatalog, setIsFetchingCatalog] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const ensureCatalogLoaded = async () => {
+    const now = Date.now();
+    if (cachedCatalogSearchProducts && now - cachedCatalogSearchAt < SEARCH_CACHE_TTL_MS) {
+      if (catalogProducts.length === 0) {
+        setCatalogProducts(cachedCatalogSearchProducts);
+      }
+      return;
+    }
+    if (isFetchingCatalog) return;
+    setIsFetchingCatalog(true);
+    try {
+      const items = await catalogService.getProducts();
+      cachedCatalogSearchProducts = items;
+      cachedCatalogSearchAt = Date.now();
+      setCatalogProducts(items);
+    } catch {
+      // Keep graceful fallback to Enter -> /explore?q=...
+    } finally {
+      setIsFetchingCatalog(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(value);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        inputRef.current?.blur();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen]);
+
+  const trimmedQuery = debouncedQuery.trim();
+
+  const matchingProducts = useMemo(() => {
+    if (!trimmedQuery) return [];
+    const tokens = normalizeSearchText(trimmedQuery).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return [];
+
+    return catalogProducts
+      .filter((product) => {
+        const haystack = normalizeSearchText(
+          `${product.title} ${product.category || ''} ${product.categoryTitle || ''} ${product.vendor?.name || ''} ${product.vendor?.city || ''}`
+        );
+        return tokens.every((t) => haystack.includes(t));
+      })
+      .sort((a, b) => Number(b.inStock) - Number(a.inStock) || Number(b.isFeatured) - Number(a.isFeatured))
+      .slice(0, 5);
+  }, [catalogProducts, trimmedQuery]);
+
+  const showDropdown = isOpen && value.trim().length > 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setIsOpen(false);
     onSearch(value.trim());
   };
 
   const handleClear = () => {
     setValue('');
+    setDebouncedQuery('');
     inputRef.current?.focus();
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      role="search"
-      className={`group flex items-center gap-2 w-full min-w-0 bg-[var(--brand-surface)] text-[var(--brand-muted)] rounded-full border border-[var(--brand-primary-border)]/80 ps-3.5 pe-1.5 shadow-[var(--shadow-subtle)] focus-within:border-[var(--brand-primary)] focus-within:ring-4 focus-within:ring-[var(--brand-primary-soft)] focus-within:shadow-[0_6px_18px_rgba(3,116,158,0.14)] transition-all duration-200 ${
+    <div
+      ref={containerRef}
+      className={`relative w-full min-w-0 ${
         isMobileCompact
-          ? 'col-start-1 row-start-1 h-[42px]'
-          : 'col-span-2 row-start-2 min-[550px]:col-span-1 min-[550px]:col-start-2 min-[550px]:row-start-1 min-[550px]:max-w-[660px] min-[550px]:justify-self-center h-[42px]'
+          ? 'col-start-1 row-start-1'
+          : 'col-span-2 row-start-2 min-[550px]:col-span-1 min-[550px]:col-start-2 min-[550px]:row-start-1 min-[550px]:max-w-[660px] min-[550px]:justify-self-center'
       }`}
     >
-      <button
-        type="submit"
-        aria-label="تنفيذ البحث"
-        className="p-0 border-0 bg-transparent cursor-pointer flex items-center justify-center shrink-0 text-[var(--brand-muted)] group-focus-within:text-[var(--brand-primary)] transition-colors"
+      <form
+        onSubmit={handleSubmit}
+        role="search"
+        className="group flex items-center gap-2 w-full min-w-0 bg-[var(--brand-surface)] text-[var(--brand-muted)] rounded-full border border-[var(--brand-primary-border)]/80 ps-3.5 pe-1.5 shadow-[var(--shadow-subtle)] focus-within:border-[var(--brand-primary)] focus-within:ring-4 focus-within:ring-[var(--brand-primary-soft)] focus-within:shadow-[0_6px_18px_rgba(75,59,224,0.16)] transition-all duration-200 h-[42px]"
       >
-        <IconSearch size={18} className="group-focus-within:scale-110 transition-transform duration-200" aria-hidden="true" />
-      </button>
-      <input
-        ref={inputRef}
-        type="search"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="ابحث عن منتج أو متجر..."
-        aria-label="ابحث عن منتج أو متجر"
-        className="w-full min-w-0 h-full bg-transparent border-0 text-[var(--brand-dark)] placeholder:text-[var(--brand-muted)] text-base min-[801px]:text-sm font-medium focus:outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
-      />
-      {value.length > 0 && (
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={handleClear}
-            aria-label="مسح البحث"
-            title="مسح"
-            className="min-w-[34px] min-h-[34px] rounded-full flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] transition-colors cursor-pointer border-0 bg-transparent"
-          >
-            <IconX size={15} />
-          </button>
-          <button
-            type="submit"
-            className="min-h-[32px] px-3 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-extrabold border-0 cursor-pointer transition-all active:scale-95"
-          >
-            بحث
-          </button>
+        <button
+          type="submit"
+          aria-label="تنفيذ البحث"
+          className="p-0 border-0 bg-transparent cursor-pointer flex items-center justify-center shrink-0 text-[var(--brand-muted)] group-focus-within:text-[var(--brand-primary)] transition-colors"
+        >
+          <IconSearch size={18} className="group-focus-within:scale-110 transition-transform duration-200" aria-hidden="true" />
+        </button>
+        <input
+          ref={inputRef}
+          type="search"
+          role="combobox"
+          value={value}
+          onFocus={() => {
+            setIsOpen(true);
+            void ensureCatalogLoaded();
+          }}
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            setValue(nextVal);
+            if (!isOpen && nextVal.trim()) setIsOpen(true);
+            void ensureCatalogLoaded();
+          }}
+          placeholder="ابحث عن منتج أو متجر..."
+          aria-label="ابحث عن منتج أو متجر"
+          aria-controls="header-search-results"
+          aria-expanded={showDropdown}
+          aria-autocomplete="list"
+          className="w-full min-w-0 h-full bg-transparent border-0 text-[var(--brand-dark)] placeholder:text-[var(--brand-muted)] text-base min-[801px]:text-sm font-medium focus:outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+        />
+        {value.length > 0 && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={handleClear}
+              aria-label="مسح البحث"
+              title="مسح"
+              className="min-w-[34px] min-h-[34px] rounded-full flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] transition-colors cursor-pointer border-0 bg-transparent"
+            >
+              <IconX size={15} />
+            </button>
+            <button
+              type="submit"
+              className="min-h-[32px] px-3 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-extrabold border-0 cursor-pointer transition-all active:scale-95"
+            >
+              بحث
+            </button>
+          </div>
+        )}
+      </form>
+
+      {/* Live Matching Products Dropdown */}
+      {showDropdown && (
+        <div
+          id="header-search-results"
+          role="listbox"
+          aria-label="نتائج البحث السريع"
+          className="absolute top-[calc(100%+8px)] inset-x-0 z-[calc(var(--z-header)+25)] rounded-[20px] bg-white border border-[var(--brand-border)] ring-1 ring-[#0D1230]/5 shadow-[0_24px_60px_-12px_rgba(13,18,48,0.22)] overflow-hidden text-right"
+        >
+          {/* Minimalist Context Header */}
+          <div className="px-4 py-2 border-b border-[var(--brand-border-subtle)] flex items-center justify-between gap-2 text-[11.5px] text-[var(--brand-muted)]">
+            <span className="font-bold">
+              {matchingProducts.length > 0
+                ? `نتائج البحث (${matchingProducts.length})`
+                : 'نتائج البحث'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="text-[11.5px] font-bold text-[var(--brand-muted)] hover:text-[#0D1230] bg-transparent border-0 p-1 cursor-pointer transition-colors"
+            >
+              إغلاق
+            </button>
+          </div>
+
+          {isFetchingCatalog && catalogProducts.length === 0 ? (
+            <div className="divide-y divide-[var(--brand-border-subtle)]">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  aria-hidden="true"
+                  className="flex items-center gap-3.5 px-4 py-3 animate-pulse"
+                >
+                  <div className="w-12 h-12 rounded-[12px] bg-[var(--brand-bg)] shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3.5 w-3/5 rounded-full bg-[var(--brand-bg)]" />
+                    <div className="h-3 w-1/3 rounded-full bg-[var(--brand-bg)]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : matchingProducts.length > 0 ? (
+            <>
+              <div className="divide-y divide-[var(--brand-border-subtle)] max-h-[55vh] overflow-y-auto">
+                {matchingProducts.map((product) => {
+                  const hasDiscount =
+                    typeof product.originalPrice === 'number' &&
+                    product.originalPrice > product.price &&
+                    product.price > 0;
+                  const discountPct = hasDiscount
+                    ? Math.round(((product.originalPrice! - product.price) / product.originalPrice!) * 100)
+                    : 0;
+
+                  return (
+                    <Link
+                      key={product.id}
+                      href={`/product/${product.id}`}
+                      role="option"
+                      aria-selected={false}
+                      onClick={() => setIsOpen(false)}
+                      className="group/item flex items-center justify-between gap-3.5 px-4 py-3 hover:bg-[var(--brand-bg)] transition-colors no-underline"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-12 h-12 rounded-[12px] bg-[var(--brand-bg)] p-1 overflow-hidden shrink-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={(product.image && product.image.trim()) || '/placeholder_product.svg'}
+                            alt={product.title}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="m-0 text-[13.5px] font-bold text-[#0D1230] group-hover/item:text-[var(--brand-primary)] transition-colors line-clamp-1">
+                            {product.title}
+                          </p>
+                          <p className="m-0 text-xs text-[var(--brand-muted)] truncate mt-0.5">
+                            {product.isAnonymousVendor
+                              ? 'توريد مباشر'
+                              : product.vendor?.name || 'متجر محلي'}
+                            {product.category ? ` · ${product.category}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-left">
+                        <strong className="block text-[14px] font-extrabold text-[#0D1230] tabular-nums whitespace-nowrap">
+                          <bdi>{Number(product.price).toLocaleString('en-US')} ₪</bdi>
+                        </strong>
+                        {!product.inStock ? (
+                          <span className="block text-[11px] font-bold text-[var(--brand-rose)] mt-0.5">
+                            نفد
+                          </span>
+                        ) : hasDiscount && discountPct > 0 ? (
+                          <span className="block text-[11px] font-bold text-[var(--brand-trust)] mt-0.5 tabular-nums">
+                            خصم {discountPct}%
+                          </span>
+                        ) : null}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  onSearch(value.trim());
+                }}
+                className="w-full flex items-center justify-between gap-2 px-4 py-3 bg-[var(--brand-bg)] hover:bg-[var(--brand-primary-soft)] border-0 border-t border-[var(--brand-border-subtle)] text-[var(--brand-primary)] text-xs font-extrabold cursor-pointer transition-colors"
+              >
+                <span className="truncate">عرض كل النتائج لـ «{value.trim()}»</span>
+                <IconChevronLeft size={15} className="shrink-0" aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <div className="px-4 py-7 text-center space-y-2.5">
+              <p className="m-0 text-[13px] font-bold text-[#0D1230]">
+                لا توجد منتجات مطابقة لـ «{value.trim()}»
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  onSearch(value.trim());
+                }}
+                className="inline-flex items-center gap-1 min-h-[36px] px-4 rounded-full bg-[var(--brand-primary-soft)] hover:bg-[var(--brand-primary)] text-[var(--brand-primary)] hover:text-white text-xs font-extrabold border-0 cursor-pointer transition-colors"
+              >
+                <span>تصفّح في صفحة الاستكشاف</span>
+                <IconChevronLeft size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       )}
-    </form>
+    </div>
   );
 }
 
@@ -262,6 +508,7 @@ export function Header() {
           hasScrolled ? 'shadow-[var(--shadow-card)]' : ''
         }`}
       >
+        <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
         <div className="w-full px-4 min-[801px]:px-8 lg:px-10 h-15 flex items-center justify-between gap-3">
           <Link
             href="/"
@@ -331,6 +578,7 @@ export function Header() {
         hasScrolled ? 'shadow-[var(--shadow-card)]' : ''
       }`}
     >
+      <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
 
       <div className="w-full px-3.5 min-[375px]:px-4 min-[801px]:px-8 lg:px-10">
         {/* Main Header Row */}

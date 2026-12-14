@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
 import { IconChevronLeft, IconChevronRight } from '@/components/ui/icons';
 import { HOME_HERO_SLIDES } from '@/config/siteConfig';
 
@@ -60,9 +59,13 @@ export function HeroSlider() {
     }
   };
 
+  const slide = HOME_HERO_SLIDES[activeSlide] ?? HOME_HERO_SLIDES[0];
+  const isBanner = slide.layout === 'banner' && slide.artwork && !bannerImgFailed[slide.id];
+  const hasStructuredImg = Boolean(slide.image) && !structuredImgFailed[slide.id];
+
   return (
     <section
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-3.5 min-[801px]:pt-5 w-full"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
       aria-label="حملات سَدِيم"
       aria-roledescription="carousel"
       onMouseEnter={() => setIsPaused(true)}
@@ -80,171 +83,154 @@ export function HeroSlider() {
       }}
     >
       <div
-        className="relative rounded-[24px] min-[801px]:rounded-[32px] overflow-hidden border border-[var(--brand-primary-border)]/60 bg-gradient-to-br from-[#F1EFFB] via-[#F7FBFC] to-[#E3F3F7] shadow-[var(--shadow-subtle)] touch-pan-y select-none"
+        className="relative rounded-[24px] min-[801px]:rounded-[28px] overflow-hidden border border-white/15 [background:var(--sd-brand-gradient)] shadow-[0_18px_40px_-16px_rgba(13,18,48,0.42)] touch-pan-y select-none min-h-[250px] sm:min-h-[290px] min-[801px]:min-h-[340px] flex items-center"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <div className="relative grid grid-cols-1 [&>*]:col-start-1 [&>*]:row-start-1">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none aspect-[16/10.5] min-[426px]:aspect-[16/8.2] min-[801px]:aspect-[3.1/1] min-[801px]:min-h-[370px] min-[1100px]:min-h-[410px] max-h-[460px]"
-          />
+        {/* Subtle Sadeem Logo Nebula Orbs */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -start-16 w-64 h-64 rounded-full bg-[#6E52F0]/30 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -end-12 w-72 h-72 rounded-full bg-[#1AB09D]/25 blur-3xl"
+        />
 
-          {HOME_HERO_SLIDES.map((slide, idx) => {
-            const isActive = idx === activeSlide;
-            const isBanner = slide.layout === 'banner' && slide.artwork && !bannerImgFailed[slide.id];
+        {isBanner && slide.artwork ? (
+          <article
+            key={slide.id}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${activeSlide + 1} من ${HOME_HERO_SLIDES.length}`}
+            className="relative z-10 w-full h-[250px] sm:h-[290px] min-[801px]:h-[340px]"
+          >
+            <Link
+              href={slide.href}
+              aria-label={`${slide.title}. ${slide.description}. ${slide.cta}`}
+              className="block w-full h-full focus-visible:outline-3 focus-visible:outline-white focus-visible:-outline-offset-4"
+            >
+              <picture className="block w-full h-full">
+                <source media="(min-width: 720px)" srcSet={slide.artwork.desktop} />
+                <source media="(min-width: 426px)" srcSet={slide.artwork.medium} />
+                <img
+                  src={slide.artwork.mobile}
+                  alt={slide.title}
+                  loading={activeSlide === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  className="w-full h-full object-cover object-center"
+                  onError={() =>
+                    setBannerImgFailed((prev) => ({ ...prev, [slide.id]: true }))
+                  }
+                />
+              </picture>
+            </Link>
+          </article>
+        ) : (
+          <article
+            key={slide.id}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${activeSlide + 1} من ${HOME_HERO_SLIDES.length}`}
+            className={`relative z-10 w-full grid items-center gap-4 min-[801px]:gap-8 px-5 sm:px-8 min-[801px]:px-16 py-6 sm:py-7 ${
+              hasStructuredImg
+                ? 'grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]'
+                : 'grid-cols-1'
+            }`}
+          >
+            <div className="min-w-0 flex flex-col items-start text-right">
+              <span className="inline-flex items-center px-3 py-1 rounded-full mb-2.5 bg-[#FFCF5C] text-[#0D1230] text-[11px] font-extrabold shadow-xs">
+                {slide.kicker}
+              </span>
 
-            if (isBanner && slide.artwork) {
-              return (
-                <article
-                  key={slide.id}
-                  role="group"
-                  aria-roledescription="slide"
-                  aria-label={`${idx + 1} من ${HOME_HERO_SLIDES.length}`}
-                  aria-hidden={!isActive}
-                  className={`relative w-full h-full transition-opacity duration-300 ${
-                    isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
-                  }`}
-                >
-                  <Link
-                    href={slide.href}
-                    tabIndex={isActive ? 0 : -1}
-                    aria-label={`${slide.title}. ${slide.description}. ${slide.cta}`}
-                    className="block w-full h-full focus-visible:outline-3 focus-visible:outline-[var(--brand-primary-hover)] focus-visible:-outline-offset-4"
-                  >
-                    <picture className="block w-full h-full">
-                      <source media="(min-width: 720px)" srcSet={slide.artwork.desktop} />
-                      <source media="(min-width: 426px)" srcSet={slide.artwork.medium} />
-                      <img
-                        src={slide.artwork.mobile}
-                        alt=""
-                        loading={idx === 0 ? 'eager' : 'lazy'}
-                        decoding="async"
-                        className="w-full h-full object-contain object-center bg-gradient-to-r from-[#EEF5FA] via-[#F9FBFD] to-[#EBF6F7]"
-                        onError={() =>
-                          setBannerImgFailed((prev) => ({ ...prev, [slide.id]: true }))
-                        }
-                      />
-                    </picture>
-                  </Link>
-                </article>
-              );
-            }
+              {activeSlide === 0 ? (
+                <h1 className="font-alexandria text-[20px] min-[420px]:text-[23px] sm:text-[28px] min-[801px]:text-[36px] min-[1100px]:text-[40px] font-extrabold leading-[1.3] text-white max-w-[18ch] m-0">
+                  {slide.title}
+                </h1>
+              ) : (
+                <h2 className="font-alexandria text-[20px] min-[420px]:text-[23px] sm:text-[28px] min-[801px]:text-[36px] min-[1100px]:text-[40px] font-extrabold leading-[1.3] text-white max-w-[18ch] m-0">
+                  {slide.title}
+                </h2>
+              )}
 
-            const hasStructuredImg = Boolean(slide.image) && !structuredImgFailed[slide.id];
+              <p className="text-[12px] sm:text-[13.5px] min-[801px]:text-[15px] leading-[1.6] text-[#DCE3FA] max-w-[38ch] mt-2 line-clamp-2 m-0">
+                {slide.description}
+              </p>
 
-            return (
-              <article
-                key={slide.id}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${idx + 1} من ${HOME_HERO_SLIDES.length}`}
-                aria-hidden={!isActive}
-                className={`grid items-center gap-3 min-[801px]:gap-6 px-4 sm:px-[7%] min-[801px]:px-[6%] py-3 min-[801px]:py-4 bg-gradient-to-br from-[#F2F0FB] via-[#F9FCFD] to-[#E4F4F6] transition-opacity duration-300 ${
-                  hasStructuredImg
-                    ? 'grid-cols-[1.12fr_0.88fr] min-[801px]:grid-cols-[1.15fr_0.85fr]'
-                    : 'grid-cols-1'
-                } ${
-                  isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
-                }`}
+              <Link
+                href={slide.href}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-[801px]:min-h-[44px] mt-4 px-5 rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] text-xs min-[801px]:text-[13px] font-extrabold shadow-[0_6px_18px_rgba(9,18,31,0.22)] transition-all active:scale-95 no-underline"
               >
-                <div className="min-w-0 flex flex-col items-start text-right">
-                  <Badge variant="primary" size="sm" className="mb-1.5 min-[801px]:mb-2">
-                    {slide.kicker}
-                  </Badge>
+                <span>{slide.cta}</span>
+                <IconChevronLeft size={16} aria-hidden="true" />
+              </Link>
+            </div>
 
-                  {idx === 0 ? (
-                    <h1 className="font-alexandria text-[18px] min-[400px]:text-[21px] min-[426px]:text-[24px] min-[801px]:text-[36px] min-[1100px]:text-[40px] font-bold leading-[1.3] min-[801px]:leading-[1.35] text-[var(--brand-dark)] max-w-[18ch] m-0">
-                      {slide.title}
-                    </h1>
-                  ) : (
-                    <h2 className="font-alexandria text-[18px] min-[400px]:text-[21px] min-[426px]:text-[24px] min-[801px]:text-[36px] min-[1100px]:text-[40px] font-bold leading-[1.3] min-[801px]:leading-[1.35] text-[var(--brand-dark)] max-w-[18ch] m-0">
-                      {slide.title}
-                    </h2>
-                  )}
-
-                  <p className="text-[12px] min-[801px]:text-[15px] leading-[1.55] min-[801px]:leading-[1.7] text-[var(--brand-muted)] max-w-[38ch] mt-1.5 min-[801px]:mt-2 line-clamp-2 m-0">
-                    {slide.description}
-                  </p>
-
-                  <Link
-                    href={slide.href}
-                    tabIndex={isActive ? 0 : -1}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-[801px]:min-h-[44px] mt-2.5 min-[801px]:mt-4 px-4 min-[801px]:px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs min-[801px]:text-[13px] font-extrabold shadow-[var(--shadow-cta)] transition-all active:scale-95 no-underline"
-                  >
-                    <span>{slide.cta}</span>
-                    <IconChevronLeft size={16} aria-hidden="true" />
-                  </Link>
-                </div>
-
-                {hasStructuredImg && (
-                  <div className="relative w-full h-full flex items-center justify-center min-w-0">
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(26,176,157,0.14),transparent_68%)] pointer-events-none"
-                    />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={slide.image}
-                      alt={slide.imageAlt || slide.title}
-                      width={640}
-                      height={640}
-                      loading={idx === 0 ? 'eager' : 'lazy'}
-                      decoding="async"
-                      className="relative w-full max-w-[205px] min-[426px]:max-w-[270px] min-[801px]:max-w-[360px] min-[1100px]:max-w-[400px] max-h-[160px] min-[426px]:max-h-[215px] min-[801px]:max-h-[300px] object-contain drop-shadow-sm"
-                      onError={() =>
-                        setStructuredImgFailed((prev) => ({ ...prev, [slide.id]: true }))
-                      }
-                    />
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
+            {hasStructuredImg && (
+              <div className="relative w-full flex items-center justify-center min-w-0">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(26,176,157,0.28),transparent_68%)] pointer-events-none"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={slide.image}
+                  alt={slide.imageAlt || slide.title}
+                  width={640}
+                  height={640}
+                  loading={activeSlide === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  className="relative w-full max-w-[140px] min-[420px]:max-w-[180px] sm:max-w-[230px] min-[801px]:max-w-[290px] max-h-[140px] sm:max-h-[195px] min-[801px]:max-h-[255px] object-contain drop-shadow-[0_12px_24px_rgba(9,18,31,0.35)]"
+                  onError={() =>
+                    setStructuredImgFailed((prev) => ({ ...prev, [slide.id]: true }))
+                  }
+                />
+              </div>
+            )}
+          </article>
+        )}
 
         <button
           type="button"
           onClick={() => goToSlide(activeSlide - 1)}
           aria-label="الشريحة السابقة"
-          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 start-3 z-20 w-[42px] h-[42px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-surface)]/95 text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] transition-all cursor-pointer active:scale-95"
+          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 start-3.5 z-20 w-[40px] h-[40px] rounded-full border border-white/25 bg-[#0D1230]/60 backdrop-blur-md text-white hover:bg-white hover:text-[#0D1230] shadow-[var(--shadow-subtle)] transition-all cursor-pointer active:scale-95"
         >
-          <IconChevronRight size={20} aria-hidden="true" />
+          <IconChevronRight size={19} aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={() => goToSlide(activeSlide + 1)}
           aria-label="الشريحة التالية"
-          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 end-3 z-20 w-[42px] h-[42px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-surface)]/95 text-[var(--brand-primary-hover)] hover:bg-[var(--brand-primary-soft)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] transition-all cursor-pointer active:scale-95"
+          className="hidden min-[801px]:grid place-items-center absolute top-1/2 -translate-y-1/2 end-3.5 z-20 w-[40px] h-[40px] rounded-full border border-white/25 bg-[#0D1230]/60 backdrop-blur-md text-white hover:bg-white hover:text-[#0D1230] shadow-[var(--shadow-subtle)] transition-all cursor-pointer active:scale-95"
         >
-          <IconChevronLeft size={20} aria-hidden="true" />
+          <IconChevronLeft size={19} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="flex items-center justify-center min-h-[36px] mt-0.5">
-        <div className="flex items-center justify-center gap-0.5">
-          {HOME_HERO_SLIDES.map((slide, idx) => {
-            const active = idx === activeSlide;
-            return (
-              <button
-                key={slide.id}
-                type="button"
-                aria-label={`اعرض الشريحة ${idx + 1}`}
-                aria-current={active ? 'true' : undefined}
-                onClick={() => goToSlide(idx)}
-                className="grid place-items-center w-[28px] h-[36px] p-0 bg-transparent border-0 rounded-lg cursor-pointer"
-              >
-                <span
-                  className={`h-2 rounded-full transition-all duration-200 ${
-                    active
-                      ? 'w-6 bg-[var(--brand-primary)]'
-                      : 'w-2 bg-[var(--brand-muted)]/40 hover:bg-[var(--brand-muted)]'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
+      {/* Pagination Dots */}
+      <div className="flex items-center justify-center gap-1.5 mt-3" role="tablist" aria-label="اختر شريحة">
+        {HOME_HERO_SLIDES.map((s, idx) => {
+          const active = idx === activeSlide;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={`اعرض الشريحة ${idx + 1}`}
+              onClick={() => goToSlide(idx)}
+              className="grid place-items-center min-w-[28px] h-[28px] p-0 bg-transparent border-0 rounded-full cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className={`block h-2 rounded-full transition-all duration-200 ${
+                  active ? 'w-6 bg-[var(--brand-primary)]' : 'w-2 bg-[var(--brand-border-subtle)] hover:bg-[var(--brand-muted)]'
+                }`}
+              />
+            </button>
+          );
+        })}
       </div>
     </section>
   );

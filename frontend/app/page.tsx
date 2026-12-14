@@ -3,13 +3,17 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
+import { QuickActionsBar } from '@/components/home/QuickActionsBar';
+import { PromoHighlightBanner } from '@/components/home/PromoHighlightBanner';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
 import { MealsStrip } from '@/components/home/MealsStrip';
+import { BudgetDealsSection } from '@/components/home/BudgetDealsSection';
 import { RestaurantsStrip } from '@/components/home/RestaurantsStrip';
-import { SectionWave } from '@/components/home/SectionWave';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { CuratedStores } from '@/components/home/CuratedStores';
-import { IconChevronLeft } from '@/components/ui/icons';
+import { SectionHeader } from '@/components/home/SectionHeader';
+import { SectionWave } from '@/components/home/SectionWave';
+import { IconPackage } from '@/components/ui/icons';
 import {
   catalogService,
   type ApiCategory,
@@ -93,49 +97,32 @@ export default function HomePage() {
   }, []);
 
   return (
-    <main className="pb-12 md:pb-6 font-almarai">
-      {/* 1. HERO INTERACTIVE PRODUCT & CAMPAIGN SLIDER */}
-      <HeroSlider />
-
-      {/* 2. IMAGE CATEGORIES (QUICK VISUAL NAVIGATION RIGHT BELOW HERO) */}
-      <CategoryStrip categories={categories} isLoading={isLoading} />
-
-      {/* 3. FEATURED MEALS STRIP */}
-      <SectionWave fill="#F2E7D5" circleSize={26} className="mt-4" />
-      <div className="w-full bg-[#F2E7D5] border-b border-[#E2CEB0] py-5 sm:py-7">
-        <MealsStrip
-          meals={restaurantMeals}
-          restaurants={restaurants}
-          isLoading={isLoading}
-        />
+    <main className="min-h-screen bg-[var(--brand-bg)] pt-4 sm:pt-6 pb-24 md:pb-12 font-almarai">
+      {/* 1. HERO + QUICK ACCESS + CATEGORIES + DEALS HOOK */}
+      <div className="space-y-6 sm:space-y-8 pb-6 sm:pb-8">
+        <HeroSlider />
+        <QuickActionsBar />
+        <CategoryStrip categories={categories} isLoading={isLoading} />
+        <PromoHighlightBanner products={products} />
       </div>
-      <div className="h-5 sm:h-7" aria-hidden="true" />
 
-      {/* Top Edge: Small Side-by-Side Circles into Curated Products Section */}
-      <SectionWave fill="#E2EBF0" circleSize={26} />
-
-      {/* 3. CURATED PRODUCTS SECTION (Straight bottom edge) */}
-      <div className="w-full bg-[#E2EBF0] border-b border-[#CEDCE4] py-6 sm:py-9">
+      {/* 2. BAND 1: Semi-Circular Edge -> Indigo Mist (--sd-primary-soft #EFEFFD) */}
+      <SectionWave fill="#EFEFFD" circleSize={26} />
+      <div className="w-full bg-[#EFEFFD] border-b border-[#D8D5F7] py-6 sm:py-9">
         <section
           id="catalog"
           className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full"
           aria-labelledby="curated-head"
         >
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <h2
-              id="curated-head"
-              className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-brand-dark leading-[1.6] m-0"
-            >
-              اختيارات من السوق
-            </h2>
-            <Link
-              href="/explore"
-              className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-brand-primary hover:underline underline-offset-4 whitespace-nowrap no-underline"
-            >
-              <span>عرض كل المنتجات</span>
-              <IconChevronLeft size={16} aria-hidden="true" />
-            </Link>
-          </div>
+          <SectionHeader
+            id="curated-head"
+            title="اختيارات من السوق"
+            subtitle="منتجات متنوعة من متاجر المحافظة الوسطى"
+            href="/explore"
+            linkLabel="عرض كل المنتجات"
+            accentClass="bg-white text-[var(--brand-primary)] border-[var(--brand-primary-border)]"
+            icon={<IconPackage size={18} />}
+          />
 
           {isLoading && products.length === 0 ? (
             <div
@@ -146,20 +133,20 @@ export default function HomePage() {
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <div
                   key={n}
-                  className="rounded-[14px] border border-brand-border bg-white overflow-hidden animate-pulse"
+                  className="rounded-[20px] border border-brand-border bg-white overflow-hidden animate-pulse"
                   aria-hidden="true"
                 >
-                  <div className="aspect-square bg-[#E5EAEE]" />
+                  <div className="aspect-square bg-[var(--brand-surface-alt)]" />
                   <div className="p-3 space-y-2.5">
-                    <div className="h-3.5 w-3/4 bg-[#E5EAEE] rounded" />
-                    <div className="h-3 w-1/2 bg-[#E5EAEE] rounded" />
-                    <div className="h-9 w-full bg-[#E5EAEE] rounded-[8px] mt-3" />
+                    <div className="h-3.5 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
+                    <div className="h-3 w-1/2 bg-[var(--brand-surface-alt)] rounded" />
+                    <div className="h-9 w-full bg-[var(--brand-surface-alt)] rounded-[12px] mt-3" />
                   </div>
                 </div>
               ))}
             </div>
           ) : loadError ? (
-            <div className="py-12 px-5 text-center bg-white rounded-[16px] border border-brand-border">
+            <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-brand-border">
               <p className="text-sm font-bold text-brand-dark m-0 mb-2">{loadError}</p>
               <button
                 type="button"
@@ -168,13 +155,13 @@ export default function HomePage() {
                   setLoadError(null);
                   void loadHomeData();
                 }}
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold border-0 cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold border-0 cursor-pointer"
               >
                 إعادة المحاولة
               </button>
             </div>
           ) : products.length === 0 ? (
-            <div className="py-12 px-5 text-center bg-white rounded-[16px] border border-brand-border">
+            <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-brand-border">
               <h3 className="font-alexandria text-base font-bold text-brand-dark m-0">
                 لا توجد منتجات متوفرة حالياً
               </h3>
@@ -183,7 +170,7 @@ export default function HomePage() {
               </p>
               <Link
                 href="/explore"
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[8px] bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold no-underline"
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold no-underline"
               >
                 استكشف السوق
               </Link>
@@ -198,15 +185,32 @@ export default function HomePage() {
         </section>
       </div>
 
-      {/* Breathing space on main canvas */}
-      <div className="h-5 sm:h-7" aria-hidden="true" />
+      <div className="h-6 sm:h-8" aria-hidden="true" />
 
-      {/* Top Edge: Small Side-by-Side Circles into Stores Section */}
-      <SectionWave fill="#E6E8F2" circleSize={26} />
+      {/* 3. BAND 2: Semi-Circular Edge -> Mint-Teal Glow (--sd-glow-soft #E7F8F5) */}
+      <SectionWave fill="#E7F8F5" circleSize={26} />
+      <div className="w-full bg-[#E7F8F5] border-b border-[#C5EAE1] py-6 sm:py-9">
+        <BudgetDealsSection products={products} isLoading={isLoading} />
+      </div>
 
-      {/* 4. CURATED RESTAURANTS & LOCAL STORES SECTION (Straight bottom edge) */}
-      <div className="w-full bg-[#E6E8F2] border-b border-[#D2D6E6] py-5 sm:py-8 space-y-4">
+      <div className="h-6 sm:h-8" aria-hidden="true" />
+
+      {/* 4. BAND 3: Semi-Circular Edge -> Cosmic Slate Mist (--sd-surface-alt #ECEFF7) */}
+      <SectionWave fill="#ECEFF7" circleSize={26} />
+      <div className="w-full bg-[#ECEFF7] border-b border-[#D6DCEB] py-6 sm:py-9 space-y-7 sm:space-y-9">
+        <MealsStrip
+          meals={restaurantMeals}
+          restaurants={restaurants}
+          isLoading={isLoading}
+        />
         <RestaurantsStrip restaurants={restaurants} isLoading={isStoresLoading} />
+      </div>
+
+      <div className="h-6 sm:h-8" aria-hidden="true" />
+
+      {/* 5. BAND 4: Semi-Circular Edge -> Cerulean Sky (--sd-secondary-soft #E9F6FA) */}
+      <SectionWave fill="#E9F6FA" circleSize={26} />
+      <div className="w-full bg-[#E9F6FA] border-b border-[#C4E4F0] py-6 sm:py-9">
         <CuratedStores stores={stores} isLoading={isStoresLoading} />
       </div>
     </main>

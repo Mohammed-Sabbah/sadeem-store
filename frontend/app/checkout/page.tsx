@@ -563,20 +563,27 @@ export default function CheckoutPage() {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-4 py-24 text-center">
-        <div className="w-10 h-10 rounded-full border-2 border-[var(--brand-primary)] border-t-transparent animate-spin mx-auto mb-4" />
-        <p className="text-[13px] text-[var(--brand-muted)] font-bold">
-          جارٍ التحقق من الحساب ونقلك لمتابعة إتمام الطلب...
-        </p>
-      </main>
+      <div className="min-h-screen bg-[var(--brand-bg)]">
+        <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-4 py-24 text-center">
+          <div className="w-10 h-10 rounded-full border-2 border-[var(--brand-primary)] border-t-transparent animate-spin mx-auto mb-4" />
+          <p className="text-[13px] text-[var(--brand-muted)] font-bold">
+            جارٍ التحقق من الحساب ونقلك لمتابعة إتمام الطلب...
+          </p>
+        </main>
+      </div>
     );
   }
 
   if (jawwalSession) {
     return (
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8 sm:py-12">
-        <div className="max-w-lg mx-auto p-5 sm:p-6 rounded-[var(--radius-card)] border-2 border-[var(--brand-primary)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] space-y-4 text-right">
-          <div className="flex items-center justify-between gap-3">
+      <div className="min-h-screen bg-[var(--brand-bg)]">
+        <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8 sm:py-12">
+          <div className="relative overflow-hidden max-w-lg mx-auto p-5 sm:p-6 rounded-[24px] border border-[var(--brand-border)] bg-white shadow-[0_12px_34px_rgba(13,18,48,0.08)] space-y-4 text-right">
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)]"
+            />
+            <div className="flex items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -600,7 +607,7 @@ export default function CheckoutPage() {
             </strong>
           </div>
 
-          <div className="p-3 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-xs text-[var(--brand-muted)] space-y-1">
+            <div className="p-3.5 rounded-2xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-xs text-[var(--brand-muted)] space-y-1">
             <div>
               تم إرسال رمز التحقق إلى الرقم:{' '}
               <bdi className="font-bold text-[var(--brand-dark)]" dir="ltr">
@@ -853,101 +860,123 @@ export default function CheckoutPage() {
           </div>
         </div>
       </main>
+    </div>
     );
   }
 
   if (status === 'ready' && items.length === 0) {
     return (
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-16 text-center">
-        <div className="max-w-md mx-auto p-8 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
-            <IconShoppingBag size={24} aria-hidden="true" />
+      <div className="min-h-screen bg-[var(--brand-bg)]">
+        <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-16 text-center">
+          <div className="max-w-md mx-auto p-8 rounded-[24px] border border-[var(--brand-border)] bg-white shadow-[0_8px_28px_rgba(13,18,48,0.06)] flex flex-col items-center gap-3.5">
+            <div className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
+              <IconShoppingBag size={26} aria-hidden="true" />
+            </div>
+            <h1 className="font-alexandria text-lg font-extrabold text-[var(--brand-dark)] m-0">
+              سلة الشراء فارغة
+            </h1>
+            <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-[1.6]">
+              أضف منتجات إلى سلتك أولاً لتتمكن من إتمام الطلب واختيار عنوان التوصيل.
+            </p>
+            <Link
+              href="/explore"
+              className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold no-underline transition-colors shadow-[var(--shadow-cta)]"
+            >
+              تصفح المنتجات
+            </Link>
           </div>
-          <h1 className="font-alexandria text-lg font-bold text-[var(--brand-dark)] m-0">
-            سلة الشراء فارغة
-          </h1>
-          <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-[1.6]">
-            أضف منتجات إلى سلتك أولاً لتتمكن من إتمام الطلب واختيار عنوان التوصيل.
-          </p>
-          <Link
-            href="/explore"
-            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold no-underline transition-colors"
-          >
-            تصفح المنتجات
-          </Link>
-        </div>
-      </main>
+        </main>
+      </div>
     );
   }
 
   const totalPieces = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right w-full">
-      <Breadcrumbs
-        items={[
-          { label: 'الرئيسية', href: '/' },
-          { label: 'السلة', href: '/cart' },
-          { label: 'إتمام الطلب' },
-        ]}
-        className="mb-3"
-      />
-      {/* Page Heading */}
-      <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2 mb-5">
-        <div>
-          <h1 className="font-alexandria text-[22px] min-[801px]:text-[26px] font-bold leading-[1.35] text-[var(--brand-dark)] m-0">
-            إتمام الطلب
-          </h1>
-          <p className="text-[13px] text-[var(--brand-muted)] m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
-            <span>التوصيل إلى مناطق {SITE_BRAND.defaultRegionLabel}</span>
-          </p>
-        </div>
-      </div>
+    <div className="min-h-screen bg-[var(--brand-bg)]">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6 pb-28 min-[801px]:pb-12 text-right">
+        {/* Sadeem Cosmic Checkout Header */}
+        <section className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-4 sm:p-6 mb-5 shadow-[0_14px_34px_rgba(13,18,48,0.16)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -left-10 w-44 h-44 rounded-full bg-[#1AB09D]/18 blur-2xl"
+          />
+          <div className="relative z-10">
+            <Breadcrumbs
+              items={[
+                { label: 'الرئيسية', href: '/' },
+                { label: 'السلة', href: '/cart' },
+                { label: 'إتمام الطلب' },
+              ]}
+              tone="dark"
+              className="mb-2.5"
+            />
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div>
+                <h1 className="font-alexandria text-[21px] min-[801px]:text-[25px] font-extrabold leading-[1.35] text-white m-0">
+                  إتمام الطلب
+                </h1>
+                <p className="text-[12.5px] sm:text-[13px] text-white/80 m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
+                  <IconShieldCheck size={14} className="text-[#1AB09D]" aria-hidden="true" />
+                  <span>التوصيل الآمن إلى مناطق {SITE_BRAND.defaultRegionLabel}</span>
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm tabular-nums">
+                <span>{totalPieces} {totalPieces === 1 ? 'قطعة' : 'قطع'}</span>
+                <span aria-hidden="true">·</span>
+                <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+              </div>
+            </div>
+          </div>
+        </section>
 
-      {/* Main Checkout Grid */}
-      {isRestaurantOrder && (
-        <div className="mb-4 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-bold text-amber-900 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            طلب مطعم مباشر{restaurantVendor?.name ? ` من ${restaurantVendor.name}` : ''} — التوصيل مباشرةً من المطعم إلى موقعك
-          </span>
-          <span className="text-[11px] font-extrabold text-amber-700">
-            يُرجى التأكد من دقة الموقع لحساب رسوم المسافة
-          </span>
-        </div>
-      )}
+        {/* Main Checkout Grid */}
+        {isRestaurantOrder && (
+          <div className="mb-4 rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-bold text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              طلب مطعم مباشر{restaurantVendor?.name ? ` من ${restaurantVendor.name}` : ''} — التوصيل مباشرةً من المطعم إلى موقعك
+            </span>
+            <span className="text-[11px] font-extrabold text-amber-700">
+              يُرجى التأكد من دقة الموقع لحساب رسوم المسافة
+            </span>
+          </div>
+        )}
 
-      {feeCalcError && (
-        <div
-          role="alert"
-          className="mb-4 rounded-[12px] border border-rose-200 bg-rose-50 px-4 py-2.5 text-[12px] font-bold text-rose-800 flex items-center justify-between gap-2 flex-wrap"
-        >
-          <span>{feeCalcError}</span>
-          <button
-            type="button"
-            onClick={retryFeeCalculation}
-            className="px-3 py-1 rounded-lg bg-rose-700 text-white text-[11px] font-bold cursor-pointer border-0"
+        {feeCalcError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-2.5 text-[12px] font-bold text-rose-800 flex items-center justify-between gap-2 flex-wrap"
           >
-            إعادة حساب التوصيل
-          </button>
-        </div>
-      )}
+            <span>{feeCalcError}</span>
+            <button
+              type="button"
+              onClick={retryFeeCalculation}
+              className="px-3.5 py-1.5 rounded-full bg-rose-700 text-white text-[11px] font-bold cursor-pointer border-0"
+            >
+              إعادة حساب التوصيل
+            </button>
+          </div>
+        )}
 
-      <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18.5rem,36%,25.5rem)] items-start gap-5 min-[801px]:gap-6">
-        {/* Start Column: Address + Product Review */}
-        <div className="space-y-4 min-w-0">
-          {/* 1. Delivery Address Section */}
-          <section
-            aria-labelledby="checkout-address-title"
-            className="p-4 sm:p-5 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)]"
-          >
-            <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-              <h2
-                id="checkout-address-title"
-                className="font-alexandria m-0 text-base font-bold text-[var(--brand-dark)] inline-flex items-center gap-2"
-              >
-                <IconMapPin size={18} className="text-[var(--brand-primary)]" aria-hidden="true" />
-                <span>عنوان التوصيل</span>
-              </h2>
+        <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18.5rem,36%,25.5rem)] items-start gap-5 min-[801px]:gap-6">
+          {/* Start Column: Address + Product Review */}
+          <div className="space-y-4 min-w-0">
+            {/* 1. Delivery Address Section */}
+            <section
+              aria-labelledby="checkout-address-title"
+              className="p-4 sm:p-5 rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_6px_24px_rgba(13,18,48,0.05)]"
+            >
+              <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+                <h2
+                  id="checkout-address-title"
+                  className="font-alexandria m-0 text-base font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-2"
+                >
+                  <span className="w-6 h-6 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+                    1
+                  </span>
+                  <IconMapPin size={17} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                  <span>عنوان التوصيل</span>
+                </h2>
               <div className="flex items-center gap-2">
                 {savedAddresses.length > 0 && (
                   <Button
@@ -970,7 +999,7 @@ export default function CheckoutPage() {
             </div>
 
             {activeSelectedAddress ? (
-              <div className="p-3.5 rounded-[12px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] space-y-2.5">
+              <div className="p-3.5 rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-bg)] space-y-2.5">
                 <div className="flex items-center flex-wrap gap-2">
                   <strong className="text-sm font-extrabold text-[var(--brand-dark)]">
                     {activeSelectedAddress.city}
@@ -1028,7 +1057,7 @@ export default function CheckoutPage() {
                 )}
               </div>
             ) : (
-              <div className="p-3.5 rounded-[12px] border border-dashed border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-[13px] text-[var(--brand-muted)]">
+              <div className="p-3.5 rounded-2xl border border-dashed border-[var(--brand-border)] bg-[var(--brand-bg)] text-[13px] text-[var(--brand-muted)]">
                 أضف عنوان التوصيل لتتمكن من تأكيد الطلب والدفع.
               </div>
             )}
@@ -1037,10 +1066,13 @@ export default function CheckoutPage() {
           {/* 2. Product Review */}
           <details
             open
-            className="p-4 sm:p-5 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] group"
+            className="p-4 sm:p-5 rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_6px_24px_rgba(13,18,48,0.05)] group"
           >
-            <summary className="list-none cursor-pointer flex items-center justify-between gap-2 text-base font-bold font-alexandria text-[var(--brand-dark)] min-h-[36px]">
+            <summary className="list-none cursor-pointer flex items-center justify-between gap-2 text-base font-extrabold font-alexandria text-[var(--brand-dark)] min-h-[36px]">
               <span className="inline-flex items-center gap-2">
+                <span className="w-6 h-6 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+                  2
+                </span>
                 <IconShoppingBag size={17} className="text-[var(--brand-primary)]" aria-hidden="true" />
                 <span>مراجعة المنتجات</span>
                 <span className="text-xs font-almarai font-bold text-[var(--brand-muted)]">
@@ -1062,7 +1094,7 @@ export default function CheckoutPage() {
                     key={`${item.product.id}-${item.selectedVariantId || ''}-${item.selectedSize || ''}-${item.selectedColor || ''}-${idx}`}
                     className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3"
                   >
-                    <div className="w-12 h-12 rounded-[10px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] shrink-0 overflow-hidden">
+                    <div className="w-12 h-12 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] shrink-0 overflow-hidden">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={(item.product.image && item.product.image.trim()) || '/placeholder_product.svg'}
@@ -1096,9 +1128,13 @@ export default function CheckoutPage() {
         {/* End Column: Order Summary & Payment */}
         <aside
           aria-label="ملخص الطلب والدفع"
-          className="p-4 sm:p-6 rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] space-y-4 min-[801px]:sticky min-[801px]:top-24"
+          className="relative overflow-hidden p-4 sm:p-6 rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_8px_28px_rgba(13,18,48,0.06)] space-y-4 min-[801px]:sticky min-[801px]:top-24"
         >
-          <h2 className="font-alexandria m-0 text-base sm:text-lg font-bold text-[var(--brand-dark)]">
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)]"
+          />
+          <h2 className="font-alexandria m-0 pt-1 text-base sm:text-lg font-extrabold text-[var(--brand-dark)]">
             ملخص الفاتورة
           </h2>
 
@@ -1152,17 +1188,20 @@ export default function CheckoutPage() {
 
           {/* Payment Options */}
           <section aria-labelledby="checkout-payment-title" className="pt-3 border-t border-[var(--brand-border)] space-y-2.5">
-            <h2 id="checkout-payment-title" className="font-alexandria m-0 text-sm sm:text-base font-bold text-[var(--brand-dark)]">
-              طريقة الدفع
+            <h2 id="checkout-payment-title" className="font-alexandria m-0 text-sm sm:text-base font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+                3
+              </span>
+              <span>طريقة الدفع</span>
             </h2>
 
             <div className="grid gap-2">
               {/* Sadeem Wallet */}
               <label
-                className={`flex items-center gap-3 min-h-[60px] px-3 py-2.5 rounded-[10px] border cursor-pointer transition-colors ${
+                className={`flex items-center gap-3 min-h-[60px] px-3.5 py-2.5 rounded-2xl border cursor-pointer transition-colors ${
                   paymentMethod === 'wallet'
                     ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)]'
-                    : 'border-[var(--brand-border)] bg-[var(--brand-surface)] hover:border-[var(--brand-primary)]/40'
+                    : 'border-[var(--brand-border)] bg-white hover:border-[var(--brand-primary)]/40'
                 }`}
               >
                 <input
@@ -1191,7 +1230,7 @@ export default function CheckoutPage() {
 
               {/* Jawwal Pay */}
               <label
-                className={`flex items-center gap-3 min-h-[60px] px-3 py-2.5 rounded-[10px] border cursor-pointer transition-colors ${
+                className={`flex items-center gap-3 min-h-[60px] px-3.5 py-2.5 rounded-2xl border cursor-pointer transition-colors ${
                   paymentMethod === 'jawwalpay'
                     ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-tint)]'
                     : 'border-[var(--brand-border)] bg-white hover:border-[var(--brand-primary)]/40'
@@ -1226,7 +1265,7 @@ export default function CheckoutPage() {
 
             {/* Jawwal Pay Mobile Input */}
             {paymentMethod === 'jawwalpay' && (
-              <div className="p-3 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] space-y-2">
+              <div className="p-3.5 rounded-2xl bg-[var(--brand-bg)] border border-[var(--brand-border)] space-y-2">
                 <label
                   htmlFor="jawwal-mobile-input"
                   className="block text-xs font-bold text-[var(--brand-dark)]"
@@ -1299,7 +1338,7 @@ export default function CheckoutPage() {
             size="lg"
             onClick={handleStartOrder}
             disabled={!canConfirmOrder}
-            className="hidden min-[801px]:flex w-full"
+            className="hidden min-[801px]:flex w-full rounded-full"
           >
             <span>
               {!activeSelectedAddress
@@ -1353,7 +1392,7 @@ export default function CheckoutPage() {
       {/* MOBILE STICKY ACTION BAR (Checkout page hides BottomNav per AppShell) */}
       <aside
         aria-label="شريط تأكيد الطلب للجوال"
-        className="min-[801px]:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[var(--brand-border)] px-3.5 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-[0_-6px_18px_rgba(23,23,42,0.08)] flex items-center justify-between gap-3"
+        className="min-[801px]:hidden fixed bottom-2 inset-x-3 z-40 rounded-[20px] bg-white/95 backdrop-blur-md border border-[var(--brand-border)] px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-[0_10px_30px_rgba(13,18,48,0.14)] flex items-center justify-between gap-3"
       >
         <button
           type="button"
@@ -1375,7 +1414,7 @@ export default function CheckoutPage() {
           size="md"
           onClick={handleStartOrder}
           disabled={!canConfirmOrder}
-          className="min-w-[140px]"
+          className="min-w-[140px] rounded-full"
         >
           {!activeSelectedAddress
             ? 'حدّد العنوان أولاً'
@@ -1495,7 +1534,7 @@ export default function CheckoutPage() {
           <Button
             variant="glow"
             size="lg"
-            className="w-full mt-1"
+            className="w-full mt-1 rounded-full"
             onClick={() => {
               setBillSheetOpen(false);
               handleStartOrder();
@@ -1510,6 +1549,7 @@ export default function CheckoutPage() {
           </Button>
         </div>
       </BottomSheet>
-    </main>
+      </main>
+    </div>
   );
 }

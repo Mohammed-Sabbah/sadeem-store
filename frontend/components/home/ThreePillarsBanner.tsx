@@ -1,58 +1,69 @@
 import React from 'react';
 import { IconClock, IconPackage, IconShieldCheck } from '@/components/ui/icons';
+import { SectionHeader } from '@/components/home/SectionHeader';
 import { SITE_BRAND } from '@/config/siteConfig';
 
 export function ThreePillarsBanner() {
+  const pillars = [
+    {
+      title: 'طلب واحد من عدة متاجر',
+      description: 'اطلب من عدة تجار ومطاعم في المحافظة الوسطى معاً وتصلك في شحنة واحدة.',
+      icon: IconPackage,
+      badgeBg: 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]',
+    },
+    {
+      title: 'توصيل مرن ورسوم واضحة',
+      description: `أجرة توصيل واضحة (${SITE_BRAND.unifiedDeliveryFeeIls} ₪) تُعرض بشفافية قبل تأكيد الطلب بدون رسوم مخفية.`,
+      icon: IconClock,
+      badgeBg: 'bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)] border-[var(--brand-secondary-border)]',
+    },
+    {
+      title: 'تسليم موثوق ومتابعة مباشرة',
+      description: 'متابعة مباشرة لحالة طلبك خطوة بخطوة حتى وصوله إلى عنوانك بأمان.',
+      icon: IconShieldCheck,
+      badgeBg: 'bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] border-[var(--brand-trust-border)]',
+    },
+  ] as const;
+
   return (
     <section
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 py-4 w-full font-almarai"
-      aria-label="مميزات الطلب عبر سَدِيم"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
+      aria-labelledby="pillars-head"
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 md:gap-5 p-4 sm:p-5 rounded-[var(--radius-lg)] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)]">
-        {/* Pillar 1 */}
-        <div className="flex items-start gap-3 p-1 sm:p-2">
-          <div className="w-11 h-11 rounded-[var(--radius-md)] bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)] flex items-center justify-center shrink-0">
-            <IconPackage size={21} aria-hidden="true" />
-          </div>
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0">
-              طلب واحد من عدة متاجر
-            </h3>
-            <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
-              اطلب من عدة تجار ومتاجر في الوسطى معاً وتصلك في شحنة واحدة.
-            </p>
-          </div>
-        </div>
+      <SectionHeader
+        id="pillars-head"
+        title={`ليش تتسوّق عبر ${SITE_BRAND.name}؟`}
+        subtitle="مزايا وضمانات تحصل عليها مع كل طلب"
+        href="/policy"
+        linkLabel="اعرف أكثر"
+        accentClass="bg-white text-[var(--brand-trust)] border-[var(--brand-trust-border)]"
+        icon={<IconShieldCheck size={18} />}
+      />
 
-        {/* Pillar 2 */}
-        <div className="flex items-start gap-3 p-1 sm:p-2 border-t md:border-t-0 md:border-s border-[var(--brand-border-subtle)] pt-3.5 md:pt-2 md:ps-5">
-          <div className="w-11 h-11 rounded-[var(--radius-md)] bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)] flex items-center justify-center shrink-0">
-            <IconClock size={21} aria-hidden="true" />
-          </div>
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0">
-              توصيل مرن داخل منطقتك
-            </h3>
-            <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
-              تُحسب أجرة التوصيل بشفافية حسب المسافة وعدد المتاجر داخل منطقتك.
-            </p>
-          </div>
-        </div>
-
-        {/* Pillar 3 */}
-        <div className="flex items-start gap-3 p-1 sm:p-2 border-t md:border-t-0 md:border-s border-[var(--brand-border-subtle)] pt-3.5 md:pt-2 md:ps-5">
-          <div className="w-11 h-11 rounded-[var(--radius-md)] bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] flex items-center justify-center shrink-0">
-            <IconShieldCheck size={21} aria-hidden="true" />
-          </div>
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0">
-              تسليم موثوق لطلبك
-            </h3>
-            <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
-              متابعة مباشرة لحالة طلبك حتى وصوله إلى عنوانك بأمان.
-            </p>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        {pillars.map((pillar) => {
+          const Icon = pillar.icon;
+          return (
+            <div
+              key={pillar.title}
+              className="rounded-[20px] bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] p-4 sm:p-5 flex sm:flex-col items-start sm:items-center sm:text-center gap-3.5 sm:gap-3"
+            >
+              <div
+                className={`w-11 h-11 rounded-[14px] border flex items-center justify-center shrink-0 ${pillar.badgeBg}`}
+              >
+                <Icon size={21} aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-alexandria text-[13.5px] sm:text-sm font-bold text-[var(--brand-dark)] mb-1 m-0">
+                  {pillar.title}
+                </h3>
+                <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
+                  {pillar.description}
+                </p>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

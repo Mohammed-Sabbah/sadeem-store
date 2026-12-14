@@ -24,37 +24,43 @@ export function TaskCard({ task }: { task: DriverDeliveryTask }) {
   return (
     <Link
       href={`/driver/tasks/${task._id}`}
-      className="block bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 hover:border-stone-300 transition-colors"
+      className="group block bg-[var(--brand-surface)] border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] rounded-[20px] p-4 sm:p-5 shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-card)] hover:-translate-y-0.5 transition-all no-underline"
     >
       {/* Top Row: Type + ID on right, Status on left */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-bold text-stone-900 truncate">
+          <span className="font-alexandria text-sm font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)] truncate transition-colors">
             {typeMeta.label}
           </span>
-          <span className="text-xs font-mono text-stone-400 shrink-0">
+          <span className="text-xs font-mono text-[var(--brand-subtle)] shrink-0">
             {formatShortId(task._id)}
           </span>
         </div>
 
         <span
-          className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusMeta.badgeClass}`}
+          className={`shrink-0 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${statusMeta.badgeClass}`}
         >
           {statusMeta.label}
         </span>
       </div>
 
-      {/* Route: Clean whitespace, no nested boxes */}
-      <div className="my-3.5 py-3 border-y border-stone-100 space-y-2 text-xs leading-relaxed">
-        <div className="flex items-baseline gap-2">
-          <span className="text-stone-400 w-7 shrink-0">من</span>
-          <span className="font-semibold text-stone-800 break-words">
+      {/* Route: Clean whitespace with Sadeem Indigo -> Mint dots */}
+      <div className="my-3.5 py-3 border-y border-[var(--brand-border-subtle)] space-y-2 text-xs leading-relaxed">
+        <div className="flex items-baseline gap-2.5">
+          <span className="inline-flex items-center gap-1.5 text-[var(--brand-muted)] w-9 shrink-0 font-semibold">
+            <span className="w-2 h-2 rounded-full bg-[var(--brand-primary)] shrink-0" />
+            <span>من</span>
+          </span>
+          <span className="font-bold text-[var(--brand-dark)] break-words">
             {formatTaskLocation(primaryOrigin, task.originDetails, regions)}
           </span>
         </div>
-        <div className="flex items-baseline gap-2">
-          <span className="text-stone-400 w-7 shrink-0">إلى</span>
-          <span className="font-semibold text-stone-800 break-words">
+        <div className="flex items-baseline gap-2.5">
+          <span className="inline-flex items-center gap-1.5 text-[var(--brand-muted)] w-9 shrink-0 font-semibold">
+            <span className="w-2 h-2 rounded-full bg-[var(--brand-glow)] shrink-0" />
+            <span>إلى</span>
+          </span>
+          <span className="font-bold text-[var(--brand-dark)] break-words">
             {formatTaskLocation(primaryDestination, task.destinationDetails, regions)}
           </span>
         </div>
@@ -62,13 +68,15 @@ export function TaskCard({ task }: { task: DriverDeliveryTask }) {
 
       {/* Footer: Meta on right, Earning + Arrow on left */}
       <div className="flex items-center justify-between gap-3 text-xs">
-        <span className="text-stone-500">
+        <span className="text-[var(--brand-muted)] font-medium">
           {task.items.length} طلب • {formatDateTime(task.assignedAt || task.createdAt)}
         </span>
 
-        <div className="flex items-center gap-1.5 text-stone-900 font-extrabold">
-          <span>{formatMoney(task.driverEarning)}</span>
-          <IconChevronLeft size={15} className="text-stone-400" />
+        <div className="flex items-center gap-1.5 text-[var(--brand-trust)] font-extrabold">
+          <span className="px-2.5 py-0.5 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] tabular-nums">
+            {formatMoney(task.driverEarning)}
+          </span>
+          <IconChevronLeft size={15} className="text-[var(--brand-muted)] group-hover:text-[var(--brand-primary)] transition-colors" />
         </div>
       </div>
     </Link>

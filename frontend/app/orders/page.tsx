@@ -517,7 +517,7 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+    <div className="min-h-[75vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <div className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-5 md:pt-8 pb-24 space-y-5">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي', href: '/account' }, { label: 'طلباتي' }]} />
         {cancelFeedback && (
@@ -548,14 +548,25 @@ export default function OrdersPage() {
           </div>
         )}
 
-        {/* Header */}
-        <header className="pb-4 border-b border-[var(--brand-border)]">
-          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
-            طلباتي
-          </h1>
-          <p className="text-[13px] text-[var(--brand-muted)] mt-1 m-0">
-            متابعة طلباتك من متاجر الوسطى وحالة التوصيل
-          </p>
+        {/* Sadeem Cosmic Orders Header */}
+        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_-14px_rgba(13,18,48,0.42)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl"
+          />
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-white tracking-tight m-0">
+                طلباتي
+              </h1>
+              <p className="text-[13px] text-[#DCE3FA] mt-1 m-0">
+                متابعة طلباتك من متاجر الوسطى وحالة التوصيل
+              </p>
+            </div>
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-extrabold text-white tabular-nums">
+              {parcels.length} طلب
+            </span>
+          </div>
         </header>
 
         {/* Status Filter Pills + Search */}
@@ -575,10 +586,10 @@ export default function OrdersPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[40px] px-4 rounded-[var(--radius-pill)] text-[13px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
+                  className={`min-h-[40px] px-4 rounded-full text-[13px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
                     isActive
-                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-muted)] border-[var(--brand-border)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-dark)]'
+                      ? 'bg-[#0D1230] text-white border-[#0D1230] shadow-xs'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                   }`}
                 >
                   {tab.label} ({tab.count})
@@ -616,11 +627,11 @@ export default function OrdersPage() {
 
         {/* Orders Body */}
         {!isAuthenticated && !authLoading ? (
-          <div className="py-14 px-6 text-center rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3 max-w-xl mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+          <div className="py-14 px-6 text-center rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] flex flex-col items-center gap-3 max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
               <IconUser size={26} aria-hidden="true" />
             </div>
-            <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+            <h2 className="font-alexandria text-base sm:text-lg font-extrabold text-[var(--brand-dark)] m-0">
               سجّل دخولك لمتابعة طلباتك
             </h2>
             <p className="text-[13px] text-[var(--brand-muted)] max-w-sm m-0 leading-[1.65]">
@@ -628,7 +639,7 @@ export default function OrdersPage() {
             </p>
             <Link
               href="/auth/login?redirect=/orders"
-              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
             >
               <span>تسجيل الدخول</span>
               <IconChevronLeft size={15} aria-hidden="true" />
@@ -640,30 +651,30 @@ export default function OrdersPage() {
               <div
                 key={i}
                 aria-hidden="true"
-                className="h-52 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] animate-pulse"
+                className="h-52 rounded-[22px] bg-white border border-[var(--brand-border)] animate-pulse"
               />
             ))}
           </div>
         ) : filteredParcels.length === 0 ? (
-          <div className="py-14 px-6 text-center rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3 max-w-xl mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+          <div className="py-14 px-6 text-center rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] flex flex-col items-center gap-3 max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
               {searchQuery ? (
                 <IconSearch size={26} aria-hidden="true" />
               ) : (
                 <IconShoppingBag size={26} aria-hidden="true" />
               )}
             </div>
-            <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+            <h2 className="font-alexandria text-base sm:text-lg font-extrabold text-[var(--brand-dark)] m-0">
               {searchQuery ? `لا توجد نتائج مطابقة لـ «${searchQuery}»` : 'لا توجد طلبات في هذا القسم'}
             </h2>
             {searchQuery ? (
-              <Button variant="soft" size="md" onClick={() => setSearchQuery('')}>
+              <Button variant="soft" size="md" className="rounded-full" onClick={() => setSearchQuery('')}>
                 عرض كل الطلبات
               </Button>
             ) : (
               <Link
                 href="/explore"
-                className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+                className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
               >
                 <span>تصفح المنتجات</span>
                 <IconChevronLeft size={15} aria-hidden="true" />
@@ -682,7 +693,7 @@ export default function OrdersPage() {
               return (
                 <article
                   key={parcel.orderGroupId}
-                  className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-2xl shadow-[var(--shadow-subtle)] overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]"
+                  className="bg-white border border-[var(--brand-border)] rounded-[22px] shadow-[0_6px_24px_rgba(13,18,48,0.05)] overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]"
                 >
                   {/* Start Zone: Order Identity + Items + Progress */}
                   <div className="p-4 sm:p-6 space-y-4">
@@ -840,7 +851,7 @@ export default function OrdersPage() {
                   </div>
 
                   {/* End Zone: Financial Total + Destination + Actions */}
-                  <div className="p-4 sm:p-6 bg-[#FAF9FE] border-t lg:border-t-0 lg:border-s border-[var(--brand-border)] flex flex-col justify-between gap-4">
+                  <div className="p-4 sm:p-6 bg-[var(--brand-bg)] border-t lg:border-t-0 lg:border-s border-[var(--brand-border)] flex flex-col justify-between gap-4">
                     <div className="space-y-3">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-xs font-bold text-[var(--brand-muted)]">الإجمالي المدفوع</span>
@@ -867,7 +878,7 @@ export default function OrdersPage() {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/tracking?orderId=${parcel.orderGroupId}`}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
                         >
                           <span>تتبع</span>
                           <IconChevronLeft size={14} aria-hidden="true" />
@@ -876,6 +887,7 @@ export default function OrdersPage() {
                         <Button
                           variant="secondary"
                           size="sm"
+                          className="rounded-full"
                           onClick={() => openDrawerForParcel(parcel)}
                         >
                           التفاصيل
@@ -886,7 +898,7 @@ export default function OrdersPage() {
                         <Button
                           variant="danger"
                           size="sm"
-                          className="w-full"
+                          className="w-full rounded-full"
                           onClick={() => setConfirmCancelGroupId(parcel.orderGroupId)}
                         >
                           إلغاء الطلب

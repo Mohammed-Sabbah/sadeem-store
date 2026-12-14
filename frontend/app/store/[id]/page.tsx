@@ -198,8 +198,8 @@ function StoreDetailInner({ id }: { id: string }) {
   );
 
   return (
-    <>
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6">
+    <div className="min-h-[75vh] bg-[var(--brand-bg)]">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6 pb-20">
         <Breadcrumbs
           items={[
             { label: 'الرئيسية', href: '/' },
@@ -209,101 +209,103 @@ function StoreDetailInner({ id }: { id: string }) {
           className="mb-3.5"
         />
 
-        {/* Single-Image Clean Store Hero Card */}
-        <section
-          aria-label="ملف المتجر"
-          className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] overflow-hidden mb-5 min-[801px]:mb-6"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-[260px_1fr] lg:grid-cols-[300px_1fr] items-stretch">
-            {/* Single Unified Store Photo */}
-            <div className="relative aspect-[16/9] md:aspect-auto md:min-h-[196px] bg-[var(--brand-primary-soft)] overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={coverImage}
-                alt={store.name}
-                className="w-full h-full object-cover"
-              />
+        {/* Redesigned Store Cover Hero + Overlapping Floating Info Card */}
+        <section aria-label="ملف المتجر" className="mb-6">
+          <div className="relative h-[180px] sm:h-[230px] min-[900px]:h-[270px] rounded-[24px] overflow-hidden border border-[var(--brand-border)] bg-[#0D1230] shadow-[0_16px_36px_-14px_rgba(13,18,48,0.35)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverImage}
+              alt={store.name}
+              className="w-full h-full object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#09121F]/92 via-[#09121F]/40 to-[#09121F]/15"
+            />
+
+            {/* Top-Start Frosted Badges */}
+            <div className="absolute top-3.5 start-3.5 flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[#0D1230] text-xs font-extrabold shadow-xs">
+                <IconPackage size={13} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                <span>{productCount} منتج</span>
+              </span>
+              <RestaurantStatusBadge store={store} size="sm" />
             </div>
 
-            {/* Store Identity & Actions */}
-            <div className="p-4 sm:p-5 min-[801px]:px-6 min-[801px]:py-5 flex flex-col justify-between gap-4 min-w-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="font-alexandria text-[19px] min-[801px]:text-[23px] font-bold text-[var(--brand-dark)] m-0 leading-[1.3]">
-                    {store.name}
-                  </h1>
-                  <RestaurantStatusBadge store={store} size="sm" />
+            {/* Top-End Share Pill */}
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label="مشاركة رابط المتجر"
+              className="absolute top-3.5 end-3.5 inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full bg-[#0D1230]/65 hover:bg-[#0D1230]/85 backdrop-blur-md border border-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
+            >
+              <IconShare2 size={14} aria-hidden="true" />
+              <span>مشاركة</span>
+            </button>
+
+            {/* Bottom Title Overlay */}
+            <div className="absolute inset-x-0 bottom-8 sm:bottom-10 px-4 sm:px-7 text-right">
+              <h1 className="font-alexandria text-[20px] sm:text-[26px] min-[900px]:text-[30px] font-bold text-white m-0 leading-[1.3] drop-shadow-xs">
+                {store.name}
+              </h1>
+              <p className="mt-1 m-0 text-xs sm:text-[13px] text-[#DCE3FA] inline-flex items-center gap-1.5 font-medium">
+                <IconMapPin size={13} className="text-[#1AB09D] shrink-0" aria-hidden="true" />
+                <span>{store.address || store.city || SITE_BRAND.defaultRegionLabel}</span>
+              </p>
+            </div>
+          </div>
+
+          {/* Floating White Store Details & Actions Card */}
+          <div className="-mt-6 mx-2 sm:mx-5 relative z-10 rounded-[20px] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[0_14px_34px_-12px_rgba(13,18,48,0.14)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="space-y-2.5 min-w-0">
+              {isRestaurantStore(store) && !isRestaurantOpenNow(store) && (
+                <div className="rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2 text-[12px] font-bold text-rose-800">
+                  المطعم مغلق حالياً ولا يستقبل طلبات جديدة
+                  {formatWorkingHoursRange(store.openingTime, store.closingTime)
+                    ? ` · ساعات العمل: ${formatWorkingHoursRange(store.openingTime, store.closingTime)}`
+                    : ''}
                 </div>
+              )}
 
-                {isRestaurantStore(store) && !isRestaurantOpenNow(store) && (
-                  <div className="mt-2.5 rounded-[10px] border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-bold text-rose-800">
-                    المطعم مغلق حالياً ولا يستقبل طلبات جديدة
-                    {formatWorkingHoursRange(store.openingTime, store.closingTime)
-                      ? ` · ساعات العمل: ${formatWorkingHoursRange(store.openingTime, store.closingTime)}`
-                      : ''}
-                  </div>
-                )}
+              {store.description && (
+                <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-[1.65] line-clamp-2 max-w-2xl">
+                  {store.description}
+                </p>
+              )}
 
-                {store.description && (
-                  <p className="text-[13px] text-[var(--brand-muted)] mt-1.5 mb-0 leading-[1.65] line-clamp-2 max-w-2xl">
-                    {store.description}
-                  </p>
-                )}
-
-                <div className="mt-3 flex items-center gap-x-4 gap-y-1.5 flex-wrap text-[12px] font-bold text-[var(--brand-muted)]">
-                  <span className="inline-flex items-center gap-1 text-[var(--brand-dark)]">
-                    <IconMapPin
-                      size={13}
-                      className="text-[var(--brand-primary)]"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {store.address || store.city || SITE_BRAND.defaultRegionLabel}
-                    </span>
-                  </span>
-
-                  <span className="inline-flex items-center gap-1">
-                    <IconPackage size={13} aria-hidden="true" />
-                    <span>{productCount} منتج</span>
-                  </span>
-
-                  {typeof catalogStore.ordersCount === 'number' &&
-                    catalogStore.ordersCount > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[var(--brand-trust-deep)]">
-                        <IconCheck size={13} aria-hidden="true" />
-                        <span>{catalogStore.ordersCount} طلب منفّذ</span>
-                      </span>
-                    )}
-
-                  {memberYear && !Number.isNaN(memberYear) && (
-                    <span className="inline-flex items-center gap-1">
-                      <IconClock size={13} aria-hidden="true" />
-                      <span>شريك منذ {memberYear}</span>
+              <div className="flex items-center gap-2 flex-wrap text-[11.5px] font-bold">
+                {typeof catalogStore.ordersCount === 'number' &&
+                  catalogStore.ordersCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]">
+                      <IconCheck size={12} aria-hidden="true" />
+                      <span>{catalogStore.ordersCount} طلب منفّذ</span>
                     </span>
                   )}
-                </div>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0 flex-wrap pt-1 border-t border-[var(--brand-border-subtle)]">
-                <Button
-                  variant="soft"
-                  size="sm"
-                  onClick={() => setStoreDrawerOpen(true)}
-                >
-                  <IconShieldCheck size={15} aria-hidden="true" />
-                  <span>تفاصيل المتجر</span>
-                </Button>
+                {memberYear && !Number.isNaN(memberYear) && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)] text-[var(--brand-primary)]">
+                    <IconClock size={12} aria-hidden="true" />
+                    <span>شريك منذ {memberYear}</span>
+                  </span>
+                )}
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleShare}
-                  aria-label="مشاركة رابط المتجر"
-                >
-                  <IconShare2 size={14} aria-hidden="true" />
-                  <span>مشاركة</span>
-                </Button>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-muted)]">
+                  <IconTruck size={12} className="text-[var(--brand-secondary)]" aria-hidden="true" />
+                  <span>توصيل داخل {SITE_BRAND.defaultRegionLabel}</span>
+                </span>
               </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <Button
+                variant="soft"
+                size="sm"
+                onClick={() => setStoreDrawerOpen(true)}
+                className="rounded-full"
+              >
+                <IconShieldCheck size={15} aria-hidden="true" />
+                <span>تفاصيل المتجر والضمان</span>
+              </Button>
             </div>
           </div>
         </section>
@@ -319,10 +321,10 @@ function StoreDetailInner({ id }: { id: string }) {
                   key={cat}
                   type="button"
                   onClick={() => setActiveCategory(cat)}
-                  className={`shrink-0 min-h-[36px] px-3.5 rounded-[var(--radius-pill)] text-[12px] font-bold border transition-colors cursor-pointer ${
+                  className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-bold border transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+                      ? 'bg-[#0D1230] text-white border-[#0D1230]'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                   }`}
                 >
                   {cat === 'all' ? `كل المنتجات (${storeProducts.length})` : cat}
@@ -424,7 +426,7 @@ function StoreDetailInner({ id }: { id: string }) {
         size="md"
       >
         <div className="space-y-3">
-          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+          <div className="flex items-start gap-3 p-3.5 rounded-[16px] bg-[var(--brand-bg)] border border-[var(--brand-border)]">
             <div className="w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0 mt-0.5">
               <IconTruck size={16} aria-hidden="true" />
             </div>
@@ -442,7 +444,7 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+          <div className="flex items-start gap-3 p-3.5 rounded-[16px] bg-[var(--brand-bg)] border border-[var(--brand-border)]">
             <div className="w-8 h-8 rounded-full bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] flex items-center justify-center shrink-0 mt-0.5">
               <IconShieldCheck size={16} aria-hidden="true" />
             </div>
@@ -456,7 +458,7 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+          <div className="flex items-start gap-3 p-3.5 rounded-[16px] bg-[var(--brand-bg)] border border-[var(--brand-border)]">
             <div className="w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0 mt-0.5">
               <IconClock size={16} aria-hidden="true" />
             </div>
@@ -472,7 +474,7 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]">
+          <div className="flex items-start gap-3 p-3.5 rounded-[16px] bg-[var(--brand-bg)] border border-[var(--brand-border)]">
             <div className="w-8 h-8 rounded-full bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] flex items-center justify-center shrink-0 mt-0.5">
               <IconRotateCcw size={16} aria-hidden="true" />
             </div>
@@ -492,7 +494,7 @@ function StoreDetailInner({ id }: { id: string }) {
               href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${whatsappText}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-dark)] text-white hover:bg-black text-[13px] font-bold transition-colors no-underline"
+              className="w-full flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-full bg-[#0D1230] text-white hover:bg-[var(--brand-primary)] text-[13px] font-bold transition-colors no-underline"
             >
               <IconPhone size={15} aria-hidden="true" />
               <span>محادثة الدعم بخصوص هذا المتجر عبر واتساب</span>
@@ -500,7 +502,7 @@ function StoreDetailInner({ id }: { id: string }) {
           </div>
         </div>
       </BottomSheet>
-    </>
+    </div>
   );
 }
 

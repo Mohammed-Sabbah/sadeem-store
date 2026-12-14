@@ -7,7 +7,9 @@ import {
   IconChevronLeft,
   IconMapPin,
   IconPackage,
+  IconStar,
 } from '@/components/ui/icons';
+import { SectionHeader } from '@/components/home/SectionHeader';
 import { SITE_BRAND } from '@/config/siteConfig';
 import type { CatalogStore } from '@/features/catalog/catalog.service';
 import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
@@ -30,30 +32,18 @@ export function RestaurantsStrip({
   return (
     <section
       id="restaurants"
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 py-4 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
       aria-labelledby="restaurants-head"
     >
-      <div className="flex items-center justify-between gap-3 mb-3.5">
-        <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-full bg-amber-200/80 text-amber-900 inline-flex items-center justify-center">
-            <UtensilsCrossed className="w-4 h-4" />
-          </span>
-          <h2
-            id="restaurants-head"
-            className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-[var(--brand-dark)] leading-[1.5] m-0"
-          >
-            مطاعم الوسطى
-          </h2>
-        </div>
-
-        <Link
-          href="/explore?tab=stores&type=restaurant"
-          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary-hover)] hover:underline underline-offset-4 whitespace-nowrap no-underline"
-        >
-          <span>جميع المطاعم</span>
-          <IconChevronLeft size={16} aria-hidden="true" />
-        </Link>
-      </div>
+      <SectionHeader
+        id="restaurants-head"
+        title="مطاعم الوسطى"
+        subtitle="اطلب مباشرة من مطاعمك المفضلة في المنطقة"
+        href="/explore?tab=stores&type=restaurant"
+        linkLabel="جميع المطاعم"
+        accentClass="bg-white text-amber-800 border-amber-300"
+        icon={<UtensilsCrossed className="w-4 h-4" />}
+      />
 
       {isLoading && restaurants.length === 0 ? (
         <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
@@ -72,38 +62,55 @@ export function RestaurantsStrip({
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 min-[520px]:grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+        <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
           {displayRestaurants.map((store) => (
             <Link
               key={store.id}
               href={`/store/${store.id}`}
-              className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-[#E7D8C3] hover:border-[var(--brand-primary)] rounded-[var(--radius-card)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-hover)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
+              className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] rounded-[22px] bg-white shadow-[0_4px_18px_rgba(13,18,48,0.05)] hover:shadow-[0_14px_30px_rgba(13,18,48,0.10)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
             >
-              <div className="relative aspect-video bg-amber-100/70 overflow-hidden">
+              {/* 16:10 Cosmic-Overlay Restaurant Cover */}
+              <div className="relative aspect-[16/10] bg-[#0D1230] overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
                   src={(store.image && store.image.trim()) || '/images/meals/shawarma.jpg'}
                   alt={store.name}
                   loading="lazy"
                 />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#09121F]/80 via-[#09121F]/15 to-transparent pointer-events-none"
+                />
+
+                <span className="absolute top-2.5 start-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-sm text-[#0D1230] text-[10.5px] font-extrabold shadow-xs">
+                  <IconPackage size={11} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                  <span>{store.productsCount ? `${store.productsCount} وجبة` : 'القائمة'}</span>
+                </span>
+
+                {typeof store.rating === 'number' && store.rating > 0 && (
+                  <span className="absolute top-2.5 end-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0D1230]/80 backdrop-blur-sm text-white text-[10.5px] font-extrabold tabular-nums">
+                    <IconStar size={11} className="text-amber-400" aria-hidden="true" />
+                    <bdi>{store.rating.toFixed(1)}</bdi>
+                  </span>
+                )}
               </div>
 
               <div className="p-3 min-[801px]:p-3.5 flex-1 flex flex-col gap-2 min-w-0">
-                <strong className="text-[13.5px] min-[801px]:text-[15px] font-extrabold leading-[1.4] text-[var(--brand-dark)] group-hover:text-[var(--brand-primary-hover)] transition-colors line-clamp-1">
+                <strong className="font-alexandria text-[13.5px] min-[801px]:text-[15px] font-extrabold leading-[1.4] text-[#0D1230] group-hover:text-[var(--brand-primary)] transition-colors line-clamp-1">
                   {store.name}
                 </strong>
 
                 <RestaurantStatusBadge store={store} showTypeTag={false} size="sm" />
 
-                <div className="flex items-center justify-between gap-2 pt-2 mt-auto border-t border-[var(--brand-border-subtle)] text-[11.5px] text-[var(--brand-muted)]">
-                  <span className="inline-flex items-center gap-1 truncate">
-                    <IconMapPin size={12} className="shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
+                <div className="flex items-center justify-between gap-2 pt-2.5 mt-auto border-t border-[var(--brand-border-subtle)] text-[11px] sm:text-xs">
+                  <span className="inline-flex items-center gap-1 text-[var(--brand-muted)] truncate min-w-0">
+                    <IconMapPin size={12} className="shrink-0 text-[var(--brand-secondary)]" aria-hidden="true" />
                     <span className="truncate">{store.city || SITE_BRAND.defaultRegionLabel}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold shrink-0">
-                    <IconPackage size={12} className="shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
-                    <span>{store.productsCount ? `${store.productsCount} وجبة` : 'القائمة'}</span>
+                  <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-bg)] group-hover:bg-[#0D1230] text-[#0D1230] group-hover:text-white text-[10.5px] font-extrabold transition-colors">
+                    <span>القائمة</span>
+                    <IconChevronLeft size={12} aria-hidden="true" />
                   </span>
                 </div>
               </div>

@@ -7,7 +7,6 @@ import type { CatalogProduct } from '@/features/catalog/catalog.service';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/components/ui/toast';
-import { Badge } from '@/components/ui/badge';
 import { isRestaurantOpenNow, isRestaurantStore } from '@/features/store/utils/restaurantHours';
 import {
   IconHeart,
@@ -181,104 +180,101 @@ export function ProductCard({
 
   return (
     <article
-      className="group min-w-0 bg-brand-surface border border-brand-border rounded-card overflow-hidden flex flex-col text-right transition-all duration-200 hover:border-brand-primary-border hover:shadow-card"
+      className="group min-w-0 bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] rounded-[22px] overflow-hidden flex flex-col text-right transition-all duration-200 shadow-[0_4px_18px_rgba(13,18,48,0.05)] hover:shadow-[0_14px_30px_rgba(13,18,48,0.10)] hover:-translate-y-0.5"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Thumbnail Stage (1:1 aspect ratio) */}
-      <div className="relative aspect-square shrink-0 w-full overflow-hidden bg-brand-surface-alt">
-        <Link
-          href={productHref}
-          className="block w-full h-full focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:-outline-offset-2"
-          aria-label={`تفاصيل ${product.title}`}
-        >
-          {!imgFailed ? (
-            <img
-              className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
-              src={displayImage}
-              alt={product.title}
-              width={400}
-              height={400}
-              loading="lazy"
-              decoding="async"
-              onError={() => setImgFailed(true)}
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center p-4 text-center text-xs text-brand-muted">
-              الصورة غير متوفرة
+      {/* Inset Studio Thumbnail Stage (1:1 aspect ratio) */}
+      <div className="p-2 pb-0">
+        <div className="relative aspect-square shrink-0 w-full overflow-hidden rounded-[16px] bg-[var(--brand-bg)] border border-[var(--brand-border-subtle)]">
+          <Link
+            href={productHref}
+            className="block w-full h-full p-2 focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:-outline-offset-2"
+            aria-label={`تفاصيل ${product.title}`}
+          >
+            {!imgFailed ? (
+              <img
+                className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.05]"
+                src={displayImage}
+                alt={product.title}
+                width={400}
+                height={400}
+                loading="lazy"
+                decoding="async"
+                onError={() => setImgFailed(true)}
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center p-4 text-center text-xs text-brand-muted">
+                الصورة غير متوفرة
+              </div>
+            )}
+          </Link>
+
+          {/* Out-of-stock overlay */}
+          {!product.inStock && (
+            <div className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
+              <span className="px-3 py-1 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold shadow-xs">
+                نفد المخزون
+              </span>
             </div>
           )}
-        </Link>
 
-        {/* Out-of-stock overlay */}
-        {!product.inStock && (
-          <div className="absolute inset-0 bg-brand-surface/65 flex items-center justify-center pointer-events-none">
-            <Badge variant="neutral" size="sm" className="bg-brand-surface shadow-subtle">
-              نفد المخزون
-            </Badge>
+          {/* Top-Start Badges Stack: Discount + Featured */}
+          <div className="absolute top-2 start-2 z-10 flex flex-col items-start gap-1 max-w-[calc(100%-48px)] pointer-events-none">
+            {hasDiscount && discountPercent > 0 && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--brand-trust)] text-white text-[10.5px] font-extrabold shadow-xs tabular-nums">
+                خصم {discountPercent}%
+              </span>
+            )}
+            {product.isFeatured && !hasDiscount && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#0D1230]/85 text-[#FFCF5C] backdrop-blur-sm text-[10.5px] font-extrabold shadow-xs">
+                الأكثر طلباً
+              </span>
+            )}
           </div>
-        )}
 
-        {/* Top-Start Badges Stack: Discount + Featured */}
-        <div className="absolute top-2 start-2 z-10 flex flex-col items-start gap-1 max-w-[calc(100%-56px)] pointer-events-none">
-          {hasDiscount && discountPercent > 0 && (
-            <Badge variant="discount" shape="chip" size="sm" className="font-extrabold">
-              خصم {discountPercent}%
-            </Badge>
+          {/* Option Count Chip (for products with multiple variants) */}
+          {hasOptions && product.inStock && optionCount > 0 && (
+            <span className="absolute bottom-2 start-2 z-10 max-w-[calc(100%-16px)] truncate pointer-events-none px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-sm border border-[var(--brand-border)] text-[#0D1230] text-[10px] font-extrabold shadow-xs">
+              {optionsLabel}
+            </span>
           )}
-          {product.isFeatured && !hasDiscount && (
-            <Badge variant="primary" shape="chip" size="sm">
-              الأكثر طلباً
-            </Badge>
+
+          {/* Wishlist Toggle (44x44 touch target) */}
+          {showWishlist && (
+            <button
+              type="button"
+              className="absolute top-0.5 end-0.5 z-10 w-[42px] h-[42px] grid place-items-center bg-transparent border-0 cursor-pointer group/fav"
+              aria-label={
+                isWishlistPage
+                  ? `إزالة ${product.title} من المفضلة`
+                  : `${activeWish ? 'إزالة' : 'إضافة'} ${product.title} ${activeWish ? 'من' : 'إلى'} المفضلة`
+              }
+              aria-pressed={activeWish}
+              onClick={handleToggleWish}
+            >
+              <span
+                className={`w-8 h-8 rounded-full border shadow-xs flex items-center justify-center transition-all ${
+                  activeWish
+                    ? 'bg-[var(--brand-rose-soft)] border-[var(--brand-rose)] text-[var(--brand-rose)] scale-105'
+                    : 'bg-white/95 border-[var(--brand-border)] text-[var(--brand-muted)] group-hover/fav:text-[var(--brand-rose)] group-hover/fav:border-[var(--brand-rose-border)]'
+                }`}
+              >
+                <IconHeart size={15} filled={activeWish} aria-hidden="true" />
+              </span>
+            </button>
           )}
         </div>
-
-        {/* Option Count Chip (for products with multiple variants) */}
-        {hasOptions && product.inStock && optionCount > 0 && (
-          <Badge
-            variant="primary"
-            shape="chip"
-            size="sm"
-            className="absolute bottom-2 start-2 z-10 max-w-[calc(100%-24px)] truncate pointer-events-none"
-          >
-            {optionsLabel}
-          </Badge>
-        )}
-
-        {/* Wishlist Toggle (44x44 touch target) */}
-        {showWishlist && (
-          <button
-            type="button"
-            className="absolute top-1 end-1 z-10 w-[44px] h-[44px] grid place-items-center bg-transparent border-0 cursor-pointer group/fav"
-            aria-label={
-              isWishlistPage
-                ? `إزالة ${product.title} من المفضلة`
-                : `${activeWish ? 'إزالة' : 'إضافة'} ${product.title} ${activeWish ? 'من' : 'إلى'} المفضلة`
-            }
-            aria-pressed={activeWish}
-            onClick={handleToggleWish}
-          >
-            <span
-              className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
-                activeWish
-                  ? 'bg-brand-rose-soft border-brand-rose text-brand-rose'
-                  : 'bg-brand-surface border-brand-border text-brand-muted group-hover/fav:text-brand-rose group-hover/fav:border-brand-rose-border'
-              }`}
-            >
-              <IconHeart size={16} filled={activeWish} aria-hidden="true" />
-            </span>
-          </button>
-        )}
       </div>
 
       {/* Product Body */}
-      <div className="p-2.5 min-[801px]:p-3 flex flex-col flex-1 min-w-0 gap-1">
+      <div className="p-3 min-[801px]:p-3.5 pt-2.5 flex flex-col flex-1 min-w-0 gap-1.5">
         {/* Title */}
-        <h3 className="m-0 font-almarai text-[13px] min-[801px]:text-[14px] font-bold leading-[1.6] text-brand-dark">
+        <h3 className="m-0 font-almarai text-[13px] min-[801px]:text-[14px] font-extrabold leading-[1.5] text-[#0D1230]">
           <Link
             href={productHref}
             title={product.title}
-            className="block truncate min-[801px]:whitespace-normal min-[801px]:line-clamp-2 min-[801px]:min-h-[3.2em] text-inherit hover:text-brand-primary transition-colors no-underline"
+            className="block line-clamp-2 min-h-[3em] text-inherit hover:text-[var(--brand-primary)] transition-colors no-underline"
           >
             {product.title}
           </Link>
@@ -286,7 +282,7 @@ export function ProductCard({
 
         {/* Store / Vendor Row */}
         <p
-          className="m-0 text-[11px] leading-[1.6] text-brand-muted truncate flex items-center gap-1"
+          className="m-0 text-[11px] leading-[1.5] text-[var(--brand-muted)] truncate flex items-center gap-1"
           title={
             product.isAnonymousVendor
               ? 'توريد مباشر عبر سَدِيم'
@@ -294,7 +290,7 @@ export function ProductCard({
           }
         >
           {product.isAnonymousVendor ? (
-            <span className="text-brand-trust font-bold">
+            <span className="text-[var(--brand-trust)] font-bold">
               توريد مباشر عبر سَدِيم
             </span>
           ) : (
@@ -316,7 +312,7 @@ export function ProductCard({
 
         {/* Color Swatches Preview (when product has >= 2 colors) */}
         {colorEntries.length > 1 && (
-          <div className="flex items-center gap-1.5 pt-0.5 min-h-[20px]">
+          <div className="flex items-center gap-1.5 pt-0.5 min-h-[18px]">
             {colorEntries.slice(0, 4).map(([colorName]) => {
               const hex = SWATCH_HEX_MAP[colorName] || '#9CA3AF';
               const isSelected = activeColor === colorName;
@@ -356,44 +352,44 @@ export function ProductCard({
           </div>
         )}
 
-        {/* Fixed-Height Positive Signal Row (Rating -> Low Stock -> Featured -> Category) */}
-        <div className="h-[22px] min-h-[22px] flex items-center text-[11px] leading-[1.6] whitespace-nowrap truncate">
+        {/* Fixed-Height Signal Row (Rating -> Low Stock -> Featured -> Category) */}
+        <div className="h-[20px] min-h-[20px] flex items-center text-[11px] leading-[1.4] whitespace-nowrap truncate">
           {hasRating ? (
             <span
-              className="inline-flex items-center gap-1 text-brand-muted"
+              className="inline-flex items-center gap-1 text-[var(--brand-muted)]"
               aria-label={`التقييم ${product.rating?.toFixed(1)} من 5، من ${product.reviewsCount} مراجعة`}
             >
-              <IconStar size={12} className="text-brand-primary" aria-hidden="true" />
-              <bdi className="font-bold text-brand-dark tabular-nums">
+              <IconStar size={12} className="text-amber-500 shrink-0" aria-hidden="true" />
+              <bdi className="font-extrabold text-[#0D1230] tabular-nums">
                 {product.rating?.toFixed(1)}
               </bdi>
               <span className="tabular-nums">(<bdi>{product.reviewsCount}</bdi>)</span>
             </span>
           ) : isLowStock ? (
-            <span className="text-brand-warning font-bold">
+            <span className="text-[var(--brand-warning)] font-bold">
               متبقٍ {totalStock} فقط
             </span>
           ) : product.isFeatured ? (
-            <span className="text-brand-primary-hover font-bold">
+            <span className="text-[var(--brand-primary)] font-bold">
               اختيار سَدِيم المميّز
             </span>
           ) : product.category ? (
-            <span className="text-brand-subtle truncate">{product.category}</span>
+            <span className="text-[var(--brand-subtle)] truncate">{product.category}</span>
           ) : null}
         </div>
 
-        {/* Buy Area: Price + Touch-Safe Action */}
-        <div className="mt-auto pt-1.5 flex items-center justify-between flex-wrap gap-1.5">
+        {/* Buy Area: Price + High-Contrast Pill Action */}
+        <div className="mt-auto pt-2.5 border-t border-[var(--brand-border-subtle)] flex items-center justify-between gap-2">
           <div className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5 gap-y-0">
             {priceVaries && (
-              <span className="text-[10px] text-brand-muted font-medium">من</span>
+              <span className="text-[10px] text-[var(--brand-muted)] font-medium">من</span>
             )}
-            <strong className="text-[15px] min-[360px]:text-[17px] leading-[1.4] font-extrabold text-brand-dark tabular-nums whitespace-nowrap">
+            <strong className="text-[15px] min-[360px]:text-[16px] leading-[1.3] font-black text-[#0D1230] tabular-nums whitespace-nowrap">
               <bdi>{displayPrice.toLocaleString('en-US')} ₪</bdi>
             </strong>
             {hasDiscount && compareAtPrice && (
               <del
-                className="text-[11px] leading-[1.4] text-brand-muted tabular-nums whitespace-nowrap"
+                className="text-[11px] leading-[1.3] text-[var(--brand-muted)] tabular-nums whitespace-nowrap"
                 aria-label={`السعر السابق ${compareAtPrice} شيكل`}
               >
                 <bdi>{compareAtPrice.toLocaleString('en-US')} ₪</bdi>
@@ -405,14 +401,14 @@ export function ProductCard({
             <button
               type="button"
               disabled
-              className="shrink-0 min-h-[44px] px-3 rounded-btn border border-brand-border bg-brand-bg text-brand-muted text-xs font-bold cursor-not-allowed"
+              className="shrink-0 min-h-[36px] px-3 rounded-full border border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] text-[11px] font-bold cursor-not-allowed"
             >
               نفد
             </button>
           ) : isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor) ? (
             <Link
               href={productHref}
-              className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-rose-200 bg-rose-50 text-rose-700 text-[11px] sm:text-xs font-bold no-underline"
+              className="shrink-0 inline-flex items-center justify-center min-h-[36px] px-3 rounded-full border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-bold no-underline"
             >
               مغلق
             </Link>
@@ -420,10 +416,10 @@ export function ProductCard({
             <Link
               href={productHref}
               aria-label={`عرض خيارات ${product.title}`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-brand-primary-border bg-brand-primary-soft hover:bg-brand-primary text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] sm:text-xs font-bold transition-colors no-underline"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[36px] px-3 sm:px-3.5 rounded-full bg-[#0D1230] hover:bg-[var(--brand-primary)] text-white text-[11px] sm:text-xs font-extrabold transition-colors no-underline shadow-xs"
             >
               <span>عرض</span>
-              <IconChevronLeft size={15} className="shrink-0" aria-hidden="true" />
+              <IconChevronLeft size={14} className="shrink-0" aria-hidden="true" />
             </Link>
           ) : (
             <button
@@ -431,9 +427,9 @@ export function ProductCard({
               disabled={isAdding}
               onClick={handleAddToCart}
               aria-label={`أضف للسلة: ${product.title}`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 sm:px-3 rounded-btn border border-brand-primary-border bg-brand-primary-soft hover:bg-brand-primary active:bg-brand-primary-hover text-brand-primary-hover hover:text-white hover:border-brand-primary text-[11px] sm:text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[36px] px-3 sm:px-3.5 rounded-full bg-[#0D1230] hover:bg-[var(--brand-primary)] active:bg-[var(--brand-primary-hover)] text-white text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
             >
-              <IconShoppingBag size={15} className="shrink-0" aria-hidden="true" />
+              <IconShoppingBag size={14} className="shrink-0" aria-hidden="true" />
               <span>أضف</span>
             </button>
           )}

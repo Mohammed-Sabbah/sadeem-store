@@ -47,6 +47,11 @@
   --color-brand-primary-border: var(--brand-primary-border);
   --color-brand-primary-hover-soft: var(--brand-primary-hover-soft);
 
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-secondary-soft: var(--brand-secondary-soft);
+  --color-brand-secondary-border: var(--brand-secondary-border);
+
   --color-brand-trust: var(--brand-trust);
   --color-brand-trust-deep: var(--brand-trust-deep);
   --color-brand-trust-soft: var(--brand-trust-soft);

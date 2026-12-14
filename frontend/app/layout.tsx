@@ -12,7 +12,7 @@ import { AppShell } from '@/components/layout/AppShell';
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#03749E',
+  themeColor: '#0D1230',
 };
 
 export const metadata: Metadata = {

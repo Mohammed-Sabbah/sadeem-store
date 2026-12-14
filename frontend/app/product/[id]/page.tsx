@@ -19,7 +19,6 @@ import {
   IconPlus,
   IconRotateCcw,
   IconShare2,
-  IconShieldCheck,
   IconShoppingBag,
   IconStar,
   IconStore,
@@ -123,7 +122,115 @@ function resolveColorHex(val: string): string {
   const found = Object.entries(COLOR_HEX_MAP).find(
     ([k]) => trimmed.includes(k) || k.includes(trimmed)
   );
-  return found ? found[1] : '#03749E';
+  return found ? found[1] : '#4B3BE0';
+}
+
+interface VariantDefLike {
+  key?: string;
+  name: string;
+  values: string[];
+}
+
+const CLOTHING_KEYWORDS = [
+  'ملابس',
+  'أزياء',
+  'ازياء',
+  'لباس',
+  'بلايز',
+  'بلوز',
+  'تيشيرت',
+  'قميص',
+  'بنطلون',
+  'جينز',
+  'جاكيت',
+  'معطف',
+  'هودي',
+  'كنزة',
+  'سويت',
+  'فستان',
+  'عباية',
+  'بيجاما',
+  'جلباب',
+  'clothing',
+  'apparel',
+  'fashion',
+  'shirt',
+  'hoodie',
+  'jacket',
+  'pants',
+  'dress',
+];
+
+function isClothingProduct(product: CatalogProduct | Product | null): boolean {
+  if (!product) return false;
+  if (isRestaurantStore(product.vendor)) return false;
+  const catText = `${product.category || ''} ${
+    'categoryTitle' in product ? product.categoryTitle || '' : ''
+  }`.toLowerCase();
+  const titleText = (product.title || '').toLowerCase();
+  const combined = `${catText} ${titleText}`;
+  return CLOTHING_KEYWORDS.some((kw) => combined.includes(kw));
+}
+
+function getAttrLabel(def: Pick<VariantDefLike, 'key' | 'name'>): string {
+  return (def.name || def.key || '').trim();
+}
+
+function getAttrValueFromMap(
+  attrs: Record<string, string> | undefined,
+  def: Pick<VariantDefLike, 'key' | 'name'>
+): string | undefined {
+  if (!attrs || typeof attrs !== 'object') return undefined;
+  const defKey = (def.key || '').trim();
+  const defName = (def.name || '').trim();
+  const canonKey = getAttributeKey(def).trim();
+  const canonName = getAttributeDisplayName(def).trim();
+  const targets = new Set(
+    [defKey, defName, canonKey, canonName]
+      .filter(Boolean)
+      .map((s) => s.toLowerCase())
+  );
+  const defIsColor = isColorAttribute(defKey) || isColorAttribute(defName);
+  const defIsSize = isSizeAttribute(defKey) || isSizeAttribute(defName);
+
+  for (const [k, v] of Object.entries(attrs)) {
+    const kl = k.trim().toLowerCase();
+    if (
+      targets.has(kl) ||
+      (defIsColor && isColorAttribute(kl)) ||
+      (defIsSize && isSizeAttribute(kl))
+    ) {
+      const str = String(v ?? '').trim();
+      if (str) return str;
+    }
+  }
+  return undefined;
+}
+
+function sortDefinitionsColorFirst(defs: VariantDefLike[]): VariantDefLike[] {
+  if (defs.length <= 1) return defs;
+  const colorIdx = defs.findIndex(
+    (d) => isColorAttribute(d.key || '') || isColorAttribute(d.name || '')
+  );
+  if (colorIdx <= 0) return defs;
+  return [defs[colorIdx], ...defs.slice(0, colorIdx), ...defs.slice(colorIdx + 1)];
+}
+
+function buildCanonicalAttributes(
+  defs: VariantDefLike[],
+  rawAttrs: Record<string, string> | undefined
+): Record<string, string> {
+  if (!rawAttrs) return {};
+  if (defs.length === 0) return { ...rawAttrs };
+  const result: Record<string, string> = {};
+  for (const def of defs) {
+    const val = getAttrValueFromMap(rawAttrs, def);
+    const label = getAttrLabel(def);
+    if (label && val) {
+      result[label] = val;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : { ...rawAttrs };
 }
 
 function ProductDetailInner({ id }: { id: string }) {
@@ -164,8 +271,15 @@ function ProductDetailInner({ id }: { id: string }) {
         if (item.variants && item.variants.length > 0) {
           initialVariant =
             item.variants.find((v) => (v.stock ?? 1) > 0) || item.variants[0];
+          const rawDefs =
+            'variantDefinitions' in item && Array.isArray(item.variantDefinitions)
+              ? item.variantDefinitions
+              : [];
+          const orderedDefs = sortDefinitionsColorFirst(rawDefs);
           if (initialVariant?.attributes) {
-            setSelectedAttributes(initialVariant.attributes);
+            setSelectedAttributes(
+              buildCanonicalAttributes(orderedDefs, initialVariant.attributes)
+            );
           }
         }
 
@@ -214,49 +328,148 @@ function ProductDetailInner({ id }: { id: string }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [zoomOpen]);
 
-  const isVariantMatch = (
-    variant: { attributes?: Record<string, string> },
-    selected: Record<string, string>,
-    requireAll = true
-  ) => {
-    if (!variant || !variant.attributes || typeof variant.attributes !== 'object') {
-      return false;
-    }
-    const vEntries = Object.entries(variant.attributes);
-    if (vEntries.length === 0) return false;
+  const rawVariantDefinitions = useMemo(
+    () =>
+      product && 'variantDefinitions' in product && product.variantDefinitions
+        ? product.variantDefinitions
+        : [],
+    [product]
+  );
 
-    const checkEntry = ([vk, vv]: [string, unknown]) => {
-      const trimmedVal = String(vv ?? '').trim().toLowerCase();
-      const selectedVal =
-        selected[vk] ??
-        selected[vk.toLowerCase()] ??
-        selected[getAttributeKey(vk)] ??
-        selected[getAttributeDisplayName(vk)];
+  const orderedDefinitions = useMemo(
+    () => sortDefinitionsColorFirst(rawVariantDefinitions),
+    [rawVariantDefinitions]
+  );
 
-      if (selectedVal === undefined || selectedVal === null) {
-        return false;
+  const productVariants = useMemo(
+    () =>
+      product && 'variants' in product && Array.isArray(product.variants)
+        ? product.variants
+        : [],
+    [product]
+  );
+
+  const isSimpleProduct = Boolean(
+    (product && 'isSimple' in product && product.isSimple) ||
+      orderedDefinitions.length === 0
+  );
+
+  const cascadingSteps = useMemo(() => {
+    if (orderedDefinitions.length === 0) return [];
+    let runningVariants = productVariants;
+
+    return orderedDefinitions.map((def) => {
+      const displayName = getAttrLabel(def);
+      const presentValuesMap = new Map<string, string>();
+
+      if (runningVariants.length > 0) {
+        const rawUnique: string[] = [];
+        const seenLower = new Set<string>();
+        for (const v of runningVariants) {
+          const val = getAttrValueFromMap(v.attributes, def);
+          if (val && !seenLower.has(val.toLowerCase())) {
+            seenLower.add(val.toLowerCase());
+            rawUnique.push(val);
+          }
+        }
+
+        // Preserve category/product defined ordering first, then append any additional variant values
+        for (const dv of def.values || []) {
+          const matched = rawUnique.find(
+            (rv) => rv.toLowerCase() === dv.trim().toLowerCase()
+          );
+          if (matched && !presentValuesMap.has(matched.toLowerCase())) {
+            presentValuesMap.set(matched.toLowerCase(), matched);
+          }
+        }
+        for (const rv of rawUnique) {
+          if (!presentValuesMap.has(rv.toLowerCase())) {
+            presentValuesMap.set(rv.toLowerCase(), rv);
+          }
+        }
+      } else {
+        for (const dv of def.values || []) {
+          const trimmed = dv.trim();
+          if (trimmed && !presentValuesMap.has(trimmed.toLowerCase())) {
+            presentValuesMap.set(trimmed.toLowerCase(), trimmed);
+          }
+        }
       }
-      return String(selectedVal).trim().toLowerCase() === trimmedVal;
-    };
 
-    return requireAll ? vEntries.every(checkEntry) : vEntries.some(checkEntry);
-  };
+      const values = Array.from(presentValuesMap.values());
+      const rawSelected = getAttrValueFromMap(selectedAttributes, def);
+      const activeValue =
+        (rawSelected &&
+          values.find((v) => v.toLowerCase() === rawSelected.toLowerCase())) ||
+        values[0] ||
+        '';
+
+      const optionStates = values.map((val) => {
+        const matchingForOption = runningVariants.filter((v) => {
+          const vVal = getAttrValueFromMap(v.attributes, def);
+          return vVal?.toLowerCase() === val.toLowerCase();
+        });
+        const inStock =
+          runningVariants.length === 0 ||
+          matchingForOption.some((v) => (Number(v.stock) || 0) > 0);
+        return {
+          value: val,
+          inStock,
+        };
+      });
+
+      if (activeValue && runningVariants.length > 0) {
+        runningVariants = runningVariants.filter((v) => {
+          const vVal = getAttrValueFromMap(v.attributes, def);
+          return vVal?.toLowerCase() === activeValue.toLowerCase();
+        });
+      }
+
+      return {
+        def,
+        attrKey: def.key || def.name,
+        displayName,
+        isColor: isColorAttribute(def.key || '') || isColorAttribute(displayName),
+        isSize: isSizeAttribute(def.key || '') || isSizeAttribute(displayName),
+        activeValue,
+        options: optionStates,
+      };
+    });
+  }, [orderedDefinitions, productVariants, selectedAttributes]);
 
   const selectedVariant = useMemo(() => {
-    if (!product || !('variants' in product) || !product.variants?.length) {
-      return null;
+    if (productVariants.length === 0) return null;
+    if (cascadingSteps.length === 0) {
+      return (
+        productVariants.find((v) => (Number(v.stock) || 0) > 0) ||
+        productVariants[0]
+      );
     }
 
-    const exactMatch = product.variants.find((v) =>
-      isVariantMatch(v, selectedAttributes, true)
+    const matching = productVariants.filter((v) =>
+      cascadingSteps.every((step) => {
+        if (!step.activeValue) return true;
+        const vVal = getAttrValueFromMap(v.attributes, step.def);
+        return vVal?.toLowerCase() === step.activeValue.toLowerCase();
+      })
     );
-    if (exactMatch) return exactMatch;
 
-    const partialMatch = product.variants.find((v) =>
-      isVariantMatch(v, selectedAttributes, false)
-    );
-    return partialMatch || product.variants[0];
-  }, [product, selectedAttributes]);
+    if (matching.length > 0) {
+      return matching.find((v) => (Number(v.stock) || 0) > 0) || matching[0];
+    }
+
+    // Fallback to matching at least the primary attribute if variant matrix is sparse
+    const firstStep = cascadingSteps[0];
+    if (firstStep?.activeValue) {
+      const primaryMatch = productVariants.find((v) => {
+        const vVal = getAttrValueFromMap(v.attributes, firstStep.def);
+        return vVal?.toLowerCase() === firstStep.activeValue.toLowerCase();
+      });
+      if (primaryMatch) return primaryMatch;
+    }
+
+    return productVariants[0];
+  }, [productVariants, cascadingSteps]);
 
   const currentPrice = selectedVariant?.price ?? product?.price ?? 0;
   const currentOriginalPrice =
@@ -275,20 +488,6 @@ function ProductDetailInner({ id }: { id: string }) {
     selectedVariant?.stock ??
     (product && 'stock' in product ? product.stock : product?.inStock ? 10 : 0);
   const isOutOfStock = currentStock <= 0;
-
-  const isSimpleProduct = Boolean(
-    (product && 'isSimple' in product && product.isSimple) ||
-      !(
-        product &&
-        'variantDefinitions' in product &&
-        product.variantDefinitions?.length
-      )
-  );
-
-  const variantDefinitions =
-    product && 'variantDefinitions' in product && product.variantDefinitions
-      ? product.variantDefinitions
-      : null;
 
   const gallery = useMemo(() => {
     if (!product) return ['/placeholder_product.svg'];
@@ -345,64 +544,141 @@ function ProductDetailInner({ id }: { id: string }) {
     return list.length > 0 ? list : ['/placeholder_product.svg'];
   }, [product]);
 
-  const handleSelectAttribute = (
-    attrKey: string,
-    val: string,
-    displayName?: string
-  ) => {
-    const nextAttrs = {
-      ...selectedAttributes,
-      [attrKey]: val,
-      ...(displayName ? { [displayName]: val } : {}),
-      [attrKey.toLowerCase()]: val,
-    };
-    setSelectedAttributes(nextAttrs);
+  const handleSelectAttributeAtStep = (stepIdx: number, val: string) => {
+    const nextAttrs: Record<string, string> = {};
+    let runningVariants = productVariants;
 
-    if (product && 'variants' in product && product.variants?.length) {
-      const match = product.variants.find((v) =>
-        isVariantMatch(v, nextAttrs, true)
-      );
-      const vImg = match?.image || (match?.images && match.images[0]);
-      if (vImg) {
-        setSelectedImage(vImg);
-        return;
+    for (let i = 0; i < orderedDefinitions.length; i += 1) {
+      const def = orderedDefinitions[i];
+      const label = getAttrLabel(def);
+
+      let chosenVal = '';
+      if (i < stepIdx) {
+        const existing = getAttrValueFromMap(selectedAttributes, def);
+        const candidates = runningVariants
+          .map((v) => getAttrValueFromMap(v.attributes, def))
+          .filter((x): x is string => Boolean(x));
+        chosenVal =
+          (existing &&
+            candidates.find((c) => c.toLowerCase() === existing.toLowerCase())) ||
+          candidates[0] ||
+          '';
+      } else if (i === stepIdx) {
+        chosenVal = val;
+      } else {
+        const candidates: string[] = [];
+        const seen = new Set<string>();
+        for (const v of runningVariants) {
+          const vVal = getAttrValueFromMap(v.attributes, def);
+          if (vVal && !seen.has(vVal.toLowerCase())) {
+            seen.add(vVal.toLowerCase());
+            candidates.push(vVal);
+          }
+        }
+
+        const prevVal = getAttrValueFromMap(selectedAttributes, def);
+        const prevMatchingInStock = prevVal
+          ? runningVariants.some(
+              (v) =>
+                getAttrValueFromMap(v.attributes, def)?.toLowerCase() ===
+                  prevVal.toLowerCase() && (Number(v.stock) || 0) > 0
+            )
+          : false;
+
+        if (
+          prevVal &&
+          candidates.some((c) => c.toLowerCase() === prevVal.toLowerCase()) &&
+          (prevMatchingInStock ||
+            !runningVariants.some((v) => (Number(v.stock) || 0) > 0))
+        ) {
+          chosenVal =
+            candidates.find((c) => c.toLowerCase() === prevVal.toLowerCase()) ||
+            prevVal;
+        } else {
+          const inStockCandidate = candidates.find((c) =>
+            runningVariants.some(
+              (v) =>
+                getAttrValueFromMap(v.attributes, def)?.toLowerCase() ===
+                  c.toLowerCase() && (Number(v.stock) || 0) > 0
+            )
+          );
+          chosenVal = inStockCandidate || candidates[0] || '';
+        }
+      }
+
+      if (label && chosenVal) {
+        nextAttrs[label] = chosenVal;
+        if (runningVariants.length > 0) {
+          runningVariants = runningVariants.filter((v) => {
+            const vVal = getAttrValueFromMap(v.attributes, def);
+            return vVal?.toLowerCase() === chosenVal.toLowerCase();
+          });
+        }
       }
     }
 
-    const isColor =
-      isColorAttribute(attrKey) || (displayName && isColorAttribute(displayName));
+    setSelectedAttributes(nextAttrs);
+
+    const resolvedVariant =
+      runningVariants.find((v) => (Number(v.stock) || 0) > 0) ||
+      runningVariants[0];
+    if (resolvedVariant && (Number(resolvedVariant.stock) || 0) > 0) {
+      setQuantity((q) => Math.min(q, Number(resolvedVariant.stock)));
+    }
+
+    const vImg =
+      resolvedVariant?.image ||
+      (resolvedVariant?.images && resolvedVariant.images[0]);
+    if (vImg) {
+      setSelectedImage(vImg);
+      return;
+    }
+
+    const colorStep = orderedDefinitions.find(
+      (d) => isColorAttribute(d.key || '') || isColorAttribute(d.name || '')
+    );
+    const chosenColor = colorStep
+      ? getAttrValueFromMap(nextAttrs, colorStep)
+      : undefined;
     if (
-      isColor &&
+      chosenColor &&
       product &&
       'colorImageMap' in product &&
-      product.colorImageMap?.[val]
+      product.colorImageMap?.[chosenColor]
     ) {
-      setSelectedImage(product.colorImageMap[val]);
+      setSelectedImage(product.colorImageMap[chosenColor]);
     }
   };
 
   const handleSelectImage = (img: string) => {
     setSelectedImage(img);
+    if (productVariants.length > 0) {
+      const matchingVariants = productVariants.filter(
+        (v) =>
+          (v.image && v.image === img) || (v.images && v.images.includes(img))
+      );
+      const match =
+        matchingVariants.find((v) => (Number(v.stock) || 0) > 0) ||
+        matchingVariants[0];
+      if (match?.attributes) {
+        setSelectedAttributes(
+          buildCanonicalAttributes(orderedDefinitions, match.attributes)
+        );
+        return;
+      }
+    }
     if (product && 'colorImageMap' in product && product.colorImageMap) {
       const entry = Object.entries(product.colorImageMap).find(
         ([, mappedUrl]) => mappedUrl === img
       );
       if (entry) {
         const [colorName] = entry;
-        const colorKey =
-          Object.keys(selectedAttributes).find((k) => isColorAttribute(k)) ||
-          'اللون';
-        setSelectedAttributes((prev) => ({ ...prev, [colorKey]: colorName }));
-        return;
-      }
-    }
-    if (product && 'variants' in product && product.variants?.length) {
-      const match = product.variants.find(
-        (v) =>
-          (v.image && v.image === img) || (v.images && v.images.includes(img))
-      );
-      if (match?.attributes) {
-        setSelectedAttributes((prev) => ({ ...prev, ...match.attributes }));
+        const colorStepIdx = orderedDefinitions.findIndex(
+          (d) => isColorAttribute(d.key || '') || isColorAttribute(d.name || '')
+        );
+        if (colorStepIdx >= 0) {
+          handleSelectAttributeAtStep(colorStepIdx, colorName);
+        }
       }
     }
   };
@@ -430,16 +706,21 @@ function ProductDetailInner({ id }: { id: string }) {
     setIsAdding(true);
     try {
       const colorVal = Object.entries(selectedAttributes).find(
-        ([k]) => k.includes('لون') || k === 'اللون'
+        ([k]) => isColorAttribute(k)
       )?.[1];
       const sizeVal = Object.entries(selectedAttributes).find(
-        ([k]) => k.includes('مقاس') || k === 'المقاس'
+        ([k]) => isSizeAttribute(k)
       )?.[1];
       const activeImage =
         selectedVariant?.image ||
         (selectedVariant?.images && selectedVariant.images[0]) ||
         selectedImage ||
         product.image;
+
+      const canonicalVariantAttrs = buildCanonicalAttributes(
+        orderedDefinitions,
+        selectedVariant?.attributes || selectedAttributes
+      );
 
       const result = await addToCart(
         {
@@ -448,7 +729,7 @@ function ProductDetailInner({ id }: { id: string }) {
           price: currentPrice,
           originalPrice: currentOriginalPrice,
           variantId: selectedVariant?._id,
-          variantAttributes: selectedAttributes,
+          variantAttributes: canonicalVariantAttrs,
         },
         quantity,
         colorVal,
@@ -460,7 +741,7 @@ function ProductDetailInner({ id }: { id: string }) {
         return;
       }
 
-      const attrSummary = [colorVal, sizeVal].filter(Boolean).join(' · ');
+      const attrSummary = Object.values(canonicalVariantAttrs).filter(Boolean).join(' · ');
       setAddedBanner(
         `✓ أضيفت ${quantity} قطعة${attrSummary ? ` (${attrSummary})` : ''} إلى السلة.`
       );
@@ -559,7 +840,8 @@ function ProductDetailInner({ id }: { id: string }) {
   const isLongDescription = descriptionText.length > 150;
 
   return (
-    <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-2.5 pb-24 min-[801px]:pb-12 overflow-x-clip min-[801px]:overflow-visible">
+    <div className="min-h-[80vh] bg-[var(--brand-bg)]">
+    <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-3 pb-24 min-[801px]:pb-12 overflow-x-clip min-[801px]:overflow-visible">
       <Breadcrumbs
         items={[
           { label: 'الرئيسية', href: '/' },
@@ -575,12 +857,14 @@ function ProductDetailInner({ id }: { id: string }) {
         className="mb-3"
       />
 
-      {/* Main Product Detail Layout (Classic airy split + start-side gallery) */}
-      <article className="bg-[var(--brand-surface)] min-[801px]:bg-transparent border border-[var(--brand-border)] min-[801px]:border-0 rounded-[16px] p-3.5 min-[801px]:p-0 grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1.22fr)_minmax(320px,1fr)] min-[801px]:grid-rows-[auto_1fr] gap-y-3 min-[801px]:gap-y-0 min-[801px]:gap-x-7 items-start">
-        {/* 1. IDENTITY & PRICE (Mobile top, Desktop top-end connected card top) */}
-        <div className="order-2 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-1 min-[801px]:px-6 min-[801px]:pt-5 min-[801px]:pb-4 min-[801px]:bg-[var(--brand-surface)] min-[801px]:border min-[801px]:border-b-0 min-[801px]:border-[var(--brand-border)] min-[801px]:rounded-t-[14px]">
-          <div className="flex items-start justify-between gap-2 mb-1.5">
-            <h1 className="font-alexandria text-[19px] min-[801px]:text-[23px] font-bold leading-[1.4] text-[var(--brand-dark)] m-0">
+      {/* Redesigned Modern Product Detail Layout */}
+      <article className="bg-[var(--brand-surface)] min-[801px]:bg-transparent border border-[var(--brand-border)] min-[801px]:border-0 rounded-[22px] p-3.5 min-[801px]:p-0 grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1.18fr)_minmax(330px,1fr)] min-[801px]:grid-rows-[auto_1fr] gap-y-3 min-[801px]:gap-y-0 min-[801px]:gap-x-7 items-start shadow-[var(--shadow-subtle)] min-[801px]:shadow-none">
+        {/* 1. IDENTITY & PRICE */}
+        <div className="order-2 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-1 min-[801px]:overflow-hidden min-[801px]:bg-[var(--brand-surface)] min-[801px]:border min-[801px]:border-b-0 min-[801px]:border-[var(--brand-border)] min-[801px]:rounded-t-[22px]">
+          <div aria-hidden="true" className="hidden min-[801px]:block h-[3px] w-full [background:var(--sd-wave-gradient)]" />
+          <div className="min-[801px]:px-6 min-[801px]:pt-5 min-[801px]:pb-4">
+          <div className="flex items-start justify-between gap-2 mb-2">
+            <h1 className="font-alexandria text-[19px] min-[801px]:text-[24px] font-bold leading-[1.4] text-[var(--brand-dark)] m-0">
               {product.title}
             </h1>
             <button
@@ -588,29 +872,29 @@ function ProductDetailInner({ id }: { id: string }) {
               onClick={shareProduct}
               aria-label="مشاركة رابط المنتج"
               title="مشاركة"
-              className="inline-flex items-center justify-center w-[40px] h-[40px] rounded-[8px] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] hover:border-[var(--brand-primary)] shrink-0 cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center w-[40px] h-[40px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] hover:text-[var(--brand-primary)] hover:border-[var(--brand-primary-border)] shrink-0 cursor-pointer transition-colors"
             >
               <IconShare2 size={16} aria-hidden="true" />
             </button>
           </div>
 
           {/* Merchant + Positive Social Signals Row */}
-          <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--brand-muted)] mb-2.5">
-            <div className="flex items-center flex-wrap gap-x-2">
+          <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1.5 text-xs text-[var(--brand-muted)] mb-3">
+            <div className="flex items-center flex-wrap gap-2">
               {isAnonymousVendor ? (
-                <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-trust-deep)]">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--brand-trust-soft)] text-[var(--brand-trust-deep)] font-bold">
                   <span>توريد مباشر عبر {SITE_BRAND.name}</span>
                 </span>
               ) : (
                 <>
                   <Link
                     href={`/store/${product.vendor?.id || ''}`}
-                    className="inline-flex items-center gap-1.5 min-h-[32px] font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-extrabold hover:bg-[var(--brand-primary-hover-soft)] transition-colors no-underline"
                   >
                     <IconStore size={13} aria-hidden="true" />
                     <span>{product.vendor?.name || 'متجر محلي'}</span>
                   </Link>
-                  <span>· {product.vendor?.city || SITE_BRAND.defaultRegionLabel}</span>
+                  <span className="font-medium">· {product.vendor?.city || SITE_BRAND.defaultRegionLabel}</span>
                   <RestaurantStatusBadge store={product.vendor} size="sm" />
                 </>
               )}
@@ -618,7 +902,7 @@ function ProductDetailInner({ id }: { id: string }) {
 
             <div className="flex items-center gap-2.5">
               {soldCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-primary-hover)]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-primary)]">
                   <IconShoppingBag size={12} aria-hidden="true" />
                   <span>طُلب {soldCount} مرة</span>
                 </span>
@@ -635,7 +919,7 @@ function ProductDetailInner({ id }: { id: string }) {
                 >
                   <IconStar
                     size={13}
-                    className="text-[var(--brand-primary)]"
+                    className="text-[#F59E0B]"
                     aria-hidden="true"
                   />
                   <bdi className="font-extrabold text-[var(--brand-dark)]">
@@ -647,9 +931,9 @@ function ProductDetailInner({ id }: { id: string }) {
             </div>
           </div>
 
-          {/* Crisp Price Row (No boxy card inside a card) */}
-          <div className="pt-2.5 border-t border-[var(--brand-border)] flex items-baseline flex-wrap gap-2">
-            <strong className="text-[26px] min-[801px]:text-[30px] leading-[1.2] font-extrabold text-[var(--brand-dark)] tabular-nums">
+          {/* Crisp Price Row */}
+          <div className="pt-3 border-t border-[var(--brand-border-subtle)] flex items-baseline flex-wrap gap-2.5">
+            <strong className="font-alexandria text-[26px] min-[801px]:text-[32px] leading-[1.2] font-black text-[var(--brand-dark)] tabular-nums">
               <bdi>{currentPrice.toLocaleString('en-US')} ₪</bdi>
             </strong>
             {currentOriginalPrice && currentOriginalPrice > currentPrice && (
@@ -658,9 +942,9 @@ function ProductDetailInner({ id }: { id: string }) {
               </del>
             )}
             {currentDiscount && currentDiscount > 0 && (
-              <Badge variant="discount" size="sm">
+              <Badge variant="trust" size="sm" className="font-extrabold">
                 {currentDiscountPercent > 0
-                  ? `خصم ${currentDiscountPercent}%`
+                  ? `وفر ${currentDiscountPercent}%`
                   : `وفر ${currentDiscount} ₪`}
               </Badge>
             )}
@@ -672,7 +956,7 @@ function ProductDetailInner({ id }: { id: string }) {
           </div>
 
           {/* Expandable Product Description near Price */}
-          <div className="mt-2">
+          <div className="mt-2.5">
             <p
               className={`text-[13px] min-[801px]:text-sm leading-[1.65] text-[var(--brand-muted)] m-0 whitespace-pre-line ${
                 !descExpanded && isLongDescription ? 'line-clamp-3' : ''
@@ -684,15 +968,16 @@ function ProductDetailInner({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setDescExpanded((prev) => !prev)}
-                className="min-h-[36px] bg-transparent border-0 p-0 mt-1 text-xs font-bold text-[var(--brand-primary-hover)] underline underline-offset-4 cursor-pointer"
+                className="min-h-[36px] bg-transparent border-0 p-0 mt-1 text-xs font-bold text-[var(--brand-primary)] underline underline-offset-4 cursor-pointer"
               >
                 {descExpanded ? 'عرض أقل' : 'اقرأ الوصف كاملاً'}
               </button>
             )}
           </div>
+          </div>
         </div>
 
-        {/* 2. MEDIA GALLERY (Mobile top hero + bottom horizontal strip; Desktop sticky start rail) */}
+        {/* 2. MEDIA GALLERY */}
         <div className="order-1 min-[801px]:order-none min-w-0 min-[801px]:col-start-1 min-[801px]:row-start-1 min-[801px]:row-span-2 flex flex-col-reverse min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)] gap-2.5 min-[801px]:gap-3 items-stretch min-[801px]:items-start min-[801px]:sticky min-[801px]:top-24">
           {gallery.length > 1 && (
             <div className="flex flex-row min-[801px]:flex-col gap-2 max-w-full overflow-x-auto min-[801px]:overflow-x-visible min-[801px]:overflow-y-auto min-[801px]:max-h-[480px] p-0.5 no-scrollbar">
@@ -705,10 +990,10 @@ function ProductDetailInner({ id }: { id: string }) {
                     aria-pressed={active}
                     aria-label={`عرض الصورة ${idx + 1}`}
                     onClick={() => handleSelectImage(img)}
-                    className={`w-[52px] h-[52px] min-[801px]:w-[58px] min-[801px]:h-[58px] shrink-0 rounded-[8px] p-0.5 bg-white border overflow-hidden cursor-pointer transition-colors ${
+                    className={`w-[54px] h-[54px] min-[801px]:w-[60px] min-[801px]:h-[60px] shrink-0 rounded-[14px] p-1 bg-white border overflow-hidden cursor-pointer transition-all ${
                       active
-                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] ring-1 ring-[var(--brand-primary)]'
-                        : 'border-[var(--brand-border)] hover:border-[var(--brand-primary)]/50'
+                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] ring-2 ring-[var(--brand-primary)]/30'
+                        : 'border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -720,15 +1005,15 @@ function ProductDetailInner({ id }: { id: string }) {
           )}
 
           <div
-            className={`relative w-full rounded-[12px] min-[801px]:rounded-[14px] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] overflow-hidden h-[320px] sm:h-[380px] min-[801px]:h-[480px] ${
+            className={`relative w-full rounded-[20px] min-[801px]:rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[var(--shadow-subtle)] overflow-hidden h-[320px] sm:h-[380px] min-[801px]:h-[480px] ${
               gallery.length <= 1 ? 'min-[801px]:col-span-2' : ''
             }`}
           >
             {currentDiscountPercent > 0 && (
-              <div className="absolute top-2.5 start-2.5 z-10 pointer-events-none">
-                <Badge variant="discount" size="sm">
+              <div className="absolute top-3 start-3 z-10 pointer-events-none">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0D1230] text-[#FFCF5C] text-xs font-extrabold shadow-sm">
                   خصم {currentDiscountPercent}%
-                </Badge>
+                </span>
               </div>
             )}
 
@@ -736,7 +1021,7 @@ function ProductDetailInner({ id }: { id: string }) {
               type="button"
               onClick={() => setZoomOpen(true)}
               aria-label="تكبير الصورة"
-              className="absolute bottom-2.5 end-2.5 z-10 w-9 h-9 rounded-full bg-white/95 border border-[var(--brand-border)] shadow-xs text-[var(--brand-dark)] hover:text-[var(--brand-primary)] flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+              className="absolute bottom-3 end-3 z-10 w-10 h-10 rounded-full bg-[#0D1230]/80 hover:bg-[#0D1230] text-white shadow-sm flex items-center justify-center border-0 cursor-pointer transition-transform hover:scale-105"
             >
               <IconZoomIn size={16} aria-hidden="true" />
             </button>
@@ -745,7 +1030,7 @@ function ProductDetailInner({ id }: { id: string }) {
               type="button"
               onClick={() => setZoomOpen(true)}
               aria-label={`معاينة صورة ${product.title}`}
-              className="absolute inset-0 w-full h-full flex items-center justify-center bg-transparent border-0 p-3 cursor-zoom-in"
+              className="absolute inset-0 w-full h-full flex items-center justify-center bg-transparent border-0 p-4 cursor-zoom-in"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -757,108 +1042,98 @@ function ProductDetailInner({ id }: { id: string }) {
           </div>
         </div>
 
-        {/* 3. OPTIONS & PURCHASE CARD (Connected bottom card on desktop) */}
-        <div className="order-3 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-2 pt-3 min-[801px]:pt-0 min-[801px]:px-6 min-[801px]:pb-6 border-t min-[801px]:border min-[801px]:border-t-0 border-[var(--brand-border)] min-[801px]:bg-[var(--brand-surface)] min-[801px]:rounded-b-[14px]">
-          {/* Dynamic Variant Options (Classic 2-column label + swatch/chip rows) */}
-          {!isSimpleProduct && variantDefinitions && variantDefinitions.length > 0 && (
+        {/* 3. OPTIONS & PURCHASE CARD */}
+        <div className="order-3 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-2 pt-3 min-[801px]:pt-0 min-[801px]:px-6 min-[801px]:pb-6 border-t min-[801px]:border min-[801px]:border-t-0 border-[var(--brand-border)] min-[801px]:bg-[var(--brand-surface)] min-[801px]:rounded-b-[22px]">
+          {/* Dynamic Cascading Variant Options (e.g. Color -> Available Sizes/Attributes for that Color) */}
+          {!isSimpleProduct && cascadingSteps.length > 0 && (
             <div className="divide-y divide-[var(--brand-border)]">
-              {variantDefinitions.map((definition) => {
-                const values = definition.values || [];
-                const attrKey = definition.key || definition.name;
-                const displayName = definition.name || definition.key || '';
-                const isColor =
-                  isColorAttribute(attrKey) || isColorAttribute(displayName);
-                const isSize =
-                  isSizeAttribute(attrKey) || isSizeAttribute(displayName);
-
-                const currentSelected =
-                  selectedAttributes[attrKey] ||
-                  selectedAttributes[displayName] ||
-                  selectedAttributes[attrKey.toLowerCase()] ||
-                  values[0] ||
-                  '';
-
-                return (
-                  <div
-                    key={attrKey}
-                    className="flex flex-col items-start min-[801px]:grid min-[801px]:grid-cols-[6.5rem_minmax(0,1fr)] min-[801px]:items-center gap-2.5 py-3 min-[801px]:border-t min-[801px]:border-[var(--brand-border)]"
-                  >
-                    <div className="flex min-[801px]:block items-center justify-between w-full min-[801px]:w-auto gap-2">
+              {cascadingSteps.map((step, stepIdx) => (
+                <div
+                  key={step.attrKey}
+                  className="flex flex-col items-start min-[801px]:grid min-[801px]:grid-cols-[7.5rem_minmax(0,1fr)] min-[801px]:items-center gap-2.5 py-3.5 min-[801px]:border-t min-[801px]:border-[var(--brand-border)]"
+                >
+                  <div className="flex min-[801px]:block items-center justify-between w-full min-[801px]:w-auto gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <h2 className="m-0 text-[13px] min-[801px]:text-sm font-extrabold text-[var(--brand-dark)]">
-                        {displayName}
+                        {step.displayName}
                       </h2>
-                      {isSize && (
-                        <button
-                          type="button"
-                          onClick={() => setSizeDrawerOpen(true)}
-                          className="min-h-[32px] p-0 border-0 bg-transparent text-xs font-bold text-[var(--brand-primary-hover)] underline underline-offset-3 cursor-pointer"
-                        >
-                          دليل المقاسات
-                        </button>
+                      {step.activeValue && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[11px] font-bold text-[#0D1230]">
+                          {step.activeValue}
+                        </span>
                       )}
                     </div>
-
-                    <div className="flex items-stretch flex-wrap gap-1.5">
-                      {isColor
-                        ? values.map((val) => {
-                            const isActive =
-                              String(currentSelected).trim().toLowerCase() ===
-                              String(val).trim().toLowerCase();
-                            const hex = resolveColorHex(val);
-                            return (
-                              <button
-                                key={val}
-                                type="button"
-                                aria-pressed={isActive}
-                                onClick={() =>
-                                  handleSelectAttribute(attrKey, val, displayName)
-                                }
-                                className={`grid place-content-center justify-items-center gap-1 w-[56px] min-h-[54px] p-1 rounded-[8px] bg-transparent border-0 cursor-pointer ${
-                                  isActive
-                                    ? 'font-bold text-[var(--brand-dark)]'
-                                    : 'text-[var(--brand-muted)]'
-                                }`}
-                              >
-                                <span
-                                  className={`block w-[30px] h-[30px] rounded-full border-2 border-white transition-shadow ${
-                                    isActive
-                                      ? 'ring-2 ring-[var(--brand-primary)]'
-                                      : 'ring-1 ring-[var(--brand-border)]'
-                                  }`}
-                                  style={{ backgroundColor: hex }}
-                                />
-                                <small className="text-[11px] leading-tight truncate max-w-full">
-                                  {val}
-                                </small>
-                              </button>
-                            );
-                          })
-                        : values.map((val) => {
-                            const isActive =
-                              String(currentSelected).trim().toLowerCase() ===
-                              String(val).trim().toLowerCase();
-                            return (
-                              <button
-                                key={val}
-                                type="button"
-                                aria-pressed={isActive}
-                                onClick={() =>
-                                  handleSelectAttribute(attrKey, val, displayName)
-                                }
-                                className={`min-w-[48px] min-h-[44px] px-3 py-1.5 rounded-[8px] border text-[13px] font-bold cursor-pointer transition-colors ${
-                                  isActive
-                                    ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)] ring-1 ring-[var(--brand-primary)]'
-                                    : 'border-[var(--brand-border)] bg-white text-[var(--brand-dark)] hover:border-[var(--brand-primary)]/50'
-                                }`}
-                              >
-                                {val}
-                              </button>
-                            );
-                          })}
-                    </div>
+                    {step.isSize && isClothingProduct(product) && (
+                      <button
+                        type="button"
+                        onClick={() => setSizeDrawerOpen(true)}
+                        className="min-h-[28px] mt-0.5 p-0 border-0 bg-transparent text-xs font-bold text-[var(--brand-primary-hover)] underline underline-offset-3 cursor-pointer block"
+                      >
+                        دليل المقاسات
+                      </button>
+                    )}
                   </div>
-                );
-              })}
+
+                  <div className="flex items-stretch flex-wrap gap-2">
+                    {step.isColor
+                      ? step.options.map((opt) => {
+                          const isActive =
+                            step.activeValue.toLowerCase() === opt.value.toLowerCase();
+                          const hex = resolveColorHex(opt.value);
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() =>
+                                handleSelectAttributeAtStep(stepIdx, opt.value)
+                              }
+                              className={`relative grid place-content-center justify-items-center gap-1 w-[60px] min-h-[56px] p-1.5 rounded-[14px] border cursor-pointer transition-all ${
+                                isActive
+                                  ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] font-extrabold text-[#0D1230]'
+                                  : 'bg-white border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] text-[var(--brand-muted)]'
+                              } ${!opt.inStock ? 'opacity-55' : ''}`}
+                            >
+                              <span
+                                className={`block w-[28px] h-[28px] rounded-full border-2 border-white shadow-xs transition-transform ${
+                                  isActive
+                                    ? 'ring-2 ring-[var(--brand-primary)] scale-105'
+                                    : 'ring-1 ring-[var(--brand-border)]'
+                                }`}
+                                style={{ backgroundColor: hex }}
+                              />
+                              <small className="text-[10.5px] leading-tight truncate max-w-full">
+                                {opt.value}
+                              </small>
+                            </button>
+                          );
+                        })
+                      : step.options.map((opt) => {
+                          const isActive =
+                            step.activeValue.toLowerCase() === opt.value.toLowerCase();
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() =>
+                                handleSelectAttributeAtStep(stepIdx, opt.value)
+                              }
+                              className={`min-w-[54px] min-h-[40px] px-4 py-1.5 rounded-full border text-[13px] font-bold cursor-pointer transition-all ${
+                                isActive
+                                  ? 'border-[#0D1230] bg-[#0D1230] text-white shadow-xs'
+                                  : opt.inStock
+                                  ? 'border-[var(--brand-border)] bg-white text-[var(--brand-dark)] hover:border-[var(--brand-primary-border)]'
+                                  : 'border-dashed border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] opacity-60 line-through'
+                              }`}
+                            >
+                              {opt.value}
+                            </button>
+                          );
+                        })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -887,13 +1162,13 @@ function ProductDetailInner({ id }: { id: string }) {
 
             <div className="flex flex-wrap min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-2.5 min-[801px]:gap-2">
               {!isOutOfStock && !(isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor)) && (
-                <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[var(--brand-border)] rounded-[8px] bg-white text-center font-bold order-1 min-[801px]:order-none">
+                <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[var(--brand-border)] rounded-full bg-[var(--brand-bg)] text-center font-bold order-1 min-[801px]:order-none">
                   <button
                     type="button"
                     aria-label="تقليل الكمية"
                     disabled={quantity <= 1}
                     onClick={() => handleQuantity(-1)}
-                    className="min-h-[48px] border-0 rounded-[8px] bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
+                    className="min-h-[48px] border-0 rounded-full bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
                   >
                     <IconMinus size={15} aria-hidden="true" />
                   </button>
@@ -905,7 +1180,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     aria-label="زيادة الكمية"
                     disabled={currentStock > 0 && quantity >= currentStock}
                     onClick={() => handleQuantity(1)}
-                    className="min-h-[48px] border-0 rounded-[8px] bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
+                    className="min-h-[48px] border-0 rounded-full bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
                   >
                     <IconPlus size={15} aria-hidden="true" />
                   </button>
@@ -924,8 +1199,8 @@ function ProductDetailInner({ id }: { id: string }) {
                 className={
                   isOutOfStock ||
                   (isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor))
-                    ? 'min-[801px]:col-span-2 flex-1 order-1 min-[801px]:order-none min-h-[50px]'
-                    : 'order-3 min-[801px]:order-none w-full min-[801px]:w-auto min-h-[50px]'
+                    ? 'min-[801px]:col-span-2 flex-1 order-1 min-[801px]:order-none min-h-[50px] rounded-full'
+                    : 'order-3 min-[801px]:order-none w-full min-[801px]:w-auto min-h-[50px] rounded-full'
                 }
               >
                 {isOutOfStock
@@ -940,7 +1215,7 @@ function ProductDetailInner({ id }: { id: string }) {
                 aria-label={isWished ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
                 aria-pressed={isWished}
                 onClick={handleWishlistToggle}
-                className={`w-[50px] h-[50px] shrink-0 grid place-items-center rounded-[8px] border cursor-pointer transition-colors ${
+                className={`w-[50px] h-[50px] shrink-0 grid place-items-center rounded-full border cursor-pointer transition-colors ${
                   isOutOfStock ? 'order-2 min-[801px]:order-none' : 'order-2 min-[801px]:order-none ms-auto min-[801px]:ms-0'
                 } ${
                   isWished
@@ -969,12 +1244,8 @@ function ProductDetailInner({ id }: { id: string }) {
               </div>
             )}
 
-            {/* Compact Assurance & Specs Line */}
-            <div className="mt-4 pt-3 border-t border-[var(--brand-border)] flex items-center justify-between flex-wrap gap-2 text-xs text-[var(--brand-muted)]">
-              <span className="inline-flex items-center gap-1.5 text-[var(--brand-trust)] font-bold">
-                <IconShieldCheck size={15} aria-hidden="true" />
-                <span>توصيل سريع وآمن داخل {SITE_BRAND.defaultRegionLabel}</span>
-              </span>
+            {/* Compact Specs Line */}
+            <div className="mt-4 pt-3 border-t border-[var(--brand-border)] flex items-center justify-end text-xs text-[var(--brand-muted)]">
               <button
                 type="button"
                 onClick={() => setSpecsDrawerOpen(true)}
@@ -990,7 +1261,7 @@ function ProductDetailInner({ id }: { id: string }) {
       {/* REVIEWS SECTION */}
       <section
         id="reviews-section"
-        className="mt-5 p-4 min-[801px]:p-6 rounded-[14px] border border-[var(--brand-border)] bg-[var(--brand-surface)] scroll-mt-24"
+        className="mt-6 p-5 min-[801px]:p-6 rounded-[22px] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] scroll-mt-24"
       >
         <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(190px,1fr)_minmax(0,2.5fr)] gap-5">
           <div className="flex min-[801px]:flex-col items-center min-[801px]:items-start justify-between gap-3 min-[801px]:pe-6 min-[801px]:border-e min-[801px]:border-[var(--brand-border)]">
@@ -1125,12 +1396,13 @@ function ProductDetailInner({ id }: { id: string }) {
         </div>
       )}
 
-      {/* SIZE GUIDE DRAWER / MODAL */}
-      <BottomSheet
-        isOpen={sizeDrawerOpen}
-        onClose={() => setSizeDrawerOpen(false)}
-        title="دليل المقاسات ومطابقة القياس"
-      >
+      {/* SIZE GUIDE DRAWER / MODAL (Clothing products only) */}
+      {isClothingProduct(product) && (
+        <BottomSheet
+          isOpen={sizeDrawerOpen}
+          onClose={() => setSizeDrawerOpen(false)}
+          title="دليل المقاسات ومطابقة القياس"
+        >
         <p className="text-xs text-[var(--brand-muted)] mb-4">
           جدول المقاسات الاسترشادي للقطع اليومية والشتوية:
         </p>
@@ -1184,7 +1456,8 @@ function ProductDetailInner({ id }: { id: string }) {
           </strong>
           يحق لك فحص وتجربة المقاس عند الاستلام بحضور المندوب، مع إمكانية الاستبدال المجاني خلال 3 أيام.
         </div>
-      </BottomSheet>
+        </BottomSheet>
+      )}
 
       {/* SPECS & INSPECTION CHARTER DRAWER */}
       <BottomSheet
@@ -1242,6 +1515,7 @@ function ProductDetailInner({ id }: { id: string }) {
         </div>
       </BottomSheet>
     </main>
+    </div>
   );
 }
 

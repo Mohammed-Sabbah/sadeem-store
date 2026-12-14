@@ -32,9 +32,10 @@ export function DriverShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-stone-900 font-almarai antialiased flex flex-col">
+    <div className="min-h-screen bg-[var(--brand-bg)] text-[var(--brand-dark)] font-almarai antialiased flex flex-col">
       {/* Calm Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-stone-200/80">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[var(--brand-border)]">
+        <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
         <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <Link href="/driver" className="flex items-center gap-2.5 min-w-0">
             <img
@@ -44,8 +45,8 @@ export function DriverShell({
               height={28}
               className="h-7 w-auto object-contain shrink-0"
             />
-            <span className="text-stone-300">|</span>
-            <span className="text-xs font-bold text-stone-600 truncate">
+            <span className="text-[var(--brand-border-darker)]">|</span>
+            <span className="text-xs font-bold text-[var(--brand-muted)] truncate">
               {user?.name || 'المندوب'}
             </span>
           </Link>
@@ -55,20 +56,20 @@ export function DriverShell({
             <nav className="hidden sm:flex items-center gap-1">
               <Link
                 href="/driver"
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors no-underline ${
                   isTasksActive
-                    ? 'text-brand-primary bg-brand-primary-soft/60'
-                    : 'text-stone-500 hover:text-stone-900'
+                    ? 'bg-[#0D1230] text-white'
+                    : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)]'
                 }`}
               >
                 المهام
               </Link>
               <Link
                 href="/driver/balance"
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors no-underline ${
                   isBalanceActive
-                    ? 'text-brand-primary bg-brand-primary-soft/60'
-                    : 'text-stone-500 hover:text-stone-900'
+                    ? 'bg-[#0D1230] text-white'
+                    : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)]'
                 }`}
               >
                 الرصيد
@@ -77,7 +78,7 @@ export function DriverShell({
 
             <Link
               href="/driver/balance"
-              className="text-xs font-bold text-brand-trust bg-brand-trust-soft/70 px-2.5 py-1 rounded-lg"
+              className="text-xs font-extrabold text-[var(--brand-trust)] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] px-3 py-1.5 rounded-full no-underline tabular-nums"
             >
               {formatMoney(currentBalance)}
             </Link>
@@ -85,7 +86,7 @@ export function DriverShell({
             <button
               type="button"
               onClick={handleLogout}
-              className="p-2 rounded-lg text-stone-400 hover:text-brand-rose hover:bg-stone-100 transition-colors"
+              className="p-2 rounded-full text-[var(--brand-muted)] hover:text-[var(--brand-rose)] hover:bg-[var(--brand-rose-soft)] transition-colors cursor-pointer bg-transparent border-0"
               title="تسجيل الخروج"
               aria-label="تسجيل الخروج"
             >
@@ -103,28 +104,32 @@ export function DriverShell({
         {children}
       </main>
 
-      {/* Minimal Mobile Bottom Navigation */}
+      {/* Floating Cosmic Navy Mobile Bottom Navigation */}
       <nav
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200/80 px-6 py-2 flex items-center justify-around"
+        className="sm:hidden fixed bottom-[calc(8px+env(safe-area-inset-bottom,0px))] inset-x-3 z-30 bg-[#0D1230]/95 backdrop-blur-xl border border-white/10 rounded-[22px] p-1.5 grid grid-cols-2 gap-1.5 shadow-[0_14px_34px_rgba(9,18,31,0.34)]"
         aria-label="التنقل السفلي للمندوب"
       >
         <Link
           href="/driver"
-          className={`flex flex-col items-center justify-center gap-1 py-1 px-5 text-xs font-bold transition-colors ${
-            isTasksActive ? 'text-brand-primary' : 'text-stone-400'
+          className={`flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-[16px] text-xs transition-all no-underline ${
+            isTasksActive
+              ? 'bg-white text-[#0D1230] font-extrabold shadow-sm'
+              : 'text-[#9EA6C9] hover:text-white font-medium'
           }`}
         >
-          <IconTruck size={19} />
+          <IconTruck size={18} />
           <span>المهام</span>
         </Link>
 
         <Link
           href="/driver/balance"
-          className={`flex flex-col items-center justify-center gap-1 py-1 px-5 text-xs font-bold transition-colors ${
-            isBalanceActive ? 'text-brand-primary' : 'text-stone-400'
+          className={`flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-[16px] text-xs transition-all no-underline ${
+            isBalanceActive
+              ? 'bg-white text-[#0D1230] font-extrabold shadow-sm'
+              : 'text-[#9EA6C9] hover:text-white font-medium'
           }`}
         >
-          <IconWallet size={19} />
+          <IconWallet size={18} />
           <span>الرصيد</span>
         </Link>
       </nav>

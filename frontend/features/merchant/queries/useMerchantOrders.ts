@@ -42,7 +42,7 @@ export function useRefreshMerchantOrders() {
   return () => {
     if (!isCurrent()) return;
     void client.invalidateQueries({ queryKey: keys.orders() });
-    void client.invalidateQueries({ queryKey: keys.dashboard() });
+    void client.invalidateQueries({ queryKey: keys.dashboardRoot() });
     void client.invalidateQueries({ queryKey: keys.collectingQueues() });
     void client.invalidateQueries({ queryKey: keys.products() });
     void client.invalidateQueries({ queryKey: keys.productDetails() });

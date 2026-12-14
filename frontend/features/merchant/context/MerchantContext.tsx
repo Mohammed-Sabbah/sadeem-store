@@ -71,7 +71,7 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
   const refreshData = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: merchantKeys.profile() }),
-      queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() }),
+      queryClient.invalidateQueries({ queryKey: merchantKeys.dashboardRoot() }),
     ]);
   };
 

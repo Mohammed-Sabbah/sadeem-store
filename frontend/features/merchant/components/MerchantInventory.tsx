@@ -80,7 +80,7 @@ function InventoryDialog({ product, editorHref, onClose, onEdit, onSaved }: {
     const [message, setMessage] = useState('');
     const validStock = (value: string | undefined) => value !== undefined && value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
     const dirty = isVisible !== baselineVisible || product.variants.some(v => !validStock(stocks[v._id]) ? Boolean(editedStocks[v._id]) || Number.isSafeInteger(baselineStocks[v._id]) : Number(stocks[v._id]) !== baselineStocks[v._id]);
-    const invalidate = () => Promise.all([client.invalidateQueries({ queryKey: merchantKeys.products() }), client.invalidateQueries({ queryKey: merchantKeys.productDetail(product._id) }), client.invalidateQueries({ queryKey: merchantKeys.dashboard() })]);
+    const invalidate = () => Promise.all([client.invalidateQueries({ queryKey: merchantKeys.products() }), client.invalidateQueries({ queryKey: merchantKeys.productDetail(product._id) }), client.invalidateQueries({ queryKey: merchantKeys.dashboardRoot() })]);
     const mutation = useMutation({
         mutationFn: async () => {
             const updates = product.variants

@@ -7,6 +7,7 @@ import {
   MerchantDashboardResponseSchema,
   CollectingQueueResponseSchema,
   type MerchantDashboardOverview,
+  type MerchantDashboardPeriod,
   type CollectingQueueOrder,
 } from '../schemas/merchant.schemas';
 import type {
@@ -156,8 +157,9 @@ export const merchantService = {
     }
   },
 
-  async getDashboardOverview(): Promise<MerchantDashboardOverview> {
-    const raw = await getOrThrow<unknown>('/api/stores/me/dashboard');
+  async getDashboardOverview(period: MerchantDashboardPeriod = 'last7Days'): Promise<MerchantDashboardOverview> {
+    const params = new URLSearchParams({ period, groupBy: 'day' });
+    const raw = await getOrThrow<unknown>(`/api/stores/me/dashboard?${params.toString()}`);
     const parsed = MerchantDashboardResponseSchema.safeParse(raw);
     if (!parsed.success) {
       throw new ApiError({

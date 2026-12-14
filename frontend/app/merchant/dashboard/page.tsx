@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { ApiError } from '@/shared/lib/coreApi';
@@ -9,7 +9,8 @@ import {
   useMerchantDashboardQuery,
   useMerchantCollectingQueueQuery,
 } from '@/features/merchant/queries/useMerchantQueries';
-import MerchantHomeView from '@/features/merchant/components/MerchantHomeView';
+import type { MerchantDashboardPeriod } from '@/features/merchant/schemas/merchant.schemas';
+import MerchantHomeView, { MerchantHomePeriodHeader } from '@/features/merchant/components/MerchantHomeView';
 import DashboardLoading from './loading';
 
 export default function MerchantDashboardPage() {
@@ -17,8 +18,9 @@ export default function MerchantDashboardPage() {
   const profileQuery = useMerchantProfileQuery();
   const store = profileQuery.data;
   const isApproved = store?.approveStatus === 'approved';
+  const [period, setPeriod] = useState<MerchantDashboardPeriod>('last7Days');
 
-  const dashboardQuery = useMerchantDashboardQuery(Boolean(isApproved));
+  const dashboardQuery = useMerchantDashboardQuery(period, Boolean(isApproved));
   const queueQuery = useMerchantCollectingQueueQuery(5, Boolean(isApproved));
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function MerchantDashboardPage() {
     }
   }, [profileQuery.isError, profileQuery.error, profileQuery.isLoading, store, router]);
 
-  if (profileQuery.isLoading || (isApproved && dashboardQuery.isLoading)) {
+  if (profileQuery.isLoading) {
     return <DashboardLoading />;
   }
 
@@ -64,37 +66,43 @@ export default function MerchantDashboardPage() {
     return <DashboardLoading />;
   }
 
-  if (dashboardQuery.isError || !dashboardQuery.data) {
-    return (
-      <div className="max-w-md mx-auto py-16 text-center font-almarai space-y-4">
-        <div className="inline-flex items-center gap-2 text-sm font-bold text-[var(--rose)]">
-          <AlertCircle className="w-5 h-5" aria-hidden="true" />
-          <span>تعذر تحميل ملخص الرئيسية</span>
-        </div>
-        <p className="text-xs text-[var(--muted)] m-0">
-          {dashboardQuery.error instanceof Error
-            ? dashboardQuery.error.message
-            : 'حدث خطأ أثناء جلب مؤشرات المتجر.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => void dashboardQuery.refetch()}
-          className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-[8px] bg-[var(--primary)] hover:bg-[var(--hover)] text-[var(--palette-on-primary)] text-xs font-bold cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" aria-hidden="true" />
-          <span>إعادة المحاولة</span>
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <MerchantHomeView
-      overview={dashboardQuery.data}
-      queue={queueQuery.data ?? []}
-      isQueueLoading={queueQuery.isLoading}
-      isQueueError={queueQuery.isError}
-      onRetryQueue={() => void queueQuery.refetch()}
-    />
+    <div className="space-y-5 font-almarai text-right">
+      <MerchantHomePeriodHeader period={period} onPeriodChange={setPeriod} />
+      {dashboardQuery.data ? (
+        <MerchantHomeView
+          overview={dashboardQuery.data}
+          queue={queueQuery.data ?? []}
+          isQueueLoading={queueQuery.isLoading}
+          isQueueError={queueQuery.isError}
+          onRetryQueue={() => void queueQuery.refetch()}
+          period={period}
+        />
+      ) : dashboardQuery.isError ? (
+        <div className="max-w-md mx-auto py-16 text-center space-y-4">
+          <div role="alert" className="inline-flex items-center gap-2 text-sm font-bold text-[var(--rose)]">
+            <AlertCircle className="w-5 h-5" aria-hidden="true" />
+            <span>تعذر تحميل ملخص الرئيسية</span>
+          </div>
+          <p className="text-xs text-[var(--muted)] m-0">
+            {dashboardQuery.error instanceof Error
+              ? dashboardQuery.error.message
+              : 'حدث خطأ أثناء جلب مؤشرات المتجر.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void dashboardQuery.refetch()}
+            className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-[8px] bg-[var(--primary)] hover:bg-[var(--hover)] text-[var(--palette-on-primary)] text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      ) : (
+        <div role="status" className="grid min-h-56 place-items-center rounded-[16px] border border-[var(--border)] bg-[var(--surface)] px-4 text-center text-[13px] text-[var(--muted)]">
+          {dashboardQuery.isPaused ? 'بانتظار الاتصال لتحميل ملخص الفترة المختارة' : 'جارٍ تحميل ملخص الفترة المختارة'}
+        </div>
+      )}
+    </div>
   );
 }

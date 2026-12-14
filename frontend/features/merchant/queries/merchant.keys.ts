@@ -7,6 +7,7 @@ export const merchantKeys = {
   forOwner: (owner: MerchantOwner | null) => {
     const account = [...merchantKeys.private, owner?.accountId ?? null] as const;
     const store = [...account, 'store', owner?.storeId ?? null] as const;
+    const dashboardRoot = () => [...store, 'dashboard'] as const;
     const products = () => [...store, 'products'] as const;
     const productDetails = () => [...store, 'product'] as const;
     const productDetail = (id: string) => [...productDetails(), id] as const;
@@ -15,7 +16,8 @@ export const merchantKeys = {
       orders: () => [...store, 'orders'] as const,
       orderList: (query: string) => [...store, 'orders', 'list', query] as const,
       orderDetail: (id: string) => [...store, 'orders', 'detail', id] as const,
-      dashboard: () => [...store, 'dashboard'] as const,
+      dashboardRoot,
+      dashboard: (period: string) => [...dashboardRoot(), period] as const,
       collectingQueues: () => [...store, 'collecting-queue'] as const,
       collectingQueue: (limit = 5) => [...store, 'collecting-queue', limit] as const,
       balance: () => [...store, 'balance'] as const,

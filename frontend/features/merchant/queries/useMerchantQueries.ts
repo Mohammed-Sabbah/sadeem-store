@@ -6,9 +6,10 @@ import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
 import { useMerchantKeys } from './useMerchantKeys';
 import { merchantService } from '../services/merchant.service';
 import { saveEditedProduct } from './saveEditedProduct';
-import { merchantOrderListRefetchInterval } from './merchantOrderPolling';
+import { merchantDashboardRefetchInterval, merchantOrderListRefetchInterval } from './merchantOrderPolling';
 import type {
   MerchantDashboardOverview,
+  MerchantDashboardPeriod,
   CollectingQueueOrder,
 } from '../schemas/merchant.schemas';
 import type { VariantRowState } from '../types/product-studio.types';
@@ -44,13 +45,18 @@ export function useMerchantProfileQuery() {
 /**
  * 1b. Store Dashboard Overview Query
  */
-export function useMerchantDashboardQuery(enabled = true) {
+export function useMerchantDashboardQuery(period: MerchantDashboardPeriod = 'last7Days', enabled = true) {
   const { keys: merchantKeys, owner } = useMerchantKeys();
   return useQuery<MerchantDashboardOverview>({
-    queryKey: merchantKeys.dashboard(),
-    queryFn: () => merchantService.getDashboardOverview(),
+    queryKey: merchantKeys.dashboard(period),
+    queryFn: () => merchantService.getDashboardOverview(period),
     enabled: enabled && Boolean(owner?.storeId),
-    staleTime: 30 * 1000,
+    staleTime: 0,
+    refetchInterval: () => merchantDashboardRefetchInterval(
+      typeof document === 'undefined' ? undefined : document.visibilityState,
+    ),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     retry: shouldRetryMerchantQuery,
   });
 }
@@ -183,11 +189,11 @@ export function useDeleteProductMutation() {
     onError: (error) => {
       if (!isCurrent() || !(error instanceof DeleteOutcomeUnknownError)) return;
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
-      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboardRoot() });
     },
     onSuccess: (_data, productId) => {
       if (!isCurrent()) return;
-      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboardRoot() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
       queryClient.removeQueries({ queryKey: merchantKeys.productDetail(productId) });
     },
@@ -423,7 +429,7 @@ export function useSaveProductStudioMutation() {
     onSettled: (_result, _error, payload) => {
       if (!isCurrent()) return;
       // Earlier editor steps may persist even when a later step fails.
-      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboard() });
+      void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboardRoot() });
       void queryClient.invalidateQueries({ queryKey: merchantKeys.products() });
       const detailId = payload.productId || payload.createSession?.productId;
       if (detailId) void queryClient.invalidateQueries({ queryKey: merchantKeys.productDetail(detailId), refetchType: 'none' });

@@ -78,19 +78,73 @@ export const DashboardInventoryOverviewSchema = z.object({
   lowStockThreshold: z.number().nonnegative().optional(),
 });
 
+export const DashboardSalesRangeSchema = z.object({
+  period: z.string(),
+  start: z.string(),
+  endExclusive: z.string(),
+  timezone: z.string().optional(),
+});
+
+export const DashboardSalesChartPointSchema = z.object({
+  period: z.string(),
+  sales: z.number().nonnegative(),
+  orders: z.number().nonnegative(),
+});
+
+export const DashboardSalesOverviewSchema = z.object({
+  range: DashboardSalesRangeSchema,
+  totalSales: z.number().nonnegative(),
+  completedOrders: z.number().nonnegative(),
+  averageOrderValue: z.number().nonnegative(),
+  previousPeriodSales: z.number().nonnegative(),
+  growthPercentage: z.number().nullable(),
+  todaySales: z.number().nonnegative(),
+  thisWeekSales: z.number().nonnegative(),
+  thisMonthSales: z.number().nonnegative(),
+  chart: z.array(DashboardSalesChartPointSchema).default([]),
+  basis: z.string().optional(),
+});
+
+export const DashboardTopSellingProductSchema = z.object({
+  productId: z.string(),
+  title: z.string(),
+  image: z.string().nullable().optional(),
+  quantitySold: z.number().nonnegative(),
+  sales: z.number().nonnegative(),
+});
+
+export const MerchantDashboardPeriodSchema = z.enum([
+  'today',
+  'last7Days',
+  'last30Days',
+  'thisMonth',
+]);
+export type MerchantDashboardPeriod = z.infer<typeof MerchantDashboardPeriodSchema>;
+
 export const DashboardFinancialOverviewSchema = z
   .object({
     availableBalance: z.number(),
     pendingBalance: z.number(),
     pendingStoreEarnings: z.number().optional(),
     grossStoreSales: z.number().optional(),
+    salesRange: DashboardSalesRangeSchema.optional(),
+    completedEarningsBeforeRefunds: z.number().optional(),
+    completedStoreEarnings: z.number().optional(),
+    refundedStoreEarnings: z.number().optional(),
+    grossRefunds: z.number().optional(),
+    platformCommissionEarnings: z.number().optional(),
+    platformCommissionRefunds: z.number().optional(),
+    netPlatformCommission: z.number().optional(),
+    withdrawnPayouts: z.number().optional(),
   })
   .passthrough();
 
 export const MerchantDashboardOverviewSchema = z.object({
+  sales: DashboardSalesOverviewSchema.optional(),
   orders: DashboardOrdersOverviewSchema,
   products: z.object({
     inventory: DashboardInventoryOverviewSchema,
+    topSellingProducts: z.array(DashboardTopSellingProductSchema).optional().default([]),
   }),
   financial: DashboardFinancialOverviewSchema,
 });
@@ -127,4 +181,7 @@ export const CollectingQueueResponseSchema = z.object({
 
 export type ValidatedStoreProfile = z.infer<typeof StoreProfileSchema>;
 export type MerchantDashboardOverview = z.infer<typeof MerchantDashboardOverviewSchema>;
+export type DashboardSalesOverview = z.infer<typeof DashboardSalesOverviewSchema>;
+export type DashboardSalesChartPoint = z.infer<typeof DashboardSalesChartPointSchema>;
+export type DashboardTopSellingProduct = z.infer<typeof DashboardTopSellingProductSchema>;
 export type CollectingQueueOrder = z.infer<typeof CollectingQueueOrderSchema>;

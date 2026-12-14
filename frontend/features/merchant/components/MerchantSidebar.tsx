@@ -72,11 +72,11 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
                     {store.openingTime || '—'} - {store.closingTime || '—'}
                   </span>
                 </button>
-                <RestaurantHoursModal
+                {hoursModalOpen && <RestaurantHoursModal
                   store={store}
-                  isOpen={hoursModalOpen}
+                  isOpen
                   onClose={() => setHoursModalOpen(false)}
-                />
+                />}
               </div>
             ) : (
               <button

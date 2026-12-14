@@ -66,10 +66,10 @@ export default function MerchantStoreDetails() {
             </section>
           )}
           <MerchantStoreOwnerSection user={user} />
-          {store.storeType === 'restaurant' && (
+          {store.storeType === 'restaurant' && hoursOpen && (
             <RestaurantHoursModal
               store={store}
-              isOpen={hoursOpen}
+              isOpen
               onClose={() => setHoursOpen(false)}
               onSuccess={() => setSavedMessage('تم حفظ ساعات العمل.')}
             />

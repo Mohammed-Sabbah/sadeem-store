@@ -71,6 +71,11 @@ export function useMerchantCollectingQueueQuery(limit = 5, enabled = true) {
     queryFn: () => merchantService.getCollectingQueue(limit),
     enabled: enabled && Boolean(owner?.storeId),
     staleTime: 0,
+    refetchInterval: () => merchantOrderListRefetchInterval(
+      typeof document === 'undefined' ? undefined : document.visibilityState,
+    ),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     retry: shouldRetryMerchantQuery,
   });
 }

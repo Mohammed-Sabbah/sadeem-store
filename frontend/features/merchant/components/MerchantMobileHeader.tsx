@@ -61,7 +61,7 @@ export default function MerchantMobileHeader() {
       </div>
 
       <div className="flex items-center gap-2 min-[1100px]:hidden">
-        <NotificationBell pollUnread={false} align="end" />
+        <NotificationBell pollUnread align="end" />
         <Image className="h-9 w-9 object-contain" src="/images/sadeem-mark.svg" width={36} height={36} alt="سَدِيم" priority />
       </div>
       <Image className="hidden h-11 w-[132px] object-contain min-[1100px]:ms-5 min-[1100px]:me-auto min-[1100px]:block" src="/images/logo/beside-light.png" width={132} height={44} alt="سَدِيم" priority />

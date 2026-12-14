@@ -7,6 +7,8 @@ import { ClipboardList, ExternalLink, Home, LayoutGrid, LogOut, Store, Wallet } 
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
 import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import { useMerchantOrders } from '../queries/useMerchantOrders';
+import { countUnseenPendingOrders, pendingOrdersBadgeLabel } from './merchantDashboardDisplay';
 import RestaurantHoursModal from './RestaurantHoursModal';
 
 const CITY_LABELS: Record<string, string> = {
@@ -24,6 +26,15 @@ const LINKS = [
 
 interface MerchantSidebarProps { onNavigate?: () => void }
 
+function readLastSeenOrdersAt(storeId: string): string | null {
+  if (!storeId || typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(`sadeem-orders-last-seen:${storeId}`);
+  } catch {
+    return null;
+  }
+}
+
 const linkBase =
   'flex min-h-11 items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-[0.8rem] font-bold no-underline text-brand-dark';
 const activeLink = 'border-brand-primary-border bg-brand-primary-soft text-brand-primary-hover';
@@ -34,6 +45,33 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
   const { logout } = useAuth();
   const { store, handleToggleStoreStatus, isTogglingStoreStatus } = useMerchantContext();
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
+  const storeId = store?._id || '';
+  const pendingOrdersQuery = useMerchantOrders(
+    'status=pending&page=1&limit=50&sortBy=createdAt&sortOrder=desc',
+    store?.approveStatus === 'approved',
+  );
+
+  // Unread badge: clear it when the merchant opens the orders page from
+  // the sidebar, then count only pending orders created after that visit.
+  const [seenOrdersNow, setSeenOrdersNow] = useState<string | null>(null);
+  const lastSeenOrdersAt = seenOrdersNow ?? readLastSeenOrdersAt(storeId);
+  const markOrdersSeen = () => {
+    if (!storeId) return;
+    const now = new Date().toISOString();
+    setSeenOrdersNow(now);
+    try {
+      window.localStorage.setItem(`sadeem-orders-last-seen:${storeId}`, now);
+    } catch {
+      // Private mode: the in-memory marker still clears the badge for this session.
+    }
+  };
+
+  const unseenPendingOrdersCount = countUnseenPendingOrders(
+    pendingOrdersQuery.data?.orders ?? [],
+    pendingOrdersQuery.data?.pagination.totalOrders ?? 0,
+    lastSeenOrdersAt,
+  );
+  const pendingBadgeLabel = pendingOrdersBadgeLabel(unseenPendingOrdersCount);
   const city = store?.address?.city || '';
   const isStoreActive = store?.status === 'active' && !store?.isTemporarilyPaused;
   const isRestaurant = store?.storeType === 'restaurant';
@@ -116,12 +154,21 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
             <Link
               key={href}
               href={href}
-              onClick={onNavigate}
+              onClick={() => {
+                if (href === '/merchant/orders') markOrdersSeen();
+                onNavigate?.();
+              }}
+              aria-label={href === '/merchant/orders' && unseenPendingOrdersCount > 0 ? `${title}، ${unseenPendingOrdersCount} طلبات جديدة لم تُفتح بعد` : undefined}
               aria-current={active ? pathname === href ? 'page' : 'location' : undefined}
               className={`${linkBase} hover:bg-brand-bg ${active ? activeLink : ''}`}
             >
               <Icon className="h-[18px] w-[18px] flex-none" strokeWidth={1.8} aria-hidden="true" />
               <span>{title}</span>
+              {href === '/merchant/orders' && pendingBadgeLabel && (
+                <span className="ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-[var(--rose)] px-1 text-[10px] font-extrabold tabular-nums text-white" aria-hidden="true">
+                  {pendingBadgeLabel}
+                </span>
+              )}
             </Link>
           );
         })}

@@ -437,7 +437,7 @@ function StoreDetailInner({ id }: { id: string }) {
               <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
                 {isRestaurantStore(store)
                   ? 'يتم توصيل وجبات هذا المطعم مباشرةً من المطعم إلى موقعك وتُحتسب أجرة التوصيل حسب المسافة عند إتمام الطلب.'
-                  : `رسوم التوصيل هي ${SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط لطلباتك من متاجر الوسطى.`}
+                  : 'تُحتسب أجرة التوصيل حسب المسافة عند إتمام الطلب لمتاجر الوسطى.'}
               </p>
             </div>
           </div>
@@ -448,10 +448,10 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
             <div>
               <div className="text-[13px] font-bold text-[var(--brand-dark)]">
-                المعاينة والفحص عند الباب
+                دفع آمن وتوصيل موثوق
               </div>
               <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
-                يحق لك فحص ومطابقة المنتج عند الاستلام قبل الدفع نقداً أو عبر المحفظة.
+                يمكنك متابعة حالة طلبك خطوة بخطوة حتى وصوله إلى عنوانك.
               </p>
             </div>
           </div>

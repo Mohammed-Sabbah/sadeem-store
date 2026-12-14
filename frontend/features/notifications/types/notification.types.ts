@@ -1,8 +1,11 @@
 export type NotificationType =
   | 'DELIVERY_TASK_ASSIGNED'
-  | 'STORE_NEW_ORDER';
+  | 'STORE_NEW_ORDER'
+  | 'ADMIN_NEW_DEPOSIT'
+  | 'ADMIN_NEW_WITHDRAWAL'
+  | 'ADMIN_TASK_FAILED';
 
-export type NotificationReferenceModel = 'DeliveryTask' | 'Order';
+export type NotificationReferenceModel = 'DeliveryTask' | 'Order' | 'Transaction';
 
 export interface NotificationReference {
   model: NotificationReferenceModel;

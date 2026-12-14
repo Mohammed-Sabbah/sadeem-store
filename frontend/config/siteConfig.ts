@@ -7,10 +7,10 @@ import { SUPPORT_WHATSAPP } from '@/shared/config/contact';
 export const SITE_BRAND = {
   name: 'سَدِيم',
   copyrightYear: 2026,
-  tagline: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
+  tagline: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن بسهولة وأمان.',
   deliveryBadgeLabel: 'أجرة التوصيل',
   unifiedDeliveryFeeIls: 8,
-  unifiedDeliveryBadge: 'توصيل يبدأ من 8 ₪',
+  unifiedDeliveryBadge: 'توصيل سريع داخل منطقتك',
   defaultRegionLabel: 'المحافظة الوسطى',
   supportWhatsappNumber: SUPPORT_WHATSAPP,
   supportWhatsappUrl: `https://wa.me/${SUPPORT_WHATSAPP}`,
@@ -79,7 +79,7 @@ export const FOOTER_SHOPPING_LINKS: readonly FooterLinkItem[] = [
 ] as const;
 
 export const FOOTER_SERVICE_LINKS: readonly FooterLinkItem[] = [
-  { href: '/policy', label: 'سياسة المعاينة والاستلام' },
+  { href: '/policy', label: 'سياسة الاستخدام والشحن' },
   { href: '/returns', label: 'الاستبدال والاسترجاع' },
   { href: '/tracking', label: 'تتبع الطلب' },
   {

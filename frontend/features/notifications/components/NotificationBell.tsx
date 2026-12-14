@@ -179,6 +179,17 @@ export default function NotificationBell({
       router.push(`/merchant/orders?orderId=${encodeURIComponent(notification.reference.id)}`);
       return;
     }
+    if (
+      notification.type === 'ADMIN_NEW_DEPOSIT' ||
+      notification.type === 'ADMIN_NEW_WITHDRAWAL'
+    ) {
+      router.push('/admin/wallet');
+      return;
+    }
+    if (notification.type === 'ADMIN_TASK_FAILED') {
+      router.push('/admin/delivery');
+      return;
+    }
     toast.error('لا يمكن فتح هذا الإشعار');
   };
 

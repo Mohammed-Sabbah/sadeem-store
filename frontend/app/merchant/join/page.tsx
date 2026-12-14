@@ -138,7 +138,7 @@ export default function MerchantJoinPage() {
     'w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60';
 
   if (isAuthLoading || isMerchantOrAdmin) {
-    return <BrandLoader fullScreen label="\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0642\u0642 \u0645\u0646 \u0627\u0644\u062c\u0644\u0633\u0629..." />;
+    return <BrandLoader fullScreen label="جارٍ التحقق من الجلسة..." />;
   }
 
   return (

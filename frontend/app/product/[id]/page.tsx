@@ -555,7 +555,7 @@ function ProductDetailInner({ id }: { id: string }) {
       : 0;
   const descriptionText =
     product.description ||
-    `متوفر للتوصيل داخل ${SITE_BRAND.defaultRegionLabel} (${SITE_BRAND.unifiedDeliveryFeeIls} ₪) مع إمكانية المعاينة عند الاستلام.`;
+    `متوفر للتوصيل داخل ${SITE_BRAND.defaultRegionLabel}.`;
   const isLongDescription = descriptionText.length > 150;
 
   return (
@@ -973,7 +973,7 @@ function ProductDetailInner({ id }: { id: string }) {
             <div className="mt-4 pt-3 border-t border-[var(--brand-border)] flex items-center justify-between flex-wrap gap-2 text-xs text-[var(--brand-muted)]">
               <span className="inline-flex items-center gap-1.5 text-[var(--brand-trust)] font-bold">
                 <IconShieldCheck size={15} aria-hidden="true" />
-                <span>معاينة وتجربة عند الباب قبل الاستلام</span>
+                <span>توصيل سريع وآمن داخل {SITE_BRAND.defaultRegionLabel}</span>
               </span>
               <button
                 type="button"
@@ -1041,7 +1041,7 @@ function ProductDetailInner({ id }: { id: string }) {
             <p className="text-xs sm:text-sm text-[var(--brand-muted)] leading-relaxed m-0">
               {hasRating
                 ? `يستند التقييم الظاهر إلى ${product.reviewsCount} مراجعة من مشترين سابقين عبر ${SITE_BRAND.name}.`
-                : 'كن أول من يشارك تجربته بعد استلام ومعاينة هذا المنتج.'}
+                : 'كن أول من يشارك تجربته بعد استلام هذا المنتج.'}
             </p>
           </div>
         </div>
@@ -1230,14 +1230,13 @@ function ProductDetailInner({ id }: { id: string }) {
               className="text-[var(--brand-primary)]"
               aria-hidden="true"
             />
-            <span>المعاينة والاستبدال</span>
+            <span>الاستبدال والتوصيل</span>
           </h4>
-          <p className="m-0">1. فحص الخامة وتجربة القياس والتشغيل مكفول عند الاستلام.</p>
-          <p className="m-0">2. استبدال مجاني للمقاس خلال 3 أيام عبر مندوب {SITE_BRAND.name}.</p>
+          <p className="m-0">1. استبدال مجاني للمقاس خلال 3 أيام عبر مندوب {SITE_BRAND.name}.</p>
           <p className="m-0 flex items-center gap-1">
             <IconTruck size={13} aria-hidden="true" />
             <span>
-              3. أجرة التوصيل {SITE_BRAND.unifiedDeliveryFeeIls} ₪ داخل {SITE_BRAND.defaultRegionLabel}.
+              2. تُحسب أجرة التوصيل حسب المسافة داخل {SITE_BRAND.defaultRegionLabel}.
             </span>
           </p>
         </div>

@@ -159,6 +159,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         if (!active()) return { success: false, message: 'تغيّر الحساب، أعد المحاولة' };
         if (!response.success || !response.data) {
           if (response.statusCode === 409) {
+            const msg = (response.message || '').toLowerCase();
+            if (msg.includes('cannot mix restaurant items')) {
+              if (active()) commit({ ...snapshot, status: 'ready', error: null });
+              return { success: false, message: 'لا يمكن خلط منتجات المتاجر مع وجبات المطاعم في سلة واحدة' };
+            }
+            if (msg.includes('one restaurant at a time')) {
+              if (active()) commit({ ...snapshot, status: 'ready', error: null });
+              return { success: false, message: 'لا يمكن الطلب من أكثر من مطعم في نفس السلة' };
+            }
             const fresh = await cartService.get();
             if (active() && fresh.success && fresh.data && fresh.data.cart.ownerId === account) commit({ owner: account, items: cartItems(fresh.data.cart), revision: fresh.data.cart.revision, status: 'ready', error: 'السلة تغيّرت من جهاز آخر، راجعها وأعد التعديل' });
             else throw new Error('تعذر تحديث السلة، أعد تحميلها');

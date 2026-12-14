@@ -500,12 +500,11 @@ function OrderSuccessContent() {
               <div className="py-4 grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-1 sm:gap-4">
                 <span className="text-[var(--brand-muted)] font-medium">الاستلام والإرجاع</span>
                 <div className="text-[var(--brand-dark)] font-medium">
-                  المعاينة متاحة أمام المندوب عند الاستلام ·{' '}
                   <Link
                     href="/returns"
                     className="text-[var(--brand-primary)] hover:text-[var(--brand-primary-hover)] font-bold no-underline print:hidden"
                   >
-                    سياسة الاسترجاع
+                    سياسة الاسترجاع والاستبدال
                   </Link>
                 </div>
               </div>

@@ -79,15 +79,6 @@ export default function ReturnsPage() {
 
             <section className="space-y-2.5">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                المعاينة عند الباب
-              </h2>
-              <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                يمكنك فحص المنتج وتجربة المقاس أمام المندوب قبل إتمام الاستلام. إذا لم يطابق المنتج المواصفات أو لم يناسبك المقاس، أعده مع المندوب مباشرة دون أي التزام.
-              </p>
-            </section>
-
-            <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
-              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
                 الاستبدال خلال 3 أيام
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">

@@ -84,13 +84,17 @@ export function useLogin() {
         return;
       }
 
-      // توجيه التاجر المعلق مباشرة لصفحة الانتظار إذا كان المتجر بانتظار موافقة الإدارة
-      if (
-        res.statusCode === 403 &&
-        (msg.toLowerCase().includes('pending') || msg.includes('بانتظار') || msg.includes('موافقة'))
-      ) {
-        router.push('/merchant/pending-approval');
-        return;
+      // توجيه التاجر المعلق أو المرفوض مباشرة لصفحة حالة طلبه
+      if (res.statusCode === 403) {
+        const lowerMsg = msg.toLowerCase();
+        if (lowerMsg.includes('not approved') || lowerMsg.includes('rejected')) {
+          router.push('/merchant/pending-approval?status=rejected');
+          return;
+        }
+        if (lowerMsg.includes('pending') || msg.includes('بانتظار') || msg.includes('موافقة')) {
+          router.push('/merchant/pending-approval?status=pending');
+          return;
+        }
       }
 
       setError('root', { message: mapLoginErrorMessage(msg) });

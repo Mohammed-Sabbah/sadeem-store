@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Clock, MessageCircle, RefreshCw, Store, XCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -11,8 +11,10 @@ import { resolveRegionAndCity } from '@/shared/lib/geolocation';
 import { SITE_BRAND } from '@/config/siteConfig';
 import type { StoreProfile } from '@/features/merchant/types/merchant.types';
 
-export default function MerchantPendingApprovalPage() {
+function MerchantPendingApprovalContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const statusParam = searchParams.get('status');
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { regions } = useRegionCatalog();
   const [store, setStore] = useState<StoreProfile | null>(null);
@@ -63,7 +65,7 @@ export default function MerchantPendingApprovalPage() {
     );
   }
 
-  const isRejected = store?.approveStatus === 'rejected';
+  const isRejected = store?.approveStatus === 'rejected' || (!store && statusParam === 'rejected');
   const resolvedLocation = store?.address
     ? resolveRegionAndCity(store.address.governorate, store.address.city, regions)
     : null;
@@ -207,5 +209,22 @@ export default function MerchantPendingApprovalPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+export default function MerchantPendingApprovalPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] flex flex-col items-center justify-center py-20 text-center font-almarai">
+          <div className="w-8 h-8 border-2 border-[var(--brand-primary)] border-t-transparent rounded-full animate-spin mb-3" />
+          <p className="text-xs font-bold text-[var(--brand-muted)] m-0">
+            جارٍ التحقق من حالة الطلب...
+          </p>
+        </div>
+      }
+    >
+      <MerchantPendingApprovalContent />
+    </Suspense>
   );
 }

@@ -31,8 +31,10 @@ interface UnifiedStoreGroup {
   storeId: string;
   storeName: string;
   storeLogo?: string | null;
+  storeType?: 'general' | 'restaurant';
   items: Array<{
     id: string;
+    productId: string;
     variantId: string;
     title: string;
     image: string;
@@ -40,6 +42,7 @@ interface UnifiedStoreGroup {
     quantity: number;
     status: 'active' | 'inActive';
     variantDetails?: string;
+    cancellationReason?: string | null;
   }>;
 }
 
@@ -59,6 +62,7 @@ interface UnifiedParcel {
   stores: UnifiedStoreGroup[];
   allThumbnails: string[];
   totalItemsCount: number;
+  cancelledItemsCount: number;
   subOrders: BackendOrder[];
 }
 
@@ -109,7 +113,7 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
       backendStage: 'delivered',
       stageIndex: 3,
       canCancel: false,
-      statusText: 'تم التسليم والمعاينة بنجاح',
+      statusText: 'تم التسليم بنجاح',
     };
   }
   if (subOrders.some((o) => o.status === 'in_delivery')) {
@@ -235,12 +239,16 @@ export default function OrdersPage() {
       const storeId = typeof order.storeId === 'object' ? order.storeId._id : String(order.storeId);
       const storeName = typeof order.storeId === 'object' ? order.storeId.name : 'متجر مشارك';
       const storeLogo = typeof order.storeId === 'object' ? order.storeId.logo : null;
+      const storeType =
+        order.storeType ||
+        (typeof order.storeId === 'object' ? order.storeId.storeType : undefined);
 
       if (!parcelEntry.storesMap.has(storeId)) {
         parcelEntry.storesMap.set(storeId, {
           storeId,
           storeName,
           storeLogo,
+          storeType,
           items: [],
         });
       }
@@ -249,6 +257,7 @@ export default function OrdersPage() {
       for (const item of order.items) {
         storeGroup.items.push({
           id: `${order._id}-${String(item.variantId || item.productId)}`,
+          productId: String(item.productId),
           variantId: String(item.variantId),
           title: item.productTitle,
           image: item.image || '/placeholder_product.svg',
@@ -256,6 +265,7 @@ export default function OrdersPage() {
           quantity: item.quantity,
           status: item.status,
           variantDetails: item.variantDetails,
+          cancellationReason: item.cancellationReason ?? null,
         });
       }
     }
@@ -265,16 +275,25 @@ export default function OrdersPage() {
       const stageMeta = resolveParcelStage(entry.subOrders);
       const stores = Array.from(entry.storesMap.values());
       const allThumbnails: string[] = [];
-      let totalItemsCount = 0;
+      let activeItemsCount = 0;
+      let cancelledItemsCount = 0;
 
       for (const store of stores) {
         for (const item of store.items) {
-          totalItemsCount += item.quantity;
+          if (item.status === 'inActive') {
+            cancelledItemsCount += item.quantity;
+          } else {
+            activeItemsCount += item.quantity;
+          }
           if (item.image && !allThumbnails.includes(item.image)) {
             allThumbnails.push(item.image);
           }
         }
       }
+      const totalItemsCount =
+        stageMeta.filterBucket === 'cancelled'
+          ? activeItemsCount + cancelledItemsCount
+          : activeItemsCount;
 
       const { subtotal: resolvedSubtotal, deliveryFee, total } = resolveParcelTotals(
         entry.subOrders,
@@ -304,6 +323,7 @@ export default function OrdersPage() {
         stores,
         allThumbnails,
         totalItemsCount,
+        cancelledItemsCount,
         subOrders: entry.subOrders,
       });
     }
@@ -341,6 +361,9 @@ export default function OrdersPage() {
       for (const it of store.items) {
         flatItems.push({
           id: it.id,
+          productId: it.productId,
+          storeId: store.storeId,
+          storeType: store.storeType,
           title: it.title,
           storeName: store.storeName,
           price: it.price,
@@ -349,6 +372,7 @@ export default function OrdersPage() {
           variant: it.variantDetails,
           variantId: it.variantId,
           status: it.status,
+          cancellationReason: it.cancellationReason ?? null,
         });
       }
     }
@@ -416,8 +440,8 @@ export default function OrdersPage() {
         },
         {
           status: 'delivered',
-          title: 'المعاينة والاستلام عند الباب',
-          description: 'فحص واستلام الطلبات من المندوب',
+          title: 'تم التسليم',
+          description: 'استلام الطلب من المندوب',
           isCompleted: isDelivered,
           isCurrent: isDelivered,
         },
@@ -742,6 +766,22 @@ export default function OrdersPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Partial Item Cancellation Notice */}
+                    {!isCancelled && parcel.cancelledItemsCount > 0 && (
+                      <div className="px-3 py-2 rounded-xl bg-[var(--brand-rose-soft)]/70 border border-[var(--brand-rose-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[var(--brand-rose)]">
+                          تم إلغاء {parcel.cancelledItemsCount} صنف من هذا الطلب وإرجاع قيمته لمحفظتك
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openDrawerForParcel(parcel)}
+                          className="text-[11px] font-extrabold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                        >
+                          عرض التفاصيل وطلب بديل
+                        </button>
+                      </div>
+                    )}
 
                     {/* Horizontal Progress Track */}
                     {!isCancelled ? (

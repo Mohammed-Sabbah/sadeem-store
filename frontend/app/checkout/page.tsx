@@ -900,11 +900,6 @@ export default function CheckoutPage() {
           </h1>
           <p className="text-[13px] text-[var(--brand-muted)] m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
             <span>التوصيل إلى مناطق {SITE_BRAND.defaultRegionLabel}</span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 text-[var(--brand-trust-deep)] font-bold">
-              <IconShieldCheck size={14} aria-hidden="true" />
-              <span>معاينة عند الاستلام</span>
-            </span>
           </p>
         </div>
       </div>
@@ -1319,7 +1314,7 @@ export default function CheckoutPage() {
 
           <p className="m-0 text-[12px] text-[var(--brand-muted)] leading-relaxed inline-flex items-center gap-1.5">
             <IconTruck size={14} className="shrink-0 text-[var(--brand-trust)]" aria-hidden="true" />
-            <span>حق المعاينة والفحص عند الباب مكفول قبل إتمام الاستلام.</span>
+            <span>توصيل مباشر وآمن إلى عنوانك المحدد.</span>
           </p>
         </aside>
       </div>

@@ -3,18 +3,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ClipboardList, ExternalLink, Home, LayoutGrid, LogOut, Store, Wallet } from 'lucide-react';
+import { ClipboardList, Clock, ExternalLink, Home, LayoutGrid, LogOut, Store, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
-import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
 import { useMerchantOrders } from '../queries/useMerchantOrders';
 import { countUnseenPendingOrders, pendingOrdersBadgeLabel } from './merchantDashboardDisplay';
+import { formatWorkingHoursRange, isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 import RestaurantHoursModal from './RestaurantHoursModal';
-
-const CITY_LABELS: Record<string, string> = {
-  deir_albalah: 'دير البلح', nuseirat: 'النصيرات', zawayda: 'الزوايدة',
-  bureij: 'البريج', maghazi: 'المغازي',
-};
 
 const LINKS = [
   { title: 'الرئيسية', href: '/merchant/dashboard', icon: Home },
@@ -72,9 +67,10 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
     lastSeenOrdersAt,
   );
   const pendingBadgeLabel = pendingOrdersBadgeLabel(unseenPendingOrdersCount);
-  const city = store?.address?.city || '';
   const isStoreActive = store?.status === 'active' && !store?.isTemporarilyPaused;
   const isRestaurant = store?.storeType === 'restaurant';
+  const isOpen = isRestaurant ? isRestaurantOpenNow(store) : isStoreActive;
+  const openingHoursLabel = formatWorkingHoursRange(store?.openingTime, store?.closingTime);
 
   return (
     <nav
@@ -82,32 +78,28 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
       aria-label="أقسام لوحة التاجر"
     >
       {store && (
-        <div className="space-y-2.5 rounded-[10px] border border-brand-border bg-brand-bg p-[10px]">
-          <div className="flex min-w-0 items-center gap-[10px]">
-            <span className="grid h-[38px] w-[38px] flex-none place-items-center rounded-[9px] border border-brand-primary-border bg-brand-primary-soft font-extrabold text-brand-primary" aria-hidden="true">
-              {store.name.slice(0, 1)}
-            </span>
-            <span className="grid min-w-0 gap-1">
-              <strong className="truncate text-[0.8rem]">{store.name}</strong>
-              <small className="flex items-center gap-1.5 text-[0.7rem] text-brand-muted">
-                {CITY_LABELS[city] || city || 'المحافظة الوسطى'}
-                {store.approveStatus === 'approved' && <span className="font-bold text-brand-trust-deep">معتمد</span>}
-              </small>
+        <div className="min-w-0 border-b border-brand-border/60 pb-3">
+          <div className="grid min-w-0 gap-0.5 px-2.5">
+            <strong className="text-[14px] font-bold leading-5 text-brand-dark [overflow-wrap:anywhere]">{store.name}</strong>
+            <span className="text-[11px] leading-4 text-brand-muted">
+              {isRestaurant ? 'مطعم' : 'متجر'} · {isOpen ? 'مفتوح الآن' : isRestaurant ? 'مغلق الآن' : 'مغلق مؤقتًا'}
             </span>
           </div>
 
           {store.approveStatus === 'approved' && (
             isRestaurant ? (
-              <div className="space-y-2 border-t border-brand-border/60 pt-2">
-                <RestaurantStatusBadge store={store} showHours={true} size="sm" />
+              <>
                 <button
                   type="button"
                   onClick={() => setHoursModalOpen(true)}
-                  className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-btn border border-brand-warning-border bg-brand-warning-soft px-2.5 py-1.5 text-[11px] font-bold text-brand-warning transition-colors hover:opacity-90"
+                  className="mt-1.5 flex min-h-11 w-full cursor-pointer items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-start transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                 >
-                  <span>تعديل ساعات العمل</span>
-                  <span dir="ltr" className="font-mono text-[10px]">
-                    {store.openingTime || '—'} - {store.closingTime || '—'}
+                  <Clock className="h-[18px] w-[18px] flex-none text-brand-muted" strokeWidth={1.8} aria-hidden="true" />
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="text-[0.8rem] font-bold leading-4 text-brand-dark">ساعات العمل</span>
+                    <span className="text-[11px] leading-4 text-brand-muted">
+                      {openingHoursLabel ? <bdi dir="ltr" className="tabular-nums">{openingHoursLabel}</bdi> : 'ساعات العمل غير محددة'}
+                    </span>
                   </span>
                 </button>
                 {hoursModalOpen && <RestaurantHoursModal
@@ -115,30 +107,16 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
                   isOpen
                   onClose={() => setHoursModalOpen(false)}
                 />}
-              </div>
+              </>
             ) : (
               <button
                 type="button"
                 disabled={isTogglingStoreStatus}
                 onClick={() => void handleToggleStoreStatus()}
-                className={`flex min-h-11 w-full cursor-pointer items-center justify-between rounded-btn border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isStoreActive
-                    ? 'border-brand-trust-border bg-brand-trust-soft text-brand-trust'
-                    : 'border-brand-warning-border bg-brand-warning-soft text-brand-warning'
-                }`}
-                title="اضغط لتبديل حالة استقبال الطلبات"
+                className="mt-1.5 flex min-h-11 w-full cursor-pointer items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-start text-[0.8rem] font-bold text-brand-dark transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <span className="flex items-center gap-1.5">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      isStoreActive ? 'bg-brand-trust' : 'bg-brand-warning'
-                    }`}
-                  />
-                  <span>{isStoreActive ? 'المتجر مفتوح' : 'المتجر مغلق مؤقتاً'}</span>
-                </span>
-                <span className="text-[10px] opacity-80">
-                  {isStoreActive ? 'إغلاق' : 'فتح'}
-                </span>
+                <Store className="h-[18px] w-[18px] flex-none text-brand-muted" strokeWidth={1.8} aria-hidden="true" />
+                <span>{isStoreActive ? 'إغلاق المتجر مؤقتًا' : 'فتح المتجر'}</span>
               </button>
             )
           )}

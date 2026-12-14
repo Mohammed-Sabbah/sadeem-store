@@ -8,6 +8,7 @@ import {
   storeCityLabel,
   storeInitial,
   storeRegionLabel,
+  suggestedStoreAddress,
   validateAddressAgainstCatalog,
   validateStoreAddress,
   validateStoreInfo,
@@ -48,6 +49,9 @@ test('address validation and dirty checks include coordinates', () => {
   assert.equal(validateStoreAddress({ region: 'gaza', city: '', detailedAddress: 'شارع النور ١٢' }), 'اختر المدينة أو المخيم.');
   assert.match(validateStoreAddress({ region: 'gaza', city: 'rimal', detailedAddress: 'abc' }), /5 أحرف/);
   const current = { region: 'gaza', city: 'rimal', detailedAddress: 'شارع النور', coordinates: { lat: 31.5, lng: 34.4 } };
+  assert.match(validateStoreAddress({ ...current, coordinates: undefined }), /نقطة استلام/);
+  assert.match(validateStoreAddress({ ...current, coordinates: { lat: 31, lng: 34.4 } }), /نطاق غزة/);
+  assert.equal(validateStoreAddress(current), null);
   assert.equal(isStoreAddressDirty(current, { ...current }), false);
   assert.equal(isStoreAddressDirty(current, { ...current, coordinates: { lat: 31.6, lng: 34.4 } }), true);
   assert.equal(isStoreAddressDirty(current, { region: 'gaza', city: 'rimal', detailedAddress: 'شارع النور' }), true);
@@ -58,18 +62,21 @@ test('store initial falls back to meem', () => {
   assert.equal(storeInitial('  '), 'م');
 });
 
-test('catalog validation mirrors registration region/city/map checks', () => {
+test('catalog validation requires active region and member city', () => {
   const catalog = [
     { id: 'central', cities: [{ id: 'deir_albalah' }, { id: 'nuseirat' }] },
     { id: 'gaza', cities: [{ id: 'rimal' }] },
   ];
   assert.equal(validateAddressAgainstCatalog({ region: 'central', city: 'deir_albalah' }, catalog), null);
-  assert.equal(validateAddressAgainstCatalog({ region: 'central', city: 'deir_albalah' }, catalog, 'central'), null);
   assert.match(validateAddressAgainstCatalog({ region: 'rafah', city: 'rafah_city' }, catalog), /غير نشطة/);
   assert.match(validateAddressAgainstCatalog({ region: 'central', city: 'rimal' }, catalog), /لا تنتمي/);
-  assert.match(validateAddressAgainstCatalog({ region: 'central', city: 'deir_albalah' }, catalog, 'gaza'), /لا يتطابق/);
-  assert.equal(validateAddressAgainstCatalog({ region: 'gaza', city: 'rimal' }, null, 'central'), null);
-  assert.equal(validateAddressAgainstCatalog({ region: 'gaza', city: 'rimal' }, []), null);
+  assert.match(validateAddressAgainstCatalog({ region: 'gaza', city: 'rimal' }, null), /تعذر التحقق/);
+  assert.match(validateAddressAgainstCatalog({ region: 'gaza', city: 'rimal' }, []), /تعذر التحقق/);
+  const manual = { region: 'gaza', city: 'rimal' };
+  assert.deepEqual(suggestedStoreAddress(manual, { suggestedGovernorateId: 'central', suggestedCityId: 'nuseirat' }, catalog), { region: 'central', city: 'nuseirat' });
+  assert.deepEqual(suggestedStoreAddress(manual, { suggestedGovernorateId: 'rafah', suggestedCityId: 'rafah_city' }, catalog), manual);
+  assert.deepEqual(suggestedStoreAddress(manual, { suggestedGovernorateId: 'central', suggestedCityId: 'rimal' }, catalog), manual);
+  assert.equal(validateAddressAgainstCatalog(manual, catalog), null); // manual correction remains valid
 });
 
 test('logo file validation enforces demo type and 1MB limits', () => {

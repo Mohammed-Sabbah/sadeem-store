@@ -1,5 +1,6 @@
 import type { StoreAddressUpdate, StoreProfile } from '../types/merchant.types';
 import { cityLabels, regionLabels } from './merchantOrderDisplay.ts';
+import { isInsideGaza } from '../../../shared/lib/geolocation.ts';
 
 export interface NormalizedStoreAddress {
   region: string;
@@ -55,29 +56,32 @@ export interface RegionCatalogEntry {
 }
 
 /**
- * Registration-flow catalog checks (active region, city belonging, map match),
- * adapted for editing: an empty catalog (local drift) skips these checks and
- * only the basic required-field validation applies.
+ * Store updates require a verified active region and a city belonging to it.
  */
 export function validateAddressAgainstCatalog(
   selection: { region: string; city: string },
   catalog: RegionCatalogEntry[] | null,
-  matchedGovernorateId?: string | null,
 ) {
-  if (!catalog || catalog.length === 0) return null;
+  if (!catalog || catalog.length === 0) return 'تعذر التحقق من المحافظات والمدن. أعد المحاولة.';
   const region = catalog.find(item => item.id === selection.region);
   if (!region) return 'المحافظة المختارة غير نشطة حالياً.';
   if (!region.cities.some(city => city.id === selection.city)) return 'المدينة المختارة لا تنتمي إلى المحافظة المختارة.';
-  if (matchedGovernorateId && matchedGovernorateId !== selection.region) {
-    return 'الموقع المحدد على الخريطة لا يتطابق مع المحافظة المختارة.';
-  }
   return null;
 }
 
-export function validateStoreAddress(address: { region: string; city: string; detailedAddress: string }) {
+export function suggestedStoreAddress(selection: { region: string; city: string }, suggestion: { suggestedGovernorateId: string; suggestedCityId: string }, catalog: RegionCatalogEntry[]) {
+  const region = catalog.find(item => item.id === suggestion.suggestedGovernorateId);
+  return region?.cities.some(city => city.id === suggestion.suggestedCityId)
+    ? { region: region.id, city: suggestion.suggestedCityId }
+    : selection;
+}
+
+export function validateStoreAddress(address: { region: string; city: string; detailedAddress: string; coordinates?: { lat: number; lng: number } }) {
   if (!address.region) return 'اختر المحافظة.';
   if (!address.city) return 'اختر المدينة أو المخيم.';
   if (address.detailedAddress.trim().length < 5) return 'أدخل العنوان التفصيلي (5 أحرف على الأقل).';
+  const point = address.coordinates;
+  if (!point || !isInsideGaza(point.lat, point.lng)) return 'حدد نقطة استلام صالحة ضمن نطاق غزة على الخريطة.';
   return null;
 }
 

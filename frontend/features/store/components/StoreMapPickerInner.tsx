@@ -27,6 +27,7 @@ interface StoreMapPickerInnerProps {
   allowedHubIds?: string[];
   regions?: LocationRegion[];
   error?: string;
+  allowUnmatchedLocation?: boolean;
 }
 
 export default function StoreMapPickerInner({
@@ -36,6 +37,7 @@ export default function StoreMapPickerInner({
   allowedHubIds = [],
   regions,
   error,
+  allowUnmatchedLocation = false,
 }: StoreMapPickerInnerProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -75,9 +77,15 @@ export default function StoreMapPickerInner({
   const handleLocationUpdate = (lat: number, lng: number) => {
     // 1. Outside Gaza Strip bounds check
     if (!isInsideGaza(lat, lng)) {
-      setBoundsError('الموقع المحدد يقع خارج نطاق قطاع غزة المعتمد.');
-      setCurrentCoords(null);
-      onLocationSelect(null);
+      setBoundsError(allowUnmatchedLocation && currentCoords
+        ? 'الموقع المحدد خارج نطاق قطاع غزة المعتمد؛ بقيت نقطة الاستلام السابقة كما هي.'
+        : 'الموقع المحدد يقع خارج نطاق قطاع غزة المعتمد.');
+      if (allowUnmatchedLocation) {
+        if (currentCoords) markerRef.current?.setLatLng([currentCoords.lat, currentCoords.lng]);
+      } else {
+        setCurrentCoords(null);
+        onLocationSelect(null);
+      }
       return false;
     }
 
@@ -85,7 +93,7 @@ export default function StoreMapPickerInner({
 
     // 2. Dynamic Scope Check: Check against active hub governorates from DB
     const isAllowedHub = allowedHubIds.includes(matched.governorateId);
-    if (!isAllowedHub) {
+    if (!allowUnmatchedLocation && !isAllowedHub) {
       setBoundsError(
         `الموقع يقع في «${matched.governorateName || 'محافظة غير متاحة'}». التسجيل متاح حالياً للمحافظات النشطة ذات المركز المعتمد فقط.`
       );
@@ -109,6 +117,8 @@ export default function StoreMapPickerInner({
 
     return true;
   };
+  const updateLocationRef = useRef(handleLocationUpdate);
+  updateLocationRef.current = handleLocationUpdate;
 
   // Initialize or re-render map when drawer opens
   useEffect(() => {
@@ -140,18 +150,18 @@ export default function StoreMapPickerInner({
 
       marker.on('dragend', (e) => {
         const markerPos = (e.target as L.Marker).getLatLng();
-        handleLocationUpdate(markerPos.lat, markerPos.lng);
+        updateLocationRef.current(markerPos.lat, markerPos.lng);
       });
 
       map.on('click', (e: L.LeafletMouseEvent) => {
         marker.setLatLng(e.latlng);
-        handleLocationUpdate(e.latlng.lat, e.latlng.lng);
+        updateLocationRef.current(e.latlng.lat, e.latlng.lng);
       });
 
       markerRef.current = marker;
       mapInstanceRef.current = map;
 
-      if (initialLat && initialLng) {
+      if (!allowUnmatchedLocation && initialLat && initialLng) {
         handleLocationUpdate(initialLat, initialLng);
       }
     } else {
@@ -160,6 +170,15 @@ export default function StoreMapPickerInner({
       }, 150);
     }
   }, [isMapOpen]);
+
+  // The map container is unmounted on close. Recreate it for store editing.
+  useEffect(() => {
+    if (allowUnmatchedLocation && !isMapOpen && mapInstanceRef.current) {
+      mapInstanceRef.current.remove();
+      mapInstanceRef.current = null;
+      markerRef.current = null;
+    }
+  }, [allowUnmatchedLocation, isMapOpen]);
 
   // Clean up on unmount
   useEffect(() => {
@@ -181,7 +200,7 @@ export default function StoreMapPickerInner({
       const pos = await getCurrentGpsPosition(regions);
 
       // Dynamic Scope Check: Check if physically in an active hub governorate
-      if (!allowedHubIds.includes(pos.governorateId)) {
+      if (!allowUnmatchedLocation && !allowedHubIds.includes(pos.governorateId)) {
         setBoundsError(
           `موقعك الحالي يقع في «${pos.governorateName || 'محافظة غير متاحة'}». عذراً، التسجيل متاح حالياً للمحافظات النشطة ذات المركز المعتمد فقط.`
         );
@@ -239,7 +258,7 @@ export default function StoreMapPickerInner({
             type="button"
             onClick={handleGetGps}
             disabled={isLocating}
-            className="min-h-[44px] sm:min-h-[40px] px-3 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white active:scale-[0.98] transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-[var(--shadow-subtle)] border-0"
+            className="min-h-[44px] px-3 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white active:scale-[0.98] transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-[var(--shadow-subtle)] border-0"
           >
             {isLocating ? (
               <span className="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
@@ -252,7 +271,7 @@ export default function StoreMapPickerInner({
           <button
             type="button"
             onClick={() => setIsMapOpen((prev) => !prev)}
-            className={`min-h-[44px] sm:min-h-[40px] px-3 rounded-[var(--radius-btn)] border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-[44px] px-3 rounded-[var(--radius-btn)] border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               isMapOpen
                 ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
                 : 'bg-[var(--brand-surface)] border-[var(--brand-border)] text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)]'
@@ -271,7 +290,7 @@ export default function StoreMapPickerInner({
             <IconCheck size={11} />
           </span>
           <span className="font-bold text-xs text-[var(--brand-dark)]">
-            تم التحديد: {matchedCity?.cityName}
+            {allowUnmatchedLocation ? 'تم تحديد النقطة' : `تم التحديد: ${matchedCity?.cityName}`}
           </span>
           <span className="text-[11px] text-[var(--brand-muted)] tabular-nums ms-auto" dir="ltr">
             {currentCoords.lat.toFixed(4)}, {currentCoords.lng.toFixed(4)}
@@ -301,7 +320,7 @@ export default function StoreMapPickerInner({
             <button
               type="button"
               onClick={() => setIsMapOpen(false)}
-              className="min-h-[36px] px-2 rounded-[var(--radius-chip)] text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] text-xs font-bold cursor-pointer inline-flex items-center gap-1 transition-colors"
+              className="min-h-[44px] px-2 rounded-[var(--radius-chip)] text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-[var(--brand-surface-alt)] text-xs font-bold cursor-pointer inline-flex items-center gap-1 transition-colors"
             >
               <IconX size={13} />
               <span>إغلاق</span>

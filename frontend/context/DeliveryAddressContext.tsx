@@ -396,6 +396,11 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
       return;
     }
 
+    if (regions.length === 0) {
+      setAddressFormError('تعذر تحميل قائمة المحافظات والمدن. يرجى المحاولة مرة أخرى قبل حفظ العنوان.');
+      return;
+    }
+
     const cleanPhone = normalizePhoneDigits(pickerData.phone || '');
     if (!DELIVERY_PHONE_REGEX.test(cleanPhone)) {
       setAddressFormError('يرجى إدخال رقم جوال صحيح للتوصيل (8 أرقام على الأقل)');

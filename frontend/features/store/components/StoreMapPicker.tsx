@@ -14,6 +14,7 @@ export interface StoreMapPickerProps {
   allowedHubIds?: string[];
   regions?: LocationRegion[];
   error?: string;
+  allowUnmatchedLocation?: boolean;
 }
 
 const StoreMapPickerInner = dynamic(

@@ -13,6 +13,7 @@ import {
   normalizedStoreAddress,
   storeCityLabel,
   storeRegionLabel,
+  suggestedStoreAddress,
   validateAddressAgainstCatalog,
   validateStoreAddress,
 } from './merchantStoreDisplay';
@@ -34,19 +35,16 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
   const [coordinates, setCoordinates] = useState(current.coordinates);
   const [error, setError] = useState('');
 
-  const regionOptions = catalog.activeRegions.length > 0
-    ? catalog.activeRegions.map(item => ({ id: item.id, name: item.name }))
-    : current.region ? [{ id: current.region, name: storeRegionLabel(current.region) }] : [];
+  const regionOptions = catalog.activeRegions.map(item => ({ id: item.id, name: item.name }));
   const catalogCities = catalog.activeRegions.find(item => item.id === region)?.cities || [];
-  const cityOptions = catalogCities.length > 0
-    ? catalogCities.map(item => ({ id: item.id, name: item.name }))
-    : current.city && region === current.region ? [{ id: current.city, name: storeCityLabel(current.city) }] : [];
+  const cityOptions = catalogCities.map(item => ({ id: item.id, name: item.name }));
 
   const candidate = {
     region,
     city,
     detailedAddress: detailedAddress.trim(),
     ...(coordinates ? { coordinates } : {}),
+    ...(typeof store.address?.isDefault === 'boolean' ? { isDefault: store.address.isDefault } : {}),
   };
   const dirty = isStoreAddressDirty(current, candidate);
   const busy = update.isPending;
@@ -75,30 +73,20 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
     setError('');
   }
 
-  // Registration-flow adoption (join setLocation), guarded for editing: the
-  // picker auto-fires once on open with the saved point, which must not
-  // overwrite the saved region/city or clear the saved point.
+  // Only genuine picks trigger this callback in store editing mode.
   function handleLocationSelect(payload: { lat: number; lng: number; suggestedCityId: string; suggestedGovernorateId: string } | null) {
-    const initial = current.coordinates;
-    if (!payload) {
-      const untouched = coordinates?.lat === initial?.lat && coordinates?.lng === initial?.lng;
-      if (!untouched) setCoordinates(undefined);
-      return;
-    }
-    const isInitialPoint = initial && payload.lat === Number(initial.lat.toFixed(6)) && payload.lng === Number(initial.lng.toFixed(6));
-    if (isInitialPoint) return;
+    if (!payload) return;
     setCoordinates({ lat: payload.lat, lng: payload.lng });
-    if (payload.suggestedGovernorateId) setRegion(payload.suggestedGovernorateId);
-    if (payload.suggestedCityId) setCity(payload.suggestedCityId);
+    const next = suggestedStoreAddress({ region, city }, payload, catalog.isError || catalog.isLoading ? [] : catalog.activeRegions);
+    setRegion(next.region);
+    setCity(next.city);
+    setError('');
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const matchedGovernorateId = coordinates && coordinatesChanged && catalog.regions.length > 0
-      ? matchNearestGazaCity(coordinates.lat, coordinates.lng, catalog.regions).governorateId
-      : null;
     const validationError = validateStoreAddress(candidate) ||
-      validateAddressAgainstCatalog(candidate, catalog.activeRegions.length > 0 ? catalog.activeRegions : null, matchedGovernorateId);
+      validateAddressAgainstCatalog(candidate, catalog.isError || catalog.isLoading ? null : catalog.activeRegions);
     if (validationError) { setError(validationError); return; }
     setError('');
     try {
@@ -156,16 +144,33 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
                 initialLng={coordinates?.lng ?? current.coordinates?.lng}
                 allowedHubIds={catalog.activeRegions.map(item => item.id)}
                 regions={catalog.regions}
+                allowUnmatchedLocation
                 onLocationSelect={handleLocationSelect}
               />
             </div>
+            <p className="m-0 mt-2 text-xs leading-5 text-brand-muted">استخدم زر التقاط موقعي أو افتح الخريطة وحدد نقطة الاستلام، ثم راجع المحافظة والمدينة يدوياً.</p>
+            {coordinates && (() => {
+              const match = matchNearestGazaCity(coordinates.lat, coordinates.lng, catalog.regions);
+              return <p role="status" className="m-0 mt-2 text-xs leading-5 text-brand-muted">{match.governorateId && match.governorateId !== region
+                ? `أقرب مركز مسجل يقترح ${match.governorateName}؛ راجع المحافظة والمدينة. الاقتراح تقريبي ولا يغيّر نقطة الاستلام.`
+                : 'اقتراح الموقع تقريبي حسب أقرب مركز مسجل؛ راجع المحافظة والمدينة مع بقاء نقطة الاستلام.'}</p>;
+            })()}
           </div>
+          {(catalog.isError || (!catalog.isLoading && catalog.activeRegions.length === 0)) && (
+            <div role="alert" className="text-xs leading-5 text-brand-rose">
+              تعذر تحميل محافظات ومدن متاحة للتحقق من العنوان.
+              <Button type="button" variant="outline" size="sm" className="ms-2 min-h-11" disabled={catalog.isFetching} onClick={() => void catalog.refetch()}>
+                {catalog.isFetching ? 'جارٍ التحميل…' : 'إعادة المحاولة'}
+              </Button>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className={fieldLabel} htmlFor="merchant-store-region">المحافظة</label>
               <select id="merchant-store-region" className={inputClass} value={region} disabled={busy || catalog.isLoading} autoFocus
                 onChange={event => changeRegion(event.target.value)}>
-                {regionOptions.length === 0 && <option value="">اختر المحافظة</option>}
+                <option value="">اختر المحافظة</option>
+                {region && !regionOptions.some(option => option.id === region) && <option value={region} disabled>{storeRegionLabel(region)} (غير متاحة للتحقق)</option>}
                 {regionOptions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
               </select>
             </div>
@@ -173,7 +178,8 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
               <label className={fieldLabel} htmlFor="merchant-store-city">المدينة أو المخيم</label>
               <select id="merchant-store-city" className={inputClass} value={city} disabled={busy || !region}
                 onChange={event => { setCity(event.target.value); setError(''); }}>
-                {cityOptions.length === 0 && <option value="">اختر المدينة</option>}
+                <option value="">اختر المدينة</option>
+                {city && !cityOptions.some(option => option.id === city) && <option value={city} disabled>{storeCityLabel(city)} (غير متاحة للتحقق)</option>}
                 {cityOptions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
               </select>
             </div>

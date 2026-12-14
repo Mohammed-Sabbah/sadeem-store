@@ -7,6 +7,7 @@ export interface StoreAddress {
   governorate?: string;
   city: string;
   detailedAddress: string;
+  isDefault?: boolean;
   coordinates?: {
     lat?: number;
     lng?: number;
@@ -18,6 +19,7 @@ export interface StoreAddressUpdate {
   region: string;
   city: string;
   detailedAddress: string;
+  isDefault?: boolean;
   coordinates?: { lat: number; lng: number };
 }
 

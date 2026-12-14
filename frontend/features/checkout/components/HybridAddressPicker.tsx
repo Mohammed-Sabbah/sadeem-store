@@ -34,14 +34,15 @@ export function HybridAddressPicker({
   onAddressChange,
   isSubmitting = false,
 }: HybridAddressPickerProps) {
-  const { regions, isLoading } = useRegionCatalog();
+  const { regions, isLoading, refetch } = useRegionCatalog();
+  const hasRegionCatalog = regions.length > 0;
   const [recipientName, setRecipientName] = useState(initialData?.recipientName || '');
   const [phone, setPhone] = useState(initialData?.phone || '');
   const initialRegion = regions.find((region) =>
     region.id === initialData?.governorateId || region.name === initialData?.governorateName
   ) || regions[0];
   const [governorateId, setGovernorateId] = useState(initialRegion?.id || initialData?.governorateId || '');
-  const [cityId, setCityId] = useState(initialData?.cityId || initialRegion?.cities[0]?.id || '');
+  const [cityId, setCityId] = useState(initialData?.cityId || initialRegion?.cities?.[0]?.id || '');
   const [detailedAddress, setDetailedAddress] = useState(initialData?.detailedAddress || '');
   const [tag, setTag] = useState(initialData?.tag || 'المنزل');
   const [coordinates, setCoordinates] = useState<Coordinates | undefined>(initialData?.coordinates);
@@ -58,7 +59,7 @@ export function HybridAddressPicker({
   const currentGov =
     regions.find((region) => region.id === governorateId || region.name === governorateId) ||
     regions[0];
-  const currentCity = currentGov?.cities.find((c) => c.id === cityId) || currentGov?.cities[0];
+  const currentCity = currentGov?.cities?.find((c) => c.id === cityId) || currentGov?.cities?.[0];
 
   // Emit initial address state on mount so parent form never sees null
   useEffect(() => {
@@ -78,6 +79,17 @@ export function HybridAddressPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep the selects in sync when the region catalog resolves after mount
+  useEffect(() => {
+    const gov =
+      regions.find((region) => region.id === governorateId || region.name === governorateId) ||
+      regions[0];
+    if (!gov) return;
+    if (gov.id !== governorateId) setGovernorateId(gov.id);
+    const city = gov.cities?.find((c) => c.id === cityId) || gov.cities?.[0];
+    if (city && city.id !== cityId) setCityId(city.id);
+  }, [regions, governorateId, cityId]);
+
   // إشعار الأب بالتغيير
   const notifyChange = (updated: Partial<AddressFormData>) => {
     const finalGovId = updated.governorateId ?? governorateId;
@@ -86,7 +98,8 @@ export function HybridAddressPicker({
       regions[0];
     if (!finalGov) return;
     const finalCityId = updated.cityId ?? cityId;
-    const finalCity = finalGov.cities.find((c) => c.id === finalCityId) || finalGov.cities[0];
+    const finalCity = finalGov.cities?.find((c) => c.id === finalCityId) || finalGov.cities?.[0];
+    if (!finalCity) return;
     const nextPhone = updated.phone !== undefined ? updated.phone : phone;
 
     onAddressChange({
@@ -104,11 +117,20 @@ export function HybridAddressPicker({
   };
 
   const handleGpsDetect = async () => {
+    if (!hasRegionCatalog) {
+      setGpsError('تعذر تحميل قائمة المحافظات والمدن. يرجى إعادة المحاولة قبل تحديد الموقع.');
+      return;
+    }
+
     setIsLocating(true);
     setGpsError(null);
 
     try {
       const match = await getCurrentGpsPosition(regions);
+
+      if (!match.governorateId || !match.cityId) {
+        throw new Error('تعذر مطابقة موقعك مع المحافظات المتاحة. يرجى الاختيار يدوياً من القوائم.');
+      }
 
       setMatchedInfo(match);
       setGovernorateId(match.governorateId);
@@ -194,7 +216,7 @@ export function HybridAddressPicker({
           <button
             type="button"
             onClick={handleGpsDetect}
-            disabled={isLocating || isSubmitting}
+            disabled={isLocating || isSubmitting || !hasRegionCatalog}
             className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold transition-all shadow-[var(--shadow-subtle)] active:scale-95 border-0 cursor-pointer disabled:opacity-60"
           >
             {isLocating ? (
@@ -238,78 +260,94 @@ export function HybridAddressPicker({
         )}
 
         {/* Dropdowns (Governorate & City) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-brand-muted">
-              المحافظة <span className="text-brand-primary">*</span>
-            </label>
-            <select
-              className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
-              value={governorateId}
-              onChange={(e) => {
-                const newGovId = e.target.value;
-                setGovernorateId(newGovId);
-                const gov = regions.find((region) => region.id === newGovId);
-                if (!gov) return;
-                const newCityId = gov.cities[0].id;
-                setCityId(newCityId);
-                setIsGpsVerified(false);
-                setCoordinates(gov.cities[0].center);
-                notifyChange({
-                  governorateId: newGovId,
-                  cityId: newCityId,
-                  coordinates: gov.cities[0].center,
-                  isGpsVerified: false,
-                });
-              }}
-              disabled={isSubmitting}
-            >
-              {isLoading ? (
-                <option value="">جاري تحميل المحافظات...</option>
-              ) : regions.length === 0 ? (
-                <option value="">لا توجد محافظات متاحة</option>
-              ) : (
-                <>
-                  {regions.map((gov) => (
-                    <option key={gov.id} value={gov.id} className="font-bold">
-                      {gov.name}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
-          </div>
+        {hasRegionCatalog ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-brand-muted">
+                المحافظة <span className="text-brand-primary">*</span>
+              </label>
+              <select
+                className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
+                value={governorateId}
+                onChange={(e) => {
+                  const newGovId = e.target.value;
+                  setGovernorateId(newGovId);
+                  const gov = regions.find((region) => region.id === newGovId);
+                  const newCity = gov?.cities?.[0];
+                  if (!gov || !newCity) return;
+                  setCityId(newCity.id);
+                  setIsGpsVerified(false);
+                  setCoordinates(newCity.center);
+                  notifyChange({
+                    governorateId: newGovId,
+                    cityId: newCity.id,
+                    coordinates: newCity.center,
+                    isGpsVerified: false,
+                  });
+                }}
+                disabled={isSubmitting}
+              >
+                {regions.map((gov) => (
+                  <option key={gov.id} value={gov.id} className="font-bold">
+                    {gov.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-brand-muted">
-              المدينة أو المخيم <span className="text-brand-primary">*</span>
-            </label>
-            <select
-              className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
-              value={cityId}
-              onChange={(e) => {
-                const newCityId = e.target.value;
-                setCityId(newCityId);
-                const city = currentGov.cities.find((c) => c.id === newCityId) || currentGov.cities[0];
-                if (!city) return;
-                setIsGpsVerified(false);
-                setCoordinates(city.center);
-                notifyChange({
-                  cityId: newCityId,
-                  coordinates: city.center,
-                  isGpsVerified: false,
-                });
-              }}
-              disabled={isSubmitting}
-            >
-              {currentGov.cities.map((city) => (
-                <option key={city.id} value={city.id}>
-                  {city.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-brand-muted">
+                المدينة أو المخيم <span className="text-brand-primary">*</span>
+              </label>
+              <select
+                className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
+                value={cityId}
+                onChange={(e) => {
+                  const newCityId = e.target.value;
+                  setCityId(newCityId);
+                  const cities = currentGov?.cities ?? [];
+                  const city = cities.find((c) => c.id === newCityId) || cities[0];
+                  if (!city) return;
+                  setIsGpsVerified(false);
+                  setCoordinates(city.center);
+                  notifyChange({
+                    cityId: newCityId,
+                    coordinates: city.center,
+                    isGpsVerified: false,
+                  });
+                }}
+                disabled={isSubmitting}
+              >
+                {(currentGov?.cities ?? []).map((city) => (
+                  <option key={city.id} value={city.id}>
+                    {city.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div
+            role={isLoading ? undefined : 'alert'}
+            className="flex flex-col gap-2 p-3 rounded-[var(--radius-sm)] bg-[var(--brand-surface)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-muted)] leading-relaxed"
+          >
+            <span>
+              {isLoading
+                ? 'جاري تحميل المحافظات والمدن...'
+                : 'تعذر تحميل قائمة المحافظات والمدن، لذلك لا يمكن حفظ عنوان جديد حالياً.'}
+            </span>
+            {!isLoading && (
+              <button
+                type="button"
+                onClick={() => { void refetch(); }}
+                disabled={isSubmitting}
+                className="self-start inline-flex items-center min-h-[36px] px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[11px] font-bold text-brand-dark cursor-pointer hover:border-[var(--brand-primary)]/40 transition-colors disabled:opacity-60"
+              >
+                إعادة المحاولة
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 3. Detailed Address Input */}

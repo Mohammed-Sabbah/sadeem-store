@@ -8,9 +8,22 @@ import {
   transactionTypeLabels,
   walletDateTime,
   walletTransactionSign,
+  walletTransactionPresentation,
 } from './merchantWalletDisplay.ts';
 
 const tx = (type, amount = 10) => ({ _id: 't1', type, status: 'approved', amount, createdAt: '2026-12-13T10:00:00.000Z' });
+
+test('cancelled amounts are neutral and completed commission is informational', () => {
+  for (const type of ['store_earning', 'store_payout']) {
+    const display = walletTransactionPresentation({ ...tx(type), status: 'cancelled' });
+    assert.equal(display.sign, '');
+    assert.equal(display.tone, 'cancelled');
+    assert.doesNotMatch(display.amount, /^[+-]/);
+    assert.equal(display.status, 'ملغاة');
+  }
+  assert.equal(walletTransactionPresentation({ ...tx('platform_commission'), status: 'completed' }).status, 'مكتملة');
+  assert.equal(walletTransactionPresentation({ ...tx('store_earning'), status: 'completed' }).status, 'أُضيف للمتاح');
+});
 
 test('transaction signs follow money direction', () => {
   assert.equal(walletTransactionSign('store_earning'), '+');

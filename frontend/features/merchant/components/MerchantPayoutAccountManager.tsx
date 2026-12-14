@@ -12,7 +12,7 @@ import {
   payoutAccountsStorageKey,
   payoutProviders,
   providerById,
-  serializePayoutAccounts,
+  savePayoutAccounts,
 } from './merchantPayoutAccounts';
 
 type EditorView = 'list' | 'picker' | 'form' | 'discard';
@@ -59,12 +59,10 @@ export default function MerchantPayoutAccounts({
   );
 
   function persist(next: PayoutAccount[]) {
+    try { if (!savePayoutAccounts(localStorage, storeId || 'no-store', next)) return false; }
+    catch { return false; }
     setAccounts(next);
-    try {
-      localStorage.setItem(payoutAccountsStorageKey(storeId || 'no-store'), serializePayoutAccounts(next));
-    } catch {
-      // Storage unavailable (private mode): accounts stay for this page session.
-    }
+    return true;
   }
 
   function closeEditor() {
@@ -149,9 +147,12 @@ export default function MerchantPayoutAccounts({
       setError('هذا الحساب مضاف من قبل لدى نفس الجهة.');
       return;
     }
-    persist(editingIndex !== null
+    if (!persist(editingIndex !== null
       ? accounts.map((entry, index) => (index === editingIndex ? candidate : entry))
-      : [...accounts, candidate]);
+      : [...accounts, candidate])) {
+      setError('تعذر حفظ الحساب على هذا الجهاز. تحقق من إعدادات التخزين وحاول مجدداً.');
+      return;
+    }
     setStatus('تم حفظ حساب الاستلام على هذا الجهاز.');
     setEditingIndex(null);
     setProviderId(null);

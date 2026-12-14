@@ -9,18 +9,17 @@ import type { StoreTransaction } from '../types/merchant.types';
 import { MerchantTable } from './MerchantListPresentation';
 import { orderStatuses } from './merchantOrderDisplay';
 import {
-  formatWalletAmount,
   parseWalletListParams,
   relatedOrderLabel,
-  transactionStatusLabels,
   transactionTypeLabels,
   walletDateTime,
   walletMoney,
-  walletTransactionSign,
+  walletTransactionPresentation,
 } from './merchantWalletDisplay';
 
 const state = 'px-4 py-12 text-center leading-[1.8] text-brand-muted';
 const cell = 'border-t border-brand-border px-[18px] py-[14px] text-[13px] max-[900px]:block max-[900px]:border-0 max-[900px]:p-0';
+const amountTone = { cancelled: 'text-brand-muted line-through', negative: 'text-brand-rose', positive: 'text-brand-trust', neutral: 'text-brand-dark' };
 
 const filters = [
   { key: '', label: 'الكل' },
@@ -49,6 +48,7 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
 
   const data = history.data;
   const selectedDateTime = selected ? walletDateTime(selected.createdAt) : null;
+  const selectedPresentation = selected ? walletTransactionPresentation(selected) : null;
 
   const detailFooter = selected?.relatedOrder?._id
     ? <div className="space-y-2">
@@ -83,7 +83,7 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
         </div> : <MerchantTable columns={['الحركة', 'التاريخ', 'الحالة', 'المبلغ']}>
           {data.transactions.map(transaction => {
             const { date, time } = walletDateTime(transaction.createdAt);
-            const sign = walletTransactionSign(transaction.type);
+            const presentation = walletTransactionPresentation(transaction);
             return <tr key={transaction._id} className="relative hover:bg-brand-primary-soft has-[:focus-visible]:bg-brand-primary-soft max-[900px]:grid max-[900px]:grid-cols-2 max-[900px]:gap-3 max-[900px]:border-t max-[900px]:border-brand-border max-[900px]:p-3">
               <td className={`${cell} font-bold`}>
                 <button type="button" onClick={() => setSelected(transaction)}
@@ -96,9 +96,9 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
                 </button>
               </td>
               <td className={cell}><bdi>{date}</bdi> · <bdi>{time}</bdi></td>
-              <td className={cell}>{transactionStatusLabels[transaction.status] || transaction.status}</td>
-              <td className={`${cell} font-bold tabular-nums ${sign === '-' ? 'text-brand-rose' : sign === '+' ? 'text-brand-trust' : 'text-brand-dark'}`}>
-                <bdi>{formatWalletAmount(transaction)}</bdi>
+              <td className={cell}>{presentation.status}</td>
+              <td className={`${cell} font-bold tabular-nums ${amountTone[presentation.tone]}`}>
+                <bdi>{presentation.amount}</bdi>
               </td>
             </tr>;
           })}
@@ -111,14 +111,14 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
       </div>}
     </section>
 
-    {selected && selectedDateTime && <Drawer isOpen onClose={() => setSelected(null)} title="تفاصيل الحركة" size="sm" containFocus
-      description={[transactionStatusLabels[selected.status] || selected.status, selectedDateTime.date, selectedDateTime.time].filter(Boolean).join(' · ')}
+    {selected && selectedDateTime && selectedPresentation && <Drawer isOpen onClose={() => setSelected(null)} title="تفاصيل الحركة" size="sm" containFocus
+      description={[selectedPresentation.status, selectedDateTime.date, selectedDateTime.time].filter(Boolean).join(' · ')}
       className="[&_button]:min-h-11 [&_button]:min-w-11" footer={detailFooter}>
       <p className="m-0 text-lg font-black tabular-nums">
-        <bdi className={walletTransactionSign(selected.type) === '-' ? 'text-brand-rose' : walletTransactionSign(selected.type) === '+' ? 'text-brand-trust' : 'text-brand-dark'}>
-          {formatWalletAmount(selected)}
+        <bdi className={amountTone[selectedPresentation.tone]}>
+          {selectedPresentation.amount}
         </bdi>
-        <span className="ms-2 align-middle text-xs font-bold text-brand-muted">{transactionStatusLabels[selected.status] || selected.status}</span>
+        <span className="ms-2 align-middle text-xs font-bold text-brand-muted">{selectedPresentation.status}</span>
       </p>
       <dl className="m-0 mt-4 space-y-1.5 border-t border-brand-border pt-4 text-[13px]">
         <div className="flex gap-2">

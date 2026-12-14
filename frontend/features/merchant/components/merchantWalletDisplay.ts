@@ -36,7 +36,15 @@ export function walletMoney(amount: number) {
 }
 
 export function formatWalletAmount(transaction: StoreTransaction) {
-  return `${walletTransactionSign(transaction.type)}${walletMoney(transaction.amount)}`;
+  return walletTransactionPresentation(transaction).amount;
+}
+
+export function walletTransactionPresentation(transaction: StoreTransaction) {
+  const sign = transaction.status === 'cancelled' ? '' : walletTransactionSign(transaction.type);
+  const status = transaction.status === 'completed' && transaction.type === 'platform_commission'
+    ? 'مكتملة' : transactionStatusLabels[transaction.status] || transaction.status;
+  const tone: 'cancelled' | 'negative' | 'positive' | 'neutral' = transaction.status === 'cancelled' ? 'cancelled' : sign === '-' ? 'negative' : sign === '+' ? 'positive' : 'neutral';
+  return { sign, status, tone, amount: `${sign}${walletMoney(transaction.amount)}` };
 }
 
 const walletDateFormat = new Intl.DateTimeFormat('ar-PS', {

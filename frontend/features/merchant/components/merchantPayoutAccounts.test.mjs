@@ -6,6 +6,7 @@ import {
   parsePayoutAccounts,
   payoutAccountsStorageKey,
   serializePayoutAccounts,
+  savePayoutAccounts,
   validatePayoutAccountInput,
 } from './merchantPayoutAccounts.ts';
 
@@ -14,6 +15,14 @@ const account = (overrides = {}) => ({
   accountName: 'محمد تجريبي',
   accountNumber: '0599 000 111',
   ...overrides,
+});
+
+test('storage failure is reported instead of claiming the account was saved', () => {
+  assert.equal(savePayoutAccounts({ setItem() { throw new Error('quota'); } }, 'store', [account()]), false);
+  let saved;
+  assert.equal(savePayoutAccounts({ setItem(key, value) { saved = { key, value }; } }, 'store', [account()]), true);
+  assert.equal(saved.key, payoutAccountsStorageKey('store'));
+  assert.deepEqual(parsePayoutAccounts(saved.value), [account({ accountNumber: '0599 000 111' })]);
 });
 
 test('validation requires name and number and rejects same-provider duplicates', () => {

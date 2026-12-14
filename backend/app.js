@@ -23,7 +23,7 @@ if (process.env.TRUST_PROXY !== undefined) {
 
 const allowedOrigins = new Set(
   [
-    process.env.WEBSITE_URL,
+    process.env.FRONTEND_URL,
     process.env.CORS_ALLOWED_ORIGINS,
   ].filter(Boolean)
     .flatMap((value) => value.split(','))
@@ -33,7 +33,7 @@ const allowedOrigins = new Set(
 
 if (allowedOrigins.size === 0) {
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('WEBSITE_URL or CORS_ALLOWED_ORIGINS must be configured in production');
+    throw new Error('FRONTEND_URL or CORS_ALLOWED_ORIGINS must be configured in production');
   }
   allowedOrigins.add('http://localhost:3000');
   allowedOrigins.add('http://127.0.0.1:3000');

@@ -4,8 +4,17 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
+const { apiLimiter } = require('./middleware/rateLimiter');
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  next();
+});
 
 if (process.env.TRUST_PROXY !== undefined) {
   const rawTrustProxy = process.env.TRUST_PROXY.trim();
@@ -118,6 +127,11 @@ const hubRoutes = require("./routes/hub.routes")
 const commissionRoutes = require("./routes/commission.route")
 const notificationRoutes = require("./routes/notification.route")
 
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
+app.use('/api', apiLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/categories', categoryRoutes);
@@ -136,6 +150,7 @@ app.use('/api/admin', commissionRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/payment-accounts', require('./routes/paymentAccount.route'));
 
 app.use(notFound);
 app.use(errorHandler);

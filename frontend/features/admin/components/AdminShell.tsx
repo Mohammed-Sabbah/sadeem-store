@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminHeader } from './AdminHeader';
@@ -13,9 +13,15 @@ export interface AdminShellProps {
 
 export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
   const router = useRouter();
+  const pathname = usePathname();
+  const isDeliveryBoard = pathname === '/admin/delivery';
   const { user, isAuthenticated, isLoading } = useAuth();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(isDeliveryBoard);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setIsCollapsed(isDeliveryBoard);
+  }, [isDeliveryBoard]);
 
   // Close mobile drawer on ESC key
   useEffect(() => {
@@ -38,6 +44,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
   // Loading state
   if (isLoading) {
     return <BrandLoader fullScreen label="جارٍ التحقق من صلاحيات الإدارة..." />;
+  }
+
+  if (!isAuthenticated) {
+    return null;
   }
 
   // Unauthorized access (not admin)
@@ -98,7 +108,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
       {/* 3. Main Operational Content Flow */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <AdminHeader onOpenMobile={() => setIsMobileOpen(true)} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className={isDeliveryBoard ? 'flex-1 p-3 sm:p-4 lg:p-5 max-w-[1720px] w-full mx-auto' : 'flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto'}>
           {children}
         </main>
       </div>

@@ -36,7 +36,6 @@ import {
   IconWallet,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
-import { normalizePalestinianPhoneClient } from '@/features/auth/schemas/auth.schema';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
 import {
   resolveRegionAndCity,
@@ -88,7 +87,6 @@ export default function AccountPage() {
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [editName, setEditName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -249,7 +247,6 @@ export default function AccountPage() {
   const handleOpenEditProfile = () => {
     if (!user) return;
     setEditName(user.name);
-    setEditPhone(user.phone || '');
     setIsEditProfileOpen(true);
   };
 
@@ -261,23 +258,14 @@ export default function AccountPage() {
       return;
     }
 
-    const trimmedPhone = editPhone.trim();
-    const cleanPhone = trimmedPhone ? normalizePalestinianPhoneClient(trimmedPhone) : undefined;
-    if (trimmedPhone && !cleanPhone) {
-      toastError('يرجى إدخال رقم جوال فلسطيني صالح (059xxxxxxx أو 056xxxxxxx)');
-      return;
-    }
-
     setIsSavingProfile(true);
     try {
       const res = await authService.updateProfile({
         name: trimmedName,
-        ...(cleanPhone ? { phoneNumber: cleanPhone } : {}),
       });
       if (res.success && res.data?.user) {
         updateUser({
           name: res.data.user.name || trimmedName,
-          phone: res.data.user.phoneNumber || cleanPhone || user?.phone || '',
         });
         setIsEditProfileOpen(false);
         toastSuccess('تم تحديث بياناتك الشخصية');
@@ -409,26 +397,26 @@ export default function AccountPage() {
 
   if (authLoading) {
     return (
-      <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] py-8 px-3.5 min-[801px]:px-6">
+      <div className="min-h-[75vh] bg-[var(--brand-bg)] py-8 px-3.5 min-[801px]:px-6">
         <div className="max-w-[var(--container-max)] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
-          <div className="lg:col-span-5 h-64 rounded-2xl bg-white border border-[var(--brand-border)]" />
-          <div className="lg:col-span-7 h-80 rounded-2xl bg-white border border-[var(--brand-border)]" />
+          <div className="lg:col-span-5 h-64 rounded-[22px] bg-white border border-[var(--brand-border)]" />
+          <div className="lg:col-span-7 h-80 rounded-[22px] bg-white border border-[var(--brand-border)]" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+    <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <main className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي' }]} className="mb-4" />
         {!isAuthenticated || !user ? (
           <div className="max-w-lg mx-auto py-8 space-y-4">
-            <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] p-7 sm:p-10 text-center space-y-4">
-              <span className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] inline-flex items-center justify-center mx-auto">
+            <div className="rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] p-7 sm:p-10 text-center space-y-4">
+              <span className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white inline-flex items-center justify-center mx-auto shadow-md">
                 <IconUser size={26} aria-hidden="true" />
               </span>
-              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
+              <h1 className="font-alexandria text-xl sm:text-2xl font-extrabold text-[var(--brand-dark)] m-0">
                 حسابك في {SITE_BRAND.name}
               </h1>
               <p className="text-[13px] sm:text-sm text-[var(--brand-muted)] m-0 max-w-sm mx-auto leading-relaxed">
@@ -437,33 +425,33 @@ export default function AccountPage() {
               <div className="pt-2 flex items-center justify-center gap-3 flex-wrap">
                 <Link
                   href="/auth/login?redirect=/account"
-                  className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold transition-colors no-underline"
+                  className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
                 >
                   تسجيل الدخول
                 </Link>
                 <Link
                   href="/auth/register?redirect=/account"
-                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] text-sm font-bold transition-colors no-underline"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] text-sm font-bold transition-colors no-underline"
                 >
                   حساب جديد
                 </Link>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white border border-[var(--brand-border)] flex items-center justify-between flex-wrap gap-3">
+            <div className="p-4 rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_6px_22px_rgba(13,18,48,0.05)] flex items-center justify-between flex-wrap gap-3">
               <span className="text-[13px] font-bold text-[var(--brand-dark)]">
                 السلة الحالية: <strong className="text-[var(--brand-primary-hover)] tabular-nums">{totalItems}</strong> أصناف
               </span>
               <div className="flex items-center gap-2">
                 <Link
                   href="/cart"
-                  className="inline-flex items-center min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] no-underline transition-colors"
+                  className="inline-flex items-center min-h-[40px] px-4 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] no-underline transition-colors"
                 >
                   السلة
                 </Link>
                 <Link
                   href="/wishlist"
-                  className="inline-flex items-center min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] no-underline transition-colors"
+                  className="inline-flex items-center min-h-[40px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-bg)] border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] hover:border-[var(--brand-primary)] no-underline transition-colors"
                 >
                   المفضلة
                 </Link>
@@ -476,7 +464,7 @@ export default function AccountPage() {
             <header className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--brand-border)]">
               <div className="flex items-center gap-3.5 min-w-0">
                 <span
-                  className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#F2ECFE] to-[#E2D6FC] border border-[#D4C4FA] text-[var(--brand-primary-hover)] font-alexandria text-lg font-bold grid place-items-center shrink-0"
+                  className="w-12 h-12 rounded-2xl [background:var(--sd-brand-gradient)] border border-white/20 text-white font-alexandria text-lg font-bold grid place-items-center shrink-0 shadow-[var(--shadow-cta)]"
                   aria-hidden="true"
                 >
                   {user.name.charAt(0)}
@@ -511,12 +499,21 @@ export default function AccountPage() {
 
             {/* 2-Column Compact Account Layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* START COLUMN (5 cols): Light Lavender Wallet Card */}
+              {/* START COLUMN (5 cols): Sadeem Cosmic Nebula Wallet Card */}
               <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
-                <section className="rounded-2xl bg-gradient-to-br from-white via-[#FCF9FF] to-[#EFE8FE] border border-[#DDD1FA] shadow-[var(--shadow-subtle)] p-5 sm:p-6 space-y-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[var(--brand-primary-hover)]">
-                      <span className="w-8 h-8 rounded-xl bg-white border border-[#E2D6FC] flex items-center justify-center">
+                <section className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white border border-white/15 shadow-[0_18px_38px_-14px_rgba(13,18,48,0.42)] p-5 sm:p-6 space-y-5">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-14 -start-12 w-44 h-44 rounded-full bg-[#6E52F0]/35 blur-2xl"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -bottom-16 -end-10 w-48 h-48 rounded-full bg-[#1AB09D]/25 blur-2xl"
+                  />
+
+                  <div className="relative flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-extrabold text-white">
+                      <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center text-[#FFCF5C]">
                         <IconWallet size={16} aria-hidden="true" />
                       </span>
                       <span>محفظة {SITE_BRAND.name}</span>
@@ -524,41 +521,41 @@ export default function AccountPage() {
 
                     <Link
                       href="/account/wallet"
-                      className="inline-flex items-center gap-0.5 text-xs font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
+                      className="inline-flex items-center gap-0.5 text-xs font-bold text-[#DCE3FA] hover:text-white hover:underline no-underline"
                     >
                       <span>عرض المحفظة</span>
                       <IconChevronLeft size={13} aria-hidden="true" />
                     </Link>
                   </div>
 
-                  <div>
-                    <span className="text-[11px] font-bold text-[var(--brand-muted)] block">
+                  <div className="relative">
+                    <span className="text-[11px] font-bold text-[#DCE3FA] block">
                       الرصيد المتاح
                     </span>
                     <div className="flex items-baseline gap-1.5 mt-1">
-                      <strong className="font-alexandria text-3xl sm:text-4xl font-black text-[var(--brand-dark)] tabular-nums">
+                      <strong className="font-alexandria text-3xl sm:text-4xl font-black text-white tabular-nums">
                         {isLoadingWallet ? '...' : currentBalance.toFixed(2)}
                       </strong>
-                      <span className="text-base font-extrabold text-[var(--brand-primary-hover)]">₪</span>
+                      <span className="text-base font-extrabold text-[#FFCF5C]">₪</span>
                     </div>
                     {storeCreditBalance > 0 && (
-                      <span className="text-[11px] text-[var(--brand-muted)] block mt-1 tabular-nums">
+                      <span className="text-[11px] text-[#DCE3FA] block mt-1 tabular-nums">
                         قابل للسحب: {withdrawableBalance.toFixed(2)} ₪ · رصيد متاجر: {storeCreditBalance.toFixed(2)} ₪
                       </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div className="relative grid grid-cols-2 gap-2.5 pt-1">
                     <Link
                       href="/account/wallet?action=deposit"
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold no-underline transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] text-xs font-extrabold no-underline transition-colors shadow-sm"
                     >
                       <IconPlus size={14} aria-hidden="true" />
                       <span>شحن المحفظة</span>
                     </Link>
                     <Link
                       href="/account/wallet"
-                      className="inline-flex items-center justify-center min-h-[42px] rounded-[var(--radius-btn)] bg-white hover:bg-[#FAF8FF] border border-[#DDD1FA] text-[var(--brand-dark)] text-xs font-bold no-underline transition-colors"
+                      className="inline-flex items-center justify-center min-h-[42px] rounded-full bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/25 text-white text-xs font-bold no-underline transition-colors"
                     >
                       سجل الحركات
                     </Link>
@@ -580,10 +577,10 @@ export default function AccountPage() {
                   <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] divide-y divide-[var(--brand-border)] overflow-hidden">
                     <Link
                       href="/orders"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconPackage size={17} aria-hidden="true" />
                         </span>
                         <span className="min-w-0">
@@ -602,10 +599,10 @@ export default function AccountPage() {
 
                     <Link
                       href="/cart"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconShoppingCart size={17} aria-hidden="true" />
                         </span>
                         <span className="min-w-0">
@@ -620,10 +617,10 @@ export default function AccountPage() {
 
                     <Link
                       href="/wishlist"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconHeart size={17} aria-hidden="true" />
                         </span>
                         <span className="min-w-0">
@@ -653,10 +650,10 @@ export default function AccountPage() {
                         type="button"
                         aria-expanded={openSection === 'addresses'}
                         onClick={() => toggleSection('addresses')}
-                        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
+                        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-bg)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                             <IconMapPin size={17} aria-hidden="true" />
                           </span>
                           <span className="min-w-0">
@@ -676,7 +673,7 @@ export default function AccountPage() {
                       </button>
 
                       {openSection === 'addresses' && (
-                        <div className="px-4 sm:px-5 pb-4 pt-3 bg-[var(--brand-surface-alt)]/55 border-t border-[var(--brand-border)] space-y-2.5">
+                        <div className="px-4 sm:px-5 pb-4 pt-3 bg-[var(--brand-bg)]/55 border-t border-[var(--brand-border)] space-y-2.5">
                           {addresses.length === 0 ? (
                             <p className="text-xs text-[var(--brand-muted)] m-0 py-1">
                               لا توجد عناوين محفوظة حالياً.
@@ -687,7 +684,7 @@ export default function AccountPage() {
                                 key={addr.id}
                                 className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
                                   addr.isDefault
-                                    ? 'bg-[#F8F5FE] border-[#D8CBFA]'
+                                    ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary-border)]'
                                     : 'bg-white border-[var(--brand-border)]'
                                 }`}
                               >
@@ -750,10 +747,10 @@ export default function AccountPage() {
                         type="button"
                         aria-expanded={openSection === 'profile'}
                         onClick={() => toggleSection('profile')}
-                        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
+                        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-bg)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                             <IconUser size={17} aria-hidden="true" />
                           </span>
                           <span className="min-w-0">
@@ -773,7 +770,7 @@ export default function AccountPage() {
                       </button>
 
                       {openSection === 'profile' && (
-                        <div className="px-4 sm:px-5 pb-4 pt-2 bg-[var(--brand-surface-alt)]/55 border-t border-[var(--brand-border)] space-y-3">
+                        <div className="px-4 sm:px-5 pb-4 pt-2 bg-[var(--brand-bg)]/55 border-t border-[var(--brand-border)] space-y-3">
                           <dl className="m-0 text-[13px] divide-y divide-[var(--brand-border)]">
                             <div className="flex justify-between gap-3 py-2.5">
                               <dt className="text-[var(--brand-muted)]">الاسم</dt>
@@ -807,10 +804,10 @@ export default function AccountPage() {
                         setPasswordError('');
                         setIsPasswordModalOpen(true);
                       }}
-                      className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
+                      className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-transparent hover:bg-[var(--brand-bg)] border-0 cursor-pointer text-start transition-colors text-[var(--brand-dark)]"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconLock size={17} aria-hidden="true" />
                         </span>
                         <span className="min-w-0">
@@ -836,10 +833,10 @@ export default function AccountPage() {
                   <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] divide-y divide-[var(--brand-border)] overflow-hidden">
                     <Link
                       href="/returns"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
                       <span className="flex items-center gap-3">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconRotateCcw size={17} aria-hidden="true" />
                         </span>
                         <strong className="text-[13px] sm:text-sm font-bold">سياسة الاستبدال والاسترجاع</strong>
@@ -849,10 +846,10 @@ export default function AccountPage() {
 
                     <Link
                       href="/policy"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-surface-alt)] transition-colors no-underline text-[var(--brand-dark)]"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
                     >
                       <span className="flex items-center gap-3">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
                           <IconInfo size={17} aria-hidden="true" />
                         </span>
                         <strong className="text-[13px] sm:text-sm font-bold">الشروط والضمان الميداني</strong>
@@ -909,23 +906,26 @@ export default function AccountPage() {
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               required
-              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
 
           <div>
             <label htmlFor="acc-edit-phone" className="text-xs font-bold text-[var(--brand-dark)] block mb-1.5">
-              رقم الجوال
+              رقم الجوال (لتسجيل الدخول)
             </label>
             <input
               id="acc-edit-phone"
               type="tel"
-              value={editPhone}
-              onChange={(e) => setEditPhone(e.target.value)}
+              value={user?.phone || ''}
+              readOnly
+              disabled
               dir="ltr"
-              placeholder="059xxxxxxx"
-              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm font-mono text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)]/60 text-sm font-mono text-[var(--brand-muted)] cursor-not-allowed"
             />
+            <p className="text-[11px] text-[var(--brand-muted)] mt-1 mb-0">
+              رقم الجوال مرتبط بتسجيل الدخول ولا يمكن تعديله من هنا. يمكنك تحديد رقم مختلف عند إتمام الطلب.
+            </p>
           </div>
         </form>
       </BottomSheet>
@@ -966,7 +966,7 @@ export default function AccountPage() {
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
                 placeholder="••••••••"
-                className="w-full h-11 pr-3.5 pl-10 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                className="w-full h-11 pr-3.5 pl-10 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               />
               <button
                 type="button"
@@ -992,7 +992,7 @@ export default function AccountPage() {
                 required
                 minLength={8}
                 placeholder="••••••••"
-                className="w-full h-11 pr-3.5 pl-10 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                className="w-full h-11 pr-3.5 pl-10 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               />
               <button
                 type="button"
@@ -1016,7 +1016,7 @@ export default function AccountPage() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
               placeholder="••••••••"
-              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
         </form>
@@ -1049,7 +1049,7 @@ export default function AccountPage() {
                 id="addr-label"
                 value={newAddressLabel}
                 onChange={(e) => setNewAddressLabel(e.target.value)}
-                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 <option value="المنزل">المنزل</option>
                 <option value="العمل">العمل</option>
@@ -1072,7 +1072,7 @@ export default function AccountPage() {
                     if (!gov) return;
                   setNewAddressCity(gov.cities[0].id);
                 }}
-                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 {regions.map((gov) => (
                     <option key={gov.id} value={gov.id}>
@@ -1090,7 +1090,7 @@ export default function AccountPage() {
                 id="addr-city"
                 value={newAddressCity}
                 onChange={(e) => setNewAddressCity(e.target.value)}
-                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                className="w-full h-11 px-2.5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-xs sm:text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 {(regions.find((region) => region.id === newAddressRegion)?.cities || []).map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1111,7 +1111,7 @@ export default function AccountPage() {
               value={newAddressArea}
               onChange={(e) => setNewAddressArea(e.target.value)}
               placeholder="مثال: البلد، مخيم 2، شارع السلام"
-              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
 
@@ -1126,7 +1126,7 @@ export default function AccountPage() {
               onChange={(e) => setNewAddressDetails(e.target.value)}
               required
               placeholder="مثال: شارع السلام، بناية النخيل"
-              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
 
@@ -1141,7 +1141,7 @@ export default function AccountPage() {
               onChange={(e) => setNewAddressLandmark(e.target.value)}
               required
               placeholder="مثال: بالقرب من ملعب الدرة"
-              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
 
@@ -1155,7 +1155,7 @@ export default function AccountPage() {
               value={newAddressNotes}
               onChange={(e) => setNewAddressNotes(e.target.value)}
               placeholder="مثال: الطابق الثاني / الاتصال قبل الوصول"
-              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+              className="w-full h-11 px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-sm text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
 

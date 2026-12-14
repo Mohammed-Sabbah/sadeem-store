@@ -116,27 +116,27 @@ export function AuthShell({
             {children}
           </div>
 
-          {/* Pure Minimalist Visual Brand Stage (Zero marketing lecture text) */}
+          {/* Pure Minimalist Visual Brand Stage (Sadeem Cosmic Nebula) */}
           <div
             aria-hidden="true"
-            className="hidden min-[900px]:flex flex-col items-center justify-center relative overflow-hidden p-10 border-s border-[#ECE8F7] bg-[linear-gradient(155deg,#FAF8FF_0%,#F1ECFE_55%,#E9E1FC_100%)]"
+            className="hidden min-[900px]:flex flex-col items-center justify-center relative overflow-hidden p-10 border-s border-white/10 [background:var(--sd-brand-gradient)]"
           >
-            {/* Geometric Concentric Brand Rings */}
-            <div className="pointer-events-none absolute w-[360px] h-[360px] rounded-full border border-[var(--brand-primary)]/12" />
-            <div className="pointer-events-none absolute w-[260px] h-[260px] rounded-full border border-[var(--brand-primary)]/18 bg-white/35 backdrop-blur-xs" />
-            <div className="pointer-events-none absolute -bottom-16 -end-16 w-56 h-56 rounded-full bg-white/50 blur-2xl" />
+            {/* Geometric Concentric Brand Rings & Nebula Glows */}
+            <div className="pointer-events-none absolute -top-20 -start-16 w-60 h-60 rounded-full bg-[#6E52F0]/35 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-16 -end-16 w-64 h-64 rounded-full bg-[#1AB09D]/25 blur-3xl" />
+            <div className="pointer-events-none absolute w-[360px] h-[360px] rounded-full border border-white/12" />
+            <div className="pointer-events-none absolute w-[250px] h-[250px] rounded-full border border-white/18 bg-white/6 backdrop-blur-xs" />
 
-            {/* Crisp Centered Brand Emblem + Short Tagline */}
+            {/* Crisp Centered Brand Emblem */}
             <div className="relative z-10 flex flex-col items-center text-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/images/logo/below-light.png"
+                src="/images/logo/below-dark.png"
                 alt=""
                 width={150}
                 height={150}
-                className="w-36 h-auto object-contain drop-shadow-xs"
+                className="w-36 h-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.35)]"
               />
-
             </div>
           </div>
         </div>

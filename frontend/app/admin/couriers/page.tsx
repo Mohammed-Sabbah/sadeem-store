@@ -41,10 +41,10 @@ export default function AdminCouriersPage() {
     mutationFn: () => adminService.createDriver({ name, phoneNumber }),
     onSuccess: (res) => {
       if (res.success) {
-        const pwdNote = res.temporaryPassword
-          ? ` (كلمة المرور المؤقتة: ${res.temporaryPassword})`
-          : '';
-        toast.success(`تمت إضافة المندوب بنجاح${pwdNote}`);
+        const smsNote = res.smsSent
+          ? ' وتم إرسال كلمة المرور المؤقتة إلى هاتفه عبر SMS'
+          : ' (يمكن للمندوب استخدام استعادة كلمة المرور لتعيين كلمته)';
+        toast.success(`تمت إضافة المندوب بنجاح${smsNote}`);
         setIsAddOpen(false);
         setName('');
         setPhoneNumber('');

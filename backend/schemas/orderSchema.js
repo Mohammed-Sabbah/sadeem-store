@@ -34,6 +34,7 @@ const validateCreateOrder = [
             "items",
             "deliveryAddress",
             "deliveryPhone",
+            "jawwalMobile",
             "paymentMethod",
             "ownerId",
             "cartRevision",
@@ -177,6 +178,11 @@ const validateCreateOrder = [
         .bail()
         .matches(/^\+?[0-9\s()-]{8,20}$/)
         .withMessage("Delivery phone number is invalid"),
+    body("jawwalMobile")
+        .optional({ values: "falsy" })
+        .trim()
+        .matches(/^\+?[0-9\s()-]{8,20}$/)
+        .withMessage("Jawwal Pay mobile number is invalid"),
     body("paymentMethod")
         .isIn(PAYMENT_METHODS_VALUES)
         .withMessage(`Payment method must be one of: ${PAYMENT_METHODS_VALUES.join(", ")}`),

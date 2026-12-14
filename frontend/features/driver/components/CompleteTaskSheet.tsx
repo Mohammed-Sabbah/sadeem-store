@@ -146,7 +146,7 @@ export function CompleteTaskSheet({
         {/* If multiple OrderGroups exist in one LOCAL/FINAL task, let driver pick which customer */}
         {needsOrderGroup && orderGroupOptions.length > 1 && (
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-stone-700">
+            <label className="block text-xs font-bold text-[var(--brand-dark)]">
               اختر الزبون المطلوب تسليم طلبه الآن
             </label>
             <div className="space-y-1.5">
@@ -155,10 +155,10 @@ export function CompleteTaskSheet({
                   key={grp.id}
                   type="button"
                   onClick={() => setSelectedOrderGroupId(grp.id)}
-                  className={`w-full text-right px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors ${
+                  className={`w-full text-right px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
                     selectedOrderGroupId === grp.id
                       ? 'border-brand-primary bg-brand-primary-soft/60 text-brand-primary'
-                      : 'border-stone-200 bg-white text-stone-700'
+                      : 'border-[var(--brand-border)] bg-white text-[var(--brand-dark)]'
                   }`}
                 >
                   {grp.label}
@@ -170,7 +170,7 @@ export function CompleteTaskSheet({
 
         {/* Item Outcomes */}
         <div className="space-y-2.5">
-          <p className="text-xs font-bold text-stone-500">
+          <p className="text-xs font-bold text-[var(--brand-muted)]">
             حدد حالة كل طلب:
           </p>
           {visibleItems.map((item) => {
@@ -178,13 +178,13 @@ export function CompleteTaskSheet({
             return (
               <div
                 key={item.orderId}
-                className="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5"
+                className="p-3 rounded-[16px] border border-[var(--brand-border)] bg-[var(--brand-bg)] space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-stone-900">
+                  <span className="text-xs font-bold text-[var(--brand-dark)]">
                     {item.orderNumber || `طلب ${formatShortId(item.orderId)}`}
                   </span>
-                  <span className="text-[11px] text-stone-500 truncate max-w-[200px]">
+                  <span className="text-[11px] text-[var(--brand-muted)] truncate max-w-[200px]">
                     {formatTaskLocation(item.destination, item.destinationDetails, regions)}
                   </span>
                 </div>
@@ -193,10 +193,10 @@ export function CompleteTaskSheet({
                   <button
                     type="button"
                     onClick={() => handleToggleOutcome(item.orderId, 'succeeded')}
-                    className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       current === 'succeeded'
                         ? 'bg-brand-trust text-white border-brand-trust'
-                        : 'bg-white text-stone-500 border-stone-200'
+                        : 'bg-white text-[var(--brand-muted)] border-[var(--brand-border)]'
                     }`}
                   >
                     <IconCheck size={14} />
@@ -205,10 +205,10 @@ export function CompleteTaskSheet({
                   <button
                     type="button"
                     onClick={() => handleToggleOutcome(item.orderId, 'failed')}
-                    className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       current === 'failed'
                         ? 'bg-brand-rose text-white border-brand-rose'
-                        : 'bg-white text-stone-500 border-stone-200'
+                        : 'bg-white text-[var(--brand-muted)] border-[var(--brand-border)]'
                     }`}
                   >
                     <IconX size={14} />
@@ -223,7 +223,7 @@ export function CompleteTaskSheet({
         {/* Verification Code (COLLECTING, HUB_TRANSFER, FINAL_DELIVERY, RESTAURANT_DIRECT) */}
         {needsCode && (
           <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-dark)]">
               <IconLock size={14} className="text-brand-primary" />
               <span>كود التحقق (6 أرقام)</span>
             </label>
@@ -235,9 +235,9 @@ export function CompleteTaskSheet({
               onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
               placeholder="000000"
               dir="ltr"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm font-extrabold tracking-[0.25em] text-center focus:outline-none focus:border-brand-primary"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--brand-border)] bg-white text-sm font-extrabold tracking-[0.25em] text-center focus:outline-none focus:border-brand-primary"
             />
-            <p className="text-[11px] text-stone-500">
+            <p className="text-[11px] text-[var(--brand-muted)]">
               {task.type === 'RESTAURANT_DIRECT'
                 ? 'اطلب كود التحقق الخاص بطلب المطعم لإتمام التوصيل المباشر.'
                 : needsOrderGroup
@@ -252,14 +252,14 @@ export function CompleteTaskSheet({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50"
+            className="flex-1 min-h-[42px] py-2.5 rounded-full border border-[var(--brand-border)] bg-white text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-dark)] cursor-pointer"
           >
             إلغاء
           </button>
           <button
             type="submit"
             disabled={completeMutation.isPending}
-            className="flex-2 py-2.5 px-4 rounded-xl bg-brand-trust text-white text-xs font-bold hover:bg-brand-trust-deep disabled:opacity-60 transition-colors"
+            className="flex-2 min-h-[42px] py-2.5 px-4 rounded-full bg-brand-trust text-white text-xs font-extrabold hover:bg-brand-trust-deep disabled:opacity-60 transition-colors border-0 cursor-pointer"
           >
             {completeMutation.isPending ? 'جارٍ الحفظ...' : 'تأكيد وإتمام المهمة'}
           </button>

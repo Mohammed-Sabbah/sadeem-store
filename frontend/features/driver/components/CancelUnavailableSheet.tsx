@@ -83,7 +83,7 @@ export function CancelUnavailableSheet({
       <form onSubmit={handleSubmit} className="space-y-4 font-almarai text-right">
         {orderItems.length > 0 ? (
           <div className="space-y-2">
-            <label className="block text-xs font-bold text-stone-700">
+            <label className="block text-xs font-bold text-[var(--brand-dark)]">
               اختر الصنف غير المتوفر في المتجر
             </label>
             <div className="space-y-1.5">
@@ -94,14 +94,14 @@ export function CancelUnavailableSheet({
                     key={oi.variantId}
                     type="button"
                     onClick={() => setVariantId(oi.variantId)}
-                    className={`w-full text-right px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                    className={`w-full text-right px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       selected
                         ? 'border-brand-rose bg-brand-rose-soft/50 text-brand-rose font-bold'
-                        : 'border-stone-200 bg-white text-stone-800'
+                        : 'border-[var(--brand-border)] bg-white text-[var(--brand-dark)]'
                     }`}
                   >
                     <span className="truncate">{oi.productTitle}</span>
-                    <span className="shrink-0 text-[11px] text-stone-500">
+                    <span className="shrink-0 text-[11px] text-[var(--brand-muted)]">
                       الكمية: {oi.quantity}
                     </span>
                   </button>
@@ -111,7 +111,7 @@ export function CancelUnavailableSheet({
           </div>
         ) : (
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-stone-700">
+            <label className="block text-xs font-bold text-[var(--brand-dark)]">
               معرّف الصنف (Variant ID)
             </label>
             <input
@@ -120,13 +120,13 @@ export function CancelUnavailableSheet({
               onChange={(e) => setVariantId(e.target.value)}
               placeholder="أدخل معرّف الصنف"
               dir="ltr"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-mono focus:outline-none focus:border-brand-primary"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--brand-border)] bg-white text-xs font-mono focus:outline-none focus:border-brand-primary"
             />
           </div>
         )}
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-stone-700">
+          <label className="block text-xs font-bold text-[var(--brand-dark)]">
             سبب عدم التوفر
           </label>
           <textarea
@@ -134,7 +134,7 @@ export function CancelUnavailableSheet({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="مثال: الصنف نفد من المتجر"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs focus:outline-none focus:border-brand-primary resize-none"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--brand-border)] bg-white text-xs focus:outline-none focus:border-brand-primary resize-none"
           />
         </div>
 
@@ -142,14 +142,14 @@ export function CancelUnavailableSheet({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-600"
+            className="flex-1 min-h-[42px] py-2.5 rounded-full border border-[var(--brand-border)] bg-white text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-dark)] cursor-pointer"
           >
             تراجع
           </button>
           <button
             type="submit"
             disabled={cancelMutation.isPending}
-            className="flex-2 py-2.5 px-4 rounded-xl bg-brand-rose text-white text-xs font-bold disabled:opacity-60"
+            className="flex-2 min-h-[42px] py-2.5 px-4 rounded-full bg-brand-rose text-white text-xs font-extrabold disabled:opacity-60 border-0 cursor-pointer"
           >
             {cancelMutation.isPending ? 'جارٍ الإلغاء...' : 'تأكيد إلغاء الصنف'}
           </button>

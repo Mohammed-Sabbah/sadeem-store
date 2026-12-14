@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { IconChevronLeft } from '@/components/ui/icons';
+import { IconShoppingBag } from '@/components/ui/icons';
+import { SectionHeader } from '@/components/home/SectionHeader';
 import type { ApiCategory } from '@/features/catalog/catalog.service';
 
 interface CategoryStripProps {
@@ -73,24 +74,19 @@ export function CategoryStrip({
 
   return (
     <section
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 pt-3 min-[801px]:pt-5 pb-4 w-full font-almarai"
+      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
       aria-labelledby="cat-head"
     >
-      <div className="flex items-center justify-between gap-3 mb-3.5">
-        <h2
+      <div className="rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_6px_24px_rgba(13,18,48,0.04)] p-4 sm:p-6">
+        <SectionHeader
           id="cat-head"
-          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-[var(--brand-dark)] leading-[1.5] m-0"
-        >
-          تصفّح حسب التصنيف
-        </h2>
-        <Link
+          title="تصفّح حسب التصنيف"
+          subtitle="اختر القسم للوصول السريع للمنتجات"
           href="/explore"
-          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary)] hover:underline underline-offset-4 whitespace-nowrap no-underline"
-        >
-          <span>جميع الأقسام</span>
-          <IconChevronLeft size={16} aria-hidden="true" />
-        </Link>
-      </div>
+          linkLabel="جميع الأقسام"
+          accentClass="bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]"
+          icon={<IconShoppingBag size={18} />}
+        />
 
       {isLoading && categories.length === 0 ? (
         <div className="flex min-[801px]:grid min-[801px]:grid-cols-7 gap-3.5 min-[801px]:gap-5 overflow-hidden py-2">
@@ -102,7 +98,7 @@ export function CategoryStrip({
           ))}
         </div>
       ) : (
-        <div className="flex min-[801px]:grid min-[801px]:grid-cols-[repeat(auto-fit,minmax(126px,1fr))] gap-3.5 min-[801px]:gap-5 overflow-x-auto min-[801px]:overflow-visible scrollbar-none py-2 snap-x snap-proximity">
+        <div className="flex min-[801px]:grid min-[801px]:grid-cols-[repeat(auto-fit,minmax(122px,1fr))] gap-3 min-[801px]:gap-4 overflow-x-auto min-[801px]:overflow-visible scrollbar-none py-2 px-1 snap-x snap-proximity">
           {onSelect && (
             <button
               type="button"
@@ -202,6 +198,7 @@ export function CategoryStrip({
           })}
         </div>
       )}
+      </div>
     </section>
   );
 }

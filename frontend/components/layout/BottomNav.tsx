@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/icons';
 
 function renderTabIcon(icon: MobileNavIconKey, isActive: boolean, elevated?: boolean) {
-  const iconSize = elevated ? 22 : 20;
+  const iconSize = elevated ? 22 : 19;
   switch (icon) {
     case 'home':
       return <IconHome size={iconSize} filled={isActive} aria-hidden="true" />;
@@ -41,9 +41,15 @@ export function BottomNav() {
 
   return (
     <nav
-      className="min-[801px]:hidden fixed bottom-0 inset-x-0 z-[var(--z-bottom-nav)] bg-[var(--brand-surface)]/95 backdrop-blur-xl border-t border-[var(--brand-border)]/80 px-1.5 pt-1 pb-[calc(6px+env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(23,23,42,0.08)]"
+      className="min-[801px]:hidden fixed bottom-0 inset-x-0 z-[var(--z-bottom-nav)] bg-white/95 backdrop-blur-xl border-t border-[var(--brand-border)] rounded-t-[22px] px-2 pt-1.5 pb-[calc(8px+env(safe-area-inset-bottom))] shadow-[0_-10px_30px_rgba(13,18,48,0.10)]"
       aria-label="تنقل الجوال"
     >
+      {/* Subtle Sadeem Logo Wave Hairline Accent */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 inset-x-8 h-[2px] rounded-full opacity-75 [background:var(--sd-wave-gradient)]"
+      />
+
       <div className="max-w-lg mx-auto grid grid-cols-5 items-end">
         {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
           const isActive = item.matchPrefix
@@ -61,15 +67,15 @@ export function BottomNav() {
                 aria-label={item.label}
                 className={`relative flex flex-col items-center justify-end min-w-0 min-h-[54px] pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
                   isActive
-                    ? 'text-[var(--brand-primary-hover)] font-extrabold'
+                    ? 'text-[#0D1230] font-extrabold'
                     : 'text-[var(--brand-dark)] font-bold'
                 }`}
               >
                 <span
-                  className={`relative -mt-5 mb-0.5 inline-flex items-center justify-center w-12 h-12 rounded-full text-white ring-4 ring-[var(--brand-surface)] shadow-[var(--shadow-cta)] transition-all duration-200 ${
+                  className={`relative -mt-5 mb-0.5 inline-flex items-center justify-center w-[50px] h-[50px] rounded-full text-white ring-4 ring-white transition-all duration-200 ${
                     isActive
-                      ? 'bg-[var(--brand-primary-hover)] scale-105'
-                      : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)]'
+                      ? '[background:var(--sd-brand-gradient)] scale-105 shadow-[0_8px_22px_rgba(75,59,224,0.38)]'
+                      : 'bg-[#0D1230] hover:bg-[var(--brand-primary)] shadow-[0_6px_18px_rgba(13,18,48,0.28)]'
                   }`}
                 >
                   {renderTabIcon(item.icon, isActive, true)}
@@ -93,14 +99,14 @@ export function BottomNav() {
               }
               className={`relative flex flex-col items-center justify-end min-w-0 min-h-[54px] gap-0.5 pb-0.5 text-[11px] whitespace-nowrap transition-all no-underline select-none active:scale-95 ${
                 isActive
-                  ? 'text-[var(--brand-primary-hover)] font-extrabold'
+                  ? 'text-[#0D1230] font-extrabold'
                   : 'text-[var(--brand-muted)] hover:text-[var(--brand-dark)] font-medium'
               }`}
             >
               <span
                 className={`relative inline-flex items-center justify-center w-11 h-7 rounded-full transition-all duration-200 ${
                   isActive
-                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] scale-105'
+                    ? 'bg-[#0D1230] text-white shadow-[0_4px_12px_rgba(13,18,48,0.20)] scale-105'
                     : 'bg-transparent'
                 }`}
               >
@@ -108,7 +114,7 @@ export function BottomNav() {
                 {showOrdersDot && (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-0.5 end-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-trust)] text-white text-[9px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums"
+                    className="absolute -top-1 end-0.5 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-glow)] text-[#09121F] text-[9px] leading-none font-black ring-2 ring-white tabular-nums"
                   >
                     {activeOrdersCount > 9 ? '9+' : activeOrdersCount}
                   </span>
@@ -116,13 +122,13 @@ export function BottomNav() {
                 {showWishlistBadge && (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-0.5 end-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-rose)] text-white text-[9px] leading-none font-black ring-2 ring-[var(--brand-surface)] tabular-nums"
+                    className="absolute -top-1 end-0.5 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand-rose)] text-white text-[9px] leading-none font-black ring-2 ring-white tabular-nums"
                   >
                     {totalWished > 99 ? '99+' : totalWished}
                   </span>
                 )}
               </span>
-              <span className="leading-tight">{item.label}</span>
+              <span className="leading-tight truncate max-w-full">{item.label}</span>
             </Link>
           );
         })}

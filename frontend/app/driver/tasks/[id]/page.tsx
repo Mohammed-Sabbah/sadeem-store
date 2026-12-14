@@ -62,21 +62,21 @@ export default function DriverTaskDetailsPage() {
 
   if (isError || !data?.success || !task) {
     return (
-      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-center space-y-3">
+      <div className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[20px] p-6 text-center space-y-3 shadow-[var(--shadow-subtle)]">
         <p className="text-sm font-bold text-brand-rose">
           {data?.message || 'تعذر العثور على هذه المهمة'}
         </p>
         <div className="flex items-center justify-center gap-2">
           <Link
             href="/driver"
-            className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-700"
+            className="min-h-[40px] inline-flex items-center px-4 py-2 rounded-full border border-[var(--brand-border)] text-xs font-bold text-[var(--brand-dark)] no-underline"
           >
             العودة للمهام
           </Link>
           <button
             type="button"
             onClick={() => void refetch()}
-            className="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold"
+            className="min-h-[40px] px-4 py-2 rounded-full bg-[var(--brand-primary)] text-white text-xs font-bold border-0 cursor-pointer"
           >
             إعادة المحاولة
           </button>
@@ -136,62 +136,65 @@ export default function DriverTaskDetailsPage() {
       {/* Back Link */}
       <Link
         href="/driver"
-        className="inline-flex items-center gap-1 text-xs font-bold text-stone-500 hover:text-stone-900"
+        className="inline-flex items-center gap-1 text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary)] no-underline transition-colors"
       >
         <IconChevronRight size={15} />
         <span>العودة للمهام</span>
       </Link>
 
       {/* Task Header */}
-      <section className="bg-white border border-stone-200/90 rounded-2xl p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-lg font-extrabold text-stone-900">
-              {typeMeta.label}
-            </h1>
-            <p className="text-xs text-stone-500">
-              <span className="font-mono">{formatShortId(task._id)}</span> •{' '}
-              {formatDateTime(task.assignedAt || task.createdAt)}
-            </p>
-          </div>
+      <section className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[22px] shadow-[var(--shadow-subtle)] overflow-hidden">
+        <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
+        <div className="p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h1 className="font-alexandria text-lg font-extrabold text-[var(--brand-dark)] m-0">
+                {typeMeta.label}
+              </h1>
+              <p className="text-xs text-[var(--brand-muted)] m-0">
+                <span className="font-mono">{formatShortId(task._id)}</span> •{' '}
+                {formatDateTime(task.assignedAt || task.createdAt)}
+              </p>
+            </div>
 
-          <span
-            className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold ${statusMeta.badgeClass}`}
-          >
-            {statusMeta.label}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between pt-3 border-t border-stone-100 text-xs">
-          <div className="text-stone-500">
-            عدد الطلبات:{' '}
-            <span className="font-bold text-stone-900">{task.items.length}</span>
-          </div>
-          <div className="text-stone-500">
-            أجر المهمة:{' '}
-            <span className="text-sm font-extrabold text-brand-trust">
-              {formatMoney(task.driverEarning)}
+            <span
+              className={`shrink-0 px-3 py-1 rounded-full border text-xs font-bold ${statusMeta.badgeClass}`}
+            >
+              {statusMeta.label}
             </span>
           </div>
-        </div>
 
-        {task.failureReason && (
-          <p className="text-xs text-brand-rose bg-brand-rose-soft/60 px-3.5 py-2.5 rounded-xl">
-            سبب الفشل: {task.failureReason}
-          </p>
-        )}
+          <div className="flex items-center justify-between pt-3 border-t border-[var(--brand-border-subtle)] text-xs">
+            <div className="text-[var(--brand-muted)]">
+              عدد الطلبات:{' '}
+              <span className="font-extrabold text-[var(--brand-dark)]">{task.items.length}</span>
+            </div>
+            <div className="text-[var(--brand-muted)]">
+              أجر المهمة:{' '}
+              <span className="text-sm font-extrabold text-brand-trust tabular-nums">
+                {formatMoney(task.driverEarning)}
+              </span>
+            </div>
+          </div>
+
+          {task.failureReason && (
+            <p className="text-xs text-brand-rose bg-brand-rose-soft/60 px-3.5 py-2.5 rounded-xl m-0">
+              سبب الفشل: {task.failureReason}
+            </p>
+          )}
+        </div>
       </section>
 
       {/* Quiet Pickup Notice */}
       {isTaskInProgress(task) && requiresPickupConfirm(task) && pickupBlocked && (
-        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200/70 rounded-xl px-4 py-3 leading-relaxed">
+        <p className="text-xs text-[var(--brand-warning)] bg-[var(--brand-warning-soft)] border border-[var(--brand-warning-border)] rounded-[16px] px-4 py-3 leading-relaxed font-bold">
           يرجى تأكيد استلام الطلب من المتجر أولاً قبل إتمام التسليم للزبون.
         </p>
       )}
 
       {/* Items */}
       <section className="space-y-3">
-        <h2 className="text-xs font-bold text-stone-500 px-1">
+        <h2 className="text-xs font-bold text-[var(--brand-muted)] px-1 m-0">
           تفاصيل المسار والطلبات
         </h2>
 
@@ -210,30 +213,33 @@ export default function DriverTaskDetailsPage() {
           return (
             <div
               key={`${item.orderId}-${item.legId}`}
-              className="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-3.5"
+              className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[20px] p-4 sm:p-5 space-y-3.5 shadow-[var(--shadow-subtle)]"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-stone-900">
+                  <span className="text-sm font-extrabold text-[var(--brand-dark)]">
                     {item.orderNumber || `طلب ${formatShortId(item.orderId)}`}
                   </span>
-                  <span className="text-xs font-bold text-stone-500">
+                  <span className="text-xs font-bold text-[var(--brand-muted)] tabular-nums">
                     ({formatMoney(item.driverEarning)})
                   </span>
                 </div>
 
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${outcomeMeta.badgeClass}`}
+                  className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${outcomeMeta.badgeClass}`}
                 >
                   {outcomeMeta.label}
                 </span>
               </div>
 
-              <div className="py-3 border-y border-stone-100 space-y-2.5 text-xs leading-relaxed">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-stone-400 w-14 shrink-0">الاستلام</span>
+              <div className="py-3 border-y border-[var(--brand-border-subtle)] space-y-2.5 text-xs leading-relaxed">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--brand-muted)] w-16 shrink-0 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-[var(--brand-primary)] shrink-0" />
+                    <span>الاستلام</span>
+                  </span>
                   <div className="space-y-1 min-w-0">
-                    <p className="font-semibold text-stone-800">
+                    <p className="font-bold text-[var(--brand-dark)] m-0">
                       {formatTaskLocation(item.origin, item.originDetails, regions)}
                     </p>
                     {item.originDetails?.storePhone && (
@@ -249,16 +255,19 @@ export default function DriverTaskDetailsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-baseline gap-2">
-                  <span className="text-stone-400 w-14 shrink-0">التسليم</span>
+                <div className="flex items-baseline gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--brand-muted)] w-16 shrink-0 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-[var(--brand-glow)] shrink-0" />
+                    <span>التسليم</span>
+                  </span>
                   <div className="space-y-1 min-w-0">
-                    <p className="font-semibold text-stone-800">
+                    <p className="font-bold text-[var(--brand-dark)] m-0">
                       {formatTaskLocation(item.destination, item.destinationDetails, regions)}
                     </p>
                     {item.customer && (item.customer.name || item.customer.phone) && (
-                      <div className="flex items-center gap-3 flex-wrap text-stone-600">
+                      <div className="flex items-center gap-3 flex-wrap text-[var(--brand-muted)]">
                         {item.customer.name && (
-                          <span className="font-semibold">{item.customer.name}</span>
+                          <span className="font-bold text-[var(--brand-dark)]">{item.customer.name}</span>
                         )}
                         {item.customer.phone && (
                           <a
@@ -281,7 +290,7 @@ export default function DriverTaskDetailsPage() {
                       href={`https://maps.google.com/?q=${coords!.lat},${coords!.lng}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-brand-primary font-bold hover:underline"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-primary-soft)] text-brand-primary font-bold hover:bg-[var(--brand-primary-hover-soft)] transition-colors no-underline"
                     >
                       <IconMapPin size={14} />
                       <span>فتح الموقع على الخريطة</span>
@@ -293,15 +302,15 @@ export default function DriverTaskDetailsPage() {
               {/* Order Products */}
               {item.orderItems && item.orderItems.length > 0 && (
                 <div className="space-y-1 text-xs">
-                  <p className="text-stone-400 font-bold">محتويات الطلب:</p>
-                  <ul className="space-y-1 text-stone-700">
+                  <p className="text-[var(--brand-muted)] font-bold m-0">محتويات الطلب:</p>
+                  <ul className="space-y-1 text-[var(--brand-dark)] m-0 p-0 list-none">
                     {item.orderItems.map((oi, idx) => (
                       <li
                         key={`${oi.variantId}-${idx}`}
                         className="flex items-center justify-between gap-2"
                       >
                         <span className="truncate">{oi.productTitle}</span>
-                        <span className="text-stone-500 shrink-0">× {oi.quantity}</span>
+                        <span className="text-[var(--brand-muted)] font-bold shrink-0">× {oi.quantity}</span>
                       </li>
                     ))}
                   </ul>
@@ -309,7 +318,7 @@ export default function DriverTaskDetailsPage() {
               )}
 
               {item.pickedUpAt && (
-                <p className="text-xs font-semibold text-brand-trust flex items-center gap-1.5">
+                <p className="text-xs font-semibold text-brand-trust flex items-center gap-1.5 m-0">
                   <IconCheck size={14} />
                   <span>تم الاستلام في {formatDateTime(item.pickedUpAt)}</span>
                 </p>
@@ -324,7 +333,7 @@ export default function DriverTaskDetailsPage() {
                         pickupMutation.isPending && confirmingOrderId === item.orderId
                       }
                       onClick={() => handlePickupConfirm(item.orderId)}
-                      className="flex-1 min-w-[160px] py-2.5 px-4 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover disabled:opacity-60 transition-colors"
+                      className="flex-1 min-w-[160px] min-h-[42px] py-2.5 px-4 rounded-full bg-brand-primary text-white text-xs font-extrabold hover:bg-brand-primary-hover disabled:opacity-60 transition-colors border-0 cursor-pointer shadow-[var(--shadow-cta)]"
                     >
                       {pickupMutation.isPending && confirmingOrderId === item.orderId
                         ? 'جارٍ التأكيد...'
@@ -336,7 +345,7 @@ export default function DriverTaskDetailsPage() {
                     <button
                       type="button"
                       onClick={() => setCancelTaskItem(item)}
-                      className="py-2.5 px-3.5 rounded-xl border border-stone-200 text-brand-rose text-xs font-bold hover:bg-brand-rose-soft/40 transition-colors"
+                      className="min-h-[42px] py-2.5 px-4 rounded-full border border-[var(--brand-rose-border)] bg-[var(--brand-rose-soft)]/50 text-brand-rose text-xs font-bold hover:bg-[var(--brand-rose-soft)] transition-colors cursor-pointer"
                     >
                       إلغاء صنف غير متوفر
                     </button>
@@ -356,7 +365,7 @@ export default function DriverTaskDetailsPage() {
               type="button"
               disabled={startMutation.isPending}
               onClick={handleStart}
-              className="w-full py-3.5 rounded-xl bg-brand-primary text-white text-sm font-bold hover:bg-brand-primary-hover disabled:opacity-60 transition-colors"
+              className="w-full min-h-[48px] py-3.5 rounded-full bg-brand-primary text-white text-sm font-extrabold hover:bg-brand-primary-hover disabled:opacity-60 transition-colors border-0 cursor-pointer shadow-[var(--shadow-cta)]"
             >
               {startMutation.isPending ? 'جارٍ البدء...' : 'بدء المهمة'}
             </button>
@@ -367,7 +376,7 @@ export default function DriverTaskDetailsPage() {
               type="button"
               disabled={pickupBlocked}
               onClick={() => setIsCompleteOpen(true)}
-              className="w-full py-3.5 rounded-xl bg-brand-trust text-white text-sm font-bold hover:bg-brand-trust-deep disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+              className="w-full min-h-[48px] py-3.5 rounded-full bg-brand-trust text-white text-sm font-extrabold hover:bg-brand-trust-deep disabled:opacity-45 disabled:cursor-not-allowed transition-colors border-0 cursor-pointer"
             >
               {pickupBlocked
                 ? 'أكّد استلام الطلب أولاً لإتمام المهمة'

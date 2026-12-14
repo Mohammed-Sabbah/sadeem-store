@@ -10,7 +10,7 @@ API prefix is `/api`; all routes are mounted in [`backend/app.js`](../../backend
 - Auth uses HttpOnly `accessToken`/`refreshToken` cookies; protected route authorization follows route middleware.
 - Validation is route-specific. The validator file in each matrix row defines exact field constraints; handler/controller defines response fields.
 - Successful API responses are direct JSON objects passed through `success`; there is no universal `{data: ...}` server envelope. Errors generally use `{status:"fail", msg}`; validation responses may have an `errors` list.
-- CORS allows `WEBSITE_URL` and comma-separated `CORS_ALLOWED_ORIGINS`, with localhost:3000 in development when unset. Mutating requests are rejected for cross-site fetch metadata or an unapproved Origin/Referer.
+- CORS allows origins configured through `FRONTEND_URL` and comma-separated `CORS_ALLOWED_ORIGINS`. Outside production, when both are unset, it allows `http://localhost:3000` and `http://127.0.0.1:3000`. Mutating requests are rejected for cross-site fetch metadata or an unapproved Origin/Referer.
 - `authenticate` uses cookies, not Bearer token contents. Optional authentication's Bearer detection does not change this.
 - `express-rate-limit` is attached to registration, login, refresh, password-change and OTP routes. The exported general API limiter is not mounted in `app.js`.
 

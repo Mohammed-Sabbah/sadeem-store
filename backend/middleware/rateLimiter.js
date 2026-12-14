@@ -23,7 +23,8 @@ function getAuthIdentifier(req) {
  */
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: 1500,
+    skip: () => process.env.NODE_ENV !== 'production',
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res) => {
@@ -107,10 +108,22 @@ const passwordResetLimiter = rateLimit({
     },
 });
 
+const paymentLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `jawwal:${req.user?._id || req.ip}:${req.params.paymentId || ""}`,
+    handler: (req, res) => {
+        return error(res, 429, 'تم تجاوز الحد المسموح لعمليات الدفع، يرجى المحاولة لاحقاً');
+    },
+});
+
 module.exports = {
     apiLimiter,
     registerLimiter,
     authLimiter,
     loginAccountLimiter,
     passwordResetLimiter,
+    paymentLimiter,
 };

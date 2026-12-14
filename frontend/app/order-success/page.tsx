@@ -346,17 +346,21 @@ function OrderSuccessContent() {
   const steps = ['تم التأكيد', summary.isRestaurant ? 'التحضير بالمطعم' : 'التجهيز والتجميع', 'التوصيل'];
 
   return (
-    <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] py-6 sm:py-10 pb-24 px-3.5 min-[801px]:px-6 print:bg-white print:py-0">
+    <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)] py-6 sm:py-10 pb-24 px-3.5 min-[801px]:px-6 print:bg-white print:py-0">
       <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto text-right space-y-6">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'طلباتي', href: '/orders' }, { label: 'تأكيد الطلب' }]} />
-        {/* Clean Editorial Order Header */}
-        <header className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[var(--brand-border)]">
-          <div className="flex items-start gap-3.5">
+        {/* Sadeem Cosmic Order Confirmation Header */}
+        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_-14px_rgba(13,18,48,0.42)] flex flex-wrap items-start justify-between gap-4 print:bg-white print:text-[var(--brand-dark)] print:shadow-none">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl print:hidden"
+          />
+          <div className="relative flex items-start gap-3.5">
             <span
-              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+              className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
                 isCancelled
-                  ? 'bg-[var(--brand-rose-soft)] text-[var(--brand-rose)]'
-                  : 'bg-[var(--brand-trust-soft)] text-[var(--brand-trust)]'
+                  ? 'bg-[#FFE4E9] text-[var(--brand-rose)]'
+                  : 'bg-[#FFCF5C] text-[#0D1230]'
               }`}
               aria-hidden="true"
             >
@@ -365,14 +369,14 @@ function OrderSuccessContent() {
 
             <div className="space-y-1">
               <div className="flex items-center flex-wrap gap-2.5">
-                <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
+                <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-white print:text-[var(--brand-dark)] m-0">
                   {statusMeta.heading}
                 </h1>
                 <button
                   type="button"
                   onClick={handleCopyCode}
                   aria-label="نسخ رقم الطلب"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-xs font-bold text-[var(--brand-dark)] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white text-[#0D1230] hover:bg-[#EFEFFD] text-xs font-extrabold cursor-pointer transition-colors border-0"
                 >
                   <span className="font-mono" dir="ltr">
                     #{cleanDisplayId}
@@ -380,21 +384,21 @@ function OrderSuccessContent() {
                   {copiedCode ? (
                     <IconCheck size={12} className="text-[var(--brand-trust)]" aria-hidden="true" />
                   ) : (
-                    <IconCopy size={12} className="text-[var(--brand-muted)]" aria-hidden="true" />
+                    <IconCopy size={12} className="text-[var(--brand-primary)]" aria-hidden="true" />
                   )}
                 </button>
               </div>
-              <p className="text-[13px] text-[var(--brand-muted)] m-0">
+              <p className="text-[13px] text-[#DCE3FA] print:text-[var(--brand-muted)] m-0">
                 {statusMeta.subline} · {formattedDate}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 print:hidden">
+          <div className="relative flex items-center gap-2 print:hidden">
             <button
               type="button"
               onClick={() => window.print()}
-              className="min-h-[40px] px-3.5 rounded-[var(--radius-btn)] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-xs font-bold text-[var(--brand-dark)] cursor-pointer transition-colors"
+              className="min-h-[40px] px-4 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-xs font-bold text-white cursor-pointer transition-colors"
             >
               طباعة الفاتورة
             </button>
@@ -407,7 +411,7 @@ function OrderSuccessContent() {
           <div className="lg:col-span-7 space-y-5">
             {/* Simple Step Progress */}
             {!isCancelled && (
-              <section className="p-5 sm:p-6 rounded-2xl bg-white border border-[var(--brand-border)] space-y-4">
+              <section className="p-5 sm:p-6 rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_6px_24px_rgba(13,18,48,0.05)] space-y-4">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span className="text-[var(--brand-dark)]">حالة الشحنة</span>
                   <span className="text-[var(--brand-muted)]">
@@ -446,7 +450,7 @@ function OrderSuccessContent() {
             )}
 
             {/* Key-Value Details Table (Clean Hairline Dividers — Zero Box Clutter) */}
-            <section className="rounded-2xl bg-white border border-[var(--brand-border)] px-5 sm:px-6 divide-y divide-[var(--brand-border)] text-[13px]">
+            <section className="rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_6px_24px_rgba(13,18,48,0.05)] px-5 sm:px-6 divide-y divide-[var(--brand-border)] text-[13px]">
               <div className="py-4 grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-1 sm:gap-4">
                 <span className="text-[var(--brand-muted)] font-medium">المستلم</span>
                 <div className="font-bold text-[var(--brand-dark)]">
@@ -500,12 +504,11 @@ function OrderSuccessContent() {
               <div className="py-4 grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-1 sm:gap-4">
                 <span className="text-[var(--brand-muted)] font-medium">الاستلام والإرجاع</span>
                 <div className="text-[var(--brand-dark)] font-medium">
-                  المعاينة متاحة أمام المندوب عند الاستلام ·{' '}
                   <Link
                     href="/returns"
                     className="text-[var(--brand-primary)] hover:text-[var(--brand-primary-hover)] font-bold no-underline print:hidden"
                   >
-                    سياسة الاسترجاع
+                    سياسة الاسترجاع والاستبدال
                   </Link>
                 </div>
               </div>
@@ -516,7 +519,7 @@ function OrderSuccessContent() {
               <div className="flex items-center flex-wrap gap-2.5">
                 <Link
                   href={`/tracking?orderId=${encodeURIComponent(resolvedOrderId)}`}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
                 >
                   <span>تتبع الشحنة</span>
                   <IconChevronLeft size={15} aria-hidden="true" />
@@ -524,7 +527,7 @@ function OrderSuccessContent() {
 
                 <Link
                   href="/orders"
-                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-[var(--brand-dark)] text-[13px] font-bold transition-colors no-underline"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-[var(--brand-dark)] text-[13px] font-bold transition-colors no-underline"
                 >
                   عرض طلباتي
                 </Link>
@@ -544,9 +547,13 @@ function OrderSuccessContent() {
           {/* END COLUMN (5 cols): Clean Itemized Summary Card */}
           <aside
             aria-label="ملخص الطلب"
-            className="lg:col-span-5 rounded-2xl bg-white border border-[var(--brand-border)] p-5 sm:p-6 space-y-5"
+            className="relative overflow-hidden lg:col-span-5 rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] p-5 sm:p-6 space-y-5"
           >
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--brand-border)]">
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)] print:hidden"
+            />
+            <div className="flex items-center justify-between pb-3.5 pt-1 border-b border-[var(--brand-border)]">
               <h2 className="font-alexandria text-base font-bold text-[var(--brand-dark)] m-0">
                 المنتجات ({summary.items.length})
               </h2>
@@ -564,7 +571,7 @@ function OrderSuccessContent() {
                       <img
                         src={item.image}
                         alt={item.title}
-                        className="w-13 h-13 rounded-lg object-contain bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] p-1 shrink-0"
+                        className="w-13 h-13 rounded-xl object-contain bg-[var(--brand-bg)] border border-[var(--brand-border)] p-1 shrink-0"
                       />
                       <div className="min-w-0 space-y-0.5">
                         <span className="text-[13px] font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary-hover)] transition-colors block truncate">

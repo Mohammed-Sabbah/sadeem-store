@@ -7,10 +7,10 @@ MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly
 | Model | Important fields and constraints |
 |---|---|
 | `User` | `name`, unique normalized `phoneNumber`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
-| `Store` | unique `ownerId → User`, name/logo/description, embedded address, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
+| `Store` | unique `ownerId → User`, name/logo/description, `storeType`, optional `categoryId → Category`, embedded address, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
 | `Category` | title, unique indexed `slug`, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |
 | `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; timestamps and listing indexes |
-| `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, optional compare-at price, nonnegative integer stock, required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
+| `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, optional compare-at price, nonnegative integer `stock` and `reservedStock`, required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
 | `Cart` | unique `userId` (service treats as customer account), `revision`, embedded items `(variantId, quantity 1..1000, cached price/knownPrice/title)`; timestamps |
 | `Wishlist` | unique `userId` (service treats as customer account), `revision`, embedded items `(productId, cached title)`; timestamps |
 | `OrderGroup` | `userId → User`, `orders[] → Order`, embedded delivery address/phone, subtotal/fee/total, payment method/status, `walletTransactionId` declared as ref `WalletTransaction`, status/cancellation fields; timestamps and list indexes |
@@ -21,6 +21,7 @@ MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly
 | `Transaction` | optional wallet/store refs; required user/type/immutable positive amount/status; immutable balance allocations; balance type, audit actors, proof/payout details, idempotency/reference fields, immutable commission snapshot fields; indexes include partial unique nonempty idempotency key |
 | `WalletIdempotency` | user, key, request hash, cached result; unique `(userId,key)` |
 | `RefreshToken` | user, unique token hash and `jti`, family id, indexed TTL expiry and revocation date; timestamps |
+| `JawwalPayment` | user, stable provider/external idempotency references, amount/currency/mobile, provider status and paid identifiers, inventory reservation/settlement claim timestamps, unique provider reference and external-reference constraints |
 | `otp` | user, purpose, destination, hidden OTP/session/reset hashes, expiry TTL, attempts and verified flag; unique `(userId,purpose)` |
 | `Region` | string id (unique/indexed), name, active flag, optional center and embedded city records; timestamps |
 | `Hub` | name, embedded address, active flag; unique index on `address.region`; timestamps |

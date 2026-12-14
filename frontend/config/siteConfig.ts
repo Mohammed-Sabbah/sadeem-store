@@ -2,16 +2,18 @@
  * سَدِيم (SADEEM) — مصدر البيانات والروابط الموحد للهيكل والملاحة (Single Source of Truth)
  */
 
+import { SUPPORT_WHATSAPP } from '@/shared/config/contact';
+
 export const SITE_BRAND = {
   name: 'سَدِيم',
   copyrightYear: 2026,
-  tagline: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
+  tagline: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن بسهولة وأمان.',
   deliveryBadgeLabel: 'أجرة التوصيل',
   unifiedDeliveryFeeIls: 8,
-  unifiedDeliveryBadge: 'توصيل 8 ₪',
-  defaultRegionLabel: 'اختر المحافظة',
-  supportWhatsappNumber: '972590000000',
-  supportWhatsappUrl: 'https://wa.me/972590000000',
+  unifiedDeliveryBadge: 'توصيل سريع داخل منطقتك',
+  defaultRegionLabel: 'المحافظة الوسطى',
+  supportWhatsappNumber: SUPPORT_WHATSAPP,
+  supportWhatsappUrl: `https://wa.me/${SUPPORT_WHATSAPP}`,
 } as const;
 
 export const CHROME_ROUTES = {
@@ -77,7 +79,7 @@ export const FOOTER_SHOPPING_LINKS: readonly FooterLinkItem[] = [
 ] as const;
 
 export const FOOTER_SERVICE_LINKS: readonly FooterLinkItem[] = [
-  { href: '/policy', label: 'سياسة المعاينة والاستلام' },
+  { href: '/policy', label: 'سياسة الاستخدام والشحن' },
   { href: '/returns', label: 'الاستبدال والاسترجاع' },
   { href: '/tracking', label: 'تتبع الطلب' },
   {

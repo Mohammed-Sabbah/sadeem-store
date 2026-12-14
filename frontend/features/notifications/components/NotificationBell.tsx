@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, Package, RefreshCw, Truck } from 'lucide-react';
@@ -51,6 +52,9 @@ export default function NotificationBell({
   const [errorMessage, setErrorMessage] = useState('');
   const [pendingReadIds, setPendingReadIds] = useState<Set<string>>(new Set());
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<{ top: number; left: number; width: number } | null>(null);
   const loadRequestRef = useRef(false);
   const unreadCount = unreadQuery.data?.data?.unreadCount ?? 0;
   const userId = user?.id || '';
@@ -120,7 +124,10 @@ export default function NotificationBell({
 
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inWrapper = wrapperRef.current?.contains(target);
+      const inDropdown = dropdownRef.current?.contains(target);
+      if (!inWrapper && !inDropdown) {
         setIsOpen(false);
       }
     };
@@ -135,6 +142,28 @@ export default function NotificationBell({
     };
   }, []);
 
+  const updatePosition = useCallback(() => {
+    const btn = buttonRef.current;
+    if (!btn || typeof window === 'undefined') return;
+    const rect = btn.getBoundingClientRect();
+    const width = Math.min(360, window.innerWidth - 32);
+    const preferredLeft = align === 'start' ? rect.right - width : rect.left;
+    const left = Math.max(16, Math.min(preferredLeft, window.innerWidth - width - 16));
+    const top = Math.min(rect.bottom + 8, window.innerHeight - 120);
+    setDropdownStyle({ top, left, width });
+  }, [align]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, updatePosition]);
+
   const navigateToNotification = (notification: AppNotification) => {
     if (
       notification.type === 'DELIVERY_TASK_ASSIGNED' &&
@@ -148,6 +177,17 @@ export default function NotificationBell({
       notification.reference.model === 'Order'
     ) {
       router.push(`/merchant/orders?orderId=${encodeURIComponent(notification.reference.id)}`);
+      return;
+    }
+    if (
+      notification.type === 'ADMIN_NEW_DEPOSIT' ||
+      notification.type === 'ADMIN_NEW_WITHDRAWAL'
+    ) {
+      router.push('/admin/wallet');
+      return;
+    }
+    if (notification.type === 'ADMIN_TASK_FAILED') {
+      router.push('/admin/delivery');
       return;
     }
     toast.error('لا يمكن فتح هذا الإشعار');
@@ -194,12 +234,10 @@ export default function NotificationBell({
     navigateToNotification(notification);
   };
 
-  const dropdownPosition =
-    align === 'start' ? 'right-0' : 'left-0';
-
   return (
     <div ref={wrapperRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         className="relative w-9 h-9 rounded-xl border border-brand-border/80 bg-brand-card text-brand-muted hover:text-brand-dark hover:bg-brand-surface flex items-center justify-center transition-colors cursor-pointer"
@@ -214,13 +252,22 @@ export default function NotificationBell({
         )}
       </button>
 
-      {isOpen && (
-        <div
-          dir="rtl"
-          className={`absolute ${dropdownPosition} top-[calc(100%+0.5rem)] z-[120] w-[min(360px,calc(100vw-2rem))] max-h-[min(520px,70vh)] overflow-hidden rounded-2xl border border-brand-border bg-brand-card shadow-[0_18px_45px_rgba(23,23,42,0.18)]`}
-          role="dialog"
-          aria-label="قائمة الإشعارات"
-        >
+      {isOpen &&
+        dropdownStyle &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            dir="rtl"
+            style={{
+              top: `${dropdownStyle.top}px`,
+              left: `${dropdownStyle.left}px`,
+              width: `${dropdownStyle.width}px`,
+            }}
+            className="fixed z-[9999] max-h-[min(520px,70vh)] overflow-hidden rounded-2xl border border-brand-border bg-brand-card shadow-[0_18px_45px_rgba(23,23,42,0.18)]"
+            role="dialog"
+            aria-label="قائمة الإشعارات"
+          >
           <div className="h-12 px-4 flex items-center justify-between border-b border-brand-border/70">
             <h2 className="text-sm font-black text-brand-dark m-0">الإشعارات</h2>
             <button
@@ -321,8 +368,9 @@ export default function NotificationBell({
               )}
             </div>
           )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

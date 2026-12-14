@@ -144,8 +144,8 @@ const orderItemSchema = new mongoose.Schema(
         cancellationReason: String,
         cancelledAt: Date,
         cancelledBy: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "User"
+            type: String,
+            default: null
         }
     },
     { _id: false }
@@ -156,7 +156,6 @@ const orderSchema = new mongoose.Schema({
         type: String,
         trim: true,
         default: null,
-        index: true,
     },
     orderGroupId: {
         type: mongoose.Schema.Types.ObjectId,
@@ -269,12 +268,13 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ storeId: 1, status: 1, deliveredAt: 1 });
 orderSchema.index({ storeId: 1, createdAt: -1 });
+orderSchema.index({ status: 1, orderGroupId: 1 });
 orderSchema.index(
     { orderNumber: 1 },
     {
         unique: true,
         partialFilterExpression: {
-            orderNumber: { $type: "string", $ne: "" },
+            orderNumber: { $type: "string", $gt: "" },
         },
     }
 );

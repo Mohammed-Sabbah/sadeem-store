@@ -12,12 +12,12 @@ import { AppShell } from '@/components/layout/AppShell';
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#03749E',
+  themeColor: '#0D1230',
 };
 
 export const metadata: Metadata = {
   title: 'سَدِيم | متاجر المحافظة الوسطى',
-  description: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن مع حق المعاينة قبل الدفع.',
+  description: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن بسهولة وأمان.',
 };
 
 export default function RootLayout({

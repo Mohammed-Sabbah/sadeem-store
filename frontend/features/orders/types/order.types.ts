@@ -35,13 +35,48 @@ export interface DeliveryAddressObject {
   isDefault?: boolean;
 }
 
+export type BackendPaymentStatus =
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'unknown'
+  | 'refunded';
+
+export type JawwalPaymentStatus =
+  | 'pending'
+  | 'otp_sent'
+  | 'otp_rejected'
+  | 'unknown'
+  | 'paid_pending_order'
+  | 'paid'
+  | 'failed'
+  | 'cancelled';
+
+export interface BackendJawwalPayment {
+  _id: string;
+  userId: string;
+  orderGroupId: string | null;
+  paymentReference?: string | null;
+  amount: number;
+  currency: string;
+  mobile: string;
+  status: JawwalPaymentStatus;
+  providerStatus?: string | null;
+  providerMessage?: string | null;
+  remainingOtpAttempts?: number | null;
+  settledAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface BackendOrderGroupSummary {
   _id: string;
   subtotal: number;
   deliveryFee: number;
   totalAmount: number;
   paymentMethod?: 'wallet' | 'jawwalpay';
-  paymentStatus?: 'paid' | 'refunded';
+  paymentStatus?: BackendPaymentStatus;
   status?: BackendOrderGroup['status'];
 }
 
@@ -64,7 +99,7 @@ export interface BackendOrder {
     storeNetEarnings?: number | null;
     financiallyProcessedAt?: string | null;
   } | null;
-  paymentStatus: 'paid' | 'refunded';
+  paymentStatus: BackendPaymentStatus;
   status:
     | 'pending'
     | 'preparing'
@@ -95,7 +130,7 @@ export interface BackendOrderGroup {
   deliveryFee: number;
   totalAmount: number;
   paymentMethod: 'wallet' | 'jawwalpay';
-  paymentStatus: 'paid' | 'refunded';
+  paymentStatus: BackendPaymentStatus;
   status:
     | 'pending'
     | 'preparing'
@@ -124,6 +159,9 @@ export interface OrderPagination {
 
 export interface OrderItem {
   id: string;
+  productId?: string;
+  storeId?: string;
+  storeType?: 'general' | 'restaurant';
   title: string;
   storeName: string;
   storeCity?: string;
@@ -133,6 +171,7 @@ export interface OrderItem {
   variant?: string;
   variantId?: string;
   status?: 'active' | 'inActive';
+  cancellationReason?: string | null;
 }
 
 export interface OrderDestination {

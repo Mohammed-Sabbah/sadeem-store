@@ -33,10 +33,10 @@ export function RestaurantStatusBadge({
   const pad = size === 'sm' ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]';
 
   return (
-    <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`} dir="rtl">
+    <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`} dir="rtl">
       {showTypeTag && (
         <span
-          className={`inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-extrabold ${pad}`}
+          className={`inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-extrabold ${pad}`}
         >
           <UtensilsCrossed className={size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
           مطعم
@@ -66,6 +66,6 @@ export function RestaurantStatusBadge({
           <span dir="ltr">{hoursRange}</span>
         </span>
       )}
-    </div>
+    </span>
   );
 }

@@ -6,7 +6,7 @@ const Order = require("../models/order.model");
 const Store = require("../models/Store");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction.model");
-const { createNotification } = require("./notification.service");
+const { createNotification, notifyAdmins } = require("./notification.service");
 const { roundMoney } = require("../utils/wallet");
 const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
@@ -24,6 +24,7 @@ const {
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS,
     ORDER_STATUS,
+    PAYMENT_STATUS,
     ROLE,
     STATUS,
     TRANSACTION_TYPE,
@@ -402,10 +403,13 @@ async function createRestaurantDeliveryTaskForReadyOrder({
     return { task, verificationCode: code };
 }
 
-async function createDeliveryTask({ orderIds, authenticatedUser }) {
+async function createDeliveryTask({ orderIds, driverId = null, authenticatedUser }) {
     requireAdmin(authenticatedUser);
     if (!Array.isArray(orderIds) || orderIds.length === 0) {
         throw error("At least one Order ID is required", 400);
+    }
+    if (driverId && !mongoose.Types.ObjectId.isValid(driverId)) {
+        throw error("A valid Driver ID is required", 400);
     }
     if (orderIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
         throw error("Every Order ID must be a valid Mongo ID", 400);
@@ -419,7 +423,7 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
         let rawVerificationCodes = [];
         rawVerificationCodes = [];
         const orders = await Order.find({ _id: { $in: normalizedOrderIds } })
-            .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+            .select("_id orderGroupId storeId status paymentStatus deliveryAddress deliveryPlan")
             .session(session)
             .lean();
         const ordersById = new Map(
@@ -431,6 +435,9 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
 
         const taskLegs = normalizedOrderIds.map((orderId) => {
             const order = ordersById.get(orderId);
+            if (order.paymentStatus && order.paymentStatus !== PAYMENT_STATUS.PAID) {
+                throw error("Order payment has not been settled yet", 409);
+            }
             assertOrderDeliveryPlan(order);
             const readyLegs = order.deliveryPlan.legs
                 .filter(({ status }) => status === DELIVERY_LEG_STATUS.READY)
@@ -564,6 +571,11 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
                 rawVerificationCodes.push({ orderGroupId, code });
             }
         }
+        if (driverId) {
+            await assertEligibleDriver(driverId, session);
+        }
+        const assignmentEventId = driverId ? new mongoose.Types.ObjectId() : null;
+        const assignedAt = driverId ? new Date() : null;
         const [task] = await DeliveryTask.create(
             [{
                 ...(verificationCodes.length ? { _id: verificationTaskId } : {}),
@@ -581,13 +593,29 @@ async function createDeliveryTask({ orderIds, authenticatedUser }) {
                     taskLegs.reduce((sum, leg) => sum + leg.driverEarning, 0)
                 ),
                 ...(verificationCodes.length ? { verificationCodes } : {}),
-                status: DELIVERY_TASK_STATUS.PENDING,
-                driverId: null,
-                assignedAt: null,
+                status: driverId
+                    ? DELIVERY_TASK_STATUS.ASSIGNED
+                    : DELIVERY_TASK_STATUS.PENDING,
+                driverId: driverId || null,
+                assignedAt,
+                ...(assignmentEventId ? { assignmentEventId } : {}),
                 createdBy: authenticatedUser._id,
             }],
             { session }
         );
+        if (driverId && assignmentEventId) {
+            await createNotification({
+                recipientId: driverId,
+                recipientRole: ROLE.DRIVER,
+                type: NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED,
+                reference: {
+                    model: NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK,
+                    id: task._id,
+                },
+                eventKey: `DELIVERY_TASK_ASSIGNED:${assignmentEventId.toString()}`,
+                session,
+            });
+        }
         createdTask = task;
         const deliveryTask = createdTask.toObject();
         delete deliveryTask.verificationCodes;
@@ -1347,35 +1375,42 @@ function serializeAdminTask(task) {
     if (availableCodes.some(({ encryptedCode, encryptionIv, encryptionTag }) =>
         !encryptedCode || !encryptionIv || !encryptionTag
     )) {
-        throw error("Stored verification code cannot be retrieved for this task", 409);
+        taskData.codeUnavailable = true;
+        return taskData;
     }
 
-    if ([
-        DELIVERY_LEG_TYPE.FINAL_DELIVERY,
-        DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
-    ].includes(taskData.type)) {
-        if (availableCodes.length) {
-            taskData.verificationCodes = availableCodes.map((record) => ({
-                orderGroupId: record.orderGroupId.toString(),
-                code: decryptVerificationCode(
+    try {
+        if ([
+            DELIVERY_LEG_TYPE.FINAL_DELIVERY,
+            DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
+        ].includes(taskData.type)) {
+            if (availableCodes.length) {
+                taskData.verificationCodes = availableCodes.map((record) => ({
+                    orderGroupId: record.orderGroupId.toString(),
+                    code: decryptVerificationCode(
+                        record,
+                        verificationCodeContext(taskData._id, record.orderGroupId)
+                    ),
+                }));
+            }
+        } else if (
+            [
+                DELIVERY_LEG_TYPE.COLLECTING,
+                DELIVERY_LEG_TYPE.HUB_TRANSFER,
+            ].includes(taskData.type)
+        ) {
+            const record = availableCodes.find(({ orderGroupId }) => !orderGroupId);
+            if (record) {
+                taskData.verificationCode = decryptVerificationCode(
                     record,
-                    verificationCodeContext(taskData._id, record.orderGroupId)
-                ),
-            }));
+                    verificationCodeContext(taskData._id)
+                );
+            }
         }
-    } else if (
-        [
-            DELIVERY_LEG_TYPE.COLLECTING,
-            DELIVERY_LEG_TYPE.HUB_TRANSFER,
-        ].includes(taskData.type)
-    ) {
-        const record = availableCodes.find(({ orderGroupId }) => !orderGroupId);
-        if (record) {
-            taskData.verificationCode = decryptVerificationCode(
-                record,
-                verificationCodeContext(taskData._id)
-            );
-        }
+    } catch {
+        delete taskData.verificationCodes;
+        delete taskData.verificationCode;
+        taskData.codeUnavailable = true;
     }
     return taskData;
 }
@@ -1788,7 +1823,14 @@ async function completeDeliveryTask({
                 throw error("Local delivery Order must be picked up before completion", 409);
             }
             assertLegMatchesTask(leg, order, task);
-            return { ...item, order, leg, outcome: result.outcome };
+            return {
+                ...item,
+                order,
+                leg,
+                outcome: result.outcome,
+                failureReason: result.failureReason || null,
+                failureNote: result.failureNote || null,
+            };
         });
 
         if (requiresTaskVerification ||
@@ -1856,6 +1898,8 @@ async function completeDeliveryTask({
                             "items.$.outcome":
                                 DELIVERY_TASK_ITEM_OUTCOME.FAILED,
                             "items.$.driverEarning": 0,
+                            "items.$.failureReason": item.failureReason || null,
+                            "items.$.failureNote": item.failureNote || null,
                         },
                         $inc: {
                             driverEarning: -failedEarning,
@@ -1954,7 +1998,7 @@ async function completeDeliveryTask({
                             userId: null,
                             amount: commissionAmount,
                             type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-                            status: TRANSACTION_STATUS.APPROVED,
+                            status: TRANSACTION_STATUS.COMPLETED,
                             referenceId: task._id.toString(),
                             idempotencyKey: commissionKey,
                             commissionPercentage: 30,
@@ -2083,6 +2127,17 @@ async function completeDeliveryTask({
             if (taskUpdate.matchedCount !== 1) {
                 throw error("Task could not be completed after all Orders were processed", 409);
             }
+            if (hasFailedItem) {
+                await notifyAdmins({
+                    type: NOTIFICATION_TYPE.ADMIN_TASK_FAILED,
+                    reference: {
+                        model: NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK,
+                        id: task._id,
+                    },
+                    eventKeyPrefix: `admin:task-failed:${task._id.toString()}`,
+                    session,
+                });
+            }
         }
 
         if (
@@ -2193,8 +2248,13 @@ async function cancelTasksForOrders({
                 outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
             )
         ) {
-            task.status = DELIVERY_TASK_STATUS.COMPLETED;
-            task.completedAt = task.completedAt || new Date();
+            const hasFailedItem = task.items.some(
+                ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.FAILED
+            );
+            task.status = hasFailedItem
+                ? DELIVERY_TASK_STATUS.FAILED
+                : DELIVERY_TASK_STATUS.COMPLETED;
+            task.completedAt = hasFailedItem ? null : (task.completedAt || new Date());
         }
         task.driverEarning = roundMoney(
             task.items.reduce((sum, item) => sum + item.driverEarning, 0)
@@ -2226,4 +2286,8 @@ module.exports = {
     selectTaskItemsForOrderGroup,
     taskItems,
     getDriverItemCancellationState,
+    serializeAdminTask,
+    assertCompatibleLegs,
+    createTaskLocation,
+    VERIFICATION_CODES_SELECT,
 };

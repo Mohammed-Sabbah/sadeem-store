@@ -42,15 +42,34 @@ export default function DriverTasksPage() {
 
   return (
     <div className="space-y-5">
-      {/* Clean Page Title */}
-      <header className="space-y-1">
-        <h1 className="text-xl font-extrabold text-stone-900">مهام التوصيل</h1>
-        <p className="text-xs text-stone-500">
-          {counts.assigned} مهام مسندة • {counts.inprogress} قيد التنفيذ
-        </p>
+      {/* Sadeem Cosmic Driver Hero Header */}
+      <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 shadow-[0_14px_34px_-14px_rgba(13,18,48,0.42)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 -start-10 w-36 h-36 rounded-full bg-[#6E52F0]/35 blur-2xl"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="font-alexandria text-xl font-extrabold text-white m-0">مهام التوصيل</h1>
+            <p className="text-xs text-[#DCE3FA] m-0">
+              متابعة المسارات المسندة وتأكيد الاستلام والتسليم
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-[#0D1230] text-[11px] font-extrabold tabular-nums">
+              <span>{counts.assigned}</span>
+              <span>مسندة</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFCF5C] text-[#0D1230] text-[11px] font-extrabold tabular-nums">
+              <span>{counts.inprogress}</span>
+              <span>قيد التنفيذ</span>
+            </span>
+          </div>
+        </div>
       </header>
 
-      {/* Quiet Filter Tabs */}
+      {/* Cosmic Navy Filter Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         {FILTER_TABS.map((tab) => {
           const active = statusFilter === tab.key;
@@ -59,10 +78,10 @@ export default function DriverTasksPage() {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-[38px] px-4 rounded-full text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
                 active
-                  ? 'bg-stone-900 text-white'
-                  : 'bg-white text-stone-600 border border-stone-200 hover:border-stone-300'
+                  ? 'bg-[#0D1230] text-white border border-[#0D1230] shadow-xs'
+                  : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
               }`}
             >
               {tab.label}
@@ -77,25 +96,27 @@ export default function DriverTasksPage() {
           <BrandLoader label="جارٍ تحميل المهام..." />
         </div>
       ) : isError || allTasksRes?.success === false ? (
-        <div className="bg-white border border-stone-200 rounded-2xl p-6 text-center space-y-3">
+        <div className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[20px] p-6 text-center space-y-3 shadow-[var(--shadow-subtle)]">
           <p className="text-sm font-bold text-brand-rose">
             {allTasksRes?.message || 'تعذر تحميل قائمة المهام'}
           </p>
           <button
             type="button"
             onClick={() => void refetch()}
-            className="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold"
+            className="min-h-[40px] px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold border-0 cursor-pointer"
           >
             إعادة المحاولة
           </button>
         </div>
       ) : filteredTasks.length === 0 ? (
-        <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center space-y-2">
-          <IconTruck size={22} className="mx-auto text-stone-300" />
-          <p className="text-sm font-bold text-stone-700">
+        <div className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[20px] p-12 text-center space-y-2 shadow-[var(--shadow-subtle)]">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center mx-auto mb-2">
+            <IconTruck size={22} />
+          </div>
+          <p className="text-sm font-bold text-[var(--brand-dark)]">
             لا توجد مهام ضمن هذا التصنيف
           </p>
-          <p className="text-xs text-stone-400">
+          <p className="text-xs text-[var(--brand-muted)]">
             ستظهر هنا المهام فور إسنادها إليك من الإدارة.
           </p>
         </div>

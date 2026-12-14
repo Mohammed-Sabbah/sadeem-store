@@ -118,7 +118,10 @@ function WalletContent() {
 
   const { user, isAuthenticated, isLoading: isLoadingAuth, updateUser } = useAuth();
 
-  const { data: txRes, isLoading: isLoadingTx } = useUserTransactionsQuery({ limit: 60 });
+  const { data: txRes, isLoading: isLoadingTx } = useUserTransactionsQuery({
+    limit: 60,
+    enabled: Boolean(isAuthenticated),
+  });
   const transactions = useMemo(() => txRes?.data || [], [txRes?.data]);
   const pendingTransactions = useMemo(
     () => transactions.filter((t) => t.status === 'pending'),
@@ -142,8 +145,12 @@ function WalletContent() {
 
   // Sync fresh wallet balance to AuthContext
   useEffect(() => {
-    if (wallet?.balance !== undefined && user && user.walletBalance !== wallet.balance) {
-      updateUser({ walletBalance: wallet.balance });
+    if (!wallet || !user) return;
+    const spendable =
+      Number(wallet.withdrawableBalance || 0) + Number(wallet.storeCreditBalance || 0) ||
+      Number(wallet.balance || 0);
+    if (user.walletBalance !== spendable) {
+      updateUser({ walletBalance: spendable });
     }
   }, [wallet, user, updateUser]);
 
@@ -301,7 +308,7 @@ function WalletContent() {
 
   if (isLoadingAuth) {
     return (
-      <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] py-8 px-4">
+      <div className="min-h-[75vh] bg-[var(--brand-bg)] py-8 px-4">
         <div className="max-w-[var(--container-max)] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
           <div className="lg:col-span-4 h-60 rounded-2xl bg-white border border-[var(--brand-border)]" />
           <div className="lg:col-span-8 h-80 rounded-2xl bg-white border border-[var(--brand-border)]" />
@@ -312,7 +319,7 @@ function WalletContent() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] px-3.5 min-[801px]:px-6 py-8">
+      <div className="min-h-[75vh] bg-[var(--brand-bg)] px-3.5 min-[801px]:px-6 py-8">
         <div className="max-w-[var(--container-max)] mx-auto">
           <Breadcrumbs
             items={[
@@ -346,7 +353,7 @@ function WalletContent() {
   }
 
   return (
-    <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+    <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <main className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-6">
         <Breadcrumbs
           items={[
@@ -368,51 +375,69 @@ function WalletContent() {
 
         {/* Clean Senior Fintech Layout (4:8) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* START COLUMN (4 cols): Single Dignified Balance Surface */}
+          {/* START COLUMN (4 cols): Sadeem Cosmic Nebula Balance Surface */}
           <aside className="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
-            <section className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] overflow-hidden">
-              <div className="h-1 w-full bg-[var(--brand-primary)]" aria-hidden="true" />
+            <section className="relative rounded-[22px] [background:var(--sd-brand-gradient)] text-white border border-white/15 shadow-[0_18px_38px_-14px_rgba(13,18,48,0.42)] overflow-hidden">
+              <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-14 -end-10 w-44 h-44 rounded-full bg-[#1AB09D]/25 blur-2xl"
+              />
 
-              <div className="p-5 sm:p-6 space-y-5">
+              <div className="relative p-5 sm:p-6 space-y-5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[var(--brand-muted)]">
-                    <IconWallet size={15} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#DCE3FA]">
+                    <IconWallet size={15} className="text-[#FFCF5C]" aria-hidden="true" />
                     <span>الرصيد الإجمالي</span>
                   </span>
 
                   {hasPending && (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] animate-pulse" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0D1230] bg-[#FFCF5C] border border-[#FFE08C] px-2.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#0D1230] animate-pulse" />
                       <span>{pendingTransactions.length} قيد المراجعة</span>
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-baseline gap-1.5">
-                  <strong className="font-alexandria text-4xl font-black tracking-tight tabular-nums text-[var(--brand-dark)] leading-none">
+                  <strong className="font-alexandria text-4xl font-black tracking-tight tabular-nums text-white leading-none">
                     {isLoadingWallet ? '—' : totalBalance.toFixed(2)}
                   </strong>
-                  <span className="text-base font-extrabold text-[var(--brand-muted)]">₪</span>
+                  <span className="text-base font-extrabold text-[#FFCF5C]">₪</span>
                 </div>
 
-                {/* Clean hairline breakdown (no extra nested boxes) */}
-                <dl className="grid grid-cols-2 gap-4 py-3 border-y border-[var(--brand-border)] m-0">
+                {/* Clean hairline breakdown with clear explanations */}
+                <dl className="grid grid-cols-2 gap-4 py-3.5 border-y border-white/15 m-0">
                   <div>
-                    <dt className="text-[11px] font-semibold text-[var(--brand-muted)]">قابل للسحب</dt>
-                    <dd className="m-0 mt-0.5 text-sm font-extrabold text-[var(--brand-dark)] tabular-nums">
+                    <dt className="text-[11px] font-bold text-[#DCE3FA]">قابل للسحب</dt>
+                    <dd className="m-0 mt-0.5 text-base font-black text-white tabular-nums">
                       {withdrawableBalance.toFixed(2)} ₪
                     </dd>
+                    <span className="block text-[10px] text-[#B8C2E6] mt-0.5">
+                      متاح للشراء أو السحب النقدي
+                    </span>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-semibold text-[var(--brand-muted)]">رصيد متاجر</dt>
-                    <dd className="m-0 mt-0.5 text-sm font-extrabold text-[var(--brand-primary-hover)] tabular-nums">
+                    <dt className="text-[11px] font-bold text-[#DCE3FA]">رصيد متاجر</dt>
+                    <dd className="m-0 mt-0.5 text-base font-black text-[#7BF0DF] tabular-nums">
                       {storeCreditBalance.toFixed(2)} ₪
                     </dd>
+                    <span className="block text-[10px] text-[#B8C2E6] mt-0.5">
+                      يُخصم أولاً عند الشراء فقط
+                    </span>
                   </div>
                 </dl>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Button size="md" onClick={() => setActiveForm('deposit')} className="w-full">
+                  <Button
+                    size="md"
+                    onClick={() => setActiveForm('deposit')}
+                    className="w-full rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] border-white font-extrabold"
+                  >
                     <IconPlus size={15} aria-hidden="true" />
                     <span>شحن المحفظة</span>
                   </Button>
@@ -421,7 +446,7 @@ function WalletContent() {
                     variant="secondary"
                     size="md"
                     onClick={() => setActiveForm('withdraw')}
-                    className="w-full"
+                    className="w-full rounded-full bg-white/14 hover:bg-white/22 text-white border-white/25 backdrop-blur-md"
                   >
                     <IconArrowUp size={15} aria-hidden="true" />
                     <span>سحب نقدي</span>
@@ -477,7 +502,7 @@ function WalletContent() {
                 <div
                   role="tablist"
                   aria-label="تصفية سجل الحركات"
-                  className="inline-flex items-center p-1 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] gap-0.5 flex-wrap"
+                  className="inline-flex items-center p-1 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] gap-0.5 flex-wrap"
                 >
                   {(
                     [
@@ -515,12 +540,12 @@ function WalletContent() {
               {isLoadingTx ? (
                 <div className="p-5 space-y-3 animate-pulse">
                   {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="h-14 rounded-xl bg-[var(--brand-surface-alt)]" />
+                    <div key={i} className="h-14 rounded-xl bg-[var(--brand-bg)]" />
                   ))}
                 </div>
               ) : groupedTransactions.length === 0 ? (
                 <div className="py-14 px-5 text-center space-y-2.5">
-                  <span className="w-11 h-11 rounded-2xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-muted)] inline-flex items-center justify-center">
+                  <span className="w-11 h-11 rounded-2xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-muted)] inline-flex items-center justify-center">
                     <IconReceipt size={20} aria-hidden="true" />
                   </span>
                   <p className="text-sm font-bold text-[var(--brand-dark)] m-0">
@@ -540,7 +565,7 @@ function WalletContent() {
                 <div>
                   {groupedTransactions.map((group) => (
                     <div key={group.label}>
-                      <div className="px-5 py-2 bg-[var(--brand-surface-alt)]/70 border-y border-[var(--brand-border)] first:border-t-0 text-[11px] font-bold text-[var(--brand-muted)]">
+                      <div className="px-5 py-2 bg-[var(--brand-bg)]/70 border-y border-[var(--brand-border)] first:border-t-0 text-[11px] font-bold text-[var(--brand-muted)]">
                         {group.label}
                       </div>
 
@@ -566,7 +591,7 @@ function WalletContent() {
                               key={tx._id}
                               type="button"
                               onClick={() => setInspectedTransaction(tx)}
-                              className="w-full px-5 py-3.5 bg-transparent hover:bg-[var(--brand-surface-alt)]/60 border-0 flex items-center justify-between gap-4 text-start cursor-pointer transition-colors"
+                              className="w-full px-5 py-3.5 bg-transparent hover:bg-[var(--brand-bg)]/60 border-0 flex items-center justify-between gap-4 text-start cursor-pointer transition-colors"
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <span
@@ -575,7 +600,7 @@ function WalletContent() {
                                       ? 'bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] border-[var(--brand-trust-border)]'
                                       : isWithdrawal
                                       ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                                      : 'bg-[var(--brand-surface-alt)] text-[var(--brand-muted)] border-[var(--brand-border)]'
+                                      : 'bg-[var(--brand-bg)] text-[var(--brand-muted)] border-[var(--brand-border)]'
                                   }`}
                                 >
                                   {isDeposit ? (
@@ -722,7 +747,7 @@ function WalletContent() {
                   onChange={(e) => setDepositAmount(e.target.value)}
                   placeholder="أدخل المبلغ..."
                   required
-                  className="w-full h-11 pr-3.5 pl-12 text-base font-extrabold tabular-nums rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                  className="w-full h-11 pr-3.5 pl-12 text-base font-extrabold tabular-nums rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
                 />
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--brand-muted)] pointer-events-none">
                   ₪
@@ -747,13 +772,13 @@ function WalletContent() {
               />
 
               {isCompressing ? (
-                <div className="border border-dashed border-[var(--brand-border)] rounded-xl p-5 text-center bg-[var(--brand-surface-alt)]">
+                <div className="border border-dashed border-[var(--brand-border)] rounded-xl p-5 text-center bg-[var(--brand-bg)]">
                   <span className="text-xs font-bold text-[var(--brand-muted)]">
                     جارٍ تجهيز صورة الإشعار...
                   </span>
                 </div>
               ) : compressionResult ? (
-                <div className="border border-[var(--brand-border)] rounded-xl p-3 bg-[var(--brand-surface-alt)] flex items-center justify-between gap-3">
+                <div className="border border-[var(--brand-border)] rounded-xl p-3 bg-[var(--brand-bg)] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <button
                       type="button"
@@ -801,7 +826,7 @@ function WalletContent() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full border-2 border-dashed border-[var(--brand-border)] hover:border-[var(--brand-primary)] rounded-xl p-5 text-center bg-[var(--brand-surface-alt)] hover:bg-white transition-colors cursor-pointer"
+                  className="w-full border-2 border-dashed border-[var(--brand-border)] hover:border-[var(--brand-primary)] rounded-xl p-5 text-center bg-[var(--brand-bg)] hover:bg-white transition-colors cursor-pointer"
                 >
                   <span className="text-xs font-bold text-[var(--brand-dark)] block">
                     اضغط لإرفاق لقطة شاشة أو صورة الإيصال
@@ -853,7 +878,7 @@ function WalletContent() {
           />
 
           <form id="withdraw-form" onSubmit={handleWithdrawSubmit} className="space-y-4">
-            <div className="bg-[var(--brand-surface-alt)] rounded-xl border border-[var(--brand-border)] p-3.5">
+            <div className="bg-[var(--brand-bg)] rounded-xl border border-[var(--brand-border)] p-3.5">
               <WithdrawalChannelFields
                 railId={withdrawRail}
                 fields={resolvedWithdrawFields}
@@ -896,7 +921,7 @@ function WalletContent() {
                   onChange={(e) => setWithdrawAmount(e.target.value)}
                   placeholder="0.00"
                   required
-                  className="w-full h-11 pr-3.5 pl-12 text-base font-extrabold tabular-nums rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
+                  className="w-full h-11 pr-3.5 pl-12 text-base font-extrabold tabular-nums rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-dark)] focus:bg-white focus:border-[var(--brand-primary)] focus:outline-none"
                 />
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--brand-muted)] pointer-events-none">
                   ₪

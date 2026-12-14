@@ -2,6 +2,7 @@ const router = require("express").Router();
 const { ROLE } = require("../constants/enums");
 const { authenticate, authorize } = require("../middleware/auth");
 const {
+    getDeliveryBoard,
     getDeliveryTasks,
     getDeliveryTask,
     createDeliveryTask,
@@ -50,6 +51,11 @@ router.patch(
     authorize(ROLE.ADMIN),
     validateUpdateDeliveryEarningsConfig,
     updateDeliveryEarningsConfig
+);
+router.get(
+    "/board",
+    authorize(ROLE.ADMIN),
+    getDeliveryBoard
 );
 router.get(
     "/",

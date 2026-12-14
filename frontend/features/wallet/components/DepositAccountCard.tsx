@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { IconCheck, IconCopy } from '@/components/ui/icons';
 import { PAYMENT_RAILS, PaymentRailId } from '../constants/paymentRails';
+import { usePublicPaymentAccountsQuery } from '../hooks/useUserWallet';
 
 interface DepositAccountCardProps {
   railId: PaymentRailId;
@@ -12,7 +13,21 @@ export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedIban, setCopiedIban] = useState(false);
 
-  const rail = PAYMENT_RAILS[railId];
+  const { data: liveAccounts = [] } = usePublicPaymentAccountsQuery();
+  const baseRail = PAYMENT_RAILS[railId];
+  const liveMatch = liveAccounts.find(
+    (acc: any) => acc.code === railId || acc.provider === baseRail.backendProvider
+  );
+  const rail = liveMatch
+    ? {
+        ...baseRail,
+        name: liveMatch.name || baseRail.name,
+        depositAccount: liveMatch.accountNumber || baseRail.depositAccount,
+        depositIban: liveMatch.iban || baseRail.depositIban,
+        depositAccountHolder: liveMatch.accountHolder || baseRail.depositAccountHolder,
+        depositInstruction: liveMatch.instruction || baseRail.depositInstruction,
+      }
+    : baseRail;
   const { theme } = rail;
 
   const copyToClipboard = async (text: string, setCopiedState: (v: boolean) => void) => {

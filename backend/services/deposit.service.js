@@ -1,5 +1,6 @@
 const crypto = require("crypto");
-const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE } = require("../constants/enums");
+const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE, NOTIFICATION_TYPE, NOTIFICATION_REFERENCE_MODEL } = require("../constants/enums");
+const { notifyAdmins } = require("./notification.service");
 const WalletTransaction = require("../models/Transaction.model");
 const { parsePositiveMoney } = require("../utils/wallet");
 const error = require("../utils/error");
@@ -45,7 +46,7 @@ const createDeposit = async ({
             .update(`${userId}:${key}`)
             .digest("hex")}`;
 
-        return createTransaction({
+        const tx = await createTransaction({
             userId: wallet.userId,
             walletId: wallet._id,
             amount: pureAmount,
@@ -58,6 +59,13 @@ const createDeposit = async ({
             referenceId: normalizedReferenceId,
             idempotencyKey: transactionKey,
         }, session);
+        await notifyAdmins({
+            type: NOTIFICATION_TYPE.ADMIN_NEW_DEPOSIT,
+            reference: { model: NOTIFICATION_REFERENCE_MODEL.TRANSACTION, id: tx._id },
+            eventKeyPrefix: `ADMIN_NEW_DEPOSIT:${tx._id.toString()}`,
+            session,
+        });
+        return tx;
     });
 };
 

@@ -111,8 +111,13 @@ const validateCreateProduct = [
         .isLength({ max: 3000 })
         .withMessage('Product description must be at most 3000 characters'),
     body('categoryId')
-        .isMongoId()
-        .withMessage('A valid product category is required'),
+        .custom((value, { req }) => {
+            const effective = value || req.store?.categoryId;
+            if (!effective || !/^[0-9a-fA-F]{24}$/.test(String(effective))) {
+                throw new Error('A valid product category is required');
+            }
+            return true;
+        }),
     body('images')
         .optional()
         .custom((value) => {

@@ -78,7 +78,7 @@ function VerifyPhoneContent() {
 
       {step === 'verify' && (
         <form onSubmit={handleVerifySubmit} className="space-y-4">
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF9FE] border border-[#EBE7F6] text-[13px] text-[var(--brand-muted)] flex items-center justify-between gap-2 flex-wrap">
+          <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[13px] text-[var(--brand-muted)] flex items-center justify-between gap-2 flex-wrap">
             <span>
               رقم الجوال المسجل:{' '}
               <strong className="text-[var(--brand-dark)] font-mono" dir="ltr">
@@ -103,7 +103,7 @@ function VerifyPhoneContent() {
               placeholder="123456"
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-              className="w-full min-h-[52px] px-4 rounded-xl border border-[var(--brand-border)] bg-[#FBFBFD] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-center text-xl font-extrabold tracking-[0.35em] text-[var(--brand-dark)] outline-none font-mono"
+              className="w-full min-h-[52px] px-4 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15 text-center text-xl font-extrabold tracking-[0.35em] text-[var(--brand-dark)] outline-none font-mono"
               required
             />
           </div>
@@ -114,7 +114,7 @@ function VerifyPhoneContent() {
             size="lg"
             disabled={otpCode.length !== 6}
             isLoading={loading}
-            className="w-full"
+            className="w-full rounded-full"
           >
             تأكيد الرمز وتفعيل الحساب
           </Button>
@@ -147,14 +147,14 @@ function VerifyPhoneContent() {
           <div className="flex flex-col sm:flex-row gap-2.5">
             <Link
               href="/merchant/pending-approval"
-              className="flex-1 min-h-[46px] rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-bold flex items-center justify-center gap-1.5 no-underline transition-colors shadow-[var(--shadow-cta)]"
+              className="flex-1 min-h-[46px] rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 no-underline transition-colors shadow-[var(--shadow-cta)]"
             >
               <span>متابعة حالة الطلب</span>
               <IconChevronLeft size={15} aria-hidden="true" />
             </Link>
             <Link
               href="/"
-              className="min-h-[46px] px-5 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-white hover:bg-[#FAF9FE] text-[var(--brand-dark)] text-sm font-bold flex items-center justify-center no-underline transition-colors"
+              className="min-h-[46px] px-5 rounded-full border border-[var(--brand-border)] bg-white hover:bg-[var(--brand-bg)] text-[var(--brand-dark)] text-sm font-bold flex items-center justify-center no-underline transition-colors"
             >
               الرئيسية
             </Link>

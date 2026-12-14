@@ -3,17 +3,20 @@ const path = require("path");
 
 const storage = multer.memoryStorage();
 const imageExtensions = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const allowedMimeTypes = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
 const fileFilter = (req, file, cb) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    const isImage = file.mimetype.startsWith("image/");
+    const isImage = allowedMimeTypes.has((file.mimetype || "").toLowerCase());
     const isImageWithMissingMimeType =
         file.mimetype === "application/octet-stream" && imageExtensions.has(extension);
 
     if (isImage || isImageWithMissingMimeType) {
         cb(null, true);
     } else {
-        cb(new Error(`Only image files are allowed. Received ${file.mimetype} for ${file.originalname}.`));
+        const err = new Error(`Only JPG, PNG, or WEBP image files are allowed. Received ${file.mimetype} for ${file.originalname}.`);
+        err.statusCode = 400;
+        cb(err);
     }
 };
 

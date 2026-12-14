@@ -70,6 +70,34 @@ test('proxy protects eligible workspace and leaves public join without backend c
   assert.equal((await guarded('/merchant/join', null)).calls.length, 0);
 });
 
+test('nonmerchant sections require a session cookie and preserve the login return path', async () => {
+  for (const prefix of ['/admin', '/driver', '/checkout', '/orders', '/account']) {
+    for (const destination of [prefix, prefix + '/details?page=2&q=a%20b']) {
+      const { response, calls } = await guarded(destination, null);
+      assert.equal(response.status, 307);
+      const login = new URL(response.headers.get('location'));
+      assert.equal(login.pathname, '/auth/login');
+      assert.equal(login.searchParams.get('redirect'), destination);
+      assert.equal(login.searchParams.has('recovery'), false);
+      assert.deepEqual(calls, []);
+
+      for (const cookie of ['accessToken=present', 'refreshToken=present']) {
+        const allowed = await guarded(destination, null, cookie);
+        assert.equal(allowed.response.headers.get('x-middleware-next'), '1');
+        assert.deepEqual(allowed.calls, []);
+      }
+    }
+  }
+});
+
+test('proxy guards whole path segments and leaves similar public prefixes alone', async () => {
+  for (const pathname of ['/administration', '/drivers', '/checkout-info', '/orders-archive', '/accounting', '/merchantish']) {
+    const { response, calls } = await guarded(pathname, null);
+    assert.equal(response.headers.get('x-middleware-next'), '1');
+    assert.deepEqual(calls, []);
+  }
+});
+
 test('proxy recovery preserves destination; return marker prevents a second attempt', async () => {
   const failure = { success: false, statusCode: 401, details: { status: 'fail', msg: 'Invalid or expired access token' } };
   const first = await guarded('/merchant/products/abc?tab=stock', failure, 'refreshToken=present');
@@ -165,6 +193,8 @@ test('server coreApi never refreshes and targets configured backend only', async
 
 function reactHarness() {
   const effects = [], updates = [];
+  let cacheClears = 0;
+  const queryClient = { clear: () => { cacheClears++; } };
   const react = {
     createContext: () => ({ Provider: 'Provider' }),
     createElement: (_type, props) => ({ props }),
@@ -174,14 +204,15 @@ function reactHarness() {
     useMemo: (fn) => fn(),
     useEffect: (fn) => effects.push(fn),
   };
-  return { react, effects, updates };
+  const query = { useQueryClient: () => queryClient };
+  return { react, effects, updates, query, cacheClears: () => cacheClears };
 }
 
 test('provider startup/StrictMode and explicit recovery join one in-flight check, then allow a fresh check', async () => {
   const h = reactHarness();
   let requests = 0, release;
   const result = new Promise((resolve) => { release = resolve; });
-  const load = sourceLoader({ react: h.react, '@/features/auth/services/auth.service': { authService: { getMe: () => { requests++; return result; } } } });
+  const load = sourceLoader({ react: h.react, '@tanstack/react-query': h.query, '@/features/auth/services/auth.service': { authService: { getMe: () => { requests++; return result; } } } });
   const provider = load('context/AuthContext.tsx').AuthProvider({ children: null });
   const first = provider.props.value.checkSession();
   h.effects[0]();
@@ -199,12 +230,13 @@ test('a late session check cannot restore an older user after logout or account 
     const h = reactHarness();
     let release;
     const result = new Promise((resolve) => { release = resolve; });
-    const load = sourceLoader({ react: h.react, '@/features/auth/services/auth.service': { authService: { getMe: () => result, logout: async () => {} } } });
+    const load = sourceLoader({ react: h.react, '@tanstack/react-query': h.query, '@/features/auth/services/auth.service': { authService: { getMe: () => result, logout: async () => {} } } });
     const provider = load('context/AuthContext.tsx').AuthProvider({ children: null });
     const pending = provider.props.value.checkSession();
     if (transition === 'logout') await provider.props.value.logout();
     else provider.props.value.setSessionUser({ id: 'new', role: 'seller', status: 'active' });
     const count = h.updates.length;
+    assert.equal(h.cacheClears(), 1);
     release({ success: true, data: { user: { id: 'old', role: 'seller', status: 'active' } } });
     await pending;
     assert.equal(h.updates.length, count);
@@ -215,13 +247,15 @@ test('session checks do not read the old cookie while logout is pending', async 
   const h = reactHarness();
   let release, requests = 0;
   const logout = new Promise((resolve) => { release = resolve; });
-  const load = sourceLoader({ react: h.react, '@/features/auth/services/auth.service': { authService: { getMe: async () => { requests++; return { success: true, data: eligible }; }, logout: () => logout } } });
+  const load = sourceLoader({ react: h.react, '@tanstack/react-query': h.query, '@/features/auth/services/auth.service': { authService: { getMe: async () => { requests++; return { success: true, data: eligible }; }, logout: () => logout } } });
   const provider = load('context/AuthContext.tsx').AuthProvider({ children: null });
   const pending = provider.props.value.logout();
+  assert.equal(h.cacheClears(), 1);
   assert.equal((await provider.props.value.checkSession()).success, false);
   assert.equal(requests, 0);
   release();
   await pending;
+  assert.equal(h.cacheClears(), 1);
   await provider.props.value.checkSession();
   assert.equal(requests, 1);
 });

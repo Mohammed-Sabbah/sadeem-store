@@ -64,6 +64,16 @@ const deliveryTaskItemSchema = new mongoose.Schema(
             default: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
             required: true,
         },
+        failureReason: {
+            type: String,
+            enum: ["customer_no_answer", "wrong_address", "customer_refused", "other", null],
+            default: null,
+        },
+        failureNote: {
+            type: String,
+            trim: true,
+            default: null,
+        },
         pickedUpAt: {
             type: Date,
             default: null,
@@ -220,6 +230,7 @@ const deliveryTaskSchema = new mongoose.Schema(
 );
 
 deliveryTaskSchema.index({ status: 1, createdAt: -1 });
+deliveryTaskSchema.index({ status: 1, completedAt: -1 });
 deliveryTaskSchema.index({ driverId: 1, createdAt: -1 });
 deliveryTaskSchema.index({ "items.orderId": 1, status: 1 });
 deliveryTaskSchema.index(

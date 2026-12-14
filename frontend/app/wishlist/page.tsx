@@ -6,7 +6,6 @@ import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import {
@@ -56,37 +55,44 @@ export default function WishlistPage() {
   };
 
   return (
-    <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 md:py-7 pb-24 text-right space-y-5">
-        <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'المفضلة' }]} />
-
-        {/* Heading */}
-        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--brand-border)]">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
+    <div className="min-h-[75vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
+      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 md:py-6 pb-24 text-right space-y-5">
+        {/* Sadeem Cosmic Wishlist Header */}
+        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_rgba(13,18,48,0.16)] flex flex-wrap items-center justify-between gap-3">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -left-10 w-44 h-44 rounded-full bg-[#1AB09D]/18 blur-2xl"
+          />
+          <div className="relative z-10">
+            <Breadcrumbs
+              items={[{ label: 'الرئيسية', href: '/' }, { label: 'المفضلة' }]}
+              tone="dark"
+              className="mb-2.5"
+            />
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-alexandria text-xl sm:text-2xl font-extrabold text-white tracking-tight m-0">
                 المفضلة
               </h1>
               {items.length > 0 && (
-                <Badge variant="primary" size="sm">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11.5px] font-extrabold text-white backdrop-blur-sm">
                   {items.length} {items.length === 1 ? 'منتج' : 'منتجات'}
-                </Badge>
+                </span>
               )}
             </div>
-            <p className="text-[13px] text-[var(--brand-muted)] m-0 mt-1">
+            <p className="text-[12.5px] sm:text-[13px] text-white/80 m-0 mt-1">
               المنتجات المحفوظة لتسوقها لاحقاً.
             </p>
           </div>
 
           {items.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
+            <button
+              type="button"
               disabled={status === 'saving'}
               onClick={() => void handleClear()}
+              className="relative z-10 inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold cursor-pointer transition-colors disabled:opacity-50 backdrop-blur-sm"
             >
               إفراغ المفضلة
-            </Button>
+            </button>
           )}
         </header>
 
@@ -104,20 +110,20 @@ export default function WishlistPage() {
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+                className="rounded-[20px] border border-[var(--brand-border)] bg-white overflow-hidden animate-pulse"
                 aria-hidden="true"
               >
-                <div className="aspect-square bg-[#E5EAEE]" />
+                <div className="aspect-square bg-[var(--brand-bg)]" />
                 <div className="p-3 space-y-2">
-                  <div className="h-4 w-3/4 bg-[#E5EAEE] rounded" />
-                  <div className="h-4 w-1/3 bg-[#E5EAEE] rounded" />
+                  <div className="h-4 w-3/4 bg-[var(--brand-bg)] rounded-full" />
+                  <div className="h-4 w-1/3 bg-[var(--brand-bg)] rounded-full" />
                 </div>
               </div>
             ))}
           </div>
         ) : items.length > 0 ? (
           <div className="space-y-5">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-4 rounded-[var(--radius-card)] bg-[var(--brand-surface)] border border-[var(--brand-border)] gap-3 shadow-[var(--shadow-subtle)]">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-4 rounded-[20px] bg-white border border-[var(--brand-border)] gap-3 shadow-[0_6px_22px_rgba(13,18,48,0.05)]">
               <span className="text-xs sm:text-[13px] text-[var(--brand-muted)] font-medium">
                 تُضاف المنتجات المختارة مباشرة إلى سلة مشترياتك بضغطة واحدة.
               </span>
@@ -126,7 +132,7 @@ export default function WishlistPage() {
                 variant="primary"
                 size="md"
                 onClick={handleAddAllToCart}
-                className="whitespace-nowrap"
+                className="whitespace-nowrap rounded-full"
               >
                 <IconShoppingBag size={16} aria-hidden="true" />
                 <span>نقل الكل إلى السلة ({items.length})</span>
@@ -146,16 +152,16 @@ export default function WishlistPage() {
           </div>
         ) : (
           <section
-            className="max-w-lg mx-auto my-8 py-12 px-6 text-center bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-subtle)] space-y-3"
+            className="max-w-lg mx-auto my-8 py-12 px-6 text-center bg-white border border-[var(--brand-border)] rounded-[24px] shadow-[0_8px_28px_rgba(13,18,48,0.06)] space-y-3"
             aria-labelledby="favorites-empty-title"
           >
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+            <div className="w-14 h-14 mx-auto rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
               <IconHeart size={24} aria-hidden="true" />
             </div>
 
             <h2
               id="favorites-empty-title"
-              className="font-alexandria text-lg font-bold text-[var(--brand-dark)] m-0"
+              className="font-alexandria text-lg font-extrabold text-[var(--brand-dark)] m-0"
             >
               المفضلة فارغة حالياً
             </h2>
@@ -167,14 +173,14 @@ export default function WishlistPage() {
             <div className="pt-2 flex items-center justify-center gap-3 flex-wrap">
               <Link
                 href="/explore"
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
               >
                 <span>تسوّق المنتجات</span>
                 <IconChevronLeft size={14} aria-hidden="true" />
               </Link>
               <Link
                 href="/"
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] text-[var(--brand-dark)] text-[13px] font-bold hover:border-[var(--brand-primary)] transition-colors no-underline"
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-dark)] text-[13px] font-bold hover:border-[var(--brand-primary)] transition-colors no-underline"
               >
                 الرئيسية
               </Link>

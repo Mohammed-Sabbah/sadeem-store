@@ -18,7 +18,7 @@ The backend requires a configured `JWT_SECRET` of at least 32 characters. Databa
 
 ## Current implementation boundaries
 
-- Checkout accepts wallet payment. The Jawwal Pay payment method returns `501 Not Implemented`.
+- Checkout accepts `wallet` and `jawwalpay` payment methods (`jawwalpay` requires OTP confirmation via `/api/orders/jawwal-pay/payments/:paymentId/confirm` before settlement, store notification, and delivery).
 - Orders are split into one `Order` per store under an `OrderGroup`; delivery is planned by the API.
 - Backend customer returns/exchanges are not implemented. A frontend returns-information page is not evidence of an operational return workflow.
 - Delivery fees are computed by the backend from locations and store count; some frontend summaries still display a fixed amount.

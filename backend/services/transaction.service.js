@@ -251,6 +251,20 @@ async function getStoreFinancialSummary(storeId) {
                         ],
                     },
                 },
+                jawwalPayCommissions: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    { $eq: ['$type', TRANSACTION_TYPE.JAWAL_PAY_COMMISSION] },
+                                    { $eq: ['$status', TRANSACTION_STATUS.APPROVED] },
+                                ],
+                            },
+                            '$amount',
+                            0,
+                        ],
+                    },
+                },
             },
         },
     ]);
@@ -279,6 +293,7 @@ async function getStoreFinancialSummary(storeId) {
             platformCommissionEarnings - platformCommissionRefunds
         ),
         withdrawnPayouts: roundMoney(summary?.withdrawnPayouts || 0),
+        jawwalPayCommissions: roundMoney(summary?.jawwalPayCommissions || 0),
     };
 }
 

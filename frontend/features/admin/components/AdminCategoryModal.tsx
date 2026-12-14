@@ -1,6 +1,10 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useToast } from '@/components/ui/toast';
+import { adminService } from '../services/admin.service';
+import { ADMIN_QUERY_KEYS } from '../queries/useAdminQueries';
 import {
   type CategoryAttributeDraft,
   cleanAttributeKey,
@@ -27,6 +31,8 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
   initialCategory,
   isSubmitting = false,
 }) => {
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const [title, setTitle] = useState('');
   const [image, setImage] = useState('');
   const [attributes, setAttributes] = useState<CategoryAttributeDraft[]>([]);
@@ -76,7 +82,24 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
     ]);
   };
 
-  const handleRemoveAttribute = (index: number) => {
+  const handleRemoveAttribute = async (index: number) => {
+    const targetAttr = attributes[index];
+    const isPersistedAttr =
+      Boolean(initialCategory?._id) &&
+      Boolean(targetAttr?.key) &&
+      Array.isArray(initialCategory?.variantAttributes) &&
+      initialCategory.variantAttributes.some((a: any) => a.key === targetAttr.key);
+
+    if (isPersistedAttr && initialCategory?._id) {
+      const res = await adminService.deleteCategoryVariantAttribute(initialCategory._id, targetAttr.key);
+      if (!res.success) {
+        toast.error(res.message || 'تعذر حذف الخاصية');
+        return;
+      }
+      toast.success('تم حذف الخاصية من التصنيف');
+      void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.categories });
+    }
+
     setAttributes((prev) => prev.filter((_, i) => i !== index));
     setValueInputs((prev) => {
       const next = { ...prev };

@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { IconChevronLeft } from '@/components/ui/icons';
+import { UtensilsCrossed } from 'lucide-react';
+import { SectionHeader } from '@/components/home/SectionHeader';
 import type { CatalogProduct, CatalogStore } from '@/features/catalog/catalog.service';
 import { isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 
@@ -80,22 +81,15 @@ export function MealsStrip({
       onTouchStart={() => setIsPaused(true)}
       onTouchEnd={() => setIsPaused(false)}
     >
-      <div className="flex items-center justify-between gap-3 mb-3.5">
-        <h2
-          id="meals-head"
-          className="font-alexandria text-[18px] min-[801px]:text-[20px] font-bold text-[var(--brand-dark)] leading-[1.5] m-0"
-        >
-          وجبات المطاعم
-        </h2>
-
-        <Link
-          href="/explore?type=restaurant"
-          className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[var(--brand-primary)] hover:underline underline-offset-4 whitespace-nowrap no-underline shrink-0"
-        >
-          <span>كل الوجبات</span>
-          <IconChevronLeft size={16} aria-hidden="true" />
-        </Link>
-      </div>
+      <SectionHeader
+        id="meals-head"
+        title="وجبات المطاعم"
+        subtitle="أشهى الوجبات السريعة والشرقية بتوصيل مباشر"
+        href="/explore?type=restaurant"
+        linkLabel="كل الوجبات"
+        accentClass="bg-[var(--sd-amber-soft)] text-[var(--brand-warning)] border-[var(--brand-warning-border)]"
+        icon={<UtensilsCrossed className="w-4 h-4" />}
+      />
 
       {isLoading && meals.length === 0 ? (
         <div className="flex gap-3.5 min-[801px]:gap-5 overflow-x-auto scrollbar-none py-2">
@@ -105,8 +99,8 @@ export function MealsStrip({
               className="flex flex-col items-center gap-2 min-w-[98px] w-[26vw] max-w-[116px] sm:w-[116px] min-[801px]:w-[126px] shrink-0 animate-pulse"
               aria-hidden="true"
             >
-              <div className="w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] bg-[#EFE3D2]" />
-              <div className="h-3.5 w-16 rounded bg-[#EFE3D2]" />
+              <div className="w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] bg-[var(--brand-surface-alt)]" />
+              <div className="h-3.5 w-16 rounded bg-[var(--brand-surface-alt)]" />
             </div>
           ))}
         </div>
@@ -150,7 +144,7 @@ export function MealsStrip({
           })}
         </div>
       ) : (
-        <div className="rounded-[14px] border border-[#E7D8C3] bg-white/90 px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="rounded-[14px] border border-[var(--brand-primary-border)] bg-white/95 px-4 py-3.5 flex items-center justify-between gap-3">
           <p className="text-[12.5px] font-bold text-[var(--brand-dark)] m-0">
             {restaurants.length > 0
               ? 'تتوفر مطاعم مسجّلة، وبانتظار نشر أولى الوجبات.'

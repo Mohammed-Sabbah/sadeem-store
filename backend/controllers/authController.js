@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Store = require('../models/Store');
+const Category = require('../models/Category');
 const Otp = require('../models/otp.model');
 const { OTP_PURPOSE } = Otp;
 const RefreshToken = require('../models/refreshToken.model');
@@ -181,12 +182,29 @@ async function registerSeller(req, res, next) {
             const storeType = storeInput.storeType === STORE_TYPE.RESTAURANT
                 ? STORE_TYPE.RESTAURANT
                 : STORE_TYPE.GENERAL;
+            let resolvedCategoryId = storeType === STORE_TYPE.GENERAL ? (storeInput.categoryId || null) : null;
+            if (storeType === STORE_TYPE.RESTAURANT) {
+                const restaurantCategory = await Category.findOne({
+                    isActive: true,
+                    isDeleting: { $ne: true },
+                    $or: [
+                        { slug: /restaurant|meal|food/i },
+                        { title: /مطعم|مطاعم|وجبات|مأكولات|طعام/ },
+                    ],
+                })
+                    .select('_id')
+                    .lean();
+                if (restaurantCategory?._id) {
+                    resolvedCategoryId = restaurantCategory._id;
+                }
+            }
             const [store] = await Store.create(
                 [
                     {
                         ownerId: user._id,
                         name: storeInput.name,
                         storeType,
+                        categoryId: resolvedCategoryId,
                         openingTime: storeType === STORE_TYPE.RESTAURANT ? storeInput.openingTime : null,
                         closingTime: storeType === STORE_TYPE.RESTAURANT ? storeInput.closingTime : null,
                         logo: storeInput.logo,
@@ -578,19 +596,20 @@ async function forgotPassword(req, res, next) {
     try {
         const { phoneNumber } = req.body;
         const user = await User.findOne({ phoneNumber });
-        let sessionToken = crypto.randomBytes(32).toString('hex');
 
-        if (user && !user.isDeleted && user.status === STATUS.ACTIVE && user.phoneNumber) {
-            sessionToken = await upsertOtpAndSendSms({
-                user,
-                purpose: OTP_PURPOSE.PASSWORD_RESET,
-                phoneNumber: user.phoneNumber,
-            });
+        if (!user || user.isDeleted || user.status !== STATUS.ACTIVE || !user.phoneNumber) {
+            return error(res, 404, 'No active account found with this phone number');
         }
+
+        const sessionToken = await upsertOtpAndSendSms({
+            user,
+            purpose: OTP_PURPOSE.PASSWORD_RESET,
+            phoneNumber: user.phoneNumber,
+        });
 
         res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
         return success(res, 200, {
-            message: 'If an active account exists with those details, a password reset code has been sent.',
+            message: 'A password reset code has been sent to your phone number.',
         });
     } catch (err) {
         return next(err);

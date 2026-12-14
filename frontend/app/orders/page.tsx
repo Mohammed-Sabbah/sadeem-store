@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
+import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/types/order.types';
@@ -30,8 +31,10 @@ interface UnifiedStoreGroup {
   storeId: string;
   storeName: string;
   storeLogo?: string | null;
+  storeType?: 'general' | 'restaurant';
   items: Array<{
     id: string;
+    productId: string;
     variantId: string;
     title: string;
     image: string;
@@ -39,6 +42,7 @@ interface UnifiedStoreGroup {
     quantity: number;
     status: 'active' | 'inActive';
     variantDetails?: string;
+    cancellationReason?: string | null;
   }>;
 }
 
@@ -58,6 +62,7 @@ interface UnifiedParcel {
   stores: UnifiedStoreGroup[];
   allThumbnails: string[];
   totalItemsCount: number;
+  cancelledItemsCount: number;
   subOrders: BackendOrder[];
 }
 
@@ -108,7 +113,7 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
       backendStage: 'delivered',
       stageIndex: 3,
       canCancel: false,
-      statusText: 'تم التسليم والمعاينة بنجاح',
+      statusText: 'تم التسليم بنجاح',
     };
   }
   if (subOrders.some((o) => o.status === 'in_delivery')) {
@@ -234,12 +239,16 @@ export default function OrdersPage() {
       const storeId = typeof order.storeId === 'object' ? order.storeId._id : String(order.storeId);
       const storeName = typeof order.storeId === 'object' ? order.storeId.name : 'متجر مشارك';
       const storeLogo = typeof order.storeId === 'object' ? order.storeId.logo : null;
+      const storeType =
+        order.storeType ||
+        (typeof order.storeId === 'object' ? order.storeId.storeType : undefined);
 
       if (!parcelEntry.storesMap.has(storeId)) {
         parcelEntry.storesMap.set(storeId, {
           storeId,
           storeName,
           storeLogo,
+          storeType,
           items: [],
         });
       }
@@ -248,6 +257,7 @@ export default function OrdersPage() {
       for (const item of order.items) {
         storeGroup.items.push({
           id: `${order._id}-${String(item.variantId || item.productId)}`,
+          productId: String(item.productId),
           variantId: String(item.variantId),
           title: item.productTitle,
           image: item.image || '/placeholder_product.svg',
@@ -255,6 +265,7 @@ export default function OrdersPage() {
           quantity: item.quantity,
           status: item.status,
           variantDetails: item.variantDetails,
+          cancellationReason: item.cancellationReason ?? null,
         });
       }
     }
@@ -264,16 +275,25 @@ export default function OrdersPage() {
       const stageMeta = resolveParcelStage(entry.subOrders);
       const stores = Array.from(entry.storesMap.values());
       const allThumbnails: string[] = [];
-      let totalItemsCount = 0;
+      let activeItemsCount = 0;
+      let cancelledItemsCount = 0;
 
       for (const store of stores) {
         for (const item of store.items) {
-          totalItemsCount += item.quantity;
+          if (item.status === 'inActive') {
+            cancelledItemsCount += item.quantity;
+          } else {
+            activeItemsCount += item.quantity;
+          }
           if (item.image && !allThumbnails.includes(item.image)) {
             allThumbnails.push(item.image);
           }
         }
       }
+      const totalItemsCount =
+        stageMeta.filterBucket === 'cancelled'
+          ? activeItemsCount + cancelledItemsCount
+          : activeItemsCount;
 
       const { subtotal: resolvedSubtotal, deliveryFee, total } = resolveParcelTotals(
         entry.subOrders,
@@ -303,6 +323,7 @@ export default function OrdersPage() {
         stores,
         allThumbnails,
         totalItemsCount,
+        cancelledItemsCount,
         subOrders: entry.subOrders,
       });
     }
@@ -340,6 +361,9 @@ export default function OrdersPage() {
       for (const it of store.items) {
         flatItems.push({
           id: it.id,
+          productId: it.productId,
+          storeId: store.storeId,
+          storeType: store.storeType,
           title: it.title,
           storeName: store.storeName,
           price: it.price,
@@ -348,6 +372,7 @@ export default function OrdersPage() {
           variant: it.variantDetails,
           variantId: it.variantId,
           status: it.status,
+          cancellationReason: it.cancellationReason ?? null,
         });
       }
     }
@@ -356,6 +381,18 @@ export default function OrdersPage() {
     const idx = parcel.stageIndex;
 
     const isRestaurant = isRestaurantSubOrders(parcel.subOrders);
+    const groupPaymentMethod = parcel.subOrders.find((o) => o.orderGroup?.paymentMethod)?.orderGroup?.paymentMethod || 'wallet';
+    const groupPaymentStatus = parcel.subOrders.find((o) => o.orderGroup?.paymentStatus)?.orderGroup?.paymentStatus || parcel.subOrders[0]?.paymentStatus || 'paid';
+    const paymentMethodLabel = groupPaymentMethod === 'jawwalpay'
+      ? 'جوال باي (Jawwal Pay)'
+      : `محفظة ${SITE_BRAND.name}`;
+    const paymentTimelineDesc = groupPaymentMethod === 'jawwalpay'
+      ? (groupPaymentStatus === 'pending'
+          ? 'بانتظار تأكيد الدفع عبر جوال باي'
+          : groupPaymentStatus === 'cancelled'
+          ? 'تم إلغاء عملية الدفع عبر جوال باي'
+          : 'تم السداد عبر جوال باي')
+      : `تم السداد من رصيد محفظة ${SITE_BRAND.name}`;
     const detail: OrderDetail = {
       id: parcel.orderGroupId,
       orderGroupId: parcel.orderGroupId,
@@ -368,7 +405,7 @@ export default function OrdersPage() {
       subtotal: parcel.subtotal,
       deliveryFee: parcel.deliveryFee,
       total: parcel.total,
-      paymentMethod: `محفظة ${SITE_BRAND.name}`,
+      paymentMethod: paymentMethodLabel,
       destination: {
         town: SITE_BRAND.defaultRegionLabel,
         area: SITE_BRAND.defaultRegionLabel,
@@ -381,7 +418,7 @@ export default function OrdersPage() {
         {
           status: 'placed',
           title: 'تم تأكيد وحجز الطلب',
-          description: `تم السداد من رصيد محفظة ${SITE_BRAND.name}`,
+          description: paymentTimelineDesc,
           isCompleted: idx >= 0 || isDelivered,
           isCurrent: idx === 0,
         },
@@ -403,8 +440,8 @@ export default function OrdersPage() {
         },
         {
           status: 'delivered',
-          title: 'المعاينة والاستلام عند الباب',
-          description: 'فحص واستلام الطلبات من المندوب',
+          title: 'تم التسليم',
+          description: 'استلام الطلب من المندوب',
           isCompleted: isDelivered,
           isCurrent: isDelivered,
         },
@@ -446,6 +483,7 @@ export default function OrdersPage() {
         );
 
         queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
+        queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
         try {
           const walletRes = await walletService.getWallet();
           if (walletRes.success && walletRes.data && user) {
@@ -479,7 +517,7 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="min-h-[75vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+    <div className="min-h-[75vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <div className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 pt-5 md:pt-8 pb-24 space-y-5">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي', href: '/account' }, { label: 'طلباتي' }]} />
         {cancelFeedback && (
@@ -510,14 +548,25 @@ export default function OrdersPage() {
           </div>
         )}
 
-        {/* Header */}
-        <header className="pb-4 border-b border-[var(--brand-border)]">
-          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
-            طلباتي
-          </h1>
-          <p className="text-[13px] text-[var(--brand-muted)] mt-1 m-0">
-            متابعة طلباتك من متاجر الوسطى وحالة التوصيل
-          </p>
+        {/* Sadeem Cosmic Orders Header */}
+        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_-14px_rgba(13,18,48,0.42)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl"
+          />
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-white tracking-tight m-0">
+                طلباتي
+              </h1>
+              <p className="text-[13px] text-[#DCE3FA] mt-1 m-0">
+                متابعة طلباتك من متاجر الوسطى وحالة التوصيل
+              </p>
+            </div>
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-extrabold text-white tabular-nums">
+              {parcels.length} طلب
+            </span>
+          </div>
         </header>
 
         {/* Status Filter Pills + Search */}
@@ -537,10 +586,10 @@ export default function OrdersPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[40px] px-4 rounded-[var(--radius-pill)] text-[13px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
+                  className={`min-h-[40px] px-4 rounded-full text-[13px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
                     isActive
-                      ? 'bg-[var(--brand-dark)] text-white border-[var(--brand-dark)]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-muted)] border-[var(--brand-border)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-dark)]'
+                      ? 'bg-[#0D1230] text-white border-[#0D1230] shadow-xs'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
                   }`}
                 >
                   {tab.label} ({tab.count})
@@ -578,11 +627,11 @@ export default function OrdersPage() {
 
         {/* Orders Body */}
         {!isAuthenticated && !authLoading ? (
-          <div className="py-14 px-6 text-center rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3 max-w-xl mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+          <div className="py-14 px-6 text-center rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] flex flex-col items-center gap-3 max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
               <IconUser size={26} aria-hidden="true" />
             </div>
-            <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+            <h2 className="font-alexandria text-base sm:text-lg font-extrabold text-[var(--brand-dark)] m-0">
               سجّل دخولك لمتابعة طلباتك
             </h2>
             <p className="text-[13px] text-[var(--brand-muted)] max-w-sm m-0 leading-[1.65]">
@@ -590,7 +639,7 @@ export default function OrdersPage() {
             </p>
             <Link
               href="/auth/login?redirect=/orders"
-              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
             >
               <span>تسجيل الدخول</span>
               <IconChevronLeft size={15} aria-hidden="true" />
@@ -602,30 +651,30 @@ export default function OrdersPage() {
               <div
                 key={i}
                 aria-hidden="true"
-                className="h-52 rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] animate-pulse"
+                className="h-52 rounded-[22px] bg-white border border-[var(--brand-border)] animate-pulse"
               />
             ))}
           </div>
         ) : filteredParcels.length === 0 ? (
-          <div className="py-14 px-6 text-center rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] flex flex-col items-center gap-3 max-w-xl mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center">
+          <div className="py-14 px-6 text-center rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] flex flex-col items-center gap-3 max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
               {searchQuery ? (
                 <IconSearch size={26} aria-hidden="true" />
               ) : (
                 <IconShoppingBag size={26} aria-hidden="true" />
               )}
             </div>
-            <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+            <h2 className="font-alexandria text-base sm:text-lg font-extrabold text-[var(--brand-dark)] m-0">
               {searchQuery ? `لا توجد نتائج مطابقة لـ «${searchQuery}»` : 'لا توجد طلبات في هذا القسم'}
             </h2>
             {searchQuery ? (
-              <Button variant="soft" size="md" onClick={() => setSearchQuery('')}>
+              <Button variant="soft" size="md" className="rounded-full" onClick={() => setSearchQuery('')}>
                 عرض كل الطلبات
               </Button>
             ) : (
               <Link
                 href="/explore"
-                className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+                className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-6 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
               >
                 <span>تصفح المنتجات</span>
                 <IconChevronLeft size={15} aria-hidden="true" />
@@ -644,7 +693,7 @@ export default function OrdersPage() {
               return (
                 <article
                   key={parcel.orderGroupId}
-                  className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-2xl shadow-[var(--shadow-subtle)] overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]"
+                  className="bg-white border border-[var(--brand-border)] rounded-[22px] shadow-[0_6px_24px_rgba(13,18,48,0.05)] overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]"
                 >
                   {/* Start Zone: Order Identity + Items + Progress */}
                   <div className="p-4 sm:p-6 space-y-4">
@@ -729,6 +778,22 @@ export default function OrdersPage() {
                       </div>
                     </div>
 
+                    {/* Partial Item Cancellation Notice */}
+                    {!isCancelled && parcel.cancelledItemsCount > 0 && (
+                      <div className="px-3 py-2 rounded-xl bg-[var(--brand-rose-soft)]/70 border border-[var(--brand-rose-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[var(--brand-rose)]">
+                          تم إلغاء {parcel.cancelledItemsCount} صنف من هذا الطلب وإرجاع قيمته لمحفظتك
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openDrawerForParcel(parcel)}
+                          className="text-[11px] font-extrabold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                        >
+                          عرض التفاصيل وطلب بديل
+                        </button>
+                      </div>
+                    )}
+
                     {/* Horizontal Progress Track */}
                     {!isCancelled ? (
                       <ol className="grid grid-cols-4 gap-1.5 list-none p-0 m-0 pt-2">
@@ -786,7 +851,7 @@ export default function OrdersPage() {
                   </div>
 
                   {/* End Zone: Financial Total + Destination + Actions */}
-                  <div className="p-4 sm:p-6 bg-[#FAF9FE] border-t lg:border-t-0 lg:border-s border-[var(--brand-border)] flex flex-col justify-between gap-4">
+                  <div className="p-4 sm:p-6 bg-[var(--brand-bg)] border-t lg:border-t-0 lg:border-s border-[var(--brand-border)] flex flex-col justify-between gap-4">
                     <div className="space-y-3">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-xs font-bold text-[var(--brand-muted)]">الإجمالي المدفوع</span>
@@ -813,7 +878,7 @@ export default function OrdersPage() {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/tracking?orderId=${parcel.orderGroupId}`}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-extrabold transition-colors no-underline shadow-[var(--shadow-cta)]"
                         >
                           <span>تتبع</span>
                           <IconChevronLeft size={14} aria-hidden="true" />
@@ -822,6 +887,7 @@ export default function OrdersPage() {
                         <Button
                           variant="secondary"
                           size="sm"
+                          className="rounded-full"
                           onClick={() => openDrawerForParcel(parcel)}
                         >
                           التفاصيل
@@ -832,7 +898,7 @@ export default function OrdersPage() {
                         <Button
                           variant="danger"
                           size="sm"
-                          className="w-full"
+                          className="w-full rounded-full"
                           onClick={() => setConfirmCancelGroupId(parcel.orderGroupId)}
                         >
                           إلغاء الطلب

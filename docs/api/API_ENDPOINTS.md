@@ -88,7 +88,7 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | POST | `/api/stores/:id/payouts` | Admin | `createStorePayout` | Idempotency-Key + payout schema |
 | PATCH | `/api/stores/:id/approve` | Admin | `approveStore` | Store ID |
 | PATCH | `/api/stores/:id/reject` | Admin | `rejectStore` | Store ID |
-| PATCH | `/api/stores/:id/toggle-status` | Admin | `toggleStoreStatus` | Store ID |
+| PATCH | `/api/stores/me/toggle-status` | Approved active seller | `toggleStoreStatus` | Toggles the owner's temporary pause state |
 
 Source: [`routes/storeRoutes.js`](../../backend/routes/storeRoutes.js), [`controllers/storeController.js`](../../backend/controllers/storeController.js), [`controllers/transaction.controller.js`](../../backend/controllers/transaction.controller.js), schemas in [`backend/schemas/`](../../backend/schemas/).
 
@@ -145,11 +145,15 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema |
+| POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema + payment rate limiter; validates provider paid details before the shared settlement path |
+| GET | `/api/orders/jawwal-pay/payments/:paymentId` | User | `getPayment` | Payment ownership + payment rate limiter; queries provider status and reconciles only verified paid/terminal states |
+| POST | `/api/orders/jawwal-pay/payments/:paymentId/cancel` | User | `cancelPayment` | Payment ownership + payment rate limiter; provider cancellation is allowed only for pending/OTP-sent payments |
 | PATCH | `/api/orders/:orderGroupId/cancel` | User, seller or admin | `cancelOrder` | OrderGroup ID; seller responses omit `deliveryPhone` |
 | PATCH | `/api/orders/:orderId/items/:variantId/cancel` | Seller | `cancelOrderItem` | cancellation status schema; seller responses omit `deliveryPhone` |
 | GET | `/api/delivery/my-balance` | Driver | `getMyBalance` | — |
 | GET | `/api/delivery/earnings-config` | Admin | `getDeliveryEarningsConfig` | — |
 | PATCH | `/api/delivery/earnings-config/:deliveryType` | Admin | `updateDeliveryEarningsConfig` | stage percentage schema |
+| GET | `/api/delivery/board` | Admin | `getDeliveryBoard` | Optional `hubRegionId`, `type`, `search`, `attention`, `selectedOrderIds` |
 | GET | `/api/delivery/` | Admin or driver | `getDeliveryTasks` | list filters; drivers see own assigned tasks |
 | GET | `/api/delivery/:id` | Admin or assigned driver | `getDeliveryTask` | task ID |
 | POST | `/api/delivery/` | Admin | `createDeliveryTask` | order IDs |
@@ -162,8 +166,20 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | PATCH | `/api/delivery/:id/orders/:orderId/pickup-confirm` | Driver | `confirmOrderPickup` | task/order IDs |
 | POST | `/api/delivery/driver/:id/payouts` | Admin | `createDriverPayout` | Idempotency-Key + payout schema |
 | GET | `/api/delivery/driver/:id/balance` | Admin | `getDriverBalance` | Driver ID |
+| GET | `/api/admin/overview` | Admin | `getAdminOverview` | Unified admin dashboard counters & pending queue summary |
+| GET | `/api/admin/audit-logs` | Admin | `listAuditLogs` | Paginated `AdminAuditLog` query (`page`, `limit`, `action`, `targetModel`) |
 | GET | `/api/admin/settings/commission` | Admin | `getCommission` | — |
 | PATCH | `/api/admin/settings/commission` | Admin | `updateCommission` | commission schema |
+
+## Payment Accounts
+
+| Method | Path | Access | Handler | Validation / notes |
+|---|---|---|---|---|
+| GET | `/api/payment-accounts` | Authenticated / Public | `listActivePaymentAccounts` | Auto-seeds default rails if collection is empty |
+| GET | `/api/payment-accounts/admin` | Admin | `listAdminPaymentAccounts` | Lists all payment accounts including inactive |
+| POST | `/api/payment-accounts/admin` | Admin | `createPaymentAccount` | Creates new payment account + records audit log |
+| PATCH | `/api/payment-accounts/admin/:id` | Admin | `updatePaymentAccount` | Updates payment account + records audit log |
+| PATCH | `/api/payment-accounts/admin/:id/toggle` | Admin | `togglePaymentAccountStatus` | Toggles active status + records audit log |
 
 Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`commission.route.js`](../../backend/routes/commission.route.js), [`controllers/commission.controller.js`](../../backend/controllers/commission.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
 
@@ -171,13 +187,13 @@ Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/
 
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
-| GET | `/api/notifications` | Driver or seller | `getNotifications` | Optional `limit` (1–100, default 20) and opaque `cursor` |
-| GET | `/api/notifications/unread-count` | Driver or seller | `getUnreadCount` | Counts only the authenticated user's unread notifications |
-| PATCH | `/api/notifications/:id/read` | Driver or seller | `markNotificationRead` | Ownership-scoped; invalid or inaccessible IDs return `404` |
+| GET | `/api/notifications` | Driver, seller, or admin | `getNotifications` | Optional `limit` (1–100, default 20) and opaque `cursor` |
+| GET | `/api/notifications/unread-count` | Driver, seller, or admin | `getUnreadCount` | Counts only the authenticated user's unread notifications |
+| PATCH | `/api/notifications/:id/read` | Driver, seller, or admin | `markNotificationRead` | Ownership-scoped; invalid or inaccessible IDs return `404` |
 
 Source: [`routes/notification.route.js`](../../backend/routes/notification.route.js), [`controllers/notification.controller.js`](../../backend/controllers/notification.controller.js), [`services/notification.service.js`](../../backend/services/notification.service.js).
 
-Notification list responses use `{ notifications, pagination: { nextCursor, hasMore } }` inside the project's direct success response envelope. Each notification exposes `_id`, `type`, `title`, `message`, `reference: { model, id }`, `isRead`, `readAt`, and `createdAt`. Supported types are `DELIVERY_TASK_ASSIGNED` and `STORE_NEW_ORDER`. Reference models are `DeliveryTask` and `Order` respectively.
+Notification list responses use `{ notifications, pagination: { nextCursor, hasMore } }` inside the project's direct success response envelope. Each notification exposes `_id`, `type`, `title`, `message`, `reference: { model, id }`, `isRead`, `readAt`, and `createdAt`. Supported types are `DELIVERY_TASK_ASSIGNED`, `STORE_NEW_ORDER`, `ADMIN_NEW_DEPOSIT`, `ADMIN_NEW_WITHDRAWAL`, and `ADMIN_TASK_FAILED`. Reference models are `DeliveryTask`, `Order`, and `Transaction`.
 
 The cursor is an opaque base64url-encoded JSON value containing `createdAt` (ISO 8601) and `id` (MongoDB ObjectId). Clients should pass `nextCursor` unchanged; unread count is returned directly as `{ unreadCount }`; mark-read is returned directly as `{ notification }`.
 

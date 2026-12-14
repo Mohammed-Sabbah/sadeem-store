@@ -140,4 +140,16 @@ export const walletService = {
       return { success: false, message: err?.message || 'تعذر إلغاء المعاملة' };
     }
   },
+
+  /**
+   * جلب حسابات الدفع المفعلة من الخادم
+   */
+  async getPublicPaymentAccounts(): Promise<{ success: boolean; data: any[] }> {
+    try {
+      const res = await getRequest<{ accounts: any[] }>('/api/payment-accounts');
+      return { success: res.success, data: res.data?.accounts || [] };
+    } catch {
+      return { success: false, data: [] };
+    }
+  },
 };

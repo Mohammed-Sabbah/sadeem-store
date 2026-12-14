@@ -8,8 +8,20 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     status: 'active',
   },
   {
+    id: 'delivery',
+    label: 'لوحة التوصيل',
+    href: '/admin/delivery',
+    status: 'active',
+  },
+  {
+    id: 'deliveryArchive',
+    label: 'سجل التوصيل',
+    href: '/admin/delivery/archive',
+    status: 'active',
+  },
+  {
     id: 'orders',
-    label: 'الطلبات والتوصيل',
+    label: 'الطلبات',
     href: '/admin/orders',
     status: 'active',
   },
@@ -38,6 +50,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     status: 'active',
   },
   {
+    id: 'paymentAccounts',
+    label: 'حسابات الدفع',
+    href: '/admin/payment-accounts',
+    status: 'active',
+  },
+  {
     id: 'couriers',
     label: 'مناديب التوصيل',
     href: '/admin/couriers',
@@ -47,6 +65,24 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     id: 'customers',
     label: 'الزبائن',
     href: '/admin/customers',
+    status: 'active',
+  },
+  {
+    id: 'logistics',
+    label: 'المناطق والمراكز',
+    href: '/admin/logistics',
+    status: 'active',
+  },
+  {
+    id: 'settings',
+    label: 'إعدادات المنصة',
+    href: '/admin/settings',
+    status: 'active',
+  },
+  {
+    id: 'auditLogs',
+    label: 'سجل الرقابة',
+    href: '/admin/audit-logs',
     status: 'active',
   },
 ];

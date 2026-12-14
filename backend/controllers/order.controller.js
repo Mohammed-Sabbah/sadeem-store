@@ -1,6 +1,7 @@
 const orderService = require("../services/order.service")
-const { ORDER_STATUS } = require("../constants/enums")
+const { ORDER_STATUS, ROLE } = require("../constants/enums")
 const { success } = require("../utils/responses")
+const { recordAuditLog } = require("../services/auditLog.service")
 
 const getOrders = async (req, res, next) => {
     try {
@@ -58,6 +59,7 @@ const placeOrder = async (req, res, next) => {
             items: req.body.items,
             deliveryAddress: req.body.deliveryAddress,
             deliveryPhone: req.body.deliveryPhone,
+            jawwalMobile: req.body.jawwalMobile,
             paymentMethod: req.body.paymentMethod,
             idempotencyKey: req.get("Idempotency-Key"),
         })
@@ -75,6 +77,15 @@ const cancelOrder = async (req, res, next) => {
             orderGroupId: req.params.orderGroupId,
             idempotencyKey: req.get("Idempotency-Key"),
         })
+        if (req.user?.role === ROLE.ADMIN) {
+            await recordAuditLog({
+                actorId: req.user._id,
+                action: "order_group_cancelled",
+                targetModel: "OrderGroup",
+                targetId: req.params.orderGroupId,
+                summary: `إلغاء مجموعة الطلبات #${String(req.params.orderGroupId).slice(-6)} من قبل الإدارة`,
+            });
+        }
         return success(res, 200, { order })
     } catch (err) {
         next(err)

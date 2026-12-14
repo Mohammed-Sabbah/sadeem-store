@@ -301,7 +301,7 @@ const createDeliveryDriverPayout = async ({
             type: TRANSACTION_TYPE.DRIVER_PAYOUT,
             status: TRANSACTION_STATUS.APPROVED,
             createdBy: adminId,
-            idempotencyKey,
+            idempotencyKey: `driver-payout:${driverId}:${idempotencyKey}`,
         }, session);
     });
 }

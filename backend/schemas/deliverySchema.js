@@ -81,7 +81,7 @@ const validateUpdateDeliveryEarningsConfig = [
 ];
 
 const validateCreateDeliveryTask = [
-    validateBodyFields(['orderIds'], 'Delivery task'),
+    validateBodyFields(['orderIds', 'driverId'], 'Delivery task'),
     body('orderIds')
         .exists()
         .withMessage('At least one Order ID is required')
@@ -97,6 +97,10 @@ const validateCreateDeliveryTask = [
     body('orderIds.*')
         .isMongoId()
         .withMessage('Each Order ID must be a valid Mongo ID'),
+    body('driverId')
+        .optional({ values: 'null' })
+        .isMongoId()
+        .withMessage('driverId must be a valid Mongo ID'),
     validateRequest,
 ];
 
@@ -129,10 +133,10 @@ const validateCompleteDeliveryTask = [
             typeof item === 'object' &&
             !Array.isArray(item) &&
             Object.keys(item).every((field) =>
-                ['orderId', 'outcome'].includes(field)
+                ['orderId', 'outcome', 'failureReason', 'failureNote'].includes(field)
             )
         )
-        .withMessage('Each outcome may contain only orderId and outcome'),
+        .withMessage('Each outcome may contain only orderId, outcome, failureReason, and failureNote'),
     body('items.*.orderId')
         .isMongoId()
         .withMessage('Each orderId must be a valid Mongo ID'),
@@ -142,6 +146,16 @@ const validateCompleteDeliveryTask = [
             DELIVERY_TASK_ITEM_OUTCOME.FAILED,
         ])
         .withMessage('Outcome must be succeeded or failed'),
+    body('items.*.failureReason')
+        .optional({ values: 'null' })
+        .isIn(['customer_no_answer', 'wrong_address', 'customer_refused', 'other'])
+        .withMessage('Invalid failureReason'),
+    body('items.*.failureNote')
+        .optional({ values: 'null' })
+        .isString()
+        .trim()
+        .isLength({ max: 300 })
+        .withMessage('failureNote must be at most 300 characters'),
     body('verificationCode')
         .optional()
         .matches(/^\d{6}$/)

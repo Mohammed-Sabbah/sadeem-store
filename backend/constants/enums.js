@@ -43,6 +43,7 @@ const TRANSACTION_TYPE = {
     STORE_EARNING_REFUND: "store_earning_refund",
     STORE_ORDER_REFUND: "store_order_refund",
     STORE_PAYOUT: "store_payout",
+    JAWAL_PAY_COMMISSION: "jawwal_pay_commission",
 };
 
 const TRANSFER_PROVIDER = {
@@ -94,7 +95,11 @@ const PAYMENT_METHODS = {
 }
 
 const PAYMENT_STATUS = {
+    PENDING: "pending",
     PAID: "paid",
+    FAILED: "failed",
+    CANCELLED: "cancelled",
+    UNKNOWN: "unknown",
     REFUNDED: "refunded"
 }
 
@@ -153,11 +158,15 @@ const DELIVERY_TASK_ITEM_OUTCOME = {
 const NOTIFICATION_TYPE = {
     DELIVERY_TASK_ASSIGNED: "DELIVERY_TASK_ASSIGNED",
     STORE_NEW_ORDER: "STORE_NEW_ORDER",
+    ADMIN_NEW_DEPOSIT: "ADMIN_NEW_DEPOSIT",
+    ADMIN_NEW_WITHDRAWAL: "ADMIN_NEW_WITHDRAWAL",
+    ADMIN_TASK_FAILED: "ADMIN_TASK_FAILED",
 }
 
 const NOTIFICATION_REFERENCE_MODEL = {
     DELIVERY_TASK: "DeliveryTask",
     ORDER: "Order",
+    TRANSACTION: "Transaction",
 }
 
 // General Enums

@@ -35,12 +35,14 @@ export function HybridAddressPicker({
   isSubmitting = false,
 }: HybridAddressPickerProps) {
   const { regions, isLoading, refetch } = useRegionCatalog();
-  const hasRegionCatalog = regions.length > 0;
+  const fallbackRegion = regions.find((region) => region.cities?.length);
+  const hasRegionCatalog = Boolean(fallbackRegion);
   const [recipientName, setRecipientName] = useState(initialData?.recipientName || '');
   const [phone, setPhone] = useState(initialData?.phone || '');
   const initialRegion = regions.find((region) =>
-    region.id === initialData?.governorateId || region.name === initialData?.governorateName
-  ) || regions[0];
+    region.cities?.length &&
+    (region.id === initialData?.governorateId || region.name === initialData?.governorateName)
+  ) || fallbackRegion;
   const [governorateId, setGovernorateId] = useState(initialRegion?.id || initialData?.governorateId || '');
   const [cityId, setCityId] = useState(initialData?.cityId || initialRegion?.cities?.[0]?.id || '');
   const [detailedAddress, setDetailedAddress] = useState(initialData?.detailedAddress || '');
@@ -53,21 +55,20 @@ export function HybridAddressPicker({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [matchedInfo, setMatchedInfo] = useState<MatchedLocation | null>(null);
 
-  const onAddressChangeRef = useRef(onAddressChange);
-  onAddressChangeRef.current = onAddressChange;
+  const currentGov = regions.find((region) =>
+    region.cities?.length && (region.id === governorateId || region.name === governorateId)
+  ) || fallbackRegion;
+  const currentCity = currentGov?.cities?.find((city) => city.id === cityId) || currentGov?.cities?.[0];
 
-  const currentGov =
-    regions.find((region) => region.id === governorateId || region.name === governorateId) ||
-    regions[0];
-  const currentCity = currentGov?.cities?.find((c) => c.id === cityId) || currentGov?.cities?.[0];
-
-  // Emit initial address state on mount so parent form never sees null
+  // Notify the parent once the first usable region and city are available.
+  const hasEmittedInitialRef = useRef(false);
   useEffect(() => {
-    if (!currentGov || !currentCity) return;
-    onAddressChangeRef.current({
+    if (!currentGov || !currentCity || hasEmittedInitialRef.current) return;
+    hasEmittedInitialRef.current = true;
+    onAddressChange({
       recipientName,
       phone: normalizePhoneDigits(phone),
-      governorateId: currentGov?.id || '',
+      governorateId: currentGov.id,
       governorateName: currentGov.name,
       cityId: currentCity.id,
       cityName: currentCity.name,
@@ -76,28 +77,15 @@ export function HybridAddressPicker({
       isGpsVerified,
       tag,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Keep the selects in sync when the region catalog resolves after mount
-  useEffect(() => {
-    const gov =
-      regions.find((region) => region.id === governorateId || region.name === governorateId) ||
-      regions[0];
-    if (!gov) return;
-    if (gov.id !== governorateId) setGovernorateId(gov.id);
-    const city = gov.cities?.find((c) => c.id === cityId) || gov.cities?.[0];
-    if (city && city.id !== cityId) setCityId(city.id);
-  }, [regions, governorateId, cityId]);
+  }, [currentGov, currentCity, onAddressChange, recipientName, phone, detailedAddress, coordinates, isGpsVerified, tag]);
 
   // إشعار الأب بالتغيير
   const notifyChange = (updated: Partial<AddressFormData>) => {
-    const finalGovId = updated.governorateId ?? governorateId;
-    const finalGov =
-      regions.find((region) => region.id === finalGovId || region.name === finalGovId) ||
-      regions[0];
+    const finalGov = updated.governorateId
+      ? regions.find((region) => region.id === updated.governorateId)
+      : currentGov;
     if (!finalGov) return;
-    const finalCityId = updated.cityId ?? cityId;
+    const finalCityId = updated.cityId ?? currentCity?.id;
     const finalCity = finalGov.cities?.find((c) => c.id === finalCityId) || finalGov.cities?.[0];
     if (!finalCity) return;
     const nextPhone = updated.phone !== undefined ? updated.phone : phone;
@@ -105,7 +93,7 @@ export function HybridAddressPicker({
     onAddressChange({
       recipientName: updated.recipientName ?? recipientName,
       phone: normalizePhoneDigits(nextPhone),
-      governorateId: finalGovId,
+      governorateId: finalGov.id,
       governorateName: finalGov.name,
       cityId: finalCity.id,
       cityName: finalCity.name,
@@ -268,7 +256,7 @@ export function HybridAddressPicker({
               </label>
               <select
                 className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
-                value={governorateId}
+                value={currentGov?.id || ''}
                 onChange={(e) => {
                   const newGovId = e.target.value;
                   setGovernorateId(newGovId);
@@ -288,7 +276,7 @@ export function HybridAddressPicker({
                 disabled={isSubmitting}
               >
                 {regions.map((gov) => (
-                  <option key={gov.id} value={gov.id} className="font-bold">
+                  <option key={gov.id} value={gov.id} disabled={!gov.cities?.length} className="font-bold">
                     {gov.name}
                   </option>
                 ))}
@@ -301,7 +289,7 @@ export function HybridAddressPicker({
               </label>
               <select
                 className="w-full min-h-[44px] px-3 text-xs sm:text-sm rounded-[var(--radius-field)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)] transition-colors cursor-pointer"
-                value={cityId}
+                value={currentCity?.id || ''}
                 onChange={(e) => {
                   const newCityId = e.target.value;
                   setCityId(newCityId);

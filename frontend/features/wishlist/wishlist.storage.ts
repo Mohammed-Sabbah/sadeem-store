@@ -46,6 +46,9 @@ export function sanitizeWishlistItems(value: unknown): WishlistProduct[] {
         name: typeof vendor?.name === 'string' ? vendor.name : 'متجر محلي',
         city: typeof vendor?.city === 'string' ? vendor.city : '',
         verified: vendor?.verified === true,
+        ...(vendor?.storeType === 'restaurant' || vendor?.storeType === 'general'
+          ? { storeType: vendor.storeType }
+          : {}),
       },
       ...(typeof row.variantId === 'string' ? { variantId: row.variantId } : {}),
     });

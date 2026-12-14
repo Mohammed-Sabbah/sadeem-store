@@ -88,7 +88,12 @@ router.get("/me/analytics/orders",
     getMyStoreOrdersAnalytics
 )
 
+router.patch('/me/toggle-status',
+    authorize(ROLE.SELLER),
+    toggleStoreStatus);
 router.use(authorize(ROLE.ADMIN))
+
+router.patch('/:id/toggle-status', validateStoreId, toggleStoreStatus);
 
 router.get('/:id/balance', validateStoreId, getStoreBalance);
 router.post(
@@ -99,6 +104,5 @@ router.post(
 );
 router.patch('/:id/approve', validateStoreId, approveStore);
 router.patch('/:id/reject', validateStoreId, rejectStore);
-router.patch('/:id/toggle-status', validateStoreId, toggleStoreStatus);
 
 module.exports = router;

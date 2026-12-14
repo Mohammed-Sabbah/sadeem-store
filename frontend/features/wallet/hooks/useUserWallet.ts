@@ -8,7 +8,19 @@ import type { TransferProvider } from '../types/wallet.types';
 export const USER_WALLET_KEYS = {
   wallet: ['user', 'wallet'] as const,
   transactions: (params?: any) => ['user', 'wallet', 'transactions', params] as const,
+  paymentAccounts: ['public', 'payment-accounts'] as const,
 };
+
+export function usePublicPaymentAccountsQuery() {
+  return useQuery({
+    queryKey: USER_WALLET_KEYS.paymentAccounts,
+    queryFn: async () => {
+      const res = await walletService.getPublicPaymentAccounts();
+      return res.data;
+    },
+    staleTime: 60_000,
+  });
+}
 
 export function useUserWalletQuery(options?: {
   enabled?: boolean;
@@ -34,14 +46,19 @@ export function useUserWalletQuery(options?: {
 export function useUserTransactionsQuery(params?: {
   offset?: number;
   limit?: number;
+  enabled?: boolean;
   refetchInterval?: number | false | ((query: any) => number | false);
 }) {
   return useQuery({
-    queryKey: USER_WALLET_KEYS.transactions(params),
+    queryKey: USER_WALLET_KEYS.transactions({ offset: params?.offset, limit: params?.limit }),
     queryFn: async () => {
-      const res = await walletService.getUserTransactions(params);
+      const res = await walletService.getUserTransactions({
+        offset: params?.offset,
+        limit: params?.limit,
+      });
       return res;
     },
+    enabled: params?.enabled ?? true,
     staleTime: 1000 * 3,
     refetchInterval:
       params?.refetchInterval ??

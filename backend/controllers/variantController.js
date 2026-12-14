@@ -18,6 +18,7 @@ const { findProduct } = require("../services/product.service")
 const { withMongoTransaction } = require("../config/db")
 const { deleteImages } = require("../services/cloudinary.service")
 const createError = require("../utils/error")
+const { recordAuditLog } = require("../services/auditLog.service")
 
 function getUploadedImage(req, variants, index) {
     const uploadIndex = variants
@@ -143,7 +144,12 @@ async function updateVariants(req, res, next) {
             }
             if (update.price !== undefined) variant.price = update.price;
             if (update.compareAtPrice !== undefined) variant.compareAtPrice = update.compareAtPrice;
-            if (update.stock !== undefined) variant.stock = update.stock;
+            if (update.stock !== undefined) {
+                if (update.stock < (variant.reservedStock || 0)) {
+                    return error(res, 409, 'Variant stock cannot be lower than reserved stock');
+                }
+                variant.stock = update.stock;
+            }
             if (update.status !== undefined) variant.status = update.status;
             const image = getUploadedImage(req, updates, updates.indexOf(update));
             if (image !== undefined && image !== variant.image) {
@@ -289,6 +295,14 @@ async function updateVariantsApproval(req, res, next) {
 
         await product.populate('categoryId', 'title slug variantAttributes');
         await product.populate({ path: 'storeId', select: 'name' });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'variants_approval_updated',
+            targetModel: 'Product',
+            targetId: product._id,
+            summary: `مراجعة خيارات منتج "${product.title}" (${updates.length} خيار)`,
+            metadata: { count: updates.length },
+        });
         return success(res, 200, { product: await getProductResponse(product) });
     } catch (err) {
         return next(err);

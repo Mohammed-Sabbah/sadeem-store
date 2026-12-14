@@ -3,9 +3,23 @@ import { getRequest } from '@/shared/lib/coreApi';
 import { merchantReturnPath, merchantSessionSchema } from '@/features/auth/utils/merchantSession';
 
 const RECOVERY_PARAM = '__merchant_recovery';
+const COOKIE_GUARD_PREFIXES = ['/admin', '/driver', '/checkout', '/orders', '/account'];
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (pathname !== '/merchant' && !pathname.startsWith('/merchant/')) {
+    const requiresCookie = COOKIE_GUARD_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(prefix + '/')
+    );
+    if (!requiresCookie || request.cookies.has('accessToken') || request.cookies.has('refreshToken')) {
+      return NextResponse.next();
+    }
+
+    const loginUrl = new URL('/auth/login', request.url);
+    loginUrl.searchParams.set('redirect', pathname + search);
+    return NextResponse.redirect(loginUrl);
+  }
+
   if (pathname === '/merchant/join' || pathname === '/merchant/join/') return NextResponse.next();
 
   const cleanUrl = request.nextUrl.clone();
@@ -60,4 +74,13 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ['/merchant/:path*'] };
+export const config = {
+  matcher: [
+    '/admin/:path*',
+    '/merchant/:path*',
+    '/driver/:path*',
+    '/checkout/:path*',
+    '/orders/:path*',
+    '/account/:path*',
+  ],
+};

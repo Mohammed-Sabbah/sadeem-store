@@ -19,7 +19,13 @@ export const ADMIN_QUERY_KEYS = {
   orders: ['admin', 'orders'] as const,
   deliveries: ['admin', 'deliveries'] as const,
   drivers: ['admin', 'drivers'] as const,
+  activeDrivers: ['admin', 'drivers', 'active'] as const,
   customers: ['admin', 'customers'] as const,
+  commission: ['admin', 'settings', 'commission'] as const,
+  deliveryEarnings: ['admin', 'settings', 'delivery-earnings'] as const,
+  hubs: ['admin', 'logistics', 'hubs'] as const,
+  regions: ['admin', 'logistics', 'regions'] as const,
+  paymentAccounts: ['admin', 'payment-accounts'] as const,
 };
 
 export function useAdminStoresQuery() {
@@ -33,6 +39,14 @@ export function useAdminStoresQuery() {
   });
 }
 
+export function useAdminStoresPageQuery(params: { page: number; limit: number }) {
+  return useQuery({
+    queryKey: [...ADMIN_QUERY_KEYS.stores, params.page, params.limit],
+    queryFn: async () => adminService.getStores(params),
+    staleTime: 1000 * 30,
+  });
+}
+
 export function useAdminProductsQuery() {
   return useQuery({
     queryKey: ADMIN_QUERY_KEYS.products,
@@ -40,6 +54,14 @@ export function useAdminProductsQuery() {
       const res = await adminService.getProducts();
       return res.data;
     },
+    staleTime: 1000 * 30,
+  });
+}
+
+export function useAdminProductsPageQuery(params: { page: number; limit: number }) {
+  return useQuery({
+    queryKey: [...ADMIN_QUERY_KEYS.products, params.page, params.limit],
+    queryFn: async () => adminService.getProducts(params),
     staleTime: 1000 * 30,
   });
 }
@@ -75,14 +97,21 @@ export function useAdminWalletTransactionsQuery(params?: {
   type?: string;
   offset?: number;
   limit?: number;
+  enabled?: boolean;
   refetchInterval?: number | false;
 }) {
   return useQuery({
-    queryKey: ADMIN_QUERY_KEYS.walletTransactions(params),
+    queryKey: ADMIN_QUERY_KEYS.walletTransactions({
+      status: params?.status,
+      type: params?.type,
+      offset: params?.offset,
+      limit: params?.limit,
+    }),
     queryFn: async () => {
       const res = await adminService.getWalletTransactions(params);
       return res;
     },
+    enabled: params?.enabled ?? true,
     staleTime: 1000 * 3,
     refetchInterval: params?.refetchInterval ?? 5000,
     refetchIntervalInBackground: false,
@@ -124,119 +153,52 @@ export function useAdminWalletPendingCountQuery(options?: {
 
 
 export function useAdminOverviewQuery() {
-  const { regions } = useRegionCatalog();
-  const storesQuery = useAdminStoresQuery();
-  const productsQuery = useAdminProductsQuery();
-  const categoriesQuery = useAdminCategoriesQuery();
-  const walletPendingQuery = useAdminWalletPendingCountQuery();
-
-  const ordersQuery = useQuery({
-    queryKey: ADMIN_QUERY_KEYS.orders,
-    queryFn: () => adminService.getAdminOrders({ limit: 100 }),
+  const query = useQuery({
+    queryKey: ['admin', 'overview'] as const,
+    queryFn: async () => {
+      const res = await adminService.getOverview();
+      if (!res.success || !res.data) {
+        throw new Error('تعذر جلب ملخص الإدارة');
+      }
+      return res.data;
+    },
     staleTime: 20_000,
   });
 
-  const deliveriesQuery = useQuery({
-    queryKey: ADMIN_QUERY_KEYS.deliveries,
-    queryFn: () => adminService.getDeliveryTasks(),
-    staleTime: 20_000,
-  });
-
-  const driversQuery = useQuery({
-    queryKey: ADMIN_QUERY_KEYS.drivers,
-    queryFn: () => adminService.getUsers({ role: 'driver', limit: 100 }),
-    staleTime: 30_000,
-  });
-
-  const customersQuery = useQuery({
-    queryKey: ADMIN_QUERY_KEYS.customers,
-    queryFn: () => adminService.getUsers({ role: 'user', limit: 100 }),
-    staleTime: 30_000,
-  });
-
-  const isLoading =
-    storesQuery.isLoading ||
-    productsQuery.isLoading ||
-    categoriesQuery.isLoading ||
-    walletPendingQuery.isLoading ||
-    ordersQuery.isLoading;
-
-  const stores = storesQuery.data || [];
-  const products = productsQuery.data || [];
-  const categories = categoriesQuery.data || [];
-  const walletStats = walletPendingQuery.data;
-  const ordersList = ordersQuery.data?.orders || [];
-  const deliveryTasks = deliveriesQuery.data?.data || [];
-  const drivers = driversQuery.data?.data || [];
-  const customers = customersQuery.data?.data || [];
-
-  const overviewCities = regions.flatMap((region) => region.cities);
-  const storesByCity = overviewCities.map((city) => ({
-    city: city.name,
-    count: stores.filter((st: AdminStoreItem) =>
-      [city.id, city.name].some((value) => (st.address?.city || '').includes(value))
-    ).length,
-  }));
-
-  const pendingOrdersList = ordersList.filter((o) => o.status === 'pending');
-  const inTransitOrdersList = ordersList.filter((o) =>
-    ['collecting', 'collected', 'in_delivery'].includes(o.status)
-  );
-  const deliveredOrdersList = ordersList.filter((o) => o.status === 'delivered');
-  const cancelledOrdersList = ordersList.filter((o) => o.status === 'cancelled');
-
-  const totalSalesRevenue = ordersList
-    .filter((o) => o.status !== 'cancelled')
-    .reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
-
-  const metrics: AdminOverviewMetrics = {
-    totalStores: stores.length,
-    pendingStores: stores.filter((st: AdminStoreItem) => st.approveStatus === 'pending').length,
-    activeStores: stores.filter((st: AdminStoreItem) => st.approveStatus === 'approved' && st.status === 'active').length,
-    totalProducts: products.length,
-    rejectedProducts: products.filter((pr: any) => pr.approveStatus === 'rejected').length,
-    outOfStockProducts: products.filter((pr: any) => getProductTotalStock(pr) === 0).length,
-    totalCategories: categories.length,
-    activeCategories: categories.filter((c: any) => c.isActive !== false).length,
-    totalPayableBalance: stores.reduce((sum: number, st: AdminStoreItem) => sum + readStoreAvailableBalance(st.balance), 0),
-    totalPendingStoreBalance: stores.reduce((sum: number, st: AdminStoreItem) => sum + readStorePendingBalance(st.balance), 0),
-    storesByCity,
-    pendingWalletRequestsCount: walletStats?.totalPendingCount || 0,
-    pendingWalletAmount: walletStats?.totalPendingAmount || 0,
-    totalOrders: ordersList.length,
-    pendingOrders: pendingOrdersList.length,
-    inTransitOrders: inTransitOrdersList.length,
-    deliveredOrders: deliveredOrdersList.length,
-    cancelledOrders: cancelledOrdersList.length,
-    totalSalesRevenue,
-    totalCustomers: customers.length,
-    activeDrivers: drivers.filter((d) => d.status === 'active').length,
-    totalDrivers: drivers.length,
-    inProgressDeliveries: deliveryTasks.filter((t) => t.status === 'inprogress').length,
+  const defaultMetrics: AdminOverviewMetrics = {
+    totalStores: 0,
+    pendingStores: 0,
+    activeStores: 0,
+    totalProducts: 0,
+    rejectedProducts: 0,
+    outOfStockProducts: 0,
+    totalCategories: 0,
+    activeCategories: 0,
+    totalPayableBalance: 0,
+    totalPendingStoreBalance: 0,
+    storesByCity: [],
+    pendingWalletRequestsCount: 0,
+    pendingWalletAmount: 0,
+    totalOrders: 0,
+    pendingOrders: 0,
+    inTransitOrders: 0,
+    deliveredOrders: 0,
+    cancelledOrders: 0,
+    totalSalesRevenue: 0,
+    totalCustomers: 0,
+    activeDrivers: 0,
+    totalDrivers: 0,
+    inProgressDeliveries: 0,
   };
 
-  const pendingStoresList = stores.filter((st: AdminStoreItem) => st.approveStatus === 'pending');
-  const pendingWalletItems = walletStats?.pendingItems || [];
-
   return {
-    metrics,
-    pendingStoresList,
-    ordersList,
-    pendingDispatchOrders: pendingOrdersList,
-    pendingWalletItems,
-    isLoading,
-    refetch: async () => {
-      await Promise.all([
-        storesQuery.refetch(),
-        productsQuery.refetch(),
-        categoriesQuery.refetch(),
-        walletPendingQuery.refetch(),
-        ordersQuery.refetch(),
-        deliveriesQuery.refetch(),
-        driversQuery.refetch(),
-        customersQuery.refetch(),
-      ]);
-    },
+    metrics: (query.data?.metrics || defaultMetrics) as AdminOverviewMetrics,
+    pendingStoresList: query.data?.pendingStoresList || [],
+    ordersList: query.data?.pendingDispatchOrders || [],
+    pendingDispatchOrders: query.data?.pendingDispatchOrders || [],
+    pendingWalletItems: query.data?.pendingWalletItems || [],
+    isLoading: query.isLoading,
+    refetch: query.refetch,
   };
 }
 
@@ -275,11 +237,15 @@ export function useAdminStoreMutations() {
   });
 
   const toggleStatusMutation = useMutation({
-    mutationFn: (storeId: string) => adminService.toggleStoreStatus(storeId),
+    mutationFn: (arg: string | { storeId: string; reason?: string }) =>
+      typeof arg === 'string'
+        ? adminService.toggleStoreStatus(arg)
+        : adminService.toggleStoreStatus(arg.storeId, arg.reason),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تم تحديث حالة المتجر بنجاح');
         queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر تعديل حالة المتجر');
       }
@@ -459,10 +425,12 @@ export function useAdminWalletMutations() {
     mutationFn: ({
       transactionId,
       payoutReference,
+      amount,
     }: {
       transactionId: string;
       payoutReference?: string;
-    }) => adminService.approveWithdrawal(transactionId, payoutReference),
+      amount?: number;
+    }) => adminService.approveWithdrawal(transactionId, { payoutReference, amount }),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('تم اعتماد السحب وتوثيق مرجع الحوالة');
@@ -564,5 +532,76 @@ export function useAdminVariantApprovalMutation(productId: string) {
       }
     },
     onError: () => toast.error('حدث خطأ أثناء تحديث الخيار'),
+  });
+}
+
+export function useAdminCommissionQuery() {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.commission,
+    queryFn: async () => {
+      const res = await adminService.getCommissionSettings();
+      if (!res.success || !res.data) throw new Error(res.message || 'تعذر جلب العمولة');
+      return res.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useAdminDeliveryEarningsConfigQuery() {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.deliveryEarnings,
+    queryFn: async () => {
+      const res = await adminService.getDeliveryEarningsConfig();
+      if (!res.success || !res.data) throw new Error(res.message || 'تعذر جلب إعدادات التوصيل');
+      return res.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useAdminHubsQuery() {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.hubs,
+    queryFn: async () => {
+      const res = await adminService.getHubs();
+      return res.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useAdminRegionsQuery() {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.regions,
+    queryFn: async () => {
+      const res = await adminService.getRegions();
+      return res.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useAdminPaymentAccountsQuery() {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.paymentAccounts,
+    queryFn: async () => {
+      const res = await adminService.getPaymentAccounts();
+      return res.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useAdminAuditLogsQuery(params: {
+  page: number;
+  limit?: number;
+  action?: string;
+  targetModel?: string;
+  search?: string;
+}) {
+  return useQuery({
+    queryKey: ['admin', 'audit-logs', params] as const,
+    queryFn: () => adminService.getAuditLogs(params),
+    staleTime: 15_000,
   });
 }

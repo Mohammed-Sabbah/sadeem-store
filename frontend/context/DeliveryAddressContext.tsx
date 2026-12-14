@@ -209,21 +209,20 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
 
   const addAddress = useCallback(
     (addr: SavedDeliveryAddress) => {
-      let updatedSnapshot: SavedDeliveryAddress[] = [];
-      setAddedByOwner((prev) => {
-        const nextList = [addr, ...(prev[ownerKey] || [])];
-        updatedSnapshot = nextList;
-        try {
-          localStorage.setItem(storageKeyAddresses(ownerKey), JSON.stringify(nextList));
-        } catch {
-          // Ignore storage errors
-        }
-        return { ...prev, [ownerKey]: nextList };
-      });
+      const currentAdded = addedByOwner[ownerKey] || [];
+      const nextList = [addr, ...currentAdded];
+
+      // Profile addresses only store location. Keep recipient details in the local list.
+      setAddedByOwner((prev) => ({ ...prev, [ownerKey]: nextList }));
+      try {
+        localStorage.setItem(storageKeyAddresses(ownerKey), JSON.stringify(nextList));
+      } catch {
+        // Ignore storage errors
+      }
       selectAddress(addr.id);
 
       if (isAuthenticated && user) {
-        const mergedForProfile = [...updatedSnapshot, ...userAddresses];
+        const mergedForProfile = [...nextList, ...userAddresses];
         const seen = new Set<string>();
         const payload = mergedForProfile
           .filter((a) => {
@@ -247,7 +246,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
         }).catch(() => {});
       }
     },
-    [ownerKey, selectAddress, isAuthenticated, user, userAddresses, updateUser, regions]
+    [addedByOwner, ownerKey, selectAddress, isAuthenticated, user, userAddresses, updateUser, regions]
   );
 
   // Build valid order items payload for backend calculate-total
@@ -391,13 +390,19 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
   const handleSaveNewAddress = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setAddressFormError(null);
+    if (!regions.some((region) => region.cities?.length)) {
+      setAddressFormError('تعذر تحميل قائمة المحافظات والمدن. يرجى المحاولة مرة أخرى قبل حفظ العنوان.');
+      return;
+    }
+
     if (!pickerData || !pickerData.recipientName.trim()) {
       setAddressFormError('يرجى إدخال الاسم الكامل للمستلم');
       return;
     }
 
-    if (regions.length === 0) {
-      setAddressFormError('تعذر تحميل قائمة المحافظات والمدن. يرجى المحاولة مرة أخرى قبل حفظ العنوان.');
+    const selectedRegion = regions.find((region) => region.id === pickerData.governorateId);
+    if (!selectedRegion?.cities?.some((city) => city.id === pickerData.cityId)) {
+      setAddressFormError('يرجى تحديد المحافظة والمدينة من القوائم.');
       return;
     }
 
@@ -534,10 +539,8 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
               initialData={{
                 recipientName: user?.name || '',
                 phone: user?.phone || '',
-                governorateId: regions[0]?.id || '',
-                cityId: regions[0]?.cities[0]?.id || '',
               }}
-              onAddressChange={(data) => setPickerData(data)}
+              onAddressChange={setPickerData}
             />
 
             {addressFormError && (

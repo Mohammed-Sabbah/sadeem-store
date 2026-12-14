@@ -2,7 +2,7 @@
 
 ## Confirmed maintainability concerns
 
-- **Contract drift:** Frontend wallet services call paths absent from backend (`/api/wallet/user/transactions`, `/api/wallet/transactions/:id/cancel`); backend exposes `/api/transactions/user` and `/api/transactions/:id/cancel`. Compare [`wallet.service.ts`](../../frontend/features/wallet/services/wallet.service.ts) to [`transactions.route.js`](../../backend/routes/transactions.route.js). This can break user transaction history/cancellation.
+- **Contract drift (Resolved for wallet):** [`wallet.service.ts`](../../frontend/features/wallet/services/wallet.service.ts) now calls `/api/transactions/user` and `/api/transactions/:id/cancel` matching [`transactions.route.js`](../../backend/routes/transactions.route.js). Other legacy draft discrepancies remain in `backend/docs/API_DOCS.md`.
 - **Monolithic domain services:** `order.service.js` and `deliveryTask.service.js` contain broad multi-stage workflows. New changes have high regression surface despite extracted progression/earnings helpers.
 - **Duplicate pricing presentation:** The frontend has fixed delivery-fee summaries in cart/orders/tracking, while the API owns dynamic fee calculation. Multiple presentation surfaces can disagree.
 - **Financial default duplication:** Commission percentage default is present in both schema and service with different values. Effective service fallback and persisted schema default can diverge depending on creation path.

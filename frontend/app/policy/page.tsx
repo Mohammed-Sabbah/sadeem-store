@@ -11,7 +11,7 @@ export default function PolicyPage() {
   )}`;
 
   return (
-    <div className="min-h-[80vh] bg-[var(--brand-surface-alt)] text-[var(--brand-dark)]">
+    <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-6 sm:py-10 pb-24 text-right">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'السياسات' }]} className="mb-5" />
         <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-8 items-start">
@@ -21,16 +21,16 @@ export default function PolicyPage() {
               <h2 className="text-xs font-bold text-[var(--brand-muted)] mb-3 px-2 m-0">
                 مركز المساعدة
               </h2>
-              <nav aria-label="صفحات السياسات" className="flex flex-row lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
+              <nav aria-label="صفحات السياسات" className="flex flex-row lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
                 <Link
                   href="/policy"
-                  className="px-3 py-2 rounded-lg text-[13px] font-bold bg-white border border-[var(--brand-border)] text-[var(--brand-dark)] no-underline whitespace-nowrap"
+                  className="px-3.5 py-2.5 rounded-xl text-[13px] font-extrabold bg-[#0D1230] text-white no-underline whitespace-nowrap shadow-xs"
                 >
                   سياسات الاستخدام والشحن
                 </Link>
                 <Link
                   href="/returns"
-                  className="px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-white/60 no-underline whitespace-nowrap transition-colors"
+                  className="px-3.5 py-2.5 rounded-xl text-[13px] font-bold text-[var(--brand-muted)] hover:text-[var(--brand-dark)] hover:bg-white no-underline whitespace-nowrap transition-colors"
                 >
                   الاستبدال والاسترجاع
                 </Link>
@@ -46,8 +46,8 @@ export default function PolicyPage() {
                   </a>
                 </li>
                 <li>
-                  <a href="#inspection" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
-                    المعاينة عند الاستلام
+                  <a href="#returns" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
+                    الاستبدال والاسترجاع
                   </a>
                 </li>
                 <li>
@@ -77,13 +77,15 @@ export default function PolicyPage() {
           </aside>
 
           {/* Single Clean Document Surface */}
-          <article className="bg-white border border-[var(--brand-border)] rounded-xl p-6 sm:p-10 space-y-8">
+          <article className="bg-white border border-[var(--brand-border)] rounded-[22px] shadow-[var(--shadow-subtle)] overflow-hidden">
+            <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
+            <div className="p-6 sm:p-10 space-y-8">
             <header className="border-b border-[var(--brand-border)] pb-6 space-y-1.5">
               <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
                 سياسات الاستخدام والشحن
               </h1>
               <p className="text-xs sm:text-sm text-[var(--brand-muted)] m-0">
-                توضح هذه الصفحة آلية التوصيل، حقوق المعاينة، والدفع عبر محفظة {SITE_BRAND.name}.
+                توضح هذه الصفحة آلية التوصيل، الاستبدال والاسترجاع، والدفع عبر محفظة {SITE_BRAND.name}.
               </p>
             </header>
 
@@ -92,16 +94,16 @@ export default function PolicyPage() {
                 1. التوصيل والرسوم
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُجمع الطلبات في شحنة واحدة وتُحسب أجرة التوصيل مرة واحدة بقيمة {SITE_BRAND.unifiedDeliveryFeeIls} ₪ فقط، مهما كان عدد المتاجر المشاركة.
+                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُحسب أجرة التوصيل ديناميكياً حسب المسافة وعدد المتاجر.
               </p>
             </section>
 
-            <section id="inspection" className="scroll-mt-24 space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+            <section id="returns" className="scroll-mt-24 space-y-2.5 border-t border-[var(--brand-border)] pt-7">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                2. المعاينة عند الاستلام
+                2. الاستبدال والاسترجاع
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                يحق لك فحص الطلب ومطابقة المواصفات والمقاس أمام المندوب قبل إتمام الاستلام. في حال عدم مطابقة المنتج، يمكنك إعادته مباشرة مع المندوب. كما تتوفر مهلة استبدال لمدة 3 أيام وفق{' '}
+                تتوفر مهلة استبدال لمدة 3 أيام وفق{' '}
                 <Link href="/returns" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
                   سياسة الاستبدال والاسترجاع
                 </Link>
@@ -146,6 +148,7 @@ export default function PolicyPage() {
                 مراسلة خدمة العملاء عبر واتساب ←
               </a>
             </footer>
+            </div>
           </article>
         </div>
       </main>

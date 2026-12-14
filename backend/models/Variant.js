@@ -25,6 +25,13 @@ const variantSchema = new mongoose.Schema(
             min: 0,
             validate: Number.isInteger,
         },
+        reservedStock: {
+            type: Number,
+            required: true,
+            default: 0,
+            min: 0,
+            validate: Number.isInteger,
+        },
         image: {
             type: String,
             required: function () {
@@ -71,7 +78,7 @@ variantSchema.index(
     { productId: 1, variantKey: 1 },
     {
         unique: true,
-        partialFilterExpression: { isDeleted: false, variantKey: { $type: 'string', $ne: '' } },
+        partialFilterExpression: { isDeleted: false, variantKey: { $type: 'string', $gt: '' } },
     }
 );
 

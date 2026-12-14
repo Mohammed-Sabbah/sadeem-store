@@ -99,6 +99,8 @@ const {
     cancelPendingStoreEarning,
     reverseProcessedStoreEarning,
 } = require("./storeBalance.service");
+const { createTransaction } = require("./transaction.service");
+const jawwalPayPaymentService = require("./jawwalPayPayment.service");
 
 // Helpers
 const resolveExternalDeliveryRouting = async ({
@@ -162,6 +164,17 @@ const validateOrderItems = async (items, session) => {
         throw error("Can't create an empty order");
     }
 
+    const mergedItemsMap = new Map();
+    for (const item of items) {
+        const key = String(item.variantId);
+        const qty = Number(item.quantity || 0);
+        mergedItemsMap.set(key, {
+            variantId: item.variantId,
+            quantity: (mergedItemsMap.get(key)?.quantity || 0) + qty,
+        });
+    }
+    const normalizedItems = Array.from(mergedItemsMap.values());
+
     const filters = {
         isDeleted: false,
         status: STATUS.ACTIVE,
@@ -169,7 +182,7 @@ const validateOrderItems = async (items, session) => {
     };
 
     const validatedItems = await Promise.all(
-        items.map(async ({ variantId, quantity }) => {
+        normalizedItems.map(async ({ variantId, quantity }) => {
 
             // 1. Find the variant
             const variant = await Variant.findOne({
@@ -199,8 +212,9 @@ const validateOrderItems = async (items, session) => {
                 throw error("Invalid Order Items");
             }
 
-            // 4. Validate stock
-            if (variant.stock < quantity) {
+            // 4. Validate available stock (excluding active Jawwal reservations)
+            const availableStock = variant.stock - (variant.reservedStock || 0);
+            if (availableStock < quantity) {
                 throw error("Insufficient Stock");
             }
 
@@ -305,7 +319,7 @@ const divideByStore = async (items, session) => {
     }));
 };
 
-const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryAddress }, session) => {
+const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryAddress, paymentStatus }, session) => {
     const createdOrders = [];
 
     for (const order of orders) {
@@ -320,6 +334,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
             deliveryPhone,
             deliveryAddress,
             deliveryPlan: order.deliveryPlan,
+            paymentStatus: paymentStatus || PAYMENT_STATUS.PAID,
         }], { session });
 
         createdOrders.push(createdOrder);
@@ -405,7 +420,12 @@ const decreaseVariantsStock = async (items, session) => {
                 status: STATUS.ACTIVE,
                 approveStatus: APPROVE_STATUS.APPROVED,
                 isDeleted: false,
-                stock: { $gte: item.quantity },
+                $expr: {
+                    $gte: [
+                        { $subtract: ["$stock", { $ifNull: ["$reservedStock", 0] }] },
+                        item.quantity,
+                    ],
+                },
             },
             {
                 $inc: { stock: -item.quantity },
@@ -450,10 +470,6 @@ const increaseVariantsStock = async (items, session) => {
 
 }
 
-const payWithJawwalPay = () => {
-
-}
-
 const payWithWallet = async (orderGroup, session, idempotencyKey) => {
     await payForOrder({
         orderGroupId: orderGroup._id,
@@ -472,8 +488,6 @@ const proccessPayment = async (orderGroup, session, idempotencyKey) => {
             await payWithWallet(orderGroup, session, idempotencyKey)
             break;
         case PAYMENT_METHODS.JAWWALPAY:
-            throw error("JawwalPay is not implemented yet", 501)
-            // payWithJawwalPay()
             break;
         default: throw error("Invalid Payment Method")
     }
@@ -818,9 +832,194 @@ const listOrder = async ({ orderId, actor, storeId }) => {
         : enrichedOrder;
 };
 
-const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, paymentMethod, idempotencyKey }) => {
+const prepareAndValidateCheckout = async ({ items, deliveryAddress, expectedSubtotal, session }) => {
+    const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
+        await calculateOrderTotals({ items, deliveryAddress, session });
+    const isRestaurantOrder = storeOrders.length === 1 &&
+        storeOrders[0].storeType === STORE_TYPE.RESTAURANT;
+
+    let plannedStoreOrders;
+    if (isRestaurantOrder) {
+        plannedStoreOrders = [
+            buildRestaurantDeliveryPlan(storeOrders[0], deliveryAddress),
+        ];
+    } else {
+        if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
+            storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
+            throw error("Delivery is not available for one or more selected regions", 409);
+        }
+
+        const {
+            activeHubRegionIds,
+            finalCollectionRegionId,
+        } = await resolveExternalDeliveryRouting({
+            storeOrders,
+            destinationRegionId: deliveryAddress.region,
+            session,
+        });
+
+        try {
+            plannedStoreOrders = buildDeliveryPlans(
+                storeOrders,
+                deliveryAddress.region,
+                activeHubRegionIds,
+                finalCollectionRegionId
+            );
+        } catch (planError) {
+            if (planError instanceof TypeError) {
+                throw error(planError.message, 409);
+            }
+            throw planError;
+        }
+    }
+    if (expectedSubtotal !== undefined &&
+        (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
+        throw error("Cart changed. Refresh and confirm your order again.", 409);
+    }
+
+    return {
+        orderItems,
+        storeOrders,
+        deliveryFee,
+        totalAmount,
+        subtotal,
+        isRestaurantOrder,
+        plannedStoreOrders,
+    };
+};
+
+const persistOrderGroupAndOrders = async ({
+    userId,
+    cartRevision,
+    deliveryAddress,
+    deliveryPhone,
+    paymentMethod,
+    paymentStatus,
+    externalPaymentReference = null,
+    plannedStoreOrders,
+    orderItems,
+    subtotal,
+    deliveryFee,
+    totalAmount,
+    isRestaurantOrder,
+    idempotencyKey,
+    inventoryMode = "decrement",
+    reservationPaymentId = null,
+    session,
+}) => {
+    const [orderGroup] = await OrderGroup.create(
+        [{
+            userId,
+            storeType: isRestaurantOrder ? STORE_TYPE.RESTAURANT : STORE_TYPE.GENERAL,
+            deliveryAddress,
+            deliveryPhone,
+            paymentMethod,
+            subtotal,
+            deliveryFee,
+            totalAmount,
+            paymentStatus,
+            externalPaymentReference,
+        }],
+        { session }
+    );
+
+    await proccessPayment(orderGroup, session, idempotencyKey);
+
+    const subOrders = await createStoresOrders({
+        orders: plannedStoreOrders,
+        userId,
+        orderGroupId: orderGroup._id,
+        deliveryAddress,
+        deliveryPhone,
+        paymentStatus,
+    }, session);
+
+    const ownerByStoreId = new Map(
+        plannedStoreOrders.map((storeOrder) => [
+            storeOrder.storeId.toString(),
+            storeOrder.ownerId,
+        ])
+    );
+    for (const order of subOrders) {
+        const storeOwnerId = ownerByStoreId.get(order.storeId.toString());
+        if (!storeOwnerId) {
+            throw error("Store owner could not be resolved", 409);
+        }
+        await createNotification({
+            recipientId: storeOwnerId,
+            recipientRole: ROLE.SELLER,
+            type: NOTIFICATION_TYPE.STORE_NEW_ORDER,
+            reference: {
+                model: NOTIFICATION_REFERENCE_MODEL.ORDER,
+                id: order._id,
+            },
+            eventKey: `STORE_NEW_ORDER:${order._id.toString()}`,
+            session,
+        });
+    }
+
+    for (const order of subOrders) {
+        await createStoreEarning({ order, session });
+    }
+
+    orderGroup.orders = subOrders.map((subOrder) => subOrder._id);
+    await orderGroup.save({ session });
+
+    if (inventoryMode === "reservation") {
+        if (!reservationPaymentId) throw error("Jawwal Pay reservation is required", 409);
+        await jawwalPayPaymentService.convertJawwalReservation({
+            paymentId: reservationPaymentId,
+            orderItems,
+            session,
+        });
+    } else {
+        await decreaseVariantsStock(orderItems, session);
+    }
+    await consumeCart(userId, orderItems, cartRevision, session);
+
+    return { createdOrderGroup: orderGroup, createdOrders: subOrders };
+};
+
+const finalizeJawwalPaidOrder = async ({ payment, session }) => {
+    const payload = payment?.checkoutPayload || {};
+    const {
+        cartRevision,
+        expectedSubtotal,
+        items,
+        deliveryAddress,
+        deliveryPhone,
+        idempotencyKey,
+    } = payload;
+    const prepared = await prepareAndValidateCheckout({
+        items,
+        deliveryAddress,
+        expectedSubtotal,
+        session,
+    });
+    return persistOrderGroupAndOrders({
+        userId: payment.userId,
+        cartRevision,
+        deliveryAddress,
+        deliveryPhone,
+        paymentMethod: PAYMENT_METHODS.JAWWALPAY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        externalPaymentReference: payment.externalReference || payment.paymentReference || null,
+        plannedStoreOrders: prepared.plannedStoreOrders,
+        orderItems: prepared.orderItems,
+        subtotal: prepared.subtotal,
+        deliveryFee: prepared.deliveryFee,
+        totalAmount: prepared.totalAmount,
+        isRestaurantOrder: prepared.isRestaurantOrder,
+        idempotencyKey: idempotencyKey || payment.providerIdempotencyKey,
+        inventoryMode: "reservation",
+        reservationPaymentId: payment._id,
+        session,
+    });
+};
+
+const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, jawwalMobile, paymentMethod, idempotencyKey }) => {
     assertOwner(userId, ownerId);
-    return withWalletIdempotency({
+    const checkoutResult = await withWalletIdempotency({
         userId,
         idempotencyKey,
         operation: "order_checkout",
@@ -831,122 +1030,114 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             items,
             deliveryAddress,
             deliveryPhone,
+            ...(jawwalMobile ? { jawwalMobile } : {}),
             paymentMethod,
         },
     }, async (session, key) => {
-        let createdOrderGroup;
-        let createdOrders;
-        const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
-            await calculateOrderTotals({ items, deliveryAddress, session });
-        const isRestaurantOrder = storeOrders.length === 1 &&
-            storeOrders[0].storeType === STORE_TYPE.RESTAURANT;
-
-        let plannedStoreOrders;
-        if (isRestaurantOrder) {
-            plannedStoreOrders = [
-                buildRestaurantDeliveryPlan(storeOrders[0], deliveryAddress),
-            ];
-        } else {
-            if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
-                storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
-                throw error("Delivery is not available for one or more selected regions", 409);
-            }
-
-            const {
-                activeHubRegionIds,
-                finalCollectionRegionId,
-            } = await resolveExternalDeliveryRouting({
-                storeOrders,
-                destinationRegionId: deliveryAddress.region,
-                session,
-            });
-
-            try {
-                plannedStoreOrders = buildDeliveryPlans(
-                    storeOrders,
-                    deliveryAddress.region,
-                    activeHubRegionIds,
-                    finalCollectionRegionId
-                );
-            } catch (planError) {
-                if (planError instanceof TypeError) {
-                    throw error(planError.message, 409);
-                }
-                throw planError;
-            }
-        }
-        if (expectedSubtotal !== undefined &&
-            (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
-            throw error("Cart changed. Refresh and confirm your order again.", 409);
-        }
-
-        // create the order group
-        const [orderGroup] = await OrderGroup.create(
-            [{
-                userId,
-                storeType: isRestaurantOrder ? STORE_TYPE.RESTAURANT : STORE_TYPE.GENERAL,
-                deliveryAddress,
-                deliveryPhone,
-                paymentMethod,
-                subtotal,
-                deliveryFee,
-                totalAmount
-            }],
-            { session }
-        );
-
-        // process Payment - with wallet in v1
-        await proccessPayment(orderGroup, session, key)
-
-        // create the store orders
-        const subOrders = await createStoresOrders({
-            orders: plannedStoreOrders,
-            userId,
-            orderGroupId: orderGroup._id,
+        const prepared = await prepareAndValidateCheckout({
+            items,
             deliveryAddress,
-            deliveryPhone
-        }, session)
+            expectedSubtotal,
+            session,
+        });
 
-        const ownerByStoreId = new Map(
-            plannedStoreOrders.map((storeOrder) => [
-                storeOrder.storeId.toString(),
-                storeOrder.ownerId,
-            ])
-        );
-        for (const order of subOrders) {
-            const storeOwnerId = ownerByStoreId.get(order.storeId.toString());
-            if (!storeOwnerId) {
-                throw error("Store owner could not be resolved", 409);
-            }
-            await createNotification({
-                recipientId: storeOwnerId,
-                recipientRole: ROLE.SELLER,
-                type: NOTIFICATION_TYPE.STORE_NEW_ORDER,
-                reference: {
-                    model: NOTIFICATION_REFERENCE_MODEL.ORDER,
-                    id: order._id,
+        if (paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+            const jawwalPayment = await jawwalPayPaymentService.createJawwalPayment({
+                userId,
+                orderGroupId: null,
+                amount: prepared.totalAmount,
+                mobile: jawwalMobile || deliveryPhone,
+                idempotencyKey: key,
+                reservationItems: prepared.orderItems,
+                checkoutPayload: {
+                    ownerId,
+                    cartRevision,
+                    expectedSubtotal,
+                    items,
+                    deliveryAddress,
+                    deliveryPhone,
+                    jawwalMobile: jawwalMobile || deliveryPhone,
+                    idempotencyKey: key,
                 },
-                eventKey: `STORE_NEW_ORDER:${order._id.toString()}`,
                 session,
             });
+            return {
+                createdOrderGroup: null,
+                createdOrders: [],
+                jawwalPaymentId: jawwalPayment._id,
+            };
         }
 
-        for (const order of subOrders) {
-            await createStoreEarning({ order, session });
-        }
-
-        const subOrdersIds = subOrders.map(subOrder => subOrder._id)
-        orderGroup.orders = subOrdersIds
-        await orderGroup.save({ session })
-
-        // decrease variants stock
-        await decreaseVariantsStock(orderItems, session)
-        await consumeCart(userId, orderItems, cartRevision, session)
-
-        createdOrderGroup = orderGroup
-        createdOrders = subOrders
-        return { createdOrderGroup, createdOrders }
+        const persisted = await persistOrderGroupAndOrders({
+            userId,
+            cartRevision,
+            deliveryAddress,
+            deliveryPhone,
+            paymentMethod,
+            paymentStatus: PAYMENT_STATUS.PAID,
+            plannedStoreOrders: prepared.plannedStoreOrders,
+            orderItems: prepared.orderItems,
+            subtotal: prepared.subtotal,
+            deliveryFee: prepared.deliveryFee,
+            totalAmount: prepared.totalAmount,
+            isRestaurantOrder: prepared.isRestaurantOrder,
+            idempotencyKey: key,
+            session,
+        });
+        return { ...persisted, jawwalPaymentId: null };
     });
+
+    if (paymentMethod === PAYMENT_METHODS.JAWWALPAY && checkoutResult?.jawwalPaymentId) {
+        try {
+            const providerPayment = await jawwalPayPaymentService.initiateCheckoutPayment(
+                checkoutResult.jawwalPaymentId
+            );
+            if (providerPayment?.status === "paid" && providerPayment?.orderGroupId) {
+                const [createdOrderGroup, createdOrders] = await Promise.all([
+                    OrderGroup.findById(providerPayment.orderGroupId).lean(),
+                    Order.find({ orderGroupId: providerPayment.orderGroupId }).lean(),
+                ]);
+                return {
+                    createdOrderGroup,
+                    createdOrders,
+                    jawwalPaymentId: checkoutResult.jawwalPaymentId,
+                    jawwalPayment: providerPayment,
+                };
+            }
+            return {
+                ...checkoutResult,
+                jawwalPayment: providerPayment,
+            };
+        } catch (providerError) {
+            const currentPayment = await mongoose.model("JawwalPayment")
+                .findById(checkoutResult.jawwalPaymentId)
+                .lean();
+            if (!currentPayment?.paymentReference) {
+                await mongoose.model("JawwalPayment").updateOne(
+                    { _id: checkoutResult.jawwalPaymentId },
+                    { $set: { status: "failed", providerStatus: currentPayment?.providerStatus || "failed" } }
+                ).catch(() => {});
+                throw error(
+                    providerError.statusCode
+                        ? (providerError.message && providerError.message !== "Jawwal Pay request failed"
+                            ? `Jawwal Pay request failed (${providerError.statusCode}): ${providerError.message}`
+                            : `Jawwal Pay request failed (${providerError.statusCode})`)
+                        : (providerError.message || "Jawwal Pay request failed"),
+                    providerError.statusCode && providerError.statusCode >= 400 && providerError.statusCode < 500
+                        ? providerError.statusCode
+                        : 502
+                );
+            }
+            return {
+                ...checkoutResult,
+                jawwalPayment: currentPayment,
+                providerError: providerError.statusCode
+                    ? `Jawwal Pay request failed (${providerError.statusCode})`
+                    : "Jawwal Pay request failed",
+            };
+        }
+    }
+    return checkoutResult;
 }
 
 const cancelOrderItem = async ({
@@ -1096,9 +1287,15 @@ const cancelOrderItem = async ({
         await increaseVariantsStock([orderItem], session)
 
         // check if all items are cancelled, then cancel the order
+        const wasOrderPaid = order.paymentStatus === PAYMENT_STATUS.PAID;
+        const hasStoreEarningSnapshot =
+            order.financialSnapshot?.grossEligibleAmount !== undefined &&
+            order.financialSnapshot?.grossEligibleAmount !== null;
         if (allItemsCancelled) {
             order.status = ORDER_STATUS.CANCELLED
-            order.paymentStatus = PAYMENT_STATUS.REFUNDED
+            order.paymentStatus = wasOrderPaid
+                ? PAYMENT_STATUS.REFUNDED
+                : PAYMENT_STATUS.CANCELLED
             order.cancelledBy = driverTaskId
                 ? driver._id.toString()
                 : storeId
@@ -1122,10 +1319,12 @@ const cancelOrderItem = async ({
                 nextGrossEligibleAmount: newSubtotal,
                 session,
             });
-        } else if (allItemsCancelled) {
-            await cancelPendingStoreEarning({ order, session });
-        } else {
-            await updatePendingStoreEarning({ order, session });
+        } else if (hasStoreEarningSnapshot) {
+            if (allItemsCancelled) {
+                await cancelPendingStoreEarning({ order, session });
+            } else {
+                await updatePendingStoreEarning({ order, session });
+            }
         }
 
         // save the order
@@ -1185,7 +1384,9 @@ const cancelOrderItem = async ({
 
         if (allOrdersCancelled) {
             orderGroup.status = ORDER_GROUP_STATUS.CANCELLED;
-            orderGroup.paymentStatus = PAYMENT_STATUS.REFUNDED;
+            orderGroup.paymentStatus = orderGroup.paymentStatus === PAYMENT_STATUS.PAID
+                ? PAYMENT_STATUS.REFUNDED
+                : PAYMENT_STATUS.CANCELLED;
             orderGroup.cancelledAt = new Date();
             orderGroup.cancellationReason = "All Orders were cancelled";
         }
@@ -1214,13 +1415,27 @@ const cancelOrderItem = async ({
         // refund the user 
         const refundAmount = roundMoney(oldTotalAmount - totalAmount)
         if (refundAmount > 0) {
-            console.log(`Refunding ${refundAmount} to user ${orderGroup.userId} for order group ${orderGroup._id}`)
-            await refundOrderItemsCancellation({
-                orderGroupId: orderGroup._id,
-                userId: orderGroup.userId,
-                amount: refundAmount,
-                idempotencyKey: key,
-            }, session);
+            if (orderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+                const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                }).session(session);
+                if (jawwalPayment?.status === "paid") {
+                    await jawwalPayPaymentService.refundJawwalItemsCancellation({
+                        orderGroupId: orderGroup._id,
+                        userId: orderGroup.userId,
+                        amount: refundAmount,
+                        idempotencyKey: key,
+                    }, session);
+                }
+            } else {
+                await refundOrderItemsCancellation({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                    amount: refundAmount,
+                    idempotencyKey: key,
+                }, session);
+            }
         }
         await recalculateTaskDriverEarningsForOrderGroups({
             orderGroupIds: [orderGroup._id],
@@ -1263,6 +1478,7 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
                 storeId,
                 storeType: STORE_TYPE.RESTAURANT,
                 status: expectedStatus,
+                paymentStatus: PAYMENT_STATUS.PAID,
             },
             { $set: { status: nextStatus } },
             { session, new: true, runValidators: true }
@@ -1270,7 +1486,7 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
 
         if (!updatedOrder) {
             const existing = await Order.findById(orderId)
-                .select("storeId storeType status")
+                .select("storeId storeType status paymentStatus")
                 .session(session)
                 .lean();
             if (!existing || existing.storeId.toString() !== storeId.toString()) {
@@ -1278,6 +1494,9 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
             }
             if (existing.storeType !== STORE_TYPE.RESTAURANT) {
                 throw error("This status transition is only supported for restaurant orders", 409);
+            }
+            if (existing.paymentStatus !== PAYMENT_STATUS.PAID) {
+                throw error("Order payment has not been settled yet", 409);
             }
             throw error(
                 `Order cannot transition from ${existing.status} to ${nextStatus}`,
@@ -1304,6 +1523,46 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
 };
 
 const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
+    const precheckGroup = await OrderGroup.findOne({
+        _id: orderGroupId,
+        ...(user?.role === ROLE.USER && user?._id ? { userId: user._id } : {}),
+    }).lean();
+    if (precheckGroup?.paymentMethod === PAYMENT_METHODS.JAWWALPAY &&
+        precheckGroup.status === ORDER_GROUP_STATUS.PENDING &&
+        precheckGroup.paymentStatus !== PAYMENT_STATUS.PAID) {
+        const precheckOrders = await Order.find({ orderGroupId: precheckGroup._id })
+            .select("storeType storeId status")
+            .lean();
+        const isAuthorizedSeller = user?.role === ROLE.SELLER &&
+            storeId &&
+            precheckGroup.storeType === STORE_TYPE.RESTAURANT &&
+            precheckOrders.length === 1 &&
+            precheckOrders[0].storeType === STORE_TYPE.RESTAURANT &&
+            precheckOrders[0].storeId.toString() === storeId.toString();
+        const isAuthorizedActor = user?.role === ROLE.ADMIN ||
+            (user?.role === ROLE.USER && String(precheckGroup.userId) === String(user?._id)) ||
+            isAuthorizedSeller;
+        const canCancelInState = precheckOrders.length > 0 &&
+            precheckOrders.every((order) => order.status === ORDER_STATUS.PENDING);
+        if (isAuthorizedActor && canCancelInState) {
+            const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                orderGroupId: precheckGroup._id,
+                userId: precheckGroup.userId,
+            }).lean();
+            if (jawwalPayment && jawwalPayment.status !== "paid") {
+                try {
+                    await jawwalPayPaymentService.cancelCheckoutPayment({
+                        paymentId: jawwalPayment._id,
+                        userId: precheckGroup.userId,
+                    });
+                } catch (providerError) {
+                    if (providerError.statusCode !== 409) {
+                        throw providerError;
+                    }
+                }
+            }
+        }
+    }
     const operationKey = idempotencyKey ||
         `order-cancel:${String(orderGroupId)}`;
     const isSeller = user?.role === ROLE.SELLER;
@@ -1403,6 +1662,10 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             )
         }
 
+        const wasGroupPaid = existingOrderGroup.paymentStatus === PAYMENT_STATUS.PAID;
+        const nextCancelledPaymentStatus = wasGroupPaid
+            ? PAYMENT_STATUS.REFUNDED
+            : PAYMENT_STATUS.CANCELLED;
         const cancelledAt = new Date();
         const orderGroup = await OrderGroup.findOneAndUpdate(
             {
@@ -1413,7 +1676,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             {
                 $set: {
                     status: ORDER_GROUP_STATUS.CANCELLED,
-                    paymentStatus: PAYMENT_STATUS.REFUNDED,
+                    paymentStatus: nextCancelledPaymentStatus,
                     cancelledAt,
                     cancellationReason: "OrderGroup cancelled",
                     subtotal: 0,
@@ -1427,11 +1690,27 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             throw error("OrderGroup cancellation is not allowed in the current delivery state", 409)
 
         // refund order
-        await refundOrder({
-            orderGroupId: orderGroup._id,
-            userId: orderGroup.userId,
-            idempotencyKey: key,
-        }, session)
+        if (wasGroupPaid) {
+            if (existingOrderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+                const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                }).session(session);
+                if (jawwalPayment?.status === "paid") {
+                    await jawwalPayPaymentService.refundJawwalOrder({
+                        orderGroupId: orderGroup._id,
+                        userId: orderGroup.userId,
+                        idempotencyKey: key,
+                    }, session)
+                }
+            } else {
+                await refundOrder({
+                    orderGroupId: orderGroup._id,
+                    userId: orderGroup.userId,
+                    idempotencyKey: key,
+                }, session)
+            }
+        }
 
         // update variants stock
         const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)
@@ -1439,6 +1718,9 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
 
         // cancel orders 
         for (const subOrder of subOrders) {
+            const hasStoreEarningSnapshot =
+                subOrder.financialSnapshot?.grossEligibleAmount !== undefined &&
+                subOrder.financialSnapshot?.grossEligibleAmount !== null;
             const order = await Order.findOneAndUpdate(
                 {
                     _id: subOrder._id,
@@ -1447,7 +1729,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                 {
                     $set: {
                         status: ORDER_STATUS.CANCELLED,
-                        paymentStatus: PAYMENT_STATUS.REFUNDED,
+                        paymentStatus: nextCancelledPaymentStatus,
                         cancelledAt,
                         cancelledBy: String(user._id),
                         cancellationReason: "OrderGroup cancelled",
@@ -1481,7 +1763,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                     nextGrossEligibleAmount: 0,
                     session,
                 });
-            } else {
+            } else if (hasStoreEarningSnapshot) {
                 await cancelPendingStoreEarning({ order, session });
             }
             await order.save({ session })
@@ -1532,6 +1814,7 @@ module.exports = {
     listOrder,
     calculateOrderTotal,
     createOrder,
+    finalizeJawwalPaidOrder,
     updateRestaurantOrderStatus,
     cancelOrder,
     cancelRestaurantStoreOrder,

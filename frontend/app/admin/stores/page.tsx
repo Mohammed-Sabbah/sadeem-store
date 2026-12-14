@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useAdminStoresQuery, useAdminStoreMutations } from '@/features/admin/queries/useAdminQueries';
+import { useAdminStoresPageQuery, useAdminStoreMutations } from '@/features/admin/queries/useAdminQueries';
+import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 import {
   type AdminStoreTab,
   type AdminStoreTypeFilter,
@@ -15,7 +16,10 @@ import type { AdminStoreItem } from '@/features/admin/types/admin.types';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 
 export default function AdminStoresPage() {
-  const { data: stores = [], isLoading } = useAdminStoresQuery();
+  const [page, setPage] = useState(1);
+  const { data: storesPage, isLoading } = useAdminStoresPageQuery({ page, limit: 50 });
+  const stores = storesPage?.data || [];
+  const pagination = storesPage?.pagination || { page: 1, limit: 50, total: stores.length, totalPages: 1 };
   const {
     approveStore,
     rejectStore,
@@ -88,11 +92,18 @@ export default function AdminStoresPage() {
             stores={filteredStores}
             onApprove={approveStore}
             onReject={rejectStore}
-            onToggleStatus={toggleStoreStatus}
+            onToggleStatus={(id, reason) => toggleStoreStatus({ storeId: id, reason })}
             onViewDetails={(store) => setSelectedStore(store)}
             isBusy={isBusy}
           />
         )}
+        <AdminPaginationBar
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          onPageChange={setPage}
+          isLoading={isLoading}
+        />
       </div>
 
       {/* 3. Detailed Store Modal */}
@@ -102,7 +113,6 @@ export default function AdminStoresPage() {
         onClose={() => setSelectedStore(null)}
         onApprove={approveStore}
         onReject={rejectStore}
-        onToggleStatus={toggleStoreStatus}
         isBusy={isBusy}
       />
     </div>

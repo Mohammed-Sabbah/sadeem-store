@@ -3,11 +3,12 @@
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
-  useAdminProductsQuery,
+  useAdminProductsPageQuery,
   useAdminStoresQuery,
   useAdminCategoriesQuery,
   useAdminProductMutations,
 } from '@/features/admin/queries/useAdminQueries';
+import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 import {
   type AdminProductTab,
   computeAdminProductMetrics,
@@ -22,7 +23,10 @@ function AdminProductsContent() {
   const initialStoreId = searchParams.get('storeId') || 'all';
   const initialCategoryId = searchParams.get('categoryId') || 'all';
 
-  const { data: products = [], isLoading: isLoadingProducts } = useAdminProductsQuery();
+  const [page, setPage] = useState(1);
+  const { data: productsPage, isLoading: isLoadingProducts } = useAdminProductsPageQuery({ page, limit: 50 });
+  const products = productsPage?.data || [];
+  const pagination = productsPage?.pagination || { page: 1, limit: 50, total: products.length, totalPages: 1 };
   const { data: stores = [] } = useAdminStoresQuery();
   const { data: categories = [] } = useAdminCategoriesQuery();
   const { updateApproval, isUpdating } = useAdminProductMutations();
@@ -131,6 +135,13 @@ function AdminProductsContent() {
             isBusy={isUpdating}
           />
         )}
+        <AdminPaginationBar
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          onPageChange={setPage}
+          isLoading={isLoadingProducts}
+        />
       </div>
 
       {/* 3. Rejection / Freeze Reason Modal */}

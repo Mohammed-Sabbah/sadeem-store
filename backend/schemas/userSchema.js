@@ -213,7 +213,7 @@ const validateUpdateProfile = [
             throw new Error('Profile data must be an object');
         }
 
-        const allowedFields = ['name', 'phoneNumber', 'addresses'];
+        const allowedFields = ['name', 'addresses'];
         const keys = Object.keys(value);
         if (keys.some((field) => !allowedFields.includes(field))) {
             throw new Error('Profile update contains unsupported fields');
@@ -233,8 +233,6 @@ const validateUpdateProfile = [
         .trim()
         .isLength({ min: 2, max: 100 })
         .withMessage('Name must be between 2 and 100 characters'),
-
-    optionalPalestinianPhoneValidator('phoneNumber'),
 
     conditionalAddressValidators,
 

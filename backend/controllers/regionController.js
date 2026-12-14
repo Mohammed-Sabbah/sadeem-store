@@ -2,6 +2,7 @@ const Region = require('../models/Region');
 const { GAZA_REGIONS } = require('../constants/gaza-regions');
 const { ROLE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { recordAuditLog } = require('../services/auditLog.service');
 
 function getRegionResponse(region) {
     return {
@@ -40,7 +41,6 @@ async function getAllRegions(req, res, next) {
 
 async function getRegionById(req, res, next) {
     try {
-        await ensureRegionsSeeded();
         const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
         const region = await Region.findOne({ id: req.params.id, ...filter }).lean();
 
@@ -61,6 +61,13 @@ async function createRegion(req, res, next) {
             name: req.body.name,
             center: req.body.center,
             isActive: req.body.isActive,
+        });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'region_created',
+            targetModel: 'Region',
+            targetId: region.id,
+            summary: `إضافة منطقة "${region.name}"`,
         });
 
         return success(res, 201, {
@@ -90,6 +97,13 @@ async function addCity(req, res, next) {
             if (!existingRegion) return error(res, 404, 'Region not found');
             return error(res, 409, 'City id already exists in this region');
         }
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'city_created',
+            targetModel: 'Region',
+            targetId: `${req.params.id}:${city.id}`,
+            summary: `إضافة مدينة "${city.name}" للمنطقة "${region.name}"`,
+        });
 
         return success(res, 201, {
             message: 'City added successfully',
@@ -109,6 +123,14 @@ async function updateRegionStatus(req, res, next) {
         ).lean();
 
         if (!region) return error(res, 404, 'Region not found');
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'region_status_updated',
+            targetModel: 'Region',
+            targetId: region.id,
+            summary: `${region.isActive ? 'تفعيل' : 'تعطيل'} منطقة "${region.name}"`,
+            metadata: { isActive: region.isActive },
+        });
 
         return success(res, 200, {
             message: 'Region status updated successfully',
@@ -128,6 +150,14 @@ async function updateRegionCenter(req, res, next) {
         ).lean();
 
         if (!region) return error(res, 404, 'Region not found');
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'region_center_updated',
+            targetModel: 'Region',
+            targetId: region.id,
+            summary: `تحديث إحداثيات مركز منطقة "${region.name}"`,
+            metadata: { center: req.body.center },
+        });
 
         return success(res, 200, {
             message: 'Region center updated successfully',
@@ -147,6 +177,14 @@ async function updateCityCenter(req, res, next) {
         ).lean();
 
         if (!region) return error(res, 404, 'Region or city not found');
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'city_center_updated',
+            targetModel: 'Region',
+            targetId: `${req.params.id}:${req.params.cityId}`,
+            summary: `تحديث إحداثيات مدينة ${req.params.cityId} في منطقة "${region.name}"`,
+            metadata: { center: req.body.center },
+        });
 
         return success(res, 200, {
             message: 'City center updated successfully',

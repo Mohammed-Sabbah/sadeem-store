@@ -65,7 +65,7 @@ function RegisterForm() {
               autoComplete="name"
               aria-invalid={Boolean(errors.name)}
               {...register('name')}
-              className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+              className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[var(--brand-bg)] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
                 errors.name
                   ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
                   : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
@@ -93,7 +93,7 @@ function RegisterForm() {
               autoComplete="tel"
               aria-invalid={Boolean(errors.phoneNumber)}
               {...register('phoneNumber')}
-              className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm font-mono text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+              className={`w-full min-h-[48px] px-3.5 rounded-xl border text-base sm:text-sm font-mono text-[var(--brand-dark)] bg-[var(--brand-bg)] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
                 errors.phoneNumber
                   ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
                   : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
@@ -124,7 +124,7 @@ function RegisterForm() {
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.password)}
                 {...register('password')}
-                className={`w-full min-h-[48px] ps-11 pe-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+                className={`w-full min-h-[48px] ps-11 pe-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[var(--brand-bg)] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
                   errors.password
                     ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
                     : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
@@ -162,7 +162,7 @@ function RegisterForm() {
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.confirmPassword)}
                 {...register('confirmPassword')}
-                className={`w-full min-h-[48px] ps-11 pe-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[#FBFBFD] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
+                className={`w-full min-h-[48px] ps-11 pe-3.5 rounded-xl border text-base sm:text-sm text-[var(--brand-dark)] bg-[var(--brand-bg)] focus:bg-white outline-none transition-all placeholder:text-[var(--brand-muted)]/60 ${
                   errors.confirmPassword
                     ? 'border-[var(--brand-rose)] focus:ring-4 focus:ring-[var(--brand-rose-soft)]'
                     : 'border-[var(--brand-border)] focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/15'
@@ -194,13 +194,13 @@ function RegisterForm() {
           variant="glow"
           size="lg"
           isLoading={isSubmitting}
-          className="w-full mt-1"
+          className="w-full mt-1 rounded-full"
         >
           إنشاء الحساب
         </Button>
       </form>
 
-      <div className="mt-5 pt-4 border-t border-[#EFEBF8] flex items-center justify-between gap-2 text-xs flex-wrap">
+      <div className="mt-5 pt-4 border-t border-[var(--brand-border)] flex items-center justify-between gap-2 text-xs flex-wrap">
         <Link
           href="/merchant/join"
           className="inline-flex items-center gap-1.5 font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] transition-colors no-underline"

@@ -12,7 +12,7 @@ const {
 } = require("../schemas/notificationSchema");
 
 router.use(authenticate);
-router.use(authorize(ROLE.DRIVER, ROLE.SELLER));
+router.use(authorize(ROLE.DRIVER, ROLE.SELLER, ROLE.ADMIN));
 
 router.get("/", validateNotificationList, getNotifications);
 router.get("/unread-count", getUnreadCount);

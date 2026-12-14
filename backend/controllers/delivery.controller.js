@@ -1,7 +1,9 @@
 const deliveryTaskService = require("../services/deliveryTask.service");
+const deliveryBoardService = require("../services/deliveryBoard.service");
 const deliveryService = require("../services/delivery.service");
 const orderService = require("../services/order.service");
 const deliveryEarningsConfigService = require("../services/deliveryEarningsConfig.service");
+const { recordAuditLog } = require("../services/auditLog.service");
 const { success } = require("../utils/responses");
 
 const getDeliveryEarningsConfig = async (req, res, next) => {
@@ -20,7 +22,34 @@ const updateDeliveryEarningsConfig = async (req, res, next) => {
             deliveryType: req.params.deliveryType,
             stagePercentages: req.body,
         });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "delivery_earnings_updated",
+            targetModel: "DeliveryEarningsConfig",
+            targetId: req.params.deliveryType,
+            summary: `تعديل نسب أرباح التوصيل لمسار ${req.params.deliveryType}`,
+            metadata: req.body,
+        });
         return success(res, 200, config);
+    } catch (err) {
+        return next(err);
+    }
+};
+
+const getDeliveryBoard = async (req, res, next) => {
+    try {
+        const selectedOrderIds = typeof req.query.selectedOrderIds === "string" && req.query.selectedOrderIds.trim()
+            ? req.query.selectedOrderIds.split(",").map((id) => id.trim()).filter(Boolean)
+            : [];
+        const board = await deliveryBoardService.getDeliveryBoard({
+            hubRegionId: req.query.hubRegionId || "",
+            type: req.query.type || "",
+            search: req.query.search || "",
+            attention: req.query.attention || "",
+            selectedOrderIds,
+            actor: req.user,
+        });
+        return success(res, 200, board);
     } catch (err) {
         return next(err);
     }
@@ -57,7 +86,22 @@ const createDeliveryTask = async (req, res, next) => {
     try {
         const result = await deliveryTaskService.createDeliveryTask({
             orderIds: req.body.orderIds,
+            driverId: req.body.driverId || null,
             authenticatedUser: req.user,
+        });
+        const createdTask = result?.deliveryTask || result?.task;
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "delivery_task_created",
+            targetModel: "DeliveryTask",
+            targetId: createdTask?._id || req.body.orderIds?.[0] || "unknown",
+            summary: req.body.driverId
+                ? `إنشاء وإسناد مهمة توصيل لـ ${req.body.orderIds?.length || 0} طلب`
+                : `إنشاء مهمة توصيل غير مسندة لـ ${req.body.orderIds?.length || 0} طلب`,
+            metadata: {
+                driverId: req.body.driverId || null,
+                orderCount: req.body.orderIds?.length || 0,
+            },
         });
         return success(res, 201, result);
     } catch (err) {
@@ -71,6 +115,14 @@ const assignDeliveryTask = async (req, res, next) => {
             taskId: req.params.id,
             driverId: req.body.driverId,
             actor: req.user,
+        });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "delivery_task_assigned",
+            targetModel: "DeliveryTask",
+            targetId: req.params.id,
+            summary: `إسناد / تغيير سائق مهمة التوصيل T-${String(req.params.id).slice(-4)}`,
+            metadata: { driverId: req.body.driverId },
         });
         return success(res, 200, { deliveryTask });
     } catch (err) {
@@ -111,6 +163,15 @@ const retryFailedDeliveryTask = async (req, res, next) => {
             taskId: req.params.id,
             actor: req.user,
         });
+        const retriedTask = result?.deliveryTask || result?.task;
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "delivery_task_retried",
+            targetModel: "DeliveryTask",
+            targetId: req.params.id,
+            summary: `إعادة محاولة مهمة التوصيل الفاشلة T-${String(req.params.id).slice(-4)}`,
+            metadata: { newTaskId: retriedTask?._id || null },
+        });
         return success(res, 201, result);
     } catch (err) {
         return next(err);
@@ -122,6 +183,13 @@ const cancelDeliveryTask = async (req, res, next) => {
         const deliveryTask = await deliveryTaskService.cancelDeliveryTask({
             taskId: req.params.id,
             actor: req.user,
+        });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "delivery_task_cancelled",
+            targetModel: "DeliveryTask",
+            targetId: req.params.id,
+            summary: `إلغاء مهمة التوصيل T-${String(req.params.id).slice(-4)}`,
         });
         return success(res, 200, { deliveryTask });
     } catch (err) {
@@ -167,6 +235,14 @@ const createDriverPayout = async (req, res, next) => {
             adminId: req.user._id,
             idempotencyKey: req.get("Idempotency-Key"),
         });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: "driver_payout_created",
+            targetModel: "Transaction",
+            targetId: transaction._id,
+            summary: `صرف مستحقات مندوب توصيل بمبلغ ${transaction.amount} ₪`,
+            metadata: { driverId: req.params.id, amount: transaction.amount },
+        });
         return success(res, 200, { transaction });
     } catch (err) {
         return next(err);
@@ -192,6 +268,7 @@ const getDriverBalance = async (req, res, next) => {
 };
 
 module.exports = {
+    getDeliveryBoard,
     getDeliveryEarningsConfig,
     updateDeliveryEarningsConfig,
     getDeliveryTasks,

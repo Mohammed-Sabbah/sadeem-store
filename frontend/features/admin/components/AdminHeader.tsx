@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ExternalLink, LogOut, Menu } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import NotificationBell from '@/features/notifications/components/NotificationBell';
 import { ADMIN_NAV_ITEMS } from '../utils/adminNavigation';
 
 interface AdminHeaderProps {
@@ -46,8 +47,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ onOpenMobile }) => {
         </div>
       </div>
 
-      {/* 2. Left side (RTL): Actions, User & Session */}
+      {/* 2. Left side (RTL): Actions, Notifications, User & Session */}
       <div className="flex items-center gap-2 sm:gap-2.5">
+        {/* Admin Notification Bell */}
+        <NotificationBell pollUnread={true} align="end" />
+
         <Link
           href="/"
           target="_blank"

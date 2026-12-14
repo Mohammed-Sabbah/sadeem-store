@@ -1,27 +1,39 @@
 /* ========================================================
    سَدِيم (SADEEM) — موجه ومصدر الألوان الموحد (SINGLE SOURCE OF TRUTH)
    ========================================================
-   DES-05 (المعتمد): الأزرق المخضر السديمي (#03749E المستخرج من الشعار — أزرق مخضر واضح)
+   مستخرج مباشرة من شعار سَدِيم الرسمي (beside-light.png):
+   - الكحلي الكوني للشعار والحقيبة: #0D1230 / #09121F
+   - البنفسجي النيلي السديمي (يسار موجة الشعار): #4B3BE0
+   - الأزرق السماوي السديمي (وسط موجة الشعار): #03749E / #12A8E0
+   - النعناعي الزمردي (يمين موجة الشعار): #1AB09D
    أي تعديل على أي لون أو قيمة في هذا الملف ينطبق فورياً
    على كامل صفحات وعناصر وتطبيقات المتجر.
    ======================================================== */
 
 :root {
   /* ========================================================
-     DES-04 المعتمد: نظام التصميم الرئيسي لسَدِيم
+     نظام التصميم الرئيسي لسَدِيم (مستلهم من الشعار وتناسق الواجهة)
      ======================================================== */
-  --sd-primary: #03749E;
-  --sd-primary-hover: #025878;
-  --sd-primary-soft: #EBF6FA;
-  --sd-primary-hover-soft: #D6EDF6;
-  --sd-primary-tint: rgba(3, 116, 158, 0.08);
-  --sd-primary-glow: rgba(3, 116, 158, 0.20);
-  --sd-primary-border: #B6DCEB;
-  --sd-on-primary: #F2FAFD;
+  --sd-primary: #4B3BE0;
+  --sd-primary-hover: #3B2CC4;
+  --sd-primary-soft: #EFEFFD;
+  --sd-primary-hover-soft: #E1DFFA;
+  --sd-primary-tint: rgba(75, 59, 224, 0.08);
+  --sd-primary-glow: rgba(75, 59, 224, 0.24);
+  --sd-primary-border: #CCC6F7;
+  --sd-on-primary: #FFFFFF;
+
+  /* ألوان موجة شعار سديم الثانوية والمكملة */
+  --sd-navy: #0D1230;
+  --sd-navy-deep: #091026;
+  --sd-secondary: #03749E;
+  --sd-secondary-bright: #12A8E0;
+  --sd-secondary-soft: #E9F6FA;
+  --sd-secondary-border: #B6DCEB;
 
   --sd-trust: #107A50;
   --sd-trust-deep: #0B5D3C;
-  --sd-trust-soft: #EDF9F3;
+  --sd-trust-soft: #ECF9F3;
   --sd-trust-border: #BDE5D1;
 
   --sd-rose: #C63855;
@@ -31,25 +43,32 @@
   --sd-warning: #B45309;
   --sd-warning-soft: #FFFBEB;
   --sd-warning-border: #FDE68A;
+  --sd-amber: #FFB74D;
+  --sd-amber-soft: #FFF6DF;
 
   --sd-text-main: #09121F;
-  --sd-text-muted: #5F6B7A;
-  --sd-text-subtle: #8893A2;
+  --sd-text-muted: #5B6478;
+  --sd-text-subtle: #8791A8;
   --sd-wallet-balance: #09121F;
 
-  --sd-canvas: #F7F8F9;
+  --sd-canvas: #F5F6FA;
   --sd-surface: #FFFFFF;
-  --sd-surface-alt: #EDF3F6;
+  --sd-surface-alt: #ECEFF7;
   --sd-card: #FFFFFF;
-  --sd-border: #E2E7EC;
-  --sd-border-subtle: #EDF1F4;
-  --sd-border-darker: #CBD4DC;
+  --sd-border: #E2E5F0;
+  --sd-border-subtle: #EDF0F7;
+  --sd-border-darker: #CBD2E1;
 
-  --sd-fee: #5F6B7A;
-  --sd-fee-tint: #EBF6FA;
+  --sd-fee: #5B6478;
+  --sd-fee-tint: #EFEFFD;
 
   --sd-glow: #1AB09D;
-  --sd-glow-soft: #E8F8F5;
+  --sd-glow-soft: #E7F8F5;
+
+  /* التدرجات الرسمية المستخلصة من موجة شعار سَدِيم */
+  --sd-brand-gradient: linear-gradient(135deg, #0D1230 0%, #372AC0 48%, #03749E 84%, #1AB09D 100%);
+  --sd-wave-gradient: linear-gradient(90deg, #6E52F0 0%, #12A8E0 52%, #1AB09D 100%);
+  --sd-amber-gradient: linear-gradient(135deg, #FFE18C 0%, #FFC24B 55%, #FFA438 100%);
 
   /* متغيرات الديمو الدلالية المباشرة */
   --primary: var(--sd-primary);
@@ -76,6 +95,11 @@
   --brand-primary-soft: var(--sd-primary-soft);
   --brand-primary-border: var(--sd-primary-border);
   --brand-primary-hover-soft: var(--sd-primary-hover-soft);
+
+  --brand-navy: var(--sd-navy);
+  --brand-secondary: var(--sd-secondary);
+  --brand-secondary-soft: var(--sd-secondary-soft);
+  --brand-secondary-border: var(--sd-secondary-border);
 
   --brand-dark: var(--sd-text-main);
   --brand-muted: var(--sd-text-muted);
@@ -189,10 +213,10 @@
   --sd-backdrop: rgba(9, 18, 31, 0.50);
 
   /* مقاسات الهيكل العام (Single Source of Truth) */
---container-max: 1380px;
-  --bottom-nav-height: 64px;
-  --header-bg: linear-gradient(115deg, rgba(241, 240, 250, 0.95) 0%, rgba(255, 255, 255, 0.97) 52%, rgba(235, 246, 249, 0.96) 100%);
-  --header-subnav-bg: rgba(255, 255, 255, 0.72);
+  --container-max: 1380px;
+  --bottom-nav-height: 76px;
+  --header-bg: linear-gradient(115deg, rgba(239, 239, 253, 0.96) 0%, rgba(255, 255, 255, 0.98) 50%, rgba(233, 246, 250, 0.96) 100%);
+  --header-subnav-bg: rgba(255, 255, 255, 0.78);
 
   /* طبقات العرض (Z-Index Scale — Single Source of Truth) */
   --z-header: 60;

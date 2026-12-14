@@ -379,6 +379,7 @@ async function ensureOrderGroupScenario({
                 orderGroupId: orderGroup._id,
                 paymentReference: seedKey,
                 providerIdempotencyKey: seedKey,
+                externalReference: seedKey,
                 amount: orderGroup.totalAmount,
                 mobile: user.phoneNumber,
                 checkoutPayload: {

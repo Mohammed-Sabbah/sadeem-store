@@ -12,6 +12,11 @@ async function startServer() {
         process.exit(1);
     }
 
+    const { recoverPaidPendingPayments } = require('./services/jawwalPayPayment.service');
+    recoverPaidPendingPayments({ limit: 100 }).catch((error) => {
+        console.error('Jawwal Pay startup settlement recovery failed:', error.message);
+    });
+
     app.listen(port, () => {
         console.log(`Server listening on port ${port}`);
     });

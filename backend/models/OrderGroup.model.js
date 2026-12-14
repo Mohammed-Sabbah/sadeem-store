@@ -95,5 +95,14 @@ const orderGroupSchema = new mongoose.Schema(
 orderGroupSchema.index({ userId: 1, createdAt: -1 });
 orderGroupSchema.index({ status: 1, createdAt: -1 });
 orderGroupSchema.index({ paymentStatus: 1 });
+orderGroupSchema.index(
+    { externalPaymentReference: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            externalPaymentReference: { $type: 'string', $gt: '' },
+        },
+    }
+);
 
 module.exports = mongoose.model('OrderGroup', orderGroupSchema);

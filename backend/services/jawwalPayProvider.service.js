@@ -1,7 +1,5 @@
 const { getSignature } = require('./jawwalPaySignature.service');
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 function configValue(...names) {
   for (const name of names) {
     if (process.env[name]) return process.env[name];
@@ -13,10 +11,8 @@ function getConfig() {
   return {
     baseUrl: (configValue('JAWAL_PAY_BASE_URL', 'JAWWAL_PAY_BASE_URL', 'JAWALPAY_BASE_URL', 'JAWWALPAY_BASE_URL') || 'https://api.leadersms.ps').replace(/\/$/, ''),
     authMode: (configValue('JAWAL_PAY_AUTH_MODE', 'JAWWAL_PAY_AUTH_MODE') || '').toUpperCase(),
-    username: configValue('JAWAL_PAY_API_USERNAME', 'JAWWAL_PAY_API_USERNAME', 'JAWAL_PAY_USERNAME', 'JAWWAL_PAY_USERNAME', 'JAWALPAY_API_USERNAME', 'JAWWALPAY_API_USERNAME'),
-    password: configValue('JAWAL_PAY_API_PASSWORD', 'JAWWAL_PAY_API_PASSWORD', 'JAWAL_PAY_PASSWORD', 'JAWWAL_PAY_PASSWORD', 'JAWALPAY_API_PASSWORD', 'JAWWALPAY_API_PASSWORD'),
-    clientId: configValue('JAWAL_PAY_CLIENT_ID', 'JAWWAL_PAY_CLIENT_ID', 'JAWALPAY_CLIENT_ID', 'JAWWALPAY_CLIENT_ID'),
-    clientSecret: configValue('JAWAL_PAY_CLIENT_SECRET', 'JAWWAL_PAY_CLIENT_SECRET', 'JAWALPAY_CLIENT_SECRET', 'JAWWALPAY_CLIENT_SECRET'),
+    username: configValue('JAWAL_PAY_USERNAME', 'JAWAL_PAY_API_USERNAME', 'JAWALPAY_USERNAME', 'JAWALPAY_API_USERNAME'),
+    password: configValue('JAWAL_PAY_PASSWORD', 'JAWAL_PAY_API_PASSWORD', 'JAWALPAY_PASSWORD', 'JAWALPAY_API_PASSWORD'),
     privateKey: configValue('JAWAL_PAY_PRIVATE_KEY', 'JAWWAL_PAY_PRIVATE_KEY'),
     timeout: Number(configValue('JAWAL_PAY_REQUEST_TIMEOUT', 'JAWWAL_PAY_REQUEST_TIMEOUT', 'JAWAL_PAY_TIMEOUT_MS', 'JAWWAL_PAY_TIMEOUT_MS') || 15000),
   };
@@ -32,6 +28,14 @@ async function fetchWithTimeout(url, options, timeout) {
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
+  } catch (providerError) {
+    if (providerError?.name === 'AbortError') {
+      const timeoutError = new Error('Jawwal Pay request timed out');
+      timeoutError.code = 'JAWAL_PAY_TIMEOUT';
+      timeoutError.statusCode = 504;
+      throw timeoutError;
+    }
+    throw providerError;
   } finally {
     clearTimeout(timer);
   }
@@ -40,7 +44,7 @@ async function fetchWithTimeout(url, options, timeout) {
 async function getOAuthToken(config) {
   if (oauthToken && oauthExpiresAt > Date.now() + 30000) return oauthToken;
   if (oauthInFlight) return oauthInFlight;
-  if (!config.clientId || !config.clientSecret) throw new Error('Jawwal Pay OAuth credentials are not configured');
+  if (!config.username || !config.password) throw new Error('Jawwal Pay OAuth credentials are not configured');
 
   oauthInFlight = (async () => {
     const body = new URLSearchParams({ grant_type: 'client_credentials' });
@@ -49,7 +53,7 @@ async function getOAuthToken(config) {
       {
         method: 'POST',
         headers: {
-          Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`,
+          Authorization: `Basic ${Buffer.from(`${config.username}:${config.password}`).toString('base64')}`,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body,
@@ -84,8 +88,10 @@ async function request(method, path, body = null, idempotencyKey = null) {
     throw new Error('Unsupported Jawwal Pay authentication mode');
   }
 
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const timestamp = String(Math.max(nowSeconds, lastTimestamp + 1));
+  const timestamp = String(Math.max(
+    Math.floor(Date.now() / 1000),
+    lastTimestamp + 1,
+  ));
   lastTimestamp = Number(timestamp);
   const rawBody = body == null ? '' : (typeof body === 'string' ? body : JSON.stringify(body));
   const signature = getSignature({ method, path, timestamp, body: rawBody, privateKey: config.privateKey });
@@ -108,17 +114,21 @@ async function request(method, path, body = null, idempotencyKey = null) {
     const providerError = new Error(safeMessage);
     providerError.statusCode = response.status;
     providerError.providerStatus = data.status;
+    providerError.providerCode = data.code || data.error_code || null;
     throw providerError;
   }
   return data;
 }
 
 async function getClient() { return request('GET', '/v1/client'); }
-async function createPayment({ amount, mobile, idempotencyKey }) {
-  const config = getConfig();
-  const gatewayUsername = configValue('JAWAL_PAY_PAYMENT_GATEWAY_USERNAME', 'JAWWAL_PAY_PAYMENT_GATEWAY_USERNAME');
-  const body = { amount, mobile };
-  if (gatewayUsername) body.payment_gateway_username = gatewayUsername;
+async function createPayment({ amount, mobile, idempotencyKey, externalReference, description }) {
+  const body = {
+    amount,
+    mobile,
+    currency: 'ILS',
+    description: description || 'Sadeem marketplace order',
+    external_reference: externalReference,
+  };
   return request('POST', '/v1/payments', body, idempotencyKey);
 }
 async function confirmPayment(paymentReference, otp) {

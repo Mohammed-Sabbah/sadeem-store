@@ -12,7 +12,10 @@ const { getCookieOptions } = require('../config/cookies');
 const { normalizePalestinianPhone, isValidPalestinianPhone } = require('../utils/phone');
 const { escapeRegex } = require('../utils/index');
 const { getSignature } = require('../services/jawwalPaySignature.service');
-const { calculateCommission } = require('../services/jawwalPayPayment.service');
+const {
+    calculateCommission,
+    validateProviderResponse,
+} = require('../services/jawwalPayPayment.service');
 
 function createMockRes() {
     const res = {
@@ -132,5 +135,71 @@ describe('Jawwal Pay signing and commission', () => {
         assert.equal(calculateCommission(101), 2);
         assert.equal(calculateCommission(145), 2);
         assert.equal(calculateCommission(250), 3);
+    });
+
+    it('accepts a fully matching paid provider response', () => {
+        const payment = {
+            paymentReference: 'pay-123',
+            externalReference: 'checkout-key-123',
+            amount: 145,
+        };
+        const result = validateProviderResponse(payment, {
+            status: 'paid',
+            outcome: 'PAID',
+            payment_reference: 'pay-123',
+            amount: 145,
+            currency: 'ILS',
+            external_reference: 'checkout-key-123',
+            provider_transaction_id: 'provider-transaction-123',
+            payment_provider_reference: 'gateway-reference-123',
+        }, { requirePaid: true });
+        assert.equal(result.status, 'paid');
+    });
+
+    it('rejects mismatched paid amount, currency, and external reference', () => {
+        const payment = {
+            paymentReference: 'pay-123',
+            externalReference: 'checkout-key-123',
+            amount: 145,
+        };
+        const base = {
+            status: 'paid',
+            outcome: 'PAID',
+            payment_reference: 'pay-123',
+            amount: 145,
+            currency: 'ILS',
+            external_reference: 'checkout-key-123',
+            provider_transaction_id: 'provider-transaction-123',
+            payment_provider_reference: 'gateway-reference-123',
+        };
+        assert.throws(
+            () => validateProviderResponse(payment, { ...base, amount: 146 }, { requirePaid: true }),
+            (err) => err.statusCode === 409
+        );
+        assert.throws(
+            () => validateProviderResponse(payment, { ...base, currency: 'USD' }, { requirePaid: true }),
+            (err) => err.statusCode === 409
+        );
+        assert.throws(
+            () => validateProviderResponse(payment, { ...base, external_reference: 'other-key' }, { requirePaid: true }),
+            (err) => err.statusCode === 409
+        );
+    });
+
+    it('rejects paid responses missing required provider fields', () => {
+        const payment = {
+            paymentReference: 'pay-123',
+            externalReference: 'checkout-key-123',
+            amount: 145,
+        };
+        assert.throws(
+            () => validateProviderResponse(payment, {
+                status: 'paid',
+                payment_reference: 'pay-123',
+                amount: 145,
+                currency: 'ILS',
+            }, { requirePaid: true }),
+            (err) => err.statusCode === 502
+        );
     });
 });

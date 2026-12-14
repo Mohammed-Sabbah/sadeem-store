@@ -143,7 +143,12 @@ async function updateVariants(req, res, next) {
             }
             if (update.price !== undefined) variant.price = update.price;
             if (update.compareAtPrice !== undefined) variant.compareAtPrice = update.compareAtPrice;
-            if (update.stock !== undefined) variant.stock = update.stock;
+            if (update.stock !== undefined) {
+                if (update.stock < (variant.reservedStock || 0)) {
+                    return error(res, 409, 'Variant stock cannot be lower than reserved stock');
+                }
+                variant.stock = update.stock;
+            }
             if (update.status !== undefined) variant.status = update.status;
             const image = getUploadedImage(req, updates, updates.indexOf(update));
             if (image !== undefined && image !== variant.image) {

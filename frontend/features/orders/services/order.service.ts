@@ -312,6 +312,7 @@ export const orderService = {
     otp: string
   ): Promise<{
     success: boolean;
+    statusCode?: number;
     data?: { payment: BackendJawwalPayment };
     message?: string;
   }> {
@@ -322,9 +323,9 @@ export const orderService = {
         { timeoutMs: 30000 }
       );
       if (res.success && res.data) {
-        return { success: true, data: res.data };
+        return { success: true, statusCode: res.statusCode, data: res.data };
       }
-      return { success: false, message: res.message || 'تعذر تأكيد رمز التحقق' };
+      return { success: false, statusCode: res.statusCode, message: res.message || 'تعذر تأكيد رمز التحقق' };
     } catch (err: unknown) {
       return {
         success: false,
@@ -335,6 +336,7 @@ export const orderService = {
 
   async getJawwalPayment(paymentId: string): Promise<{
     success: boolean;
+    statusCode?: number;
     data?: { payment: BackendJawwalPayment };
     message?: string;
   }> {
@@ -344,9 +346,9 @@ export const orderService = {
         { timeoutMs: 30000 }
       );
       if (res.success && res.data) {
-        return { success: true, data: res.data };
+        return { success: true, statusCode: res.statusCode, data: res.data };
       }
-      return { success: false, message: res.message || 'تعذر الاستعلام عن حالة الدفع' };
+      return { success: false, statusCode: res.statusCode, message: res.message || 'تعذر الاستعلام عن حالة الدفع' };
     } catch (err: unknown) {
       return {
         success: false,
@@ -357,6 +359,7 @@ export const orderService = {
 
   async cancelJawwalPayment(paymentId: string): Promise<{
     success: boolean;
+    statusCode?: number;
     data?: { payment: BackendJawwalPayment };
     message?: string;
   }> {
@@ -367,9 +370,9 @@ export const orderService = {
         { timeoutMs: 30000 }
       );
       if (res.success && res.data) {
-        return { success: true, data: res.data };
+        return { success: true, statusCode: res.statusCode, data: res.data };
       }
-      return { success: false, message: res.message || 'تعذر إلغاء عملية الدفع' };
+      return { success: false, statusCode: res.statusCode, message: res.message || 'تعذر إلغاء عملية الدفع' };
     } catch (err: unknown) {
       return {
         success: false,

@@ -44,11 +44,11 @@ export type BackendPaymentStatus =
   | 'refunded';
 
 export type JawwalPaymentStatus =
-  | 'creation_pending'
-  | 'otp_required'
+  | 'pending'
+  | 'otp_sent'
   | 'otp_rejected'
-  | 'processing'
   | 'unknown'
+  | 'paid_pending_order'
   | 'paid'
   | 'failed'
   | 'cancelled';

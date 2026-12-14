@@ -136,8 +136,8 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary |
 | POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema |
-| POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema; confirms provider OTP but settles only after independent `paid` status verification |
-| GET | `/api/orders/jawwal-pay/payments/:paymentId` | User | `getPayment` | Payment ownership; queries provider status and reconciles local settlement only for `paid` |
+| POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema + payment rate limiter; validates provider paid details before the shared settlement path |
+| GET | `/api/orders/jawwal-pay/payments/:paymentId` | User | `getPayment` | Payment ownership + payment rate limiter; queries provider status and reconciles only verified paid/terminal states |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/cancel` | User | `cancelPayment` | Payment ownership; provider cancellation is allowed only for pending/OTP-sent payments |
 | PATCH | `/api/orders/:orderGroupId/cancel` | User or admin | `cancelOrder` | OrderGroup ID |
 | PATCH | `/api/orders/:orderId/items/:variantId/cancel` | Seller | `cancelOrderItem` | cancellation status schema |

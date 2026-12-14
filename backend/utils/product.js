@@ -16,6 +16,8 @@ function toProductResponse(product, variants = product.variants || []) {
             .map((variant) => {
                 const result = { ...variant };
                 delete result.productId;
+                const reservedStock = Number(result.reservedStock || 0);
+                result.availableStock = Math.max(0, Number(result.stock || 0) - reservedStock);
                 return {
                     ...result,
                     attributes: Object.fromEntries(getAttributeEntries(result.attributes)),

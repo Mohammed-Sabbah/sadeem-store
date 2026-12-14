@@ -12,10 +12,30 @@ const jawwalPaymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'OrderGroup',
       default: null,
-      index: true
     },
     paymentReference: {
       type: String,
+      trim: true
+    },
+    externalReference: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 128
+    },
+    providerTransactionId: {
+      type: String,
+      default: null,
+      trim: true
+    },
+    paymentProviderReference: {
+      type: String,
+      default: null,
+      trim: true
+    },
+    outcome: {
+      type: String,
+      default: null,
       trim: true
     },
     providerIdempotencyKey: {
@@ -50,8 +70,8 @@ const jawwalPaymentSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['creation_pending', 'otp_required', 'otp_rejected', 'processing', 'unknown', 'paid', 'failed', 'cancelled'],
-      default: 'creation_pending',
+      enum: ['pending', 'otp_sent', 'otp_rejected', 'unknown', 'paid_pending_order', 'paid', 'failed', 'cancelled', 'creation_pending'],
+      default: 'pending',
       index: true,
     },
     providerStatus: {
@@ -68,12 +88,52 @@ const jawwalPaymentSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    reservationItems: {
+      type: [{
+        variantId: { type: mongoose.Schema.Types.ObjectId, required: true },
+        productId: { type: mongoose.Schema.Types.ObjectId, required: true },
+        quantity: { type: Number, required: true, min: 1 }
+      }],
+      default: []
+    },
+    reservationExpiresAt: {
+      type: Date,
+      default: null
+    },
+    reservationReleasedAt: {
+      type: Date,
+      default: null
+    },
+    reservationConvertedAt: {
+      type: Date,
+      default: null
+    },
+    settlementClaimExpiresAt: {
+      type: Date,
+      default: null
+    },
+    confirmClaimExpiresAt: {
+      type: Date,
+      default: null
+    },
+    lastReconciledAt: {
+      type: Date,
+      default: null
+    },
   },
   { timestamps: true }
 );
 
 jawwalPaymentSchema.index({ userId: 1, createdAt: -1 });
 jawwalPaymentSchema.index({ providerIdempotencyKey: 1 }, { unique: true });
+jawwalPaymentSchema.index(
+  { externalReference: 1 },
+  { unique: true, partialFilterExpression: { externalReference: { $type: 'string', $gt: '' } } }
+);
+jawwalPaymentSchema.index(
+  { orderGroupId: 1 },
+  { unique: true, partialFilterExpression: { orderGroupId: { $type: 'objectId' } } }
+);
 jawwalPaymentSchema.index(
   { paymentReference: 1 },
   { unique: true, partialFilterExpression: { paymentReference: { $type: 'string' } } }

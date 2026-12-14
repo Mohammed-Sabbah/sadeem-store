@@ -102,7 +102,13 @@ function getSellerProductInventoryLookup() {
                             sellableStock: {
                                 $add: [
                                     '$$value.sellableStock',
-                                    { $cond: [sellableVariant, '$$this.stock', 0] },
+                                    {
+                                        $cond: [
+                                            sellableVariant,
+                                            { $max: [{ $subtract: ['$$this.stock', { $ifNull: ['$$this.reservedStock', 0] }] }, 0] },
+                                            0,
+                                        ],
+                                    },
                                 ],
                             },
                             sellableVariants: {
@@ -119,7 +125,7 @@ function getSellerProductInventoryLookup() {
                                             {
                                                 $and: [
                                                     sellableVariant,
-                                                    { $gt: ['$$this.stock', 0] },
+                                                    { $gt: [{ $subtract: ['$$this.stock', { $ifNull: ['$$this.reservedStock', 0] }] }, 0] },
                                                 ],
                                             },
                                             1,
@@ -136,8 +142,8 @@ function getSellerProductInventoryLookup() {
                                             {
                                                 $and: [
                                                     sellableVariant,
-                                                    { $gt: ['$$this.stock', 0] },
-                                                    { $lte: ['$$this.stock', LOW_STOCK_THRESHOLD] },
+                                                    { $gt: [{ $subtract: ['$$this.stock', { $ifNull: ['$$this.reservedStock', 0] }] }, 0] },
+                                                    { $lte: [{ $subtract: ['$$this.stock', { $ifNull: ['$$this.reservedStock', 0] }] }, LOW_STOCK_THRESHOLD] },
                                                 ],
                                             },
                                             1,
@@ -261,8 +267,8 @@ async function getSellerInventoryOverview(storeId) {
                                 { $eq: ['$approveStatus', APPROVE_STATUS.APPROVED] },
                                 { $eq: ['$$variant.status', STATUS.ACTIVE] },
                                 { $eq: ['$$variant.approveStatus', APPROVE_STATUS.APPROVED] },
-                                { $gt: ['$$variant.stock', 0] },
-                                { $lte: ['$$variant.stock', LOW_STOCK_THRESHOLD] },
+                                { $gt: [{ $subtract: ['$$variant.stock', { $ifNull: ['$$variant.reservedStock', 0] }] }, 0] },
+                                { $lte: [{ $subtract: ['$$variant.stock', { $ifNull: ['$$variant.reservedStock', 0] }] }, LOW_STOCK_THRESHOLD] },
                             ],
                         },
                     },
@@ -277,7 +283,7 @@ async function getSellerInventoryOverview(storeId) {
                                 { $eq: ['$approveStatus', APPROVE_STATUS.APPROVED] },
                                 { $eq: ['$$variant.status', STATUS.ACTIVE] },
                                 { $eq: ['$$variant.approveStatus', APPROVE_STATUS.APPROVED] },
-                                { $eq: ['$$variant.stock', 0] },
+                                { $lte: [{ $subtract: ['$$variant.stock', { $ifNull: ['$$variant.reservedStock', 0] }] }, 0] },
                             ],
                         },
                     },

@@ -198,8 +198,9 @@ const validateOrderItems = async (items, session) => {
                 throw error("Invalid Order Items");
             }
 
-            // 4. Validate stock
-            if (variant.stock < quantity) {
+            // 4. Validate available stock (excluding active Jawwal reservations)
+            const availableStock = variant.stock - (variant.reservedStock || 0);
+            if (availableStock < quantity) {
                 throw error("Insufficient Stock");
             }
 
@@ -405,7 +406,12 @@ const decreaseVariantsStock = async (items, session) => {
                 status: STATUS.ACTIVE,
                 approveStatus: APPROVE_STATUS.APPROVED,
                 isDeleted: false,
-                stock: { $gte: item.quantity },
+                $expr: {
+                    $gte: [
+                        { $subtract: ["$stock", { $ifNull: ["$reservedStock", 0] }] },
+                        item.quantity,
+                    ],
+                },
             },
             {
                 $inc: { stock: -item.quantity },
@@ -870,6 +876,8 @@ const persistOrderGroupAndOrders = async ({
     totalAmount,
     isRestaurantOrder,
     idempotencyKey,
+    inventoryMode = "decrement",
+    reservationPaymentId = null,
     session,
 }) => {
     const [orderGroup] = await OrderGroup.create(
@@ -930,7 +938,16 @@ const persistOrderGroupAndOrders = async ({
     orderGroup.orders = subOrders.map((subOrder) => subOrder._id);
     await orderGroup.save({ session });
 
-    await decreaseVariantsStock(orderItems, session);
+    if (inventoryMode === "reservation") {
+        if (!reservationPaymentId) throw error("Jawwal Pay reservation is required", 409);
+        await jawwalPayPaymentService.convertJawwalReservation({
+            paymentId: reservationPaymentId,
+            orderItems,
+            session,
+        });
+    } else {
+        await decreaseVariantsStock(orderItems, session);
+    }
     await consumeCart(userId, orderItems, cartRevision, session);
 
     return { createdOrderGroup: orderGroup, createdOrders: subOrders };
@@ -959,7 +976,7 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         deliveryPhone,
         paymentMethod: PAYMENT_METHODS.JAWWALPAY,
         paymentStatus: PAYMENT_STATUS.PAID,
-        externalPaymentReference: payment.paymentReference || null,
+        externalPaymentReference: payment.externalReference || payment.paymentReference || null,
         plannedStoreOrders: prepared.plannedStoreOrders,
         orderItems: prepared.orderItems,
         subtotal: prepared.subtotal,
@@ -967,6 +984,8 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         totalAmount: prepared.totalAmount,
         isRestaurantOrder: prepared.isRestaurantOrder,
         idempotencyKey: idempotencyKey || payment.providerIdempotencyKey,
+        inventoryMode: "reservation",
+        reservationPaymentId: payment._id,
         session,
     });
 };
@@ -1002,6 +1021,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 amount: prepared.totalAmount,
                 mobile: jawwalMobile || deliveryPhone,
                 idempotencyKey: key,
+                reservationItems: prepared.orderItems,
                 checkoutPayload: {
                     ownerId,
                     cartRevision,

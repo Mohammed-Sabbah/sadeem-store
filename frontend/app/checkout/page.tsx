@@ -16,6 +16,13 @@ import { orderService } from '@/features/orders/services/order.service';
 import type { BackendJawwalPayment } from '@/features/orders/types/order.types';
 import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
+import {
+  canCancelJawwalPayment,
+  clearJawwalPendingCheckout,
+  isJawwalPollable,
+  loadJawwalPendingCheckout,
+  saveJawwalPendingCheckout,
+} from '@/features/orders/jawwalPayRecovery';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import {
   getGoogleMapsUrl,
@@ -88,38 +95,59 @@ export default function CheckoutPage() {
   const [jawwalMobile, setJawwalMobile] = useState('');
   const [jawwalBusy, setJawwalBusy] = useState(false);
   const [jawwalError, setJawwalError] = useState<string | null>(null);
+  const jawwalPollInFlightRef = useRef(false);
+  const jawwalRecoveryStartedRef = useRef(false);
 
   useEffect(() => {
     if (!jawwalSession) return;
     const st = jawwalSession.payment.status;
-    if (st !== 'processing' && st !== 'unknown') return;
+    if (!isJawwalPollable(st)) return;
 
     let cancelled = false;
-    const timer = setInterval(async () => {
-      if (cancelled) return;
-      const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
-      if (cancelled) return;
-      if (res.success && res.data?.payment) {
-        const updated = res.data.payment;
-        if (updated.status === 'paid') {
-          clearInterval(timer);
-          queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
-          await refreshCart();
-          setJawwalSession(null);
-          router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
-          return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = async () => {
+      if (cancelled || jawwalPollInFlightRef.current) {
+        timer = setTimeout(tick, 3000);
+        return;
+      }
+      jawwalPollInFlightRef.current = true;
+      try {
+        const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
+        if (cancelled) return;
+        if (res.success && res.data?.payment) {
+          const updated = res.data.payment;
+          if (updated.status === 'paid') {
+            clearJawwalPendingCheckout();
+            queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
+            await refreshCart();
+            setJawwalSession(null);
+            if (updated.orderGroupId) {
+              router.push(`/order-success?orderId=${updated.orderGroupId}`);
+            } else {
+              setJawwalError('تم تأكيد الدفع، ويتحقق النظام من نتيجة إنشاء الطلب');
+              setJawwalSession({ ...jawwalSession, payment: updated });
+            }
+            return;
+          }
+          setJawwalSession((prev) => (prev ? { ...prev, payment: updated, orderGroupId: updated.orderGroupId || prev.orderGroupId } : null));
+          if (updated.status === 'failed') setJawwalError('تعذر إتمام الدفع عبر جوال باي');
+          if (updated.status === 'cancelled') setJawwalError('تم إلغاء عملية الدفع');
+          if (updated.status === 'failed' || updated.status === 'cancelled') clearJawwalPendingCheckout();
+        } else if (res.statusCode !== 429) {
+          setJawwalError(res.message || 'تعذر التحقق من حالة الدفع الآن');
         }
-        setJawwalSession((prev) => (prev ? { ...prev, payment: updated } : null));
-        if (updated.status === 'failed' || updated.status === 'cancelled') {
-          clearInterval(timer);
-          setJawwalError('تعذر إتمام الدفع عبر جوال باي');
+      } finally {
+        jawwalPollInFlightRef.current = false;
+        if (!cancelled && isJawwalPollable(jawwalSession.payment.status)) {
+          timer = setTimeout(tick, 3000);
         }
       }
-    }, 2500);
+    };
+    timer = setTimeout(tick, 3000);
 
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (timer) clearTimeout(timer);
     };
   }, [jawwalSession, queryClient, refreshCart, router]);
 
@@ -162,6 +190,56 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [countdown, setCountdown] = useState<number>(3);
   const [timerId, setTimerId] = useState<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || isLoading || jawwalRecoveryStartedRef.current) return;
+    jawwalRecoveryStartedRef.current = true;
+    const pending = loadJawwalPendingCheckout();
+    if (!pending) return;
+
+    const recover = async () => {
+      if (pending.paymentId) {
+        const res = await orderService.getJawwalPayment(pending.paymentId);
+        if (res.success && res.data?.payment) {
+          const payment = res.data.payment;
+          if (payment.status === 'paid') {
+            clearJawwalPendingCheckout();
+            if (payment.orderGroupId) {
+              await refreshCart();
+              router.push(`/order-success?orderId=${payment.orderGroupId}`);
+            } else {
+              setJawwalSession({ orderGroupId: null, payment });
+            }
+          } else {
+            saveJawwalPendingCheckout({ ...pending, paymentId: payment._id });
+            setJawwalSession({ orderGroupId: payment.orderGroupId, payment });
+          }
+        }
+        return;
+      }
+
+      const res = await orderService.placeOrder(pending.payload, pending.idempotencyKey);
+      if (!res.success || !res.data) return;
+      const payment = res.data.order.jawwalPayment;
+      if (!payment) return;
+      saveJawwalPendingCheckout({ ...pending, paymentId: payment._id });
+      if (payment.status === 'paid') {
+        clearJawwalPendingCheckout();
+        if (payment.orderGroupId) {
+          await refreshCart();
+          router.push(`/order-success?orderId=${payment.orderGroupId}`);
+        } else {
+          setJawwalSession({ orderGroupId: null, payment });
+        }
+      } else if (payment.status === 'failed' || payment.status === 'cancelled') {
+        clearJawwalPendingCheckout();
+        setJawwalSession({ orderGroupId: payment.orderGroupId, payment });
+      } else {
+        setJawwalSession({ orderGroupId: payment.orderGroupId, payment });
+      }
+    };
+    void recover();
+  }, [isAuthenticated, isLoading, refreshCart, router]);
 
   const hasCalculatedFee = Boolean(activeSelectedAddress && dynamicDeliveryFee !== null);
   const baseTotal = subtotal + (dynamicDeliveryFee ?? 0);
@@ -297,11 +375,28 @@ export default function CheckoutPage() {
     if (orderIdempRef.current?.signature !== payloadSignature) {
       orderIdempRef.current = { signature: payloadSignature, key: generateIdempotencyKey() };
     }
+    if (paymentMethod === 'jawwalpay') {
+      saveJawwalPendingCheckout({
+        payload: orderPayload,
+        idempotencyKey: orderIdempRef.current.key,
+        paymentId: null,
+      });
+    }
 
     const submitStartedAt = Date.now();
     const res = await orderService.placeOrder(orderPayload, orderIdempRef.current.key);
 
     if (!res.success || !res.data) {
+      if (paymentMethod === 'jawwalpay') {
+        setOrderError(
+          res.statusCode === 429
+            ? 'تم تقييد محاولات الدفع مؤقتاً، يرجى الانتظار والمحاولة لاحقاً'
+            : 'تعذر التأكد من حالة الدفع بعد انقطاع الاتصال. لن يتم بدء محاولة جديدة؛ يمكنك المحاولة مجدداً باستخدام الطلب نفسه.'
+        );
+        submitLockRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
       // On slow internet / abort timeout (408) or transient network failure (500), the backend may have completed the transaction.
       // Check recent customer orders first before showing an error or flipping the UI to an empty cart.
       if (res.statusCode === 408 || res.statusCode === 500) {
@@ -311,7 +406,7 @@ export default function CheckoutPage() {
             const createdMs = new Date(ord.createdAt).getTime();
             return Number.isFinite(createdMs) && createdMs >= submitStartedAt - 15000;
           });
-          if (matchedRecent && (paymentMethod !== 'jawwalpay' || matchedRecent.paymentStatus === 'paid')) {
+          if (matchedRecent) {
             const gid = matchedRecent.orderGroupId || matchedRecent._id;
             orderIdempRef.current = null;
             queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
@@ -338,6 +433,9 @@ export default function CheckoutPage() {
       await refreshCart();
       return;
     }
+    const jawwalIdempotencyKey = paymentMethod === 'jawwalpay'
+      ? orderIdempRef.current.key
+      : null;
     orderIdempRef.current = null;
 
     const createdGroup = res.data.order.createdOrderGroup;
@@ -363,7 +461,17 @@ export default function CheckoutPage() {
 
     const jawwalPayment = res.data.order.jawwalPayment;
     if (paymentMethod === 'jawwalpay') {
+      if (jawwalPayment) {
+        if (jawwalIdempotencyKey) {
+          saveJawwalPendingCheckout({
+            payload: orderPayload,
+            idempotencyKey: jawwalIdempotencyKey,
+            paymentId: jawwalPayment._id,
+          });
+        }
+      }
       if (jawwalPayment && jawwalPayment.status === 'paid') {
+        clearJawwalPendingCheckout();
         queryClient.invalidateQueries({ queryKey: ['user', 'wallet'] });
         queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
         await refreshCart();
@@ -524,6 +632,7 @@ export default function CheckoutPage() {
               size="lg"
               className="w-full"
               onClick={() => {
+                clearJawwalPendingCheckout();
                 setJawwalSession(null);
                 setJawwalOtp('');
                 setJawwalError(null);
@@ -531,44 +640,52 @@ export default function CheckoutPage() {
             >
               العودة وإعادة المحاولة
             </Button>
-          ) : jawwalSession.payment.status === 'processing' || jawwalSession.payment.status === 'unknown' ? (
+          ) : jawwalSession.payment.status === 'paid_pending_order' || jawwalSession.payment.status === 'pending' ? (
             <div className="p-4 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] flex items-center gap-3">
               <div className="w-5 h-5 rounded-full border-2 border-[var(--brand-primary)] border-t-transparent animate-spin shrink-0" />
               <div className="text-xs font-bold text-[var(--brand-dark)]">
-                تم إرسال رمز التحقق وجارٍ تأكيد الدفع مع بوابة جوال باي... يرجى الانتظار.
+                {jawwalSession.payment.status === 'paid_pending_order'
+                  ? 'تم تأكيد الدفع، وجاري إنشاء الطلب وتأكيده نهائياً'
+                  : 'جاري التحقق من عملية الدفع مع بوابة جوال باي...'}
               </div>
             </div>
-          ) : jawwalSession.payment.status === 'creation_pending' ? (
-            <Button
-              variant="glow"
-              size="lg"
-              className="w-full"
-              disabled={jawwalBusy}
-              onClick={async () => {
-                setJawwalBusy(true);
-                setJawwalError(null);
-                const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
-                setJawwalBusy(false);
-                if (res.success && res.data?.payment) {
-                  const updated = res.data.payment;
-                  if (updated.status === 'paid') {
-                    queryClient.invalidateQueries({
-                      queryKey: CUSTOMER_ORDERS_KEYS.activeCount,
-                    });
-                    await refreshCart();
-                    setJawwalSession(null);
-                    router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
-                    return;
+          ) : jawwalSession.payment.status === 'unknown' ? (
+            <div className="p-4 rounded-[10px] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] space-y-3">
+              <div className="text-xs font-bold text-[var(--brand-dark)]">
+                حالة الدفع غير مؤكدة حتى الآن. لا تعاد محاولة دفع أخرى ولا يُعلن الفشل تلقائياً.
+              </div>
+              <Button
+                variant="glow"
+                size="lg"
+                className="w-full"
+                disabled={jawwalBusy}
+                onClick={async () => {
+                  setJawwalBusy(true);
+                  setJawwalError(null);
+                  const res = await orderService.getJawwalPayment(jawwalSession.payment._id);
+                  setJawwalBusy(false);
+                  if (res.success && res.data?.payment) {
+                    const updated = res.data.payment;
+                    setJawwalSession({ ...jawwalSession, payment: updated, orderGroupId: updated.orderGroupId || jawwalSession.orderGroupId });
+                    if (updated.status === 'paid' && updated.orderGroupId) {
+                      clearJawwalPendingCheckout();
+                      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
+                      await refreshCart();
+                      setJawwalSession(null);
+                      router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                    }
+                  } else if (res.statusCode === 429) {
+                    setJawwalError('تم تقييد الاستعلام مؤقتاً، يرجى الانتظار قبل المحاولة مرة أخرى');
+                  } else {
+                    setJawwalError(res.message || 'تعذر التحقق من حالة الدفع الآن');
                   }
-                  setJawwalSession({ ...jawwalSession, payment: updated });
-                } else {
-                  setJawwalError(res.message || 'تعذر الاتصال ببوابة جوال باي');
-                }
-              }}
-            >
-              {jawwalBusy ? 'جارٍ إعادة المحاولة...' : 'إعادة محاولة إرسال رمز OTP'}
-            </Button>
-          ) : (
+                }}
+              >
+                تحديث حالة الدفع الآن
+              </Button>
+            </div>
+          ) : jawwalSession.payment.status === 'otp_sent'
+            || jawwalSession.payment.status === 'otp_rejected' ? (
             <div className="space-y-3">
               <label
                 htmlFor="jawwal-otp-inline-input"
@@ -604,6 +721,12 @@ export default function CheckoutPage() {
                   if (res.success && res.data?.payment) {
                     const updated = res.data.payment;
                     if (updated.status === 'paid') {
+                      if (!updated.orderGroupId) {
+                        setJawwalSession({ ...jawwalSession, payment: updated });
+                        setJawwalError('تم تأكيد الدفع وجاري التحقق من اكتمال إنشاء الطلب');
+                        return;
+                      }
+                      clearJawwalPendingCheckout();
                       queryClient.invalidateQueries({
                         queryKey: CUSTOMER_ORDERS_KEYS.activeCount,
                       });
@@ -615,11 +738,31 @@ export default function CheckoutPage() {
                     setJawwalSession({ ...jawwalSession, payment: updated });
                     if (updated.status === 'otp_rejected') {
                       setJawwalError(updated.providerMessage || 'رمز التحقق غير صحيح، يرجى المحاولة مرة أخرى');
-                    } else if (updated.status === 'otp_required') {
-                      setJawwalError(updated.providerMessage || 'لم يتم تأكيد الرمز بعد لدى البوابة، تأكد من الرمز وحاول مجدداً');
+                    } else if (updated.status === 'paid_pending_order') {
+                      setJawwalError(null);
                     } else if (updated.status === 'failed' || updated.status === 'cancelled') {
+                      clearJawwalPendingCheckout();
                       setJawwalError(updated.providerMessage || 'تعذر إتمام الدفع عبر جوال باي');
                     }
+                  } else if (res.statusCode === 408) {
+                    const refreshed = await orderService.getJawwalPayment(jawwalSession.payment._id);
+                    if (refreshed.success && refreshed.data?.payment) {
+                      const updated = refreshed.data.payment;
+                      setJawwalSession({ ...jawwalSession, payment: updated, orderGroupId: updated.orderGroupId || jawwalSession.orderGroupId });
+                      if (updated.status === 'paid' && updated.orderGroupId) {
+                        clearJawwalPendingCheckout();
+                        queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
+                        await refreshCart();
+                        setJawwalSession(null);
+                        router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                        return;
+                      }
+                      setJawwalError('انتهت مهلة التأكيد. تم التحقق من حالة الدفع دون بدء محاولة جديدة.');
+                    } else {
+                      setJawwalError('انتهت مهلة التأكيد ولم تصل نتيجة مزامنة موثوقة. يمكنك تحديث الحالة دون إعادة إرسال OTP.');
+                    }
+                  } else if (res.statusCode === 429) {
+                    setJawwalError('تم تقييد المحاولات مؤقتاً، يرجى الانتظار قبل إعادة إدخال OTP');
                   } else {
                     setJawwalError(res.message || 'تعذر تأكيد الدفع');
                   }
@@ -628,7 +771,7 @@ export default function CheckoutPage() {
                 {jawwalBusy ? 'جارٍ التأكيد...' : 'تأكيد الدفع وإتمام الطلب'}
               </Button>
             </div>
-          )}
+          ) : null}
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--brand-border)]">
             <button
@@ -642,12 +785,18 @@ export default function CheckoutPage() {
                 if (res.success && res.data?.payment) {
                   const updated = res.data.payment;
                   if (updated.status === 'paid') {
+                    if (!updated.orderGroupId) {
+                      setJawwalSession({ ...jawwalSession, payment: updated });
+                      setJawwalError('تم تأكيد الدفع وجاري التحقق من اكتمال إنشاء الطلب');
+                      return;
+                    }
                     queryClient.invalidateQueries({
                       queryKey: CUSTOMER_ORDERS_KEYS.activeCount,
                     });
                     await refreshCart();
                     setJawwalSession(null);
-                    router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
+                    clearJawwalPendingCheckout();
+                    router.push(`/order-success?orderId=${updated.orderGroupId}`);
                     return;
                   }
                   setJawwalSession({ ...jawwalSession, payment: updated });
@@ -660,27 +809,47 @@ export default function CheckoutPage() {
               تحديث حالة الدفع
             </button>
 
-            <button
-              type="button"
-              disabled={jawwalBusy}
-              onClick={async () => {
-                setJawwalBusy(true);
-                setJawwalError(null);
-                if (jawwalSession.orderGroupId) {
-                  await orderService.cancelOrder(jawwalSession.orderGroupId);
+            {canCancelJawwalPayment(jawwalSession.payment.status) ? (
+              <button
+                type="button"
+                disabled={jawwalBusy}
+                onClick={async () => {
+                  if (!window.confirm('هل تريد إلغاء عملية الدفع؟ لن يتم إنشاء الطلب قبل تأكيد الدفع.')) return;
+                  setJawwalBusy(true);
+                  setJawwalError(null);
+                  const res = await orderService.cancelJawwalPayment(jawwalSession.payment._id);
                   setJawwalBusy(false);
-                  setJawwalSession(null);
-                  router.push('/orders');
-                } else {
-                  await orderService.cancelJawwalPayment(jawwalSession.payment._id);
-                  setJawwalBusy(false);
-                  setJawwalSession(null);
-                }
-              }}
-              className="text-xs font-bold text-[var(--brand-rose)] bg-transparent border-0 cursor-pointer hover:underline"
-            >
-              {jawwalSession.orderGroupId ? 'إلغاء الطلب' : 'إلغاء الدفع والعودة'}
-            </button>
+                  if (res.success && res.data?.payment) {
+                    const updated = res.data.payment;
+                    if (updated.status === 'paid' && updated.orderGroupId) {
+                      clearJawwalPendingCheckout();
+                      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
+                      await refreshCart();
+                      setJawwalSession(null);
+                      router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                      return;
+                    }
+                    setJawwalSession({ ...jawwalSession, payment: updated, orderGroupId: updated.orderGroupId || jawwalSession.orderGroupId });
+                    if (updated.status === 'cancelled') setJawwalError('تم تأكيد إلغاء عملية الدفع');
+                    if (updated.status === 'unknown') setJawwalError('لم تكتمل حالة الإلغاء بعد؛ يتم التحقق من البوابة');
+                  } else if (res.statusCode === 409) {
+                    const refreshed = await orderService.getJawwalPayment(jawwalSession.payment._id);
+                    if (refreshed.success && refreshed.data?.payment) {
+                      setJawwalSession({ ...jawwalSession, payment: refreshed.data.payment });
+                    } else {
+                      setJawwalError('لم يعد بالإمكان إلغاء الدفع؛ تم تحديث الحالة أو اكتمال الدفع');
+                    }
+                  } else if (res.statusCode === 429) {
+                    setJawwalError('تم تقييد الإلغاء مؤقتاً، يرجى الانتظار قبل المحاولة');
+                  } else {
+                    setJawwalError(res.message || 'تعذر تأكيد إلغاء الدفع');
+                  }
+                }}
+                className="text-xs font-bold text-[var(--brand-rose)] bg-transparent border-0 cursor-pointer hover:underline"
+              >
+                إلغاء الدفع والعودة
+              </button>
+            ) : null}
           </div>
         </div>
       </main>

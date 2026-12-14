@@ -55,34 +55,44 @@ export function HybridAddressPicker({
     regions[0];
   const currentCity = currentGov?.cities.find((c) => c.id === cityId) || currentGov?.cities[0];
 
-  // Emit initial address state on mount so parent form never sees null
+  // Sync default governorate/city and notify parent once regions catalog loads
+  const hasEmittedInitialRef = useRef(false);
   useEffect(() => {
     if (!currentGov || !currentCity) return;
-    onAddressChangeRef.current({
-      governorateId: currentGov?.id || '',
-      governorateName: currentGov.name,
-      cityId: currentCity.id,
-      cityName: currentCity.name,
-      detailedAddress,
-      coordinates: coordinates ?? currentCity.center,
-      isGpsVerified,
-      tag,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!governorateId || !regions.some((r) => r.id === governorateId)) {
+      setGovernorateId(currentGov.id);
+      setCityId(currentCity.id);
+    } else if (!cityId || !currentGov.cities.some((c) => c.id === cityId)) {
+      setCityId(currentCity.id);
+    }
+    if (!hasEmittedInitialRef.current) {
+      hasEmittedInitialRef.current = true;
+      onAddressChangeRef.current({
+        governorateId: currentGov.id,
+        governorateName: currentGov.name,
+        cityId: currentCity.id,
+        cityName: currentCity.name,
+        detailedAddress,
+        coordinates: coordinates ?? currentCity.center,
+        isGpsVerified,
+        tag,
+      });
+    }
+  }, [currentGov, currentCity, regions, governorateId, cityId, detailedAddress, coordinates, isGpsVerified, tag]);
 
   // إشعار الأب بالتغيير
   const notifyChange = (updated: Partial<AddressFormData>) => {
-    const finalGovId = updated.governorateId ?? governorateId;
+    const finalGovId = updated.governorateId ?? (governorateId || currentGov?.id || '');
     const finalGov =
       regions.find((region) => region.id === finalGovId || region.name === finalGovId) ||
       regions[0];
     if (!finalGov) return;
-    const finalCityId = updated.cityId ?? cityId;
-    const finalCity = finalGov.cities.find((c) => c.id === finalCityId) || finalGov.cities[0];
+    const finalCityId = updated.cityId ?? (cityId || finalGov.cities?.[0]?.id || '');
+    const finalCity = finalGov.cities?.find((c) => c.id === finalCityId) || finalGov.cities?.[0];
+    if (!finalCity) return;
 
     onAddressChange({
-      governorateId: finalGovId,
+      governorateId: finalGov.id,
       governorateName: finalGov.name,
       cityId: finalCity.id,
       cityName: finalCity.name,
@@ -200,7 +210,7 @@ export function HybridAddressPicker({
                 const newGovId = e.target.value;
                 setGovernorateId(newGovId);
                 const gov = regions.find((region) => region.id === newGovId);
-                if (!gov) return;
+                if (!gov || !gov.cities?.length) return;
                 const newCityId = gov.cities[0].id;
                 setCityId(newCityId);
                 setIsGpsVerified(false);
@@ -240,7 +250,7 @@ export function HybridAddressPicker({
               onChange={(e) => {
                 const newCityId = e.target.value;
                 setCityId(newCityId);
-                const city = currentGov.cities.find((c) => c.id === newCityId) || currentGov.cities[0];
+                const city = currentGov?.cities?.find((c) => c.id === newCityId) || currentGov?.cities?.[0];
                 if (!city) return;
                 setIsGpsVerified(false);
                 setCoordinates(city.center);
@@ -250,13 +260,19 @@ export function HybridAddressPicker({
                   isGpsVerified: false,
                 });
               }}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoading}
             >
-              {currentGov.cities.map((city) => (
-                <option key={city.id} value={city.id}>
-                  {city.name}
-                </option>
-              ))}
+              {isLoading ? (
+                <option value="">جاري تحميل المدن...</option>
+              ) : !currentGov?.cities?.length ? (
+                <option value="">لا توجد مدن متاحة</option>
+              ) : (
+                currentGov.cities.map((city) => (
+                  <option key={city.id} value={city.id}>
+                    {city.name}
+                  </option>
+                ))
+              )}
             </select>
           </div>
         </div>

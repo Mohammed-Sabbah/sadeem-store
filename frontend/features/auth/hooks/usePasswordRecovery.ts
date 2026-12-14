@@ -36,7 +36,14 @@ export function usePasswordRecovery() {
     try {
       const res = await authService.forgotPassword(cleanPhone);
       if (!res.success) {
-        setErrorMsg(res.message || 'تعذر إرسال رمز التحقق');
+        const isNotFound =
+          res.statusCode === 404 ||
+          (res.message || '').toLowerCase().includes('no active account');
+        setErrorMsg(
+          isNotFound
+            ? 'لا يوجد حساب مسجّل بهذا الرقم'
+            : res.message || 'تعذر إرسال رمز التحقق'
+        );
         return false;
       }
 

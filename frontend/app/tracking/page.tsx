@@ -26,11 +26,14 @@ import { SITE_BRAND } from '@/config/siteConfig';
 interface TrackingItem {
   id: string;
   productId?: string;
+  storeId?: string;
   title: string;
   price: number;
   quantity: number;
   image: string;
   storeName: string;
+  status: 'active' | 'inActive';
+  cancellationReason?: string | null;
 }
 
 type BackendParcelStage = BackendOrder['status'];
@@ -131,16 +134,20 @@ function buildTrackingData(
   const groupItems: TrackingItem[] = [];
 
   for (const ord of groupOrders) {
+    const sId = typeof ord.storeId === 'object' ? ord.storeId._id : String(ord.storeId);
     const sName = typeof ord.storeId === 'object' ? ord.storeId.name : 'متجر مشارك';
     for (const it of ord.items) {
       groupItems.push({
         id: `${ord._id}-${it._id || it.variantId}`,
         productId: it.productId ? String(it.productId) : undefined,
+        storeId: sId,
         title: it.productTitle,
         price: it.unitPrice,
         quantity: it.quantity,
         image: it.image || '/placeholder_product.svg',
         storeName: sName,
+        status: it.status,
+        cancellationReason: it.cancellationReason ?? null,
       });
     }
   }
@@ -541,30 +548,92 @@ function TrackingContent() {
               </div>
 
               <div className="space-y-2.5">
+                {tracking.stage !== 'cancelled' &&
+                  tracking.items.some((it) => it.status === 'inActive') && (
+                    <div className="p-2.5 rounded-xl bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-xs space-y-1">
+                      <p className="m-0 font-bold text-[var(--brand-rose)]">
+                        تم إلغاء{' '}
+                        {tracking.items.filter((it) => it.status === 'inActive').length}{' '}
+                        صنف من هذا الطلب وإرجاع قيمته إلى محفظتك.
+                      </p>
+                      {tracking.items.find((it) => it.status === 'inActive' && it.storeId)?.storeId && (
+                        <Link
+                          href={`/store/${tracking.items.find((it) => it.status === 'inActive' && it.storeId)!.storeId}`}
+                          className="inline-block text-[11px] font-extrabold text-[var(--brand-primary-hover)] hover:underline no-underline"
+                        >
+                          تصفح المتجر لاختيار صنف بديل
+                        </Link>
+                      )}
+                    </div>
+                  )}
+
                 {tracking.items.map((item) => {
+                  const isItemCancelled = item.status === 'inActive';
                   const rowContent = (
-                    <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[var(--brand-surface-alt)] border border-[var(--brand-border)]/70 hover:border-[var(--brand-primary)]/60 transition-colors">
+                    <div
+                      className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                        isItemCancelled
+                          ? 'bg-[var(--brand-rose-soft)]/40 border-[var(--brand-rose-border)] opacity-80'
+                          : 'bg-[var(--brand-surface-alt)] border-[var(--brand-border)]/70 hover:border-[var(--brand-primary)]/60'
+                      }`}
+                    >
                       <div className="flex items-center gap-2.5 min-w-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={item.image || '/placeholder_product.svg'}
                           alt={item.title}
-                          className="w-11 h-11 rounded-lg object-contain bg-white border border-[var(--brand-border)] p-0.5 shrink-0"
+                          className={`w-11 h-11 rounded-lg object-contain bg-white border border-[var(--brand-border)] p-0.5 shrink-0 ${
+                            isItemCancelled ? 'grayscale' : ''
+                          }`}
                         />
                         <div className="min-w-0">
-                          <span className="text-xs font-bold text-[var(--brand-dark)] block truncate">
-                            {item.title}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-xs font-bold block truncate ${
+                                isItemCancelled
+                                  ? 'text-[var(--brand-muted)] line-through'
+                                  : 'text-[var(--brand-dark)]'
+                              }`}
+                            >
+                              {item.title}
+                            </span>
+                            {isItemCancelled && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-[10px] font-extrabold shrink-0">
+                                ملغي · مسترد
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[11px] text-[var(--brand-muted)] block">
                             {item.storeName} · ×{item.quantity}
                           </span>
+                          {isItemCancelled && item.cancellationReason && (
+                            <span className="text-[10px] text-[var(--brand-rose)] block">
+                              السبب: {item.cancellationReason}
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <span className="text-xs font-extrabold text-[var(--brand-dark)] whitespace-nowrap tabular-nums">
+                      <span
+                        className={`text-xs font-extrabold whitespace-nowrap tabular-nums ${
+                          isItemCancelled
+                            ? 'text-[var(--brand-muted)] line-through'
+                            : 'text-[var(--brand-dark)]'
+                        }`}
+                      >
                         {(item.price * item.quantity).toLocaleString('en-US')} ₪
                       </span>
                     </div>
                   );
+
+                  if (isItemCancelled) {
+                    return item.storeId ? (
+                      <Link key={item.id} href={`/store/${item.storeId}`} className="block no-underline">
+                        {rowContent}
+                      </Link>
+                    ) : (
+                      <div key={item.id}>{rowContent}</div>
+                    );
+                  }
 
                   return item.productId ? (
                     <Link key={item.id} href={`/product/${item.productId}`} className="block no-underline">
@@ -599,7 +668,7 @@ function TrackingContent() {
 
               <div className="pt-2 border-t border-[var(--brand-border)]/70 flex items-center gap-2 text-xs font-bold text-[var(--brand-trust-deep)]">
                 <IconShieldCheck size={15} aria-hidden="true" />
-                <span>المعاينة متاحة أمام المندوب عند الاستلام</span>
+                <span>توصيل مباشر وآمن إلى عنوانك</span>
               </div>
             </div>
           </aside>

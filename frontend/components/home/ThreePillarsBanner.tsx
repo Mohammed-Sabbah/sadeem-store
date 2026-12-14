@@ -30,8 +30,8 @@ export function ThreePillarsBanner() {
             <IconClock size={21} aria-hidden="true" />
           </div>
           <div>
-            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0 tabular-nums">
-              توصيل يبدأ من {SITE_BRAND.unifiedDeliveryFeeIls} ₪
+            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0">
+              توصيل مرن داخل منطقتك
             </h3>
             <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
               تُحسب أجرة التوصيل بشفافية حسب المسافة وعدد المتاجر داخل منطقتك.
@@ -46,10 +46,10 @@ export function ThreePillarsBanner() {
           </div>
           <div>
             <h3 className="text-xs sm:text-sm font-extrabold text-[var(--brand-dark)] mb-1 m-0">
-              فحص وتشغيل عند الباب
+              تسليم موثوق لطلبك
             </h3>
             <p className="text-xs text-[var(--brand-muted)] leading-relaxed m-0">
-              حق أصيل بمعاينة وتجربة طلبك مع المندوب قبل إتمام الاستلام.
+              متابعة مباشرة لحالة طلبك حتى وصوله إلى عنوانك بأمان.
             </p>
           </div>
         </div>

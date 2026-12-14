@@ -596,19 +596,20 @@ async function forgotPassword(req, res, next) {
     try {
         const { phoneNumber } = req.body;
         const user = await User.findOne({ phoneNumber });
-        let sessionToken = crypto.randomBytes(32).toString('hex');
 
-        if (user && !user.isDeleted && user.status === STATUS.ACTIVE && user.phoneNumber) {
-            sessionToken = await upsertOtpAndSendSms({
-                user,
-                purpose: OTP_PURPOSE.PASSWORD_RESET,
-                phoneNumber: user.phoneNumber,
-            });
+        if (!user || user.isDeleted || user.status !== STATUS.ACTIVE || !user.phoneNumber) {
+            return error(res, 404, 'No active account found with this phone number');
         }
+
+        const sessionToken = await upsertOtpAndSendSms({
+            user,
+            purpose: OTP_PURPOSE.PASSWORD_RESET,
+            phoneNumber: user.phoneNumber,
+        });
 
         res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
         return success(res, 200, {
-            message: 'If an active account exists with those details, a password reset code has been sent.',
+            message: 'A password reset code has been sent to your phone number.',
         });
     } catch (err) {
         return next(err);

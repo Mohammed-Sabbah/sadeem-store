@@ -3,8 +3,10 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Drawer } from '@/components/ui/drawer';
-import { IconCheck, IconChevronLeft, IconCopy } from '@/components/ui/icons';
-import type { OrderDetail } from '../types/order.types';
+import { IconCheck, IconChevronLeft, IconCopy, IconShoppingBag } from '@/components/ui/icons';
+import { useCart } from '@/context/CartContext';
+import { useToast } from '@/components/ui/toast';
+import type { OrderDetail, OrderItem } from '../types/order.types';
 
 interface OrderDetailsDrawerProps {
   order: OrderDetail | null;
@@ -17,11 +19,76 @@ const formatPrice = (val: number) => {
 
 export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, onClose }) => {
   const [copiedId, setCopiedId] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
+  const { addToCart, openQuickCart } = useCart();
+  const { success: toastSuccess, error: toastError } = useToast();
 
   if (!order) return null;
 
   const isActive = order.status === 'pending';
   const shortOrderCode = order.id.length > 8 ? order.id.slice(-8).toUpperCase() : order.id;
+  const cancelledItems = order.items.filter((it) => it.status === 'inActive');
+  const activeItems = order.items.filter((it) => it.status !== 'inActive');
+  const primaryStoreId = order.items.find((it) => it.storeId)?.storeId;
+
+  const handleReorderItems = async (itemsToAdd: OrderItem[]) => {
+    const valid = itemsToAdd.filter(
+      (it) => it.productId && it.variantId && /^[0-9a-f]{24}$/i.test(it.variantId)
+    );
+    if (valid.length === 0) {
+      toastError('تعذر إضافة هذه الأصناف للسلة مباشرة، يمكنك تصفح المتجر لاختيار البديل');
+      return;
+    }
+
+    setIsReordering(true);
+    let addedCount = 0;
+    let lastError = '';
+    try {
+      for (const it of valid) {
+        const res = await addToCart(
+          {
+            id: it.productId!,
+            title: it.title,
+            price: it.price,
+            currency: 'ILS',
+            image: it.image || '/placeholder_product.svg',
+            vendor: {
+              id: it.storeId || '',
+              name: it.storeName,
+              city: it.storeCity || '',
+              verified: true,
+              storeType: it.storeType || order.storeType || 'general',
+            },
+            category: '',
+            inStock: true,
+            variantId: it.variantId,
+          },
+          it.quantity,
+          undefined,
+          undefined,
+          it.variantId
+        );
+        if (res.success) {
+          addedCount += 1;
+        } else if (res.message) {
+          lastError = res.message;
+        }
+      }
+      if (addedCount > 0) {
+        toastSuccess(
+          addedCount === 1
+            ? 'تمت إضافة الصنف إلى السلة'
+            : `تمت إضافة ${addedCount} أصناف إلى السلة`
+        );
+        onClose();
+        openQuickCart();
+      } else {
+        toastError(lastError || 'تعذر إضافة الأصناف إلى السلة');
+      }
+    } finally {
+      setIsReordering(false);
+    }
+  };
 
   const handleCopyOrderCode = async () => {
     try {
@@ -107,49 +174,124 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
       ) : (
         <div className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] flex items-center gap-2 text-xs font-bold text-[var(--brand-trust)]">
           <IconCheck size={15} />
-          <span>تم التسليم والمعاينة بنجاح</span>
+          <span>تم التسليم بنجاح</span>
+        </div>
+      )}
+
+      {/* Cancelled Items Notice */}
+      {order.status !== 'cancelled' && cancelledItems.length > 0 && (
+        <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] space-y-2 text-xs">
+          <p className="m-0 font-bold text-[var(--brand-rose)]">
+            تم إلغاء {cancelledItems.length} {cancelledItems.length === 1 ? 'صنف' : 'أصناف'} من هذا الطلب وإرجاع قيمته إلى محفظتك.
+          </p>
+          {primaryStoreId && (
+            <Link
+              href={`/store/${primaryStoreId}`}
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[var(--brand-primary-hover)] hover:underline no-underline"
+            >
+              <IconShoppingBag size={13} aria-hidden="true" />
+              <span>تصفح المتجر لاختيار صنف بديل</span>
+            </Link>
+          )}
         </div>
       )}
 
       {/* Itemized Products */}
       <div className="space-y-1.5">
-        <span className="text-xs font-black text-[var(--brand-dark)] block">
-          المنتجات ({order.items.length})
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-black text-[var(--brand-dark)] block">
+            المنتجات ({order.items.length})
+          </span>
+          {activeItems.length > 0 && (
+            <button
+              type="button"
+              disabled={isReordering}
+              onClick={() => void handleReorderItems(activeItems)}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer disabled:opacity-50"
+            >
+              <IconShoppingBag size={12} aria-hidden="true" />
+              <span>{isReordering ? 'جارٍ الإضافة...' : 'إعادة الطلب للسلة'}</span>
+            </button>
+          )}
+        </div>
 
         <div className="divide-y divide-[var(--brand-border-subtle)] border-y border-[var(--brand-border-subtle)]">
-          {order.items.map((item) => (
-            <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src={item.image || '/placeholder_product.svg'}
-                  alt={item.title}
-                  className="w-11 h-11 rounded-[var(--radius-sm)] object-contain border border-[var(--brand-border)] bg-[var(--brand-card-inset)] p-0.5 shrink-0"
-                />
-                <div className="min-w-0 space-y-0.5">
-                  <h4 className="text-xs font-bold text-[var(--brand-dark)] truncate m-0">
-                    {item.title}
-                  </h4>
-                  <div className="flex items-center gap-1.5 text-[10px] text-[var(--brand-muted)]">
-                    <span>{item.storeName}</span>
-                    {item.variant && (
-                      <>
-                        <span>•</span>
-                        <span className="text-[var(--brand-dark)]">{item.variant}</span>
-                      </>
+          {order.items.map((item) => {
+            const isItemCancelled = item.status === 'inActive';
+            return (
+              <div
+                key={item.id}
+                className={`py-2.5 flex items-center justify-between gap-3 ${
+                  isItemCancelled ? 'opacity-75' : ''
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={item.image || '/placeholder_product.svg'}
+                    alt={item.title}
+                    className={`w-11 h-11 rounded-[var(--radius-sm)] object-contain border border-[var(--brand-border)] bg-[var(--brand-card-inset)] p-0.5 shrink-0 ${
+                      isItemCancelled ? 'grayscale' : ''
+                    }`}
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h4
+                        className={`text-xs font-bold truncate m-0 ${
+                          isItemCancelled
+                            ? 'text-[var(--brand-muted)] line-through'
+                            : 'text-[var(--brand-dark)]'
+                        }`}
+                      >
+                        {item.title}
+                      </h4>
+                      {isItemCancelled && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] text-[var(--brand-rose)] text-[10px] font-extrabold shrink-0">
+                          ملغي · مسترد للمحفظة
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-[var(--brand-muted)]">
+                      <span>{item.storeName}</span>
+                      {item.variant && (
+                        <>
+                          <span>•</span>
+                          <span className="text-[var(--brand-dark)]">{item.variant}</span>
+                        </>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-[var(--brand-muted)] block tabular-nums">
+                      {item.quantity > 1 ? `${item.quantity} × ${formatPrice(item.price)}` : 'الكمية: 1'}
+                    </span>
+                    {isItemCancelled && item.cancellationReason && (
+                      <span className="text-[10px] text-[var(--brand-rose)] block">
+                        السبب: {item.cancellationReason}
+                      </span>
+                    )}
+                    {isItemCancelled && item.storeId && (
+                      <Link
+                        href={`/store/${item.storeId}`}
+                        onClick={onClose}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--brand-primary-hover)] hover:underline no-underline pt-0.5"
+                      >
+                        <span>طلب بديل من {item.storeName}</span>
+                      </Link>
                     )}
                   </div>
-                  <span className="text-[10px] text-[var(--brand-muted)] block tabular-nums">
-                    {item.quantity > 1 ? `${item.quantity} × ${formatPrice(item.price)}` : 'الكمية: 1'}
-                  </span>
                 </div>
-              </div>
 
-              <span className="text-xs sm:text-sm font-black tabular-nums text-[var(--brand-dark)] shrink-0">
-                {formatPrice(item.price * item.quantity)}
-              </span>
-            </div>
-          ))}
+                <span
+                  className={`text-xs sm:text-sm font-black tabular-nums shrink-0 ${
+                    isItemCancelled
+                      ? 'text-[var(--brand-muted)] line-through'
+                      : 'text-[var(--brand-dark)]'
+                  }`}
+                >
+                  {formatPrice(item.price * item.quantity)}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 

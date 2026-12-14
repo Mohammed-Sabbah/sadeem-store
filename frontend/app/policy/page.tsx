@@ -46,8 +46,8 @@ export default function PolicyPage() {
                   </a>
                 </li>
                 <li>
-                  <a href="#inspection" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
-                    المعاينة عند الاستلام
+                  <a href="#returns" className="hover:text-[var(--brand-dark)] no-underline text-inherit">
+                    الاستبدال والاسترجاع
                   </a>
                 </li>
                 <li>
@@ -83,7 +83,7 @@ export default function PolicyPage() {
                 سياسات الاستخدام والشحن
               </h1>
               <p className="text-xs sm:text-sm text-[var(--brand-muted)] m-0">
-                توضح هذه الصفحة آلية التوصيل، حقوق المعاينة، والدفع عبر محفظة {SITE_BRAND.name}.
+                توضح هذه الصفحة آلية التوصيل، الاستبدال والاسترجاع، والدفع عبر محفظة {SITE_BRAND.name}.
               </p>
             </header>
 
@@ -92,16 +92,16 @@ export default function PolicyPage() {
                 1. التوصيل والرسوم
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُجمع الطلبات في شحنة واحدة وتُحسب أجرة التوصيل ديناميكياً حسب المسافة وعدد المتاجر (تبدأ من {SITE_BRAND.unifiedDeliveryFeeIls} ₪).
+                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُحسب أجرة التوصيل ديناميكياً حسب المسافة وعدد المتاجر.
               </p>
             </section>
 
-            <section id="inspection" className="scroll-mt-24 space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+            <section id="returns" className="scroll-mt-24 space-y-2.5 border-t border-[var(--brand-border)] pt-7">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                2. المعاينة عند الاستلام
+                2. الاستبدال والاسترجاع
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                يحق لك فحص الطلب ومطابقة المواصفات والمقاس أمام المندوب قبل إتمام الاستلام. في حال عدم مطابقة المنتج، يمكنك إعادته مباشرة مع المندوب. كما تتوفر مهلة استبدال لمدة 3 أيام وفق{' '}
+                تتوفر مهلة استبدال لمدة 3 أيام وفق{' '}
                 <Link href="/returns" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
                   سياسة الاستبدال والاسترجاع
                 </Link>

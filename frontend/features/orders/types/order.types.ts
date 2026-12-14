@@ -150,6 +150,9 @@ export interface OrderPagination {
 
 export interface OrderItem {
   id: string;
+  productId?: string;
+  storeId?: string;
+  storeType?: 'general' | 'restaurant';
   title: string;
   storeName: string;
   storeCity?: string;
@@ -159,6 +162,7 @@ export interface OrderItem {
   variant?: string;
   variantId?: string;
   status?: 'active' | 'inActive';
+  cancellationReason?: string | null;
 }
 
 export interface OrderDestination {

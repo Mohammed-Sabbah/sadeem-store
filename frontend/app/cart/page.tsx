@@ -428,13 +428,9 @@ export default function CartPage() {
               </Link>
 
               <div className="pt-2 border-t border-[var(--brand-border)]/70 flex flex-col gap-1.5 text-[12px] text-[var(--brand-muted)]">
-                <span className="inline-flex items-center gap-1.5 text-[var(--brand-trust-deep)] font-bold">
-                  <IconShieldCheck size={14} aria-hidden="true" />
-                  <span>حق المعاينة والفحص عند الباب قبل الاستلام</span>
-                </span>
                 <span className="inline-flex items-center gap-1.5">
                   <IconTruck size={14} aria-hidden="true" />
-                  <span>تُجمع طلباتك من متاجر الوسطى في شحنة واحدة</span>
+                  <span>توصيل سريع وموثوق إلى عنوانك المحدد</span>
                 </span>
               </div>
             </aside>

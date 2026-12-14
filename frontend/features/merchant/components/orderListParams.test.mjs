@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOrderListParams } from './orderListParams.ts';
+import { applyPendingOrderSearch, parseOrderListParams } from './orderListParams.ts';
+
+test('pending search resets pagination only when criteria changes', () => {
+  assert.deepEqual(applyPendingOrderSearch('search=old&page=2', { page: '3' }, 'new '), { values: { page: '3', search: 'new' }, resetPage: true });
+  assert.deepEqual(applyPendingOrderSearch('search=old&page=2', { page: '3' }, 'old '), { values: { page: '3', search: 'old' }, resetPage: false });
+  assert.deepEqual(applyPendingOrderSearch('search=old', { search: '' }, 'draft'), { values: { search: '' }, resetPage: false });
+});
 
 test('server query and return state retain supported filters and pagination', () => {
   const result = parseOrderListParams('status=pending&search=%20shirt%20&page=2&from=home');

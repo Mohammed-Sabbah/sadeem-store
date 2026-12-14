@@ -58,6 +58,12 @@ export interface BackendOrder {
   // Omitted from seller (merchant) responses; present for customer/admin/courier.
   deliveryPhone?: string;
   subtotal: number;
+  financialSnapshot?: {
+    commissionPercentage?: number | null;
+    commissionAmount?: number | null;
+    storeNetEarnings?: number | null;
+    financiallyProcessedAt?: string | null;
+  } | null;
   paymentStatus: 'paid' | 'refunded';
   status:
     | 'pending'

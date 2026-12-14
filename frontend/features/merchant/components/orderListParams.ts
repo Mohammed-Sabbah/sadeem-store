@@ -1,5 +1,11 @@
 const validStatuses = new Set(['open', 'pending', 'preparing', 'ready', 'collecting', 'collected', 'in_delivery', 'delivered', 'cancelled']);
 
+export function applyPendingOrderSearch(raw: string, values: Record<string, string>, draft: string) {
+  if ('search' in values) return { values, resetPage: false };
+  const search = draft.trim().slice(0, 100);
+  return { values: { ...values, search }, resetPage: search !== parseOrderListParams(raw).search };
+}
+
 export function parseOrderListParams(raw: string) {
   const params = new URLSearchParams(raw);
   const requestedStatus = params.get('status') || '';

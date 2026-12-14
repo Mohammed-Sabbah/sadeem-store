@@ -8,7 +8,7 @@ import type { BackendOrderItem } from '@/features/orders/types/order.types';
 import { useMerchantOrder, useRefreshMerchantOrders } from '../queries/useMerchantOrders';
 import { useMerchantProfileQuery } from '../queries/useMerchantQueries';
 import RestaurantOrderActions from './RestaurantOrderActions';
-import { canApologizeForItem, orderDeliverySection, orderMoney, orderNumber, orderSummary } from './merchantOrderDisplay';
+import { canApologizeForItem, orderDeliverySection, orderFinancialDisplay, orderMoney, orderNumber, orderSummary } from './merchantOrderDisplay';
 
 const state = 'px-4 py-12 text-center leading-[1.8] text-brand-muted';
 
@@ -69,6 +69,7 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
   const order = detail.data;
   const delivery = order ? orderDeliverySection(order) : { recipient: '', detailed: '', area: '' };
   const summary = order ? orderSummary(order) : undefined;
+  const financial = order ? orderFinancialDisplay(order) : null;
   return <Drawer isOpen onClose={() => { if (!busy) { if (target) backFromConfirmation(); else onClose(); } }}
     title={target ? 'الاعتذار عن توفير الصنف' : order ? `طلب ${orderNumber(order)}` : 'تفاصيل الطلب'}
     description={target ? undefined : summary}
@@ -119,9 +120,17 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
             </li>)}
           </ul>
           <div className="flex items-center justify-between gap-3 border-t border-brand-border pt-3">
-            <span className="text-sm font-black text-brand-dark">المجموع لمتجرك</span>
+            <span className="text-sm font-black text-brand-dark">مجموع الأصناف قبل العمولة</span>
             <strong className="text-lg tabular-nums text-brand-primary-hover">{orderMoney(order.subtotal)}</strong>
           </div>
+        </section>
+        <section aria-labelledby="order-financial-heading" className="border-t border-brand-border pt-4">
+          <h2 id="order-financial-heading" className="m-0 text-sm font-black">مستحقات المتجر</h2>
+          {financial ? <dl className="m-0 mt-2 space-y-1.5 text-sm">
+            <div className="flex justify-between gap-3"><dt>نسبة عمولة المنصة</dt><dd className="m-0">{financial.rate}%</dd></div>
+            <div className="flex justify-between gap-3"><dt>عمولة المنصة</dt><dd className="m-0">{orderMoney(financial.commission)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>صافي مستحقاتك{financial.pending ? ' (معلّق)' : ''}</dt><dd className="m-0">{orderMoney(financial.net)}</dd></div>
+          </dl> : <p className="mb-0 text-sm text-brand-muted">البيانات المالية غير متاحة لهذا الطلب.</p>}
         </section>
         <section aria-labelledby="order-delivery-heading" className="border-t border-brand-border pt-4">
           <h2 id="order-delivery-heading" className="m-0 text-sm font-black text-brand-dark">عنوان التسليم</h2>

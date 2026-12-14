@@ -12,6 +12,12 @@ export const orderStatuses: Record<BackendOrder['status'], string> = {
 };
 export const orderNumber = (order: BackendOrder) => order.orderNumber || `#${order._id.slice(-8).toUpperCase()}`;
 export const orderMoney = (amount: number) => `${amount.toLocaleString('ar', { maximumFractionDigits: 2 })} ₪`;
+export function orderFinancialDisplay(order: BackendOrder) {
+  const snapshot = order.financialSnapshot;
+  const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  if (order.status === 'cancelled' || !snapshot || !valid(snapshot.commissionPercentage) || snapshot.commissionPercentage > 100 || !valid(snapshot.commissionAmount) || !valid(snapshot.storeNetEarnings)) return null;
+  return { rate: snapshot.commissionPercentage, commission: snapshot.commissionAmount, net: snapshot.storeNetEarnings, pending: !snapshot.financiallyProcessedAt };
+}
 export function orderDate(value: string) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString('ar', { dateStyle: 'medium', timeStyle: 'short' });

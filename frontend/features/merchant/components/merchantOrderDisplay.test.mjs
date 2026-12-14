@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canApologizeForItem,
   orderDeliverySection,
+  orderFinancialDisplay,
   orderSummary,
   restaurantActionsForStatus,
 } from './merchantOrderDisplay.ts';
@@ -28,6 +29,15 @@ const contaminatedOrder = {
     { _id: 'i1', productId: 'p1', variantId: 'v1', productTitle: 'بيتزا', unitPrice: 20, quantity: 1, subtotal: 20, status: 'active' },
   ],
 };
+
+test('financial display uses valid snapshot values and suppresses cancelled and missing snapshots', () => {
+  const financialSnapshot = { commissionPercentage: 5, commissionAmount: 1, storeNetEarnings: 19, financiallyProcessedAt: null };
+  assert.deepEqual(orderFinancialDisplay({ ...contaminatedOrder, financialSnapshot }), { rate: 5, commission: 1, net: 19, pending: true });
+  assert.equal(orderFinancialDisplay({ ...contaminatedOrder, financialSnapshot: { ...financialSnapshot, financiallyProcessedAt: '2026-12-13' } }).pending, false);
+  assert.equal(orderFinancialDisplay({ ...contaminatedOrder, status: 'cancelled', financialSnapshot }), null);
+  assert.equal(orderFinancialDisplay(contaminatedOrder), null);
+  assert.equal(orderFinancialDisplay({ ...contaminatedOrder, financialSnapshot: { ...financialSnapshot, storeNetEarnings: NaN } }), null);
+});
 
 test('seller delivery section shows recipient and address without phone or payment', () => {
   const section = orderDeliverySection(contaminatedOrder);

@@ -1,17 +1,22 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useToast } from '@/components/ui/toast';
-import { useDeliveryBoardQuery, useDeliveryBoardMutations } from '@/features/admin/queries/useDeliveryBoard';
+import { AlertTriangle } from 'lucide-react';
+import {
+  useDeliveryBoardQuery,
+  useDeliveryBoardMutations,
+} from '@/features/admin/queries/useDeliveryBoard';
 import { DispatchBoardHeader } from '@/features/admin/components/dispatch/DispatchBoardHeader';
 import { DispatchReadyColumn } from '@/features/admin/components/dispatch/DispatchReadyColumn';
 import { DispatchTasksColumn } from '@/features/admin/components/dispatch/DispatchTasksColumn';
 import { DispatchAssignBar } from '@/features/admin/components/dispatch/DispatchAssignBar';
-import { DispatchDetailsDrawer, type DispatchDrawerMode } from '@/features/admin/components/dispatch/DispatchDetailsDrawer';
+import {
+  DispatchDetailsDrawer,
+  type DispatchDrawerMode,
+} from '@/features/admin/components/dispatch/DispatchDetailsDrawer';
 import type { AdminDeliveryTask } from '@/features/admin/types/admin.types';
 
 export default function AdminDeliveryBoardPage() {
-  const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [hubRegionId, setHubRegionId] = useState('');
@@ -47,7 +52,11 @@ export default function AdminDeliveryBoardPage() {
   // Keyboard shortcut "/" to focus search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA'
+      ) {
         e.preventDefault();
         searchInputRef.current?.focus();
       }
@@ -56,42 +65,64 @@ export default function AdminDeliveryBoardPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Keep selectedOrderIds synced if an order disappears during polling
-  useEffect(() => {
-    if (!board || selectedOrderIds.length === 0) return;
-    const availableIds = new Set(board.readyOrders.filter((o) => o.canSelect && !o.incomingTransfer).map((o) => o.orderId));
-    const kept = selectedOrderIds.filter((id) => availableIds.has(id));
-    if (kept.length !== selectedOrderIds.length) {
-      setSelectedOrderIds(kept);
-      toast.info('تم تحديث التحديد بعد تغيّر حالة بعض الطلبات.');
-    }
-  }, [board, selectedOrderIds, toast]);
+  // Keep selectedOrderIds synced with currently selectable orders on the board
+  const effectiveSelectedOrderIds = useMemo(() => {
+    if (!board || selectedOrderIds.length === 0) return selectedOrderIds;
+    const availableIds = new Set(
+      board.readyOrders
+        .filter((o) => o.canSelect && !o.incomingTransfer)
+        .map((o) => o.orderId)
+    );
+    return selectedOrderIds.filter((id) => availableIds.has(id));
+  }, [board, selectedOrderIds]);
 
-  // Keep open task drawer updated on poll
-  useEffect(() => {
-    if (!board || drawerMode?.kind !== 'task') return;
-    const allTasks = [
-      ...board.pendingTasks,
-      ...board.inProgressTasks,
-      ...board.failedTasks,
-      ...board.completedTodayTasks,
-    ];
-    const updated = allTasks.find((t) => t._id === drawerMode.task._id);
-    if (updated && updated.status !== drawerMode.task.status) {
-      setDrawerMode({ kind: 'task', task: updated });
+  // Keep open drawer live-synced on poll
+  const activeDrawerMode = useMemo<DispatchDrawerMode>(() => {
+    if (!board || !drawerMode) return drawerMode;
+    if (drawerMode.kind === 'task') {
+      const allTasks = [
+        ...board.pendingTasks,
+        ...board.inProgressTasks,
+        ...board.failedTasks,
+        ...board.completedTodayTasks,
+      ];
+      const updated = allTasks.find((t) => t._id === drawerMode.task._id);
+      return updated ? { kind: 'task', task: updated } : drawerMode;
     }
+    if (drawerMode.kind === 'failed') {
+      return { kind: 'failed', tasks: board.failedTasks };
+    }
+    if (drawerMode.kind === 'completed') {
+      return { kind: 'completed', tasks: board.completedTodayTasks };
+    }
+    if (drawerMode.kind === 'transfers') {
+      return {
+        kind: 'transfers',
+        inTransit: board.wayToHub.inTransit,
+        arrivedCount: board.wayToHub.arrivedCount,
+      };
+    }
+    if (drawerMode.kind === 'drivers') {
+      return { kind: 'drivers', drivers: board.drivers };
+    }
+    return drawerMode;
   }, [board, drawerMode]);
 
   const selectedOrders = useMemo(() => {
     if (!board) return [];
-    const set = new Set(selectedOrderIds);
+    const set = new Set(effectiveSelectedOrderIds);
     return board.readyOrders.filter((o) => set.has(o.orderId));
-  }, [board, selectedOrderIds]);
+  }, [board, effectiveSelectedOrderIds]);
 
-  const toggleOrderSelection = (orderId: string) => {
-    setSelectedOrderIds((prev) =>
-      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
-    );
+  const toggleOrderSelection = (orderId: string, groupOrderIds?: string[]) => {
+    const targetIds = groupOrderIds && groupOrderIds.length > 1 ? groupOrderIds : [orderId];
+    setSelectedOrderIds((prev) => {
+      const isSelected = prev.includes(orderId);
+      if (isSelected) {
+        return prev.filter((id) => !targetIds.includes(id));
+      }
+      return Array.from(new Set([...prev, ...targetIds]));
+    });
   };
 
   const handleSelectAllInRegion = (_regionId: string, orderIds: string[]) => {
@@ -107,6 +138,8 @@ export default function AdminDeliveryBoardPage() {
     assignDriverMutation.isPending ||
     cancelTaskMutation.isPending ||
     retryTaskMutation.isPending;
+
+  const failedTasks = board?.failedTasks || [];
 
   return (
     <div className="space-y-4 pb-20 font-almarai text-right">
@@ -125,17 +158,38 @@ export default function AdminDeliveryBoardPage() {
         onSearchChange={setSearch}
         searchInputRef={searchInputRef}
         onManualRefresh={() => void refetch()}
+        onOpenDrawer={(mode) => setDrawerMode(mode)}
         isFetching={isFetching}
         dataUpdatedAt={dataUpdatedAt}
       />
 
+      {failedTasks.length > 0 && (
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-bold text-rose-800">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              يوجد {failedTasks.length} مهام توصيل فاشلة تتطلب مراجعة وإعادة محاولة.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDrawerMode({ kind: 'failed', tasks: failedTasks })}
+            className="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer transition-colors"
+          >
+            مراجعة ومعالجة الفشل
+          </button>
+        </div>
+      )}
+
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center justify-between gap-3 text-xs">
-          <span className="font-bold text-red-700">{(error as Error).message || 'تعذر تحميل لوحة التوصيل'}</span>
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center justify-between gap-3 text-xs">
+          <span className="font-bold text-rose-700">
+            {(error as Error).message || 'تعذر تحميل لوحة التوصيل'}
+          </span>
           <button
             type="button"
             onClick={() => void refetch()}
-            className="h-9 px-4 rounded-lg bg-red-600 text-white font-black cursor-pointer"
+            className="h-9 px-4 rounded-lg bg-rose-600 text-white font-extrabold cursor-pointer"
           >
             إعادة المحاولة
           </button>
@@ -147,21 +201,27 @@ export default function AdminDeliveryBoardPage() {
         <button
           type="button"
           onClick={() => setMobileTab('ready')}
-          className={`flex-1 min-h-[40px] rounded-lg cursor-pointer ${mobileTab === 'ready' ? 'bg-brand-primary text-white' : 'text-brand-dark'}`}
+          className={`flex-1 min-h-[40px] rounded-lg cursor-pointer ${
+            mobileTab === 'ready' ? 'bg-brand-primary text-white' : 'text-brand-dark'
+          }`}
         >
           جاهزة ({board?.readyOrders.length || 0})
         </button>
         <button
           type="button"
           onClick={() => setMobileTab('pending')}
-          className={`flex-1 min-h-[40px] rounded-lg cursor-pointer ${mobileTab === 'pending' ? 'bg-brand-primary text-white' : 'text-brand-dark'}`}
+          className={`flex-1 min-h-[40px] rounded-lg cursor-pointer ${
+            mobileTab === 'pending' ? 'bg-brand-primary text-white' : 'text-brand-dark'
+          }`}
         >
           بانتظار البدء ({board?.pendingTasks.length || 0})
         </button>
         <button
           type="button"
           onClick={() => setMobileTab('inprogress')}
-          className={`flex-1 min-h-[40px] rounded-lg cursor-pointer ${mobileTab === 'inprogress' ? 'bg-brand-primary text-white' : 'text-brand-dark'}`}
+          className={`flex-1 min-h-[40px] rounded-lg cursor-pointer ${
+            mobileTab === 'inprogress' ? 'bg-brand-primary text-white' : 'text-brand-dark'
+          }`}
         >
           جارية ({board?.inProgressTasks.length || 0})
         </button>
@@ -172,7 +232,7 @@ export default function AdminDeliveryBoardPage() {
         <div className={mobileTab === 'ready' ? 'block' : 'hidden lg:block'}>
           <DispatchReadyColumn
             orders={board?.readyOrders || []}
-            selectedOrderIds={selectedOrderIds}
+            selectedOrderIds={effectiveSelectedOrderIds}
             onToggleOrder={toggleOrderSelection}
             onSelectAllInRegion={handleSelectAllInRegion}
             onOpenOrderDetails={(order) => setDrawerMode({ kind: 'order', order })}
@@ -183,7 +243,7 @@ export default function AdminDeliveryBoardPage() {
         <div className={mobileTab === 'pending' ? 'block' : 'hidden lg:block'}>
           <DispatchTasksColumn
             title="مهام بانتظار البدء"
-            subtitle="مُسندة والسائق لم يبدأ"
+            subtitle="بدون سائق أو مُسندة ولم تبدأ بعد"
             variant="pending"
             tasks={board?.pendingTasks || []}
             isLoading={isLoading}
@@ -197,7 +257,7 @@ export default function AdminDeliveryBoardPage() {
         <div className={mobileTab === 'inprogress' ? 'block' : 'hidden lg:block'}>
           <DispatchTasksColumn
             title="مهام جارية"
-            subtitle="السائق في الطريق"
+            subtitle="المندوب في الطريق للتنفيذ"
             variant="inprogress"
             tasks={board?.inProgressTasks || []}
             isLoading={isLoading}
@@ -213,20 +273,21 @@ export default function AdminDeliveryBoardPage() {
         drivers={board?.drivers || []}
         isSubmitting={createTaskMutation.isPending}
         onAssignAndCreate={(driverId) =>
-          createTaskMutation.mutate({ orderIds: selectedOrderIds, driverId })
+          createTaskMutation.mutate({ orderIds: effectiveSelectedOrderIds, driverId })
         }
         onCreateWithoutDriver={() =>
-          createTaskMutation.mutate({ orderIds: selectedOrderIds, driverId: null })
+          createTaskMutation.mutate({ orderIds: effectiveSelectedOrderIds, driverId: null })
         }
         onClearSelection={() => setSelectedOrderIds([])}
       />
 
       {/* Slide-over Details Drawer */}
       <DispatchDetailsDrawer
-        mode={drawerMode}
+        mode={activeDrawerMode}
         drivers={board?.drivers || []}
         isSubmitting={isMutating}
         onClose={() => setDrawerMode(null)}
+        onSelectTask={(task) => setDrawerMode({ kind: 'task', task })}
         onAssignDriver={(taskId, driverId) => assignDriverMutation.mutate({ taskId, driverId })}
         onCancelTask={(taskId) => {
           cancelTaskMutation.mutate(taskId);
@@ -236,7 +297,9 @@ export default function AdminDeliveryBoardPage() {
           retryTaskMutation.mutate(taskId);
           setDrawerMode(null);
         }}
-        onQuickAssignOrder={(orderId) => setSelectedOrderIds([orderId])}
+        onQuickAssignOrder={(orderIds) =>
+          setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...orderIds])))
+        }
       />
     </div>
   );

@@ -29,7 +29,10 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
   }
 
   return (
-    <div className="bg-brand-card rounded-2xl border border-brand-border/75 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden font-almarai text-right">
+    <section
+      id="pending-stores"
+      className="bg-brand-card rounded-2xl border border-brand-border/75 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden font-almarai text-right"
+    >
       {/* Header */}
       <div className="px-5 sm:px-6 py-4 border-b border-brand-border/60 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -57,9 +60,10 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
       {/* Pending Items List */}
       <div className="divide-y divide-brand-border/50">
         {pendingStores.map((store) => {
-          const city = store.address?.city || 'المحافظة الوسطى';
+          const city = store.cityName || store.regionName || store.address?.city || 'غير محدد';
           const ownerPhone = store.ownerId?.phoneNumber || 'غير محدد';
           const ownerName = store.ownerId?.name || 'تاجر جديد';
+          const isRestaurant = store.storeType === 'restaurant';
 
           return (
             <div
@@ -89,6 +93,9 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
                     <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-brand-primary-soft text-brand-primary">
                       {city}
                     </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-bg border border-brand-border/70 text-brand-muted">
+                      {isRestaurant ? 'مطعم' : 'متجر'}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2 text-xs text-brand-muted flex-wrap">
@@ -97,6 +104,12 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
                     <span dir="ltr" className="font-mono text-brand-dark">
                       {ownerPhone}
                     </span>
+                    {store.createdAt && (
+                      <>
+                        <span className="text-brand-border">&bull;</span>
+                        <span>{new Date(store.createdAt).toLocaleDateString('ar-EG')}</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -131,6 +144,6 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
         }}
         isBusy={isBusy}
       />
-    </div>
+    </section>
   );
 };

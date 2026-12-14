@@ -24,6 +24,25 @@ export type WalletTransactionStatus =
 
 export type TransferProvider = 'palestine' | 'jawwalpay' | 'palpay';
 
+export interface PublicPaymentAccount {
+  _id: string;
+  provider: TransferProvider;
+  code: string;
+  name: string;
+  shortName: string;
+  type: 'wallet' | 'bank';
+  badge?: string;
+  accountNumber: string;
+  iban?: string;
+  accountHolder: string;
+  instruction?: string;
+  processingTime?: string;
+  accountLabel?: string;
+  accountPlaceholder?: string;
+  isActive: boolean;
+  sortOrder?: number;
+}
+
 export type BalanceType = 'withdrawable' | 'storeCredit';
 
 export interface PayoutDetails {

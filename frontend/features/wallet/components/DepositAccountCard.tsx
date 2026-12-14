@@ -2,33 +2,43 @@
 
 import React, { useState } from 'react';
 import { IconCheck, IconCopy } from '@/components/ui/icons';
-import { PAYMENT_RAILS, PaymentRailId } from '../constants/paymentRails';
-import { usePublicPaymentAccountsQuery } from '../hooks/useUserWallet';
+import { resolveAccountTheme } from './PaymentRailSelector';
+import type { PublicPaymentAccount } from '../types/wallet.types';
 
 interface DepositAccountCardProps {
-  railId: PaymentRailId;
+  account: PublicPaymentAccount | null;
+  isLoading?: boolean;
 }
 
-export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }) => {
+export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({
+  account,
+  isLoading = false,
+}) => {
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedIban, setCopiedIban] = useState(false);
 
-  const { data: liveAccounts = [] } = usePublicPaymentAccountsQuery();
-  const baseRail = PAYMENT_RAILS[railId];
-  const liveMatch = liveAccounts.find(
-    (acc: any) => acc.code === railId || acc.provider === baseRail.backendProvider
-  );
-  const rail = liveMatch
-    ? {
-        ...baseRail,
-        name: liveMatch.name || baseRail.name,
-        depositAccount: liveMatch.accountNumber || baseRail.depositAccount,
-        depositIban: liveMatch.iban || baseRail.depositIban,
-        depositAccountHolder: liveMatch.accountHolder || baseRail.depositAccountHolder,
-        depositInstruction: liveMatch.instruction || baseRail.depositInstruction,
-      }
-    : baseRail;
-  const { theme } = rail;
+  if (isLoading && !account) {
+    return (
+      <div
+        aria-busy="true"
+        className="bg-[var(--brand-bg)] rounded-[14px] border border-[var(--brand-border)] p-4 space-y-3 animate-pulse"
+      >
+        <div className="h-4 w-1/2 rounded bg-white" />
+        <div className="h-12 w-full rounded bg-white" />
+        <div className="h-3 w-2/3 rounded bg-white" />
+      </div>
+    );
+  }
+
+  if (!account) {
+    return null;
+  }
+
+  const theme = resolveAccountTheme(account);
+  const accountLabel =
+    account.accountLabel?.trim() ||
+    (account.type === 'bank' ? 'رقم الحساب البنكي' : 'رقم الحساب / المحفظة');
+  const typeLabel = account.type === 'bank' ? 'حساب بنكي' : 'محفظة إلكترونية';
 
   const copyToClipboard = async (text: string, setCopiedState: (v: boolean) => void) => {
     try {
@@ -48,22 +58,34 @@ export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }
         borderTopColor: theme.primary,
         borderTopWidth: '3px',
       }}
-      className="bg-[var(--brand-card-inset)] rounded-[var(--radius-md)] border border-[var(--brand-border)] p-3.5 sm:p-4 space-y-3 font-almarai text-right shadow-[var(--shadow-subtle)] relative transition-all"
+      className="bg-white rounded-[16px] border border-[var(--brand-border)] p-3.5 sm:p-4 space-y-3 font-almarai text-right shadow-[var(--shadow-subtle)] relative transition-all"
     >
-      {/* Header: Monogram & Official Provider Name */}
-      <div className="flex items-center gap-2 border-b border-[var(--brand-border-subtle)] pb-2.5">
-        <span
-          style={{
-            backgroundColor: theme.primary,
-            color: '#FFFFFF',
-          }}
-          className="w-6 h-6 rounded-[var(--radius-chip)] text-[10px] font-black tracking-wide flex items-center justify-center shrink-0 shadow-[var(--shadow-subtle)]"
-        >
-          {theme.monogram}
+      {/* Header: Monogram, Name & Live DB Classification */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--brand-border-subtle)] pb-2.5 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            style={{
+              backgroundColor: theme.primary,
+              color: '#FFFFFF',
+            }}
+            className="w-7 h-7 rounded-[8px] text-[10px] font-black tracking-wide flex items-center justify-center shrink-0 shadow-[var(--shadow-subtle)]"
+          >
+            {theme.monogram}
+          </span>
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-[13px] font-black text-[var(--brand-dark)] m-0 truncate">
+              {account.name}
+            </h4>
+            <span className="text-[10.5px] text-[var(--brand-muted)] block truncate">
+              {typeLabel}
+              {account.badge ? ` · ${account.badge}` : ''}
+            </span>
+          </div>
+        </div>
+
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-muted)] shrink-0">
+          {account.code}
         </span>
-        <h4 className="text-xs font-black text-[var(--brand-dark)] m-0 truncate">
-          {rail.name}
-        </h4>
       </div>
 
       {/* Account Number Box with 1-Click Copy */}
@@ -71,24 +93,24 @@ export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }
         style={{
           borderColor: theme.borderSoft,
         }}
-        className="bg-[var(--brand-surface)] rounded-[var(--radius-sm)] p-2.5 border flex items-center justify-between gap-3 shadow-[var(--shadow-subtle)] flex-wrap"
+        className="bg-[var(--brand-bg)] rounded-[12px] p-2.5 border flex items-center justify-between gap-3 flex-wrap"
       >
         <div className="min-w-0">
-          <span className="text-[10px] text-[var(--brand-muted)] block font-medium">
-            {rail.accountLabel}
+          <span className="text-[10.5px] text-[var(--brand-muted)] block font-medium">
+            {accountLabel}
           </span>
           <bdi
             dir="ltr"
             className="text-sm sm:text-base font-black text-[var(--brand-dark)] tabular-nums tracking-wider inline-block"
           >
-            {rail.depositAccount}
+            {account.accountNumber}
           </bdi>
         </div>
 
         <button
           type="button"
-          onClick={() => copyToClipboard(rail.depositAccount, setCopiedAccount)}
-          aria-label={`نسخ ${rail.accountLabel}`}
+          onClick={() => copyToClipboard(account.accountNumber, setCopiedAccount)}
+          aria-label={`نسخ ${accountLabel}`}
           style={
             copiedAccount
               ? {
@@ -98,10 +120,10 @@ export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }
                 }
               : undefined
           }
-          className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-[var(--radius-chip)] text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-[var(--shadow-subtle)] shrink-0 ${
+          className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-full text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0 ${
             copiedAccount
               ? 'text-white border'
-              : 'bg-[var(--brand-surface-alt)] text-[var(--brand-dark)] border border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
+              : 'bg-white text-[var(--brand-dark)] border border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
           }`}
         >
           {copiedAccount ? (
@@ -118,23 +140,25 @@ export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }
         </button>
       </div>
 
-      {/* IBAN Row if Bank */}
-      {rail.depositIban && (
-        <div className="bg-[var(--brand-bg)] rounded-[var(--radius-sm)] p-2.5 border border-[var(--brand-border)] flex items-center justify-between text-xs gap-2 flex-wrap">
+      {/* IBAN Row whenever defined in DB */}
+      {account.iban && account.iban.trim() !== '' && (
+        <div className="bg-[var(--brand-bg)] rounded-[12px] p-2.5 border border-[var(--brand-border)] flex items-center justify-between text-xs gap-2 flex-wrap">
           <div className="min-w-0 flex-1">
-            <span className="text-[10px] text-[var(--brand-muted)] block font-medium">الآيبان (IBAN)</span>
+            <span className="text-[10.5px] text-[var(--brand-muted)] block font-medium">
+              الآيبان (IBAN)
+            </span>
             <bdi
               dir="ltr"
               className="tabular-nums text-[11px] font-bold text-[var(--brand-dark)] block truncate"
             >
-              {rail.depositIban}
+              {account.iban}
             </bdi>
           </div>
           <button
             type="button"
-            onClick={() => copyToClipboard(rail.depositIban || '', setCopiedIban)}
+            onClick={() => copyToClipboard(account.iban || '', setCopiedIban)}
             aria-label="نسخ رقم الآيبان"
-            className="min-h-[40px] sm:min-h-[34px] text-[11px] font-bold px-2.5 rounded-[var(--radius-chip)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[var(--brand-dark)] hover:border-[var(--brand-primary)] transition-all shrink-0 active:scale-95 cursor-pointer shadow-[var(--shadow-subtle)] inline-flex items-center gap-1"
+            className="min-h-[36px] text-[11px] font-bold px-3 rounded-full border border-[var(--brand-border)] bg-white text-[var(--brand-dark)] hover:border-[var(--brand-primary)] transition-all shrink-0 active:scale-95 cursor-pointer inline-flex items-center gap-1"
           >
             {copiedIban ? (
               <>
@@ -151,16 +175,27 @@ export const DepositAccountCard: React.FC<DepositAccountCardProps> = ({ railId }
         </div>
       )}
 
-      {/* Beneficiary Name (Plain Text, No Copy Button) */}
-      <div className="text-[11px] text-[var(--brand-muted)] flex items-center gap-1.5 pt-0.5">
-        <span>المستفيد:</span>
-        <strong className="text-[var(--brand-dark)] font-bold">{rail.depositAccountHolder}</strong>
+      {/* Beneficiary Name */}
+      <div className="text-[11.5px] text-[var(--brand-muted)] flex items-center justify-between gap-2 flex-wrap pt-0.5">
+        <span>
+          اسم المستفيد:{' '}
+          <strong className="text-[var(--brand-dark)] font-extrabold">
+            {account.accountHolder}
+          </strong>
+        </span>
+        {account.processingTime && (
+          <span className="text-[10.5px] font-bold text-[var(--brand-trust)]">
+            {account.processingTime}
+          </span>
+        )}
       </div>
 
       {/* Instruction */}
-      <p className="text-[10px] sm:text-[11px] text-[var(--brand-muted)] leading-relaxed m-0 border-t border-[var(--brand-border-subtle)] pt-2">
-        {rail.depositInstruction}
-      </p>
+      {account.instruction && account.instruction.trim() !== '' && (
+        <p className="text-[11px] text-[var(--brand-muted)] leading-relaxed m-0 border-t border-[var(--brand-border-subtle)] pt-2">
+          {account.instruction}
+        </p>
+      )}
     </div>
   );
 };

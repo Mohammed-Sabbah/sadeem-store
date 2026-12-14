@@ -25,6 +25,7 @@ export const DispatchAssignBar: React.FC<DispatchAssignBarProps> = ({
   if (selectedOrders.length === 0) return null;
 
   const uniqueStoresCount = new Set(selectedOrders.map((o) => o.storeName)).size;
+  const totalSubtotal = selectedOrders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
 
   const formatTasksCount = (count: number) => {
     if (count === 0) return 'متاح';
@@ -35,8 +36,15 @@ export const DispatchAssignBar: React.FC<DispatchAssignBarProps> = ({
 
   return (
     <div className="sticky bottom-3 z-20 bg-brand-card border-2 border-brand-primary rounded-2xl shadow-lg p-3.5 flex flex-wrap items-center justify-between gap-3 font-almarai text-right">
-      <div className="text-sm font-black text-brand-dark">
-        تم اختيار {selectedOrders.length} طلبات من {uniqueStoresCount} متاجر
+      <div className="space-y-0.5">
+        <div className="text-sm font-extrabold text-brand-dark">
+          تم تحديد {selectedOrders.length} طلبات من {uniqueStoresCount} متاجر
+        </div>
+        {totalSubtotal > 0 && (
+          <div className="text-xs text-brand-muted tabular-nums">
+            إجمالي قيمة الطلبات المحددة: {totalSubtotal.toLocaleString('en-US')} ₪
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
@@ -44,12 +52,13 @@ export const DispatchAssignBar: React.FC<DispatchAssignBarProps> = ({
           aria-label="اختر السائق"
           value={driverId}
           onChange={(e) => setDriverId(e.target.value)}
-          className="h-11 px-3 rounded-xl border border-brand-border bg-brand-surface text-xs font-bold text-brand-dark min-w-[220px] cursor-pointer"
+          className="h-11 px-3 rounded-xl border border-brand-border bg-brand-bg text-xs font-bold text-brand-dark min-w-[240px] cursor-pointer"
         >
           <option value="">اختر السائق...</option>
           {drivers.map((d) => (
             <option key={d._id} value={d._id}>
-              {d.isAvailable ? '🟢' : '🟠'} {d.name} — {formatTasksCount(d.activeTasksCount)}
+              {d.isAvailable ? '● متاح' : '○ مشغول'} · {d.name} ({formatTasksCount(d.activeTasksCount)})
+              {d.phoneNumber ? ` · ${d.phoneNumber}` : ''}
             </option>
           ))}
         </select>
@@ -58,7 +67,7 @@ export const DispatchAssignBar: React.FC<DispatchAssignBarProps> = ({
           type="button"
           disabled={isSubmitting || !driverId}
           onClick={() => onAssignAndCreate(driverId)}
-          className="min-h-[44px] px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-black transition-colors disabled:opacity-50 cursor-pointer"
+          className="min-h-[44px] px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold transition-colors disabled:opacity-50 cursor-pointer"
         >
           {isSubmitting ? 'جارٍ التنفيذ...' : 'إنشاء وإسناد'}
         </button>
@@ -67,9 +76,9 @@ export const DispatchAssignBar: React.FC<DispatchAssignBarProps> = ({
           type="button"
           disabled={isSubmitting}
           onClick={onCreateWithoutDriver}
-          className="min-h-[44px] px-4 rounded-xl border border-brand-border bg-brand-surface hover:bg-brand-border/40 text-brand-dark text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+          className="min-h-[44px] px-4 rounded-xl border border-brand-border bg-brand-bg hover:bg-brand-border/40 text-brand-dark text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
         >
-          إنشاء بدون إسناد
+          إنشاء بدون سائق
         </button>
 
         <button

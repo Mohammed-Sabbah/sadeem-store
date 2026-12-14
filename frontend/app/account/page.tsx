@@ -548,7 +548,7 @@ export default function AccountPage() {
                   <div className="relative grid grid-cols-2 gap-2.5 pt-1">
                     <Link
                       href="/account/wallet?action=deposit"
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] text-xs font-extrabold no-underline transition-colors shadow-sm"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-full bg-[#1AB09D] hover:bg-[#159988] text-white text-xs font-extrabold no-underline transition-colors shadow-[0_8px_20px_rgba(26,176,157,0.35)]"
                     >
                       <IconPlus size={14} aria-hidden="true" />
                       <span>شحن المحفظة</span>

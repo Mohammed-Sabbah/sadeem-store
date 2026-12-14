@@ -51,6 +51,8 @@ export interface AdminStoreItem {
       lng: number;
     };
   };
+  regionName?: string;
+  cityName?: string;
   balance?: number | AdminStoreBalance;
   status: 'active' | 'inActive';
   approveStatus: 'pending' | 'approved' | 'rejected';
@@ -68,30 +70,168 @@ export interface AdminCityDistribution {
   count: number;
 }
 
+export interface AdminRegionDistribution {
+  regionId: string;
+  region: string;
+  count: number;
+}
+
+export interface AdminOrderStatusBreakdown {
+  pending: number;
+  preparing: number;
+  ready: number;
+  collecting: number;
+  collected: number;
+  in_delivery: number;
+  delivered: number;
+  cancelled: number;
+}
+
+export interface AdminWeeklySeriesPoint {
+  dateKey: string;
+  dayLabel: string;
+  ordersCount: number;
+  revenue: number;
+}
+
+export interface AdminOverviewPendingOrder {
+  _id: string;
+  orderNumber?: string;
+  orderGroupId?: string;
+  storeId?: { _id?: string; name?: string } | null;
+  storeType?: 'general' | 'restaurant';
+  userId?: { _id?: string; name?: string; phoneNumber?: string } | null;
+  status: string;
+  subtotal: number;
+  legType?: AdminDeliveryTask['type'] | null;
+  destinationCityName?: string;
+  destinationRegionName?: string;
+  waitingMinutes?: number;
+  createdAt: string;
+}
+
+export interface AdminOverviewFailedTask {
+  _id: string;
+  type: AdminDeliveryTask['type'];
+  driver?: { _id?: string; name?: string; phoneNumber?: string } | null;
+  failedAt: string;
+  failureReason?: string | null;
+  itemsCount: number;
+}
+
+export interface AdminOverviewPendingTask {
+  _id: string;
+  type: AdminDeliveryTask['type'];
+  itemsCount: number;
+  originRegion?: string;
+  destinationRegion?: string;
+  createdAt: string;
+}
+
+export interface AdminOverviewAuditLog {
+  _id: string;
+  actorId?: { _id?: string; name?: string } | null;
+  action: string;
+  targetModel: string;
+  targetId: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface AdminPaymentMethodComparison {
+  wallet: {
+    ordersCount: number;
+    deliveredCount: number;
+    totalAmount: number;
+    deliveredAmount: number;
+  };
+  jawwalpay: {
+    ordersCount: number;
+    deliveredCount: number;
+    totalAmount: number;
+    deliveredAmount: number;
+    totalCommission: number;
+    deliveredCommission: number;
+  };
+}
+
 export interface AdminOverviewMetrics {
   totalStores: number;
   pendingStores: number;
   activeStores: number;
+  inactiveStores: number;
+  rejectedStores: number;
   totalProducts: number;
+  pendingProducts: number;
   rejectedProducts: number;
   outOfStockProducts: number;
   totalCategories: number;
   activeCategories: number;
   totalPayableBalance: number;
   totalPendingStoreBalance: number;
+  totalStorePayouts: number;
+  totalDeliveredStoreNetEarnings: number;
+  totalDriverEarnings: number;
+  totalDriverPayouts: number;
+  totalDriverPayableBalance: number;
+  totalUserWalletBalance: number;
+  totalWithdrawableBalance: number;
+  totalStoreCreditBalance: number;
   storesByCity: AdminCityDistribution[];
+  storesByRegion: AdminRegionDistribution[];
   pendingWalletRequestsCount: number;
   pendingWalletAmount: number;
+  pendingDepositsCount: number;
+  pendingDepositsAmount: number;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsAmount: number;
   totalOrders: number;
+  awaitingStoreOrders: number;
   pendingOrders: number;
   inTransitOrders: number;
   deliveredOrders: number;
   cancelledOrders: number;
+  orderStatusBreakdown: AdminOrderStatusBreakdown;
   totalSalesRevenue: number;
+  deliveredSalesRevenue: number;
+  activeSalesRevenue: number;
+  totalDeliveryFees: number;
+  realizedPlatformCommission: number;
+  deliveredOrderCommission: number;
+  deliveredDeliveryCommission: number;
+  deliveredJawwalPayCommission: number;
+  totalJawwalPayCommission: number;
+  netPlatformProfit: number;
+  pendingPlatformCommission: number;
+  paymentComparison: AdminPaymentMethodComparison;
+  todayOrdersCount: number;
+  todaySalesRevenue: number;
+  todayDeliveredOrdersCount: number;
   totalCustomers: number;
+  activeCustomers: number;
   activeDrivers: number;
   totalDrivers: number;
   inProgressDeliveries: number;
+  pendingAssignDeliveries: number;
+  assignedDeliveries: number;
+  failedDeliveries: number;
+  delayedDeliveries: number;
+  unstartedDeliveries: number;
+  completedDeliveriesToday: number;
+  readyForDispatchCount: number;
+}
+
+export interface AdminOverviewResponse {
+  generatedAt?: string;
+  timezone?: string;
+  metrics: AdminOverviewMetrics;
+  weeklySeries: AdminWeeklySeriesPoint[];
+  pendingStoresList: AdminStoreItem[];
+  pendingDispatchOrders: AdminOverviewPendingOrder[];
+  failedDeliveryTasks: AdminOverviewFailedTask[];
+  pendingAssignTasks: AdminOverviewPendingTask[];
+  pendingWalletItems: AdminWalletTransactionItem[];
+  recentAuditLogs: AdminOverviewAuditLog[];
 }
 
 export interface AdminWalletTransactionItem {
@@ -154,9 +294,14 @@ export interface AdminDeliveryTask {
   >;
   items?: Array<{
     orderId?: string | { _id: string };
+    orderGroupId?: string;
     orderNumber?: string;
     storeName?: string;
     customerName?: string;
+    customerPhone?: string;
+    subtotal?: number;
+    cityName?: string;
+    regionName?: string;
     address?: string;
     legId?: string;
     outcome?: string;
@@ -167,6 +312,10 @@ export interface AdminDeliveryTask {
     origin?: { kind?: string; regionId?: string };
     destination?: { kind?: string; regionId?: string };
   }>;
+  originRegionId?: string;
+  originRegionName?: string;
+  destinationRegionId?: string;
+  destinationRegionName?: string;
   driverId?: { _id: string; name: string; phoneNumber?: string } | string | null;
   driver?: { _id: string; name: string; phoneNumber?: string } | null;
   driverEarning?: number;
@@ -192,12 +341,24 @@ export interface BoardReadyOrder {
   orderId: string;
   orderNumber: string;
   orderGroupId: string;
+  orderStatus?: string;
+  storeType?: 'general' | 'restaurant';
+  deliveryMode?: string;
   legType: AdminDeliveryTask['type'];
   storeName: string;
   customerName: string;
+  customerPhone?: string;
+  subtotal?: number;
+  itemsCount?: number;
+  originRegionId?: string;
+  originRegionName?: string;
   destinationRegionId: string;
+  destinationRegionName?: string;
   destinationCity: string;
+  detailedAddress?: string;
   waitingSince: string;
+  requiresFullGroup?: boolean;
+  groupOrderIds?: string[];
   groupProgress: {
     readyCount: number;
     totalCount: number;
@@ -206,7 +367,9 @@ export interface BoardReadyOrder {
   };
   incomingTransfer: {
     fromRegionId: string | null;
+    fromRegionName?: string;
     toRegionId: string | null;
+    toRegionName?: string;
     driverName: string;
   } | null;
   canSelect: boolean;
@@ -226,7 +389,14 @@ export interface BoardDriver {
 export interface DeliveryBoardResponse {
   generatedAt: string;
   timezone: string;
-  hubs: Array<{ _id: string; name: string; regionId: string }>;
+  hubs: Array<{
+    _id: string;
+    name: string;
+    regionId: string;
+    regionName?: string;
+    cityName?: string;
+    detailedAddress?: string;
+  }>;
   attentionCounts: {
     failed: number;
     delayed: number;
@@ -237,7 +407,9 @@ export interface DeliveryBoardResponse {
     inTransit: Array<{
       taskId: string;
       fromRegionId: string;
+      fromRegionName?: string;
       toRegionId: string;
+      toRegionName?: string;
       driverName: string;
       ordersCount: number;
       startedAt: string | null;

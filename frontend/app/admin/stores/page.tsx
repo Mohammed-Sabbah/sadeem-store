@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useAdminStoresPageQuery, useAdminStoreMutations } from '@/features/admin/queries/useAdminQueries';
+import {
+  useAdminOverviewQuery,
+  useAdminStoresPageQuery,
+  useAdminStoreMutations,
+} from '@/features/admin/queries/useAdminQueries';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 import {
   type AdminStoreTab,
@@ -17,6 +21,7 @@ import { BrandLoader } from '@/components/ui/BrandLoader';
 
 export default function AdminStoresPage() {
   const [page, setPage] = useState(1);
+  const { metrics: overviewMetrics } = useAdminOverviewQuery();
   const { data: storesPage, isLoading } = useAdminStoresPageQuery({ page, limit: 50 });
   const stores = storesPage?.data || [];
   const pagination = storesPage?.pagination || { page: 1, limit: 50, total: stores.length, totalPages: 1 };
@@ -65,6 +70,53 @@ export default function AdminStoresPage() {
               إجمالي المتاجر المسجلة: <strong className="text-brand-dark">{metrics.total}</strong>
             </span>
           </div>
+        </div>
+      </div>
+
+      {/* 1b. Store Payables & Earnings Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">مجموع مستحقات المتاجر (المسلّمة)</span>
+          <strong className="text-xl font-black text-brand-dark tabular-nums block">
+            {overviewMetrics.totalDeliveredStoreNetEarnings.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">صافي أرباح المتاجر بعد العمولة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">جاهز للصرف الآن</span>
+          <strong className="text-xl font-black text-brand-trust tabular-nums block">
+            {overviewMetrics.totalPayableBalance.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">الأرصدة المتاحة بالمتاجر</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">قيد التحصيل (معلق)</span>
+          <strong className="text-xl font-black text-amber-700 tabular-nums block">
+            {overviewMetrics.totalPendingStoreBalance.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">طلبات لم يُستكمل تسليمها بعد</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">إجمالي المصروف للمتاجر</span>
+          <strong className="text-xl font-black text-brand-primary tabular-nums block">
+            {overviewMetrics.totalStorePayouts.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">دفعات الصرف المعتمدة</span>
         </div>
       </div>
 

@@ -101,7 +101,11 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
       case 'store_earning':
         return <span className="text-emerald-700 font-bold">أرباح متجر</span>;
       case 'platform_commission':
-        return <span className="text-amber-800 font-bold">عمولة المنصة</span>;
+        return <span className="text-amber-800 font-bold">عمولة المنصة (الطلبات)</span>;
+      case 'delivery_platform_commission':
+        return <span className="text-brand-primary font-bold">عمولة توصيل للمنصة (30%)</span>;
+      case 'jawwal_pay_commission':
+        return <span className="text-rose-700 font-bold">عمولة جوال باي</span>;
       case 'platform_commission_refund':
         return <span className="text-amber-700 font-bold">عكس عمولة المنصة</span>;
       case 'store_earning_refund':
@@ -152,7 +156,9 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
             <option value="refund">استرداد نقدي</option>
             <option value="store_earning">أرباح متجر</option>
             <option value="store_payout">صرف متجر</option>
-            <option value="platform_commission">عمولة المنصة</option>
+            <option value="platform_commission">عمولة المنصة (الطلبات)</option>
+            <option value="delivery_platform_commission">عمولة توصيل للمنصة (30%)</option>
+            <option value="jawwal_pay_commission">عمولة جوال باي</option>
             <option value="driver_earning">أرباح توصيل</option>
             <option value="driver_payout">صرف مندوب</option>
           </select>

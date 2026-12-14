@@ -1,5 +1,6 @@
 import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
+  PublicPaymentAccount,
   TransferProvider,
   UserWalletData,
   WalletTransactionItem,
@@ -144,12 +145,23 @@ export const walletService = {
   /**
    * جلب حسابات الدفع المفعلة من الخادم
    */
-  async getPublicPaymentAccounts(): Promise<{ success: boolean; data: any[] }> {
+  async getPublicPaymentAccounts(): Promise<{
+    success: boolean;
+    data: PublicPaymentAccount[];
+    message?: string;
+  }> {
     try {
-      const res = await getRequest<{ accounts: any[] }>('/api/payment-accounts');
-      return { success: res.success, data: res.data?.accounts || [] };
-    } catch {
-      return { success: false, data: [] };
+      const res = await getRequest<{ accounts: PublicPaymentAccount[] }>('/api/payment-accounts');
+      const accounts = Array.isArray(res.data?.accounts)
+        ? res.data.accounts.filter((acc) => acc && acc.isActive !== false)
+        : [];
+      return { success: res.success, data: accounts, message: res.message };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        data: [],
+        message: err instanceof Error ? err.message : 'تعذر جلب حسابات التحويل المفعّلة',
+      };
     }
   },
 };

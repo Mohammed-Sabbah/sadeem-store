@@ -3,16 +3,58 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Banknote,
+  CheckCircle2,
+  MapPin,
+  Package,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Store,
+  XCircle,
+} from 'lucide-react';
 import { adminService } from '@/features/admin/services/admin.service';
 import { ADMIN_QUERY_KEYS } from '@/features/admin/queries/useAdminQueries';
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useToast } from '@/components/ui/toast';
-import { IconCheck, IconMapPin, IconPackage, IconX } from '@/components/ui/icons';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
+import {
+  AdminOrderDetailsDrawer,
+  type AdminOrderGroupView,
+} from '@/features/admin/components/AdminOrderDetailsDrawer';
+
+type OrderStatusTab =
+  | 'all'
+  | 'pending'
+  | 'preparing'
+  | 'ready'
+  | 'collecting'
+  | 'collected'
+  | 'in_delivery'
+  | 'delivered'
+  | 'cancelled';
+
+const STATUS_TABS: Array<{ id: OrderStatusTab; label: string }> = [
+  { id: 'all', label: 'الكل' },
+  { id: 'pending', label: 'قيد الانتظار' },
+  { id: 'preparing', label: 'قيد التحضير' },
+  { id: 'ready', label: 'جاهز بالمطعم' },
+  { id: 'collecting', label: 'قيد التجميع' },
+  { id: 'collected', label: 'تم التجميع' },
+  { id: 'in_delivery', label: 'مع المندوب' },
+  { id: 'delivered', label: 'مكتمل' },
+  { id: 'cancelled', label: 'ملغى' },
+];
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  wallet: 'محفظة',
+  jawwalpay: 'جوال باي',
+};
 
 function formatMoney(n: number) {
-  return Number.isInteger(n) ? `${n} ₪` : `${n.toFixed(2)} ₪`;
+  return `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪`;
 }
 
 function statusBadge(status: BackendOrder['status']) {
@@ -24,13 +66,22 @@ function statusBadge(status: BackendOrder['status']) {
     case 'ready':
       return { text: 'جاهز بالمطعم', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
     case 'collecting':
-      return { text: 'قيد التجميع', cls: 'bg-brand-primary-soft text-brand-primary border-brand-primary-border' };
+      return {
+        text: 'قيد التجميع',
+        cls: 'bg-brand-primary-soft text-brand-primary border-brand-primary-border',
+      };
     case 'collected':
       return { text: 'تم التجميع', cls: 'bg-sky-50 text-sky-800 border-sky-200' };
     case 'in_delivery':
-      return { text: 'مع المندوب', cls: 'bg-brand-primary-soft text-brand-primary-hover border-brand-primary-border' };
+      return {
+        text: 'مع المندوب',
+        cls: 'bg-brand-primary-soft text-brand-primary-hover border-brand-primary-border',
+      };
     case 'delivered':
-      return { text: 'تم التسليم', cls: 'bg-brand-trust-soft text-brand-trust border-brand-trust-border' };
+      return {
+        text: 'تم التسليم',
+        cls: 'bg-brand-trust-soft text-brand-trust border-brand-trust-border',
+      };
     case 'cancelled':
     default:
       return { text: 'ملغى', cls: 'bg-stone-100 text-stone-600 border-stone-200' };
@@ -41,23 +92,99 @@ export default function AdminOrdersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
-  const [statusFilter, setStatusFilter] = useState<
-    'all' | 'pending' | 'preparing' | 'ready' | 'collected' | 'in_delivery' | 'delivered' | 'cancelled'
-  >('all');
+  const [statusFilter, setStatusFilter] = useState<OrderStatusTab>('all');
   const [search, setSearch] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [sortOption, setSortOption] = useState<'newest' | 'oldest' | 'highest' | 'lowest'>('newest');
   const [page, setPage] = useState(1);
   const [confirmCancelGroupId, setConfirmCancelGroupId] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
-  const { data: ordersData, isLoading: isLoadingOrders } = useQuery({
-    queryKey: [...ADMIN_QUERY_KEYS.orders, page],
-    queryFn: () => adminService.getAdminOrders({ page, limit: 50 }),
+  const sortParams = useMemo<{
+    sortBy: 'createdAt' | 'totalAmount';
+    sortOrder: 'asc' | 'desc';
+  }>(() => {
+    switch (sortOption) {
+      case 'oldest':
+        return { sortBy: 'createdAt', sortOrder: 'asc' };
+      case 'highest':
+        return { sortBy: 'totalAmount', sortOrder: 'desc' };
+      case 'lowest':
+        return { sortBy: 'totalAmount', sortOrder: 'asc' };
+      case 'newest':
+      default:
+        return { sortBy: 'createdAt', sortOrder: 'desc' };
+    }
+  }, [sortOption]);
+
+  const {
+    data: ordersData,
+    isLoading: isLoadingOrders,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: [
+      ...ADMIN_QUERY_KEYS.orders,
+      page,
+      statusFilter,
+      search,
+      startDate,
+      endDate,
+      sortParams.sortBy,
+      sortParams.sortOrder,
+    ],
+    queryFn: () =>
+      adminService.getAdminOrders({
+        page,
+        limit: 50,
+        status: statusFilter,
+        search,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        sortBy: sortParams.sortBy,
+        sortOrder: sortParams.sortOrder,
+      }),
     staleTime: 15_000,
+    placeholderData: (prev) => prev,
   });
 
   const orders = useMemo(() => ordersData?.orders || [], [ordersData]);
+  const summary = ordersData?.summary || {
+    totalOrdersCount: 0,
+    activeOrdersCount: 0,
+    deliveredOrdersCount: 0,
+    cancelledOrdersCount: 0,
+    totalGrossSubtotal: 0,
+    deliveredSubtotal: 0,
+    totalDeliveryFees: 0,
+    totalPlatformCommission: 0,
+    realizedPlatformCommission: 0,
+    deliveredDeliveryCommission: 0,
+    jawwalCommissionAmount: 0,
+    deliveredJawwalCommission: 0,
+    netPlatformProfit: 0,
+    walletOrdersCount: 0,
+    walletTotalAmount: 0,
+    jawwalOrdersCount: 0,
+    jawwalTotalAmount: 0,
+    totalStoreNetEarnings: 0,
+    totalRefundedAmount: 0,
+  };
+  const statusCounts = ordersData?.statusCounts || {
+    all: 0,
+    pending: 0,
+    preparing: 0,
+    ready: 0,
+    collecting: 0,
+    collected: 0,
+    in_delivery: 0,
+    delivered: 0,
+    cancelled: 0,
+  };
 
-  // Group sub-orders by orderGroupId cleanly so admin dispatches per group
-  const orderGroups = useMemo(() => {
+  // Group sub-orders by orderGroupId cleanly
+  const orderGroups = useMemo<AdminOrderGroupView[]>(() => {
     const map = new Map<string, BackendOrder[]>();
     for (const o of orders) {
       const gid = o.orderGroupId || o._id;
@@ -66,71 +193,96 @@ export default function AdminOrdersPage() {
       map.set(gid, list);
     }
 
-    return Array.from(map.entries())
-      .map(([groupId, groupOrders]) => {
-        const first = groupOrders[0];
-        const allDelivered = groupOrders.every((o) => o.status === 'delivered');
-        const allCancelled = groupOrders.every((o) => o.status === 'cancelled');
-        const allCollected =
-          groupOrders.some((o) => o.status === 'collected') &&
-          groupOrders.every((o) => o.status === 'collected' || o.status === 'cancelled');
-        const hasPending = groupOrders.some((o) => o.status === 'pending');
-        const hasPreparing = groupOrders.some((o) => o.status === 'preparing');
-        const hasReady = groupOrders.some((o) => o.status === 'ready');
-        const isRestaurant = groupOrders.some(
-          (o) =>
-            o.storeType === 'restaurant' ||
-            (typeof o.storeId === 'object' && o.storeId?.storeType === 'restaurant')
-        );
+    return Array.from(map.entries()).map(([groupId, groupOrders]) => {
+      const first = groupOrders[0];
+      const allDelivered = groupOrders.every((o) => o.status === 'delivered');
+      const allCancelled = groupOrders.every((o) => o.status === 'cancelled');
+      const allCollected =
+        groupOrders.some((o) => o.status === 'collected') &&
+        groupOrders.every((o) => o.status === 'collected' || o.status === 'cancelled');
+      const hasPending = groupOrders.some((o) => o.status === 'pending');
+      const hasPreparing = groupOrders.some((o) => o.status === 'preparing');
+      const hasReady = groupOrders.some((o) => o.status === 'ready');
+      const isRestaurant = groupOrders.some(
+        (o) =>
+          o.storeType === 'restaurant' ||
+          (typeof o.storeId === 'object' && o.storeId?.storeType === 'restaurant')
+      );
 
-        let displayStatus: BackendOrder['status'] = first.status;
-        if (allCancelled) displayStatus = 'cancelled';
-        else if (allDelivered) displayStatus = 'delivered';
-        else if (groupOrders.some((o) => o.status === 'in_delivery')) displayStatus = 'in_delivery';
-        else if (hasReady) displayStatus = 'ready';
-        else if (hasPreparing) displayStatus = 'preparing';
-        else if (allCollected) displayStatus = 'collected';
-        else if (groupOrders.some((o) => o.status === 'collecting')) displayStatus = 'collecting';
-        else if (hasPending) displayStatus = 'pending';
+      let displayStatus: BackendOrder['status'] = first.status;
+      if (allCancelled) displayStatus = 'cancelled';
+      else if (allDelivered) displayStatus = 'delivered';
+      else if (groupOrders.some((o) => o.status === 'in_delivery')) displayStatus = 'in_delivery';
+      else if (hasReady) displayStatus = 'ready';
+      else if (hasPreparing) displayStatus = 'preparing';
+      else if (allCollected) displayStatus = 'collected';
+      else if (groupOrders.some((o) => o.status === 'collecting')) displayStatus = 'collecting';
+      else if (hasPending) displayStatus = 'pending';
 
-        const subtotal = groupOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+      const subtotal =
+        first.orderGroup?.subtotal ??
+        groupOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+      const deliveryFee = Number(first.orderGroup?.deliveryFee || 0);
+      const totalAmount = Number(first.orderGroup?.totalAmount ?? subtotal + deliveryFee);
+      const commissionAmount = groupOrders.reduce(
+        (s, o) => s + Number(o.financialSnapshot?.commissionAmount || 0),
+        0
+      );
+      const storeNetEarnings = groupOrders.reduce(
+        (s, o) => s + Number(o.financialSnapshot?.storeNetEarnings || 0),
+        0
+      );
+      const refundedAmount = groupOrders.reduce(
+        (s, o) => s + Number(o.financialSnapshot?.refundedEligibleAmount || 0),
+        0
+      );
+      const itemsCount = groupOrders.reduce(
+        (s, o) => s + (Array.isArray(o.items) ? o.items.length : 0),
+        0
+      );
+      const regionLabel = [first.deliveryRegionName, first.deliveryCityName]
+        .filter(Boolean)
+        .filter((v, i, arr) => arr.indexOf(v) === i)
+        .join(' · ');
 
-        return {
-          groupId,
-          orders: groupOrders,
-          isRestaurant,
-          pendingOrderIds: isRestaurant
-            ? groupOrders.filter((o) => o.status === 'ready').map((o) => o._id)
-            : groupOrders.filter((o) => o.status === 'pending').map((o) => o._id),
-          collectedOrderIds: groupOrders.filter((o) => o.status === 'collected').map((o) => o._id),
-          customerName: first.userId?.name || 'عميل',
-          phone: first.deliveryPhone || first.userId?.phoneNumber || '',
-          address: first.deliveryAddress || '',
-          stores: groupOrders.map((o) => o.storeId?.name).filter(Boolean),
-          subtotal,
-          status: displayStatus,
-          canCancel: groupOrders.some((o) => o.status === 'pending'),
-          canAssignFinal: allCollected,
-          createdAt: first.createdAt,
-        };
-      })
-      .filter((g) => {
-        if (statusFilter !== 'all' && g.status !== statusFilter) return false;
-        if (search.trim()) {
-          const q = search.trim().toLowerCase();
-          return (
-            g.groupId.toLowerCase().includes(q) ||
-            g.customerName.toLowerCase().includes(q) ||
-            g.phone.includes(q) ||
-            g.stores.some((s) => s.toLowerCase().includes(q))
-          );
-        }
-        return true;
-      });
-  }, [orders, statusFilter, search]);
+      return {
+        groupId,
+        orders: groupOrders,
+        isRestaurant,
+        pendingOrderIds: isRestaurant
+          ? groupOrders.filter((o) => o.status === 'ready').map((o) => o._id)
+          : groupOrders.filter((o) => o.status === 'pending').map((o) => o._id),
+        collectedOrderIds: groupOrders.filter((o) => o.status === 'collected').map((o) => o._id),
+        customerName: first.userId?.name || 'عميل',
+        phone: first.deliveryPhone || first.userId?.phoneNumber || '',
+        address: first.deliveryAddress || '',
+        regionLabel,
+        stores: groupOrders.map((o) => o.storeId?.name).filter(Boolean),
+        subtotal,
+        deliveryFee,
+        totalAmount,
+        commissionAmount,
+        storeNetEarnings,
+        refundedAmount,
+        paymentMethod: first.orderGroup?.paymentMethod,
+        paymentStatus: first.orderGroup?.paymentStatus,
+        itemsCount,
+        status: displayStatus,
+        canCancel: groupOrders.some((o) => o.status === 'pending'),
+        canAssignFinal: allCollected,
+        createdAt: first.createdAt,
+      };
+    });
+  }, [orders]);
+
+  const activeSelectedGroup = useMemo(
+    () => (selectedGroupId ? orderGroups.find((g) => g.groupId === selectedGroupId) || null : null),
+    [orderGroups, selectedGroupId]
+  );
 
   const invalidateOrderData = () => {
     void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.orders });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
   };
 
   const cancelOrderMutation = useMutation({
@@ -139,6 +291,7 @@ export default function AdminOrdersPage() {
       if (res.success) {
         toast.success('تم إلغاء الطلب وإرجاع المبلغ لمحفظة الزبون');
         setConfirmCancelGroupId(null);
+        setSelectedGroupId(null);
         invalidateOrderData();
       } else {
         toast.error(res.message || 'تعذر إلغاء الطلب');
@@ -146,184 +299,447 @@ export default function AdminOrdersPage() {
     },
   });
 
+  const hasActiveFilters = Boolean(
+    statusFilter !== 'all' || search.trim() || startDate || endDate || sortOption !== 'newest'
+  );
+
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setSearch('');
+    setStartDate('');
+    setEndDate('');
+    setSortOption('newest');
+    setPage(1);
+  };
+
   return (
-    <div className="space-y-6 font-almarai text-right">
-      {/* Header */}
-      <div className="bg-brand-card rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-black text-brand-dark m-0">
-            سجل الطلبات
-          </h2>
-          <p className="text-xs text-brand-muted mt-1 m-0">
-            متابعة طلبات الزبائن، البحث، عرض التفاصيل، وإلغاء الطلبات.
+    <div className="space-y-5 font-almarai text-right pb-8">
+      {/* 1. Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
+            إدارة الطلبات والمالية
+          </h1>
+          <p className="text-xs sm:text-sm text-brand-muted m-0">
+            استعراض الطلبات، العمولات ومستحقات المتاجر، والتفاصيل المالية الكاملة.
           </p>
         </div>
 
-        <Link
-          href="/admin/delivery"
-          className="h-10 px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-black inline-flex items-center no-underline self-start sm:self-auto"
-        >
-          فتح لوحة تشغيل التوصيل ←
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-xs font-bold text-brand-dark cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-brand-muted ${isFetching ? 'animate-spin' : ''}`} />
+            <span>{isFetching ? 'تحديث...' : 'تحديث'}</span>
+          </button>
+          <Link
+            href="/admin/delivery"
+            className="h-9 px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold inline-flex items-center no-underline transition-colors shadow-2xs"
+          >
+            لوحة تشغيل التوصيل &larr;
+          </Link>
+        </div>
       </div>
 
-      <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
-          {/* Filters */}
-          <div className="p-4 border-b border-brand-border flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 no-scrollbar">
-              {(
-                [
-                  { id: 'all', label: 'الكل' },
-                  { id: 'pending', label: 'قيد الانتظار' },
-                  { id: 'preparing', label: 'قيد التحضير' },
-                  { id: 'ready', label: 'جاهز بالمطعم' },
-                  { id: 'collected', label: 'تم التجميع' },
-                  { id: 'in_delivery', label: 'مع المندوب' },
-                  { id: 'delivered', label: 'مكتمل' },
-                  { id: 'cancelled', label: 'ملغى' },
-                ] as const
-              ).map((tab) => (
+      {/* 2. 4 Financial & Order KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">مبيعات الطلبات (غير الملغاة)</span>
+            <div className="w-8 h-8 rounded-xl bg-brand-primary-soft text-brand-primary flex items-center justify-center">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+            {formatMoney(summary.totalGrossSubtotal)}
+          </div>
+          <div className="text-[11px] text-brand-muted tabular-nums">
+            {summary.totalOrdersCount} طلب · {summary.deliveredOrdersCount} مكتمل ·{' '}
+            {summary.activeOrdersCount} نشط
+          </div>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">عمولة المنصة</span>
+            <div className="w-8 h-8 rounded-xl bg-brand-trust-soft text-brand-trust flex items-center justify-center">
+              <Banknote className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+            {formatMoney(summary.totalPlatformCommission)}
+          </div>
+          <div className="text-[11px] text-brand-trust font-bold tabular-nums">
+            محققة (مسلّمة): {formatMoney(summary.realizedPlatformCommission)}
+          </div>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">صافي المتاجر والتوصيل</span>
+            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
+              <Store className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+            {formatMoney(summary.totalStoreNetEarnings)}
+          </div>
+          <div className="text-[11px] text-brand-muted tabular-nums">
+            رسوم التوصيل المسجلة: {formatMoney(summary.totalDeliveryFees)}
+          </div>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">المسلّم والملغى والمسترد</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+            {formatMoney(summary.deliveredSubtotal)}
+          </div>
+          <div className="text-[11px] text-brand-muted tabular-nums flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
+              <XCircle className="w-3 h-3" /> {summary.cancelledOrdersCount} ملغى
+            </span>
+            <span>· مسترد: {formatMoney(summary.totalRefundedAmount)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2b. Net Platform Profit & Payment Method Comparison Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-trust-border/70 p-4 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-bold text-brand-trust block">
+              صافي أرباح المنصة (الناجحة فقط)
+            </span>
+            <strong className="text-xl font-extrabold text-brand-trust tabular-nums">
+              {formatMoney(summary.netPlatformProfit ?? 0)}
+            </strong>
+            <span className="text-[10px] text-brand-muted block tabular-nums">
+              طلبات {formatMoney(summary.realizedPlatformCommission)} + توصيل{' '}
+              {formatMoney(summary.deliveredDeliveryCommission ?? 0)} &minus; جوال باي{' '}
+              {formatMoney(summary.deliveredJawwalCommission ?? 0)}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-bold text-brand-muted block">
+              الطلبات المدفوعة بالمحفظة
+            </span>
+            <strong className="text-xl font-extrabold text-brand-dark tabular-nums">
+              {formatMoney(summary.walletTotalAmount ?? 0)}
+            </strong>
+            <span className="text-[11px] text-brand-primary font-bold block tabular-nums">
+              {summary.walletOrdersCount ?? 0} مجموعة طلب
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-amber-200/80 p-4 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-bold text-amber-800 block">
+              الطلبات المدفوعة بجوال باي
+            </span>
+            <strong className="text-xl font-extrabold text-brand-dark tabular-nums">
+              {formatMoney(summary.jawwalTotalAmount ?? 0)}
+            </strong>
+            <span className="text-[11px] text-rose-700 font-bold block tabular-nums">
+              {summary.jawwalOrdersCount ?? 0} مجموعة · عمولة جوال باي:{' '}
+              {formatMoney(summary.jawwalCommissionAmount ?? 0)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Filters & Orders List Card */}
+      <div className="bg-brand-card rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden">
+        {/* Status Tabs with live backend counts */}
+        <div className="p-3.5 sm:p-4 border-b border-brand-border/60 space-y-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {STATUS_TABS.map((tab) => {
+              const count = statusCounts[tab.id] ?? 0;
+              const active = statusFilter === tab.id;
+              return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors ${statusFilter === tab.id
-                    ? 'bg-brand-primary text-white border-brand-primary'
-                    : 'bg-brand-surface text-brand-muted border-brand-border hover:text-brand-dark'
-                    }`}
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer border transition-colors inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-brand-primary text-white border-brand-primary'
+                      : 'bg-brand-bg text-brand-muted border-brand-border/70 hover:text-brand-dark'
+                  }`}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white text-brand-muted border border-brand-border/60'
+                    }`}
+                  >
+                    {count}
+                  </span>
                 </button>
-              ))}
-            </div>
-
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="بحث برقم الطلب أو اسم الزبون أو المتجر..."
-              className="w-full lg:w-72 h-9 px-3 rounded-lg border border-brand-border bg-brand-surface text-xs text-brand-dark focus:bg-white focus:border-brand-primary focus:outline-none"
-            />
+              );
+            })}
           </div>
 
-          {isLoadingOrders ? (
-            <BrandLoader label="جارٍ تحميل الطلبات..." />
-          ) : orderGroups.length === 0 ? (
-            <div className="py-16 text-center text-xs text-brand-muted space-y-2">
-              <IconPackage size={24} className="mx-auto text-brand-muted" aria-hidden="true" />
-              <p className="m-0 font-bold">لا توجد طلبات مطابقة حالياً</p>
+          {/* Search, Date Range & Sort */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-3.5 h-3.5 text-brand-muted absolute right-3 top-2.5 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="بحث برقم الطلب، المنتج، الزبون، الهاتف، المتجر..."
+                className="w-full h-9 pr-8 pl-3 rounded-xl border border-brand-border bg-brand-bg text-xs text-brand-dark focus:bg-white focus:border-brand-primary focus:outline-none"
+              />
             </div>
-          ) : (
-            <div className="divide-y divide-brand-border">
-              {orderGroups.map((group) => {
-                const badge = statusBadge(group.status);
-                const isConfirmCancel = confirmCancelGroupId === group.groupId;
 
-                return (
-                  <div
-                    key={group.groupId}
-                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-brand-surface/40 transition-colors"
-                  >
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex items-center flex-wrap gap-2">
-                        <span className="font-mono text-sm font-black text-brand-dark" dir="ltr">
-                          #{group.groupId.slice(-8).toUpperCase()}
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-[11px] font-bold text-brand-muted">من:</span>
+              <input
+                type="date"
+                aria-label="من تاريخ"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 px-2.5 rounded-xl border border-brand-border bg-brand-bg text-xs text-brand-dark"
+              />
+              <span className="text-[11px] font-bold text-brand-muted">إلى:</span>
+              <input
+                type="date"
+                aria-label="إلى تاريخ"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 px-2.5 rounded-xl border border-brand-border bg-brand-bg text-xs text-brand-dark"
+              />
+            </div>
+
+            <select
+              aria-label="ترتيب الطلبات"
+              value={sortOption}
+              onChange={(e) => {
+                setSortOption(e.target.value as 'newest' | 'oldest' | 'highest' | 'lowest');
+                setPage(1);
+              }}
+              className="h-9 px-3 rounded-xl border border-brand-border bg-brand-bg text-xs font-bold text-brand-dark cursor-pointer"
+            >
+              <option value="newest">الأحدث أولاً</option>
+              <option value="oldest">الأقدم أولاً</option>
+              <option value="highest">الأعلى قيمة</option>
+              <option value="lowest">الأقل قيمة</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="h-9 px-3 rounded-xl border border-brand-border text-xs font-bold text-brand-muted hover:text-brand-dark hover:bg-brand-bg cursor-pointer"
+              >
+                مسح الفلاتر
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Orders List */}
+        {isLoadingOrders && !ordersData ? (
+          <BrandLoader label="جارٍ تحميل الطلبات..." />
+        ) : orderGroups.length === 0 ? (
+          <div className="py-16 text-center text-xs text-brand-muted space-y-2">
+            <Package className="w-7 h-7 mx-auto text-brand-muted" aria-hidden="true" />
+            <p className="m-0 font-bold">لا توجد طلبات مطابقة حالياً</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-brand-border/60">
+            {orderGroups.map((group) => {
+              const badge = statusBadge(group.status);
+              const isConfirmCancel = confirmCancelGroupId === group.groupId;
+              const orderNums = group.orders
+                .map((o) => o.orderNumber)
+                .filter(Boolean)
+                .join(' · ');
+
+              return (
+                <div
+                  key={group.groupId}
+                  className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 hover:bg-brand-bg/40 transition-colors"
+                >
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex items-center flex-wrap gap-2">
+                      <span className="font-mono text-sm font-extrabold text-brand-dark" dir="ltr">
+                        #{group.groupId.slice(-8).toUpperCase()}
+                      </span>
+                      {orderNums && (
+                        <span className="text-[11px] font-mono font-bold text-brand-primary bg-brand-primary-soft/60 px-2 py-0.5 rounded-md">
+                          {orderNums}
                         </span>
-                        {group.isRestaurant && (
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                            مطعم مباشر
-                          </span>
-                        )}
-                        <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}
-                        >
-                          {badge.text}
+                      )}
+                      {group.isRestaurant && (
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                          مطعم مباشر
                         </span>
-
-                        <span className="text-[11px] text-brand-muted">
-                          {new Date(group.createdAt).toLocaleDateString('ar-EG')}
+                      )}
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}
+                      >
+                        {badge.text}
+                      </span>
+                      {group.paymentMethod && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-bg border border-brand-border/70 text-brand-muted">
+                          {PAYMENT_METHOD_LABELS[group.paymentMethod] || group.paymentMethod}
                         </span>
-                      </div>
-
-                      <div className="text-xs text-brand-dark font-bold">
-                        {group.customerName}
-                        {group.phone && (
-                          <span className="text-brand-muted font-normal font-mono mr-2" dir="ltr">
-                            {group.phone}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-[11px] text-brand-muted flex items-center flex-wrap gap-2">
-                        <span>المتاجر: {group.stores.join('، ')}</span>
-                        {group.address && (
-                          <>
-                            <span>·</span>
-                            <span className="inline-flex items-center gap-1">
-                              <IconMapPin size={12} aria-hidden="true" />
-                              <span>{group.address}</span>
-                            </span>
-                          </>
-                        )}
-                      </div>
+                      )}
+                      <span className="text-[11px] text-brand-muted">
+                        {new Date(group.createdAt).toLocaleString('ar-EG', {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <strong className="text-sm font-black text-brand-dark tabular-nums ml-2">
-                        {formatMoney(group.subtotal)}
-                      </strong>
-
-                      {(group.pendingOrderIds.length > 0 || group.canAssignFinal) && (
-                        <Link
-                          href="/admin/delivery"
-                          className="h-9 px-3.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors"
-                        >
-                          إسناد من لوحة التوصيل
-                        </Link>
+                    <div className="text-xs text-brand-dark font-bold flex items-center flex-wrap gap-2">
+                      <span>{group.customerName}</span>
+                      {group.phone && (
+                        <span className="text-brand-muted font-normal font-mono" dir="ltr">
+                          {group.phone}
+                        </span>
                       )}
+                      <span className="text-brand-border">&bull;</span>
+                      <span className="text-brand-muted font-medium">
+                        {group.orders.length} متجر · {group.itemsCount} صنف
+                      </span>
+                    </div>
 
-                      {group.canCancel &&
-                        (isConfirmCancel ? (
-                          <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 px-2 py-1 rounded-lg">
-                            <button
-                              type="button"
-                              disabled={cancelOrderMutation.isPending}
-                              onClick={() => cancelOrderMutation.mutate(group.groupId)}
-                              className="px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-bold cursor-pointer"
-                            >
-                              تأكيد الإلغاء
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmCancelGroupId(null)}
-                              className="px-2 py-1 rounded bg-white border border-brand-border text-[11px] font-bold text-brand-dark cursor-pointer"
-                            >
-                              تراجع
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmCancelGroupId(group.groupId)}
-                            className="h-9 px-3 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold cursor-pointer transition-colors"
-                          >
-                            إلغاء الطلب
-                          </button>
-                        ))}
+                    <div className="text-[11px] text-brand-muted flex items-center flex-wrap gap-2">
+                      <span>المتاجر: {group.stores.join('، ')}</span>
+                      {(group.regionLabel || group.address) && (
+                        <>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3" aria-hidden="true" />
+                            <span>
+                              {[group.regionLabel, group.address].filter(Boolean).join(' — ')}
+                            </span>
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Financial Strip */}
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] tabular-nums">
+                      <span className="text-brand-muted">
+                        المنتجات: <strong className="text-brand-dark">{formatMoney(group.subtotal)}</strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        التوصيل: <strong className="text-brand-dark">{formatMoney(group.deliveryFee)}</strong>
+                      </span>
+                      <span className="text-brand-primary font-bold">
+                        الإجمالي: {formatMoney(group.totalAmount)}
+                      </span>
+                      <span className="text-brand-muted">
+                        العمولة: <strong className="text-brand-dark">{formatMoney(group.commissionAmount)}</strong>
+                      </span>
+                      <span className="text-brand-trust font-bold">
+                        صافي المتاجر: {formatMoney(group.storeNetEarnings)}
+                      </span>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-          <AdminPaginationBar
-            page={ordersData?.pagination?.page || page}
-            totalPages={ordersData?.pagination?.totalPages || 1}
-            total={ordersData?.pagination?.totalOrders ?? orders.length}
-            onPageChange={setPage}
-            isLoading={isLoadingOrders}
-          />
-        </div>
+
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGroupId(group.groupId)}
+                      className="h-9 px-3.5 rounded-xl border border-brand-border bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      التفاصيل المالية والطلبات
+                    </button>
+
+                    {(group.pendingOrderIds.length > 0 || group.canAssignFinal) && (
+                      <Link
+                        href="/admin/delivery"
+                        className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors"
+                      >
+                        إسناد للتوصيل
+                      </Link>
+                    )}
+
+                    {group.canCancel &&
+                      (isConfirmCancel ? (
+                        <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
+                          <button
+                            type="button"
+                            disabled={cancelOrderMutation.isPending}
+                            onClick={() => cancelOrderMutation.mutate(group.groupId)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            تأكيد الإلغاء
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelGroupId(null)}
+                            className="px-2 py-1 rounded-lg bg-white border border-brand-border text-[11px] font-bold text-brand-dark cursor-pointer"
+                          >
+                            تراجع
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelGroupId(group.groupId)}
+                          className="h-9 px-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          إلغاء الطلب
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <AdminPaginationBar
+          page={ordersData?.pagination?.page || page}
+          totalPages={ordersData?.pagination?.totalPages || 1}
+          total={ordersData?.pagination?.totalOrders ?? orders.length}
+          onPageChange={setPage}
+          isLoading={isFetching}
+        />
+      </div>
+
+      {/* Details Drawer */}
+      <AdminOrderDetailsDrawer
+        group={activeSelectedGroup}
+        isCancelling={cancelOrderMutation.isPending}
+        onClose={() => setSelectedGroupId(null)}
+        onCancelGroup={(groupId) => cancelOrderMutation.mutate(groupId)}
+      />
     </div>
   );
 }

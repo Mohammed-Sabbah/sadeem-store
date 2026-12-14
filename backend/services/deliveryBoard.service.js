@@ -1,6 +1,7 @@
 const DeliveryTask = require("../models/delivery.model");
 const Order = require("../models/order.model");
 const Hub = require("../models/Hub.model");
+const Region = require("../models/Region");
 const User = require("../models/User");
 const {
     ROLE,
@@ -16,6 +17,7 @@ const {
     serializeAdminTask,
     assertCompatibleLegs,
     createTaskLocation,
+    isOrderEligibleForTaskType,
     VERIFICATION_CODES_SELECT,
 } = require("./deliveryTask.service");
 const { isWaitAllSatisfied } = require("./deliveryTask.orderProgression.service");
@@ -34,7 +36,6 @@ function getHebronDayStart(now = new Date()) {
     }).formatToParts(now);
     const get = (t) => parts.find((p) => p.type === t)?.value;
     const dateStr = `${get("year")}-${get("month")}-${get("day")}`;
-    // Approximate midnight in Asia/Hebron by finding the UTC offset at that date
     const utcGuess = new Date(`${dateStr}T00:00:00.000Z`);
     const hebronHour = Number(
         new Intl.DateTimeFormat("en-US", {
@@ -91,12 +92,14 @@ async function getDeliveryBoard({
         DELIVERY_TASK_STATUS.IN_PROGRESS,
     ];
 
-    const [hubs, orders, rawTasks, drivers] = await Promise.all([
+    const [hubs, regions, orders, rawTasks, drivers] = await Promise.all([
         Hub.find({ isActive: true }).select("name address").lean(),
+        Region.find({}).select("id name cities").lean(),
         Order.find({
             status: {
                 $in: [
                     ORDER_STATUS.PENDING,
+                    ORDER_STATUS.PREPARING,
                     ORDER_STATUS.READY,
                     ORDER_STATUS.COLLECTING,
                     ORDER_STATUS.COLLECTED,
@@ -104,8 +107,10 @@ async function getDeliveryBoard({
                 ],
             },
         })
-            .select("orderNumber orderGroupId storeId storeType userId status deliveryAddress deliveryPlan createdAt updatedAt")
-            .populate("storeId", "name")
+            .select(
+                "orderNumber orderGroupId storeId storeType userId status subtotal items deliveryPhone deliveryAddress deliveryPlan createdAt updatedAt"
+            )
+            .populate("storeId", "name address")
             .populate("userId", "name phoneNumber")
             .lean(),
         DeliveryTask.find({
@@ -122,6 +127,23 @@ async function getDeliveryBoard({
             .select("name phoneNumber")
             .lean(),
     ]);
+
+    const regionNameById = new Map();
+    const cityNameById = new Map();
+    for (const region of regions) {
+        if (region.id && region.name) {
+            regionNameById.set(region.id, region.name);
+        }
+        for (const city of region.cities || []) {
+            if (city.id && city.name) {
+                cityNameById.set(city.id, city.name);
+            }
+        }
+    }
+
+    const resolveRegionName = (regionId) => regionNameById.get(regionId) || regionId || "";
+    const resolveCityName = (cityId, regionId) =>
+        cityNameById.get(cityId) || regionNameById.get(regionId) || cityId || "";
 
     const orderById = new Map(orders.map((o) => [o._id.toString(), o]));
     const activeOrderIdsInTasks = new Set();
@@ -140,9 +162,13 @@ async function getDeliveryBoard({
             if (task.type === DELIVERY_LEG_TYPE.HUB_TRANSFER && task.status === DELIVERY_TASK_STATUS.IN_PROGRESS) {
                 for (const item of task.items || []) {
                     if (item.orderId) {
+                        const fromRegionId = item.origin?.regionId || task.origins?.[0]?.regionId || null;
+                        const toRegionId = item.destination?.regionId || task.destinations?.[0]?.regionId || null;
                         incomingTransferByOrderId.set(item.orderId.toString(), {
-                            fromRegionId: item.origin?.regionId || task.origins?.[0]?.regionId || null,
-                            toRegionId: item.destination?.regionId || task.destinations?.[0]?.regionId || null,
+                            fromRegionId,
+                            fromRegionName: resolveRegionName(fromRegionId),
+                            toRegionId,
+                            toRegionName: resolveRegionName(toRegionId),
                             driverName: task.driverId?.name || "مندوب",
                         });
                     }
@@ -168,6 +194,7 @@ async function getDeliveryBoard({
         if (!ord) continue;
         const readyLeg = ord.deliveryPlan?.legs?.find((l) => l.status === DELIVERY_LEG_STATUS.READY);
         if (!readyLeg) continue;
+        if (!isOrderEligibleForTaskType(ord.status, readyLeg.type)) continue;
         try {
             const rawOrd = toRawOrder(ord);
             selectedLegEntries.push({
@@ -190,6 +217,7 @@ async function getDeliveryBoard({
         if (activeOrderIdsInTasks.has(ord._id.toString())) continue;
         const readyLeg = ord.deliveryPlan?.legs?.find((l) => l.status === DELIVERY_LEG_STATUS.READY);
         if (!readyLeg) continue;
+        if (!isOrderEligibleForTaskType(ord.status, readyLeg.type)) continue;
         if (hubRegionId && getOrderLegRegion(readyLeg) !== hubRegionId && readyLeg.destination?.regionId !== hubRegionId) {
             continue;
         }
@@ -245,16 +273,40 @@ async function getDeliveryBoard({
             }
         }
 
+        const originRegionId = readyLeg.origin?.regionId || ord.storeId?.address?.region || "";
+        const destinationRegionId = ord.deliveryAddress?.region || readyLeg.destination?.regionId || "";
+        const destinationCityId = ord.deliveryAddress?.city || "";
+        const requiresFullGroup =
+            [DELIVERY_LEG_TYPE.LOCAL_DELIVERY, DELIVERY_LEG_TYPE.FINAL_DELIVERY].includes(readyLeg.type) &&
+            activeGroupOrders.length > 1;
+        const groupOrderIds = requiresFullGroup
+            ? activeGroupOrders
+                .filter((g) => !activeOrderIdsInTasks.has(g._id.toString()))
+                .map((g) => g._id.toString())
+            : [ord._id.toString()];
+
         readyOrdersAll.push({
             orderId: ord._id.toString(),
             orderNumber: ord.orderNumber || `#${ord._id.toString().slice(-5)}`,
             orderGroupId: ord.orderGroupId?.toString() || "",
+            orderStatus: ord.status,
+            storeType: ord.storeType || "general",
+            deliveryMode: ord.deliveryPlan?.mode || "",
             legType: readyLeg.type,
             storeName: ord.storeId?.name || "متجر",
             customerName: ord.userId?.name || "زبون",
-            destinationRegionId: ord.deliveryAddress?.region || readyLeg.destination?.regionId || "",
-            destinationCity: ord.deliveryAddress?.city || "",
+            customerPhone: ord.deliveryPhone || ord.userId?.phoneNumber || "",
+            subtotal: Number(ord.subtotal || 0),
+            itemsCount: Array.isArray(ord.items) ? ord.items.length : 0,
+            originRegionId,
+            originRegionName: resolveRegionName(originRegionId),
+            destinationRegionId,
+            destinationRegionName: resolveRegionName(destinationRegionId),
+            destinationCity: resolveCityName(destinationCityId, destinationRegionId),
+            detailedAddress: ord.deliveryAddress?.detailedAddress || "",
             waitingSince: ord.updatedAt || ord.createdAt,
+            requiresFullGroup,
+            groupOrderIds,
             groupProgress: {
                 readyCount: activeGroupOrders.length - missingStores.length,
                 totalCount: activeGroupOrders.length,
@@ -273,11 +325,18 @@ async function getDeliveryBoard({
         const serialized = serializeAdminTask(rawTask);
         const items = (serialized.items || []).map((item) => {
             const ord = orderById.get(item.orderId?.toString());
+            const regionId = ord?.deliveryAddress?.region || item.destination?.regionId || "";
+            const cityId = ord?.deliveryAddress?.city || "";
             return {
                 orderId: item.orderId?.toString(),
+                orderGroupId: ord?.orderGroupId?.toString() || "",
                 orderNumber: ord?.orderNumber || `#${String(item.orderId).slice(-5)}`,
                 storeName: ord?.storeId?.name || "متجر",
                 customerName: ord?.userId?.name || "زبون",
+                customerPhone: ord?.deliveryPhone || ord?.userId?.phoneNumber || "",
+                subtotal: Number(ord?.subtotal || 0),
+                cityName: resolveCityName(cityId, regionId),
+                regionName: resolveRegionName(regionId),
                 address: ord?.deliveryAddress?.detailedAddress || "",
                 outcome: item.outcome,
                 pickedUpAt: item.pickedUpAt || null,
@@ -289,9 +348,16 @@ async function getDeliveryBoard({
         const completedItemsCount = items.filter((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED).length;
         const canAssign = [DELIVERY_TASK_STATUS.PENDING, DELIVERY_TASK_STATUS.ASSIGNED].includes(serialized.status) && !serialized.startedAt;
         const canCancel = activeStatuses.includes(serialized.status) && items.every((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING);
+        const originRegionId = serialized.origins?.[0]?.regionId || "";
+        const destinationRegionId = serialized.destinations?.[0]?.regionId || "";
+
         return {
             ...serialized,
             _id: serialized._id?.toString() || String(serialized._id),
+            originRegionId,
+            originRegionName: resolveRegionName(originRegionId),
+            destinationRegionId,
+            destinationRegionName: resolveRegionName(destinationRegionId),
             driver: rawTask.driverId ? {
                 _id: rawTask.driverId._id?.toString() || String(rawTask.driverId),
                 name: rawTask.driverId.name || "مندوب",
@@ -315,6 +381,8 @@ async function getDeliveryBoard({
         return (
             String(t._id || "").toLowerCase().includes(searchLower) ||
             (t.driver?.name || "").toLowerCase().includes(searchLower) ||
+            (t.originRegionName || "").toLowerCase().includes(searchLower) ||
+            (t.destinationRegionName || "").toLowerCase().includes(searchLower) ||
             t.items.some(
                 (i) =>
                     String(i.orderNumber || "").toLowerCase().includes(searchLower) ||
@@ -328,7 +396,8 @@ async function getDeliveryBoard({
         return (
             o.orderNumber.toLowerCase().includes(searchLower) ||
             o.storeName.toLowerCase().includes(searchLower) ||
-            o.customerName.toLowerCase().includes(searchLower)
+            o.customerName.toLowerCase().includes(searchLower) ||
+            (o.destinationCity || "").toLowerCase().includes(searchLower)
         );
     };
 
@@ -358,14 +427,20 @@ async function getDeliveryBoard({
 
     const inTransitHubTransfers = inProgressTasksAll
         .filter((t) => t.type === DELIVERY_LEG_TYPE.HUB_TRANSFER)
-        .map((t) => ({
-            taskId: t._id,
-            fromRegionId: t.origins?.[0]?.regionId || "",
-            toRegionId: t.destinations?.[0]?.regionId || "",
-            driverName: t.driver?.name || "مندوب",
-            ordersCount: t.totalItemsCount,
-            startedAt: t.startedAt,
-        }));
+        .map((t) => {
+            const fromRegionId = t.origins?.[0]?.regionId || "";
+            const toRegionId = t.destinations?.[0]?.regionId || "";
+            return {
+                taskId: t._id,
+                fromRegionId,
+                fromRegionName: resolveRegionName(fromRegionId),
+                toRegionId,
+                toRegionName: resolveRegionName(toRegionId),
+                driverName: t.driver?.name || "مندوب",
+                ordersCount: t.totalItemsCount,
+                startedAt: t.startedAt,
+            };
+        });
 
     const arrivedCount = orders.filter((o) =>
         o.deliveryPlan?.legs?.some(
@@ -382,7 +457,14 @@ async function getDeliveryBoard({
     return {
         generatedAt: now.toISOString(),
         timezone: HEBRON_TZ,
-        hubs: hubs.map((h) => ({ _id: h._id.toString(), name: h.name, regionId: h.address?.region || "" })),
+        hubs: hubs.map((h) => ({
+            _id: h._id.toString(),
+            name: h.name,
+            regionId: h.address?.region || "",
+            regionName: resolveRegionName(h.address?.region),
+            cityName: resolveCityName(h.address?.city, h.address?.region),
+            detailedAddress: h.address?.detailedAddress || "",
+        })),
         attentionCounts,
         wayToHub: {
             inTransit: inTransitHubTransfers,
@@ -397,10 +479,16 @@ async function getDeliveryBoard({
         drivers: drivers
             .map((d) => {
                 const count = activeTaskCountByDriver.get(d._id.toString()) || 0;
-                return { _id: d._id.toString(), name: d.name, phoneNumber: d.phoneNumber, activeTasksCount: count, isAvailable: count === 0 };
+                return {
+                    _id: d._id.toString(),
+                    name: d.name,
+                    phoneNumber: d.phoneNumber,
+                    activeTasksCount: count,
+                    isAvailable: count === 0,
+                };
             })
             .sort((a, b) => a.activeTasksCount - b.activeTasksCount),
     };
 }
 
-module.exports = { getDeliveryBoard, getHebronDayStart };
+module.exports = { getDeliveryBoard, getHebronDayStart, HEBRON_TZ };

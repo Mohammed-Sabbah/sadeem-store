@@ -132,7 +132,7 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 |---|---|---|---|---|
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
 | GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary |
-| GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary |
+| GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary, resolved `deliveryRegionName`/`deliveryCityName`, `statusCounts`, and financial `summary` |
 | POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary |
 | POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema |
@@ -144,8 +144,8 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/delivery/my-balance` | Driver | `getMyBalance` | — |
 | GET | `/api/delivery/earnings-config` | Admin | `getDeliveryEarningsConfig` | — |
 | PATCH | `/api/delivery/earnings-config/:deliveryType` | Admin | `updateDeliveryEarningsConfig` | stage percentage schema |
-| GET | `/api/delivery/board` | Admin | `getDeliveryBoard` | Optional `hubRegionId`, `type`, `search`, `attention`, `selectedOrderIds` |
-| GET | `/api/delivery/` | Admin or driver | `getDeliveryTasks` | list filters; drivers see own assigned tasks |
+| GET | `/api/delivery/board` | Admin | `getDeliveryBoard` | Optional `hubRegionId`, `type`, `search`, `attention`, `selectedOrderIds`; filters ready legs via `isOrderEligibleForTaskType` and enriches Arabic region/city labels, group requirements, and task items |
+| GET | `/api/delivery/` | Admin or driver | `getDeliveryTasks` | list filters (`status`, `type`, `driverId`, `search`, `page`, `limit`); drivers see own assigned tasks; admin response includes `statusCounts` and enriched task/item metadata |
 | GET | `/api/delivery/:id` | Admin or assigned driver | `getDeliveryTask` | task ID |
 | POST | `/api/delivery/` | Admin | `createDeliveryTask` | order IDs |
 | PATCH | `/api/delivery/:id/assign` | Admin | `assignDeliveryTask` | task ID + driver ID |
@@ -157,7 +157,7 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | PATCH | `/api/delivery/:id/orders/:orderId/pickup-confirm` | Driver | `confirmOrderPickup` | task/order IDs |
 | POST | `/api/delivery/driver/:id/payouts` | Admin | `createDriverPayout` | Idempotency-Key + payout schema |
 | GET | `/api/delivery/driver/:id/balance` | Admin | `getDriverBalance` | Driver ID |
-| GET | `/api/admin/overview` | Admin | `getAdminOverview` | Unified admin dashboard counters & pending queue summary |
+| GET | `/api/admin/overview` | Admin | `getAdminOverview` | Delegates to `adminOverview.service.js`; returns `metrics`, `weeklySeries` (7-day `Asia/Hebron`), `pendingStoresList`, `pendingDispatchOrders`, `failedDeliveryTasks`, `pendingAssignTasks`, `pendingWalletItems`, `recentAuditLogs` |
 | GET | `/api/admin/audit-logs` | Admin | `listAuditLogs` | Paginated `AdminAuditLog` query (`page`, `limit`, `action`, `targetModel`) |
 | GET | `/api/admin/settings/commission` | Admin | `getCommission` | — |
 | PATCH | `/api/admin/settings/commission` | Admin | `updateCommission` | commission schema |

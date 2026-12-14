@@ -15,6 +15,15 @@ export const DELIVERY_BOARD_KEYS = {
     attention?: string;
     selectedOrderIds?: string[];
   }) => ['admin', 'delivery-board', filters] as const,
+  tasksAll: ['admin', 'delivery-tasks'] as const,
+  tasksList: (filters: {
+    status?: string;
+    type?: string;
+    driverId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) => ['admin', 'delivery-tasks', filters] as const,
   task: (taskId: string) => ['admin', 'delivery-task', taskId] as const,
 };
 
@@ -30,7 +39,9 @@ export function useDeliveryBoardQuery(filters: {
     queryFn: async () => {
       const res = await deliveryBoardService.getDeliveryBoard(filters);
       if (!res.success || !res.data) {
-        const err: any = new Error(mapDeliveryErrorMessage(res.statusCode, res.message));
+        const err: Error & { statusCode?: number } = new Error(
+          mapDeliveryErrorMessage(res.statusCode, res.message)
+        );
         err.statusCode = res.statusCode;
         throw err;
       }
@@ -44,6 +55,32 @@ export function useDeliveryBoardQuery(filters: {
   });
 }
 
+export function useDeliveryTasksListQuery(filters: {
+  status?: string;
+  type?: string;
+  driverId?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}) {
+  return useQuery({
+    queryKey: DELIVERY_BOARD_KEYS.tasksList(filters),
+    queryFn: async () => {
+      const res = await deliveryBoardService.getDeliveryTasksList(filters);
+      if (!res.success) {
+        const err: Error & { statusCode?: number } = new Error(
+          mapDeliveryErrorMessage(res.statusCode, res.message)
+        );
+        err.statusCode = res.statusCode;
+        throw err;
+      }
+      return res;
+    },
+    staleTime: 15_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useDeliveryTaskDetailsQuery(taskId: string | null) {
   return useQuery({
     queryKey: DELIVERY_BOARD_KEYS.task(taskId || ''),
@@ -51,7 +88,9 @@ export function useDeliveryTaskDetailsQuery(taskId: string | null) {
       if (!taskId) return null;
       const res = await deliveryBoardService.getDeliveryTaskById(taskId);
       if (!res.success || !res.data) {
-        const err: any = new Error(mapDeliveryErrorMessage(res.statusCode, res.message));
+        const err: Error & { statusCode?: number } = new Error(
+          mapDeliveryErrorMessage(res.statusCode, res.message)
+        );
         err.statusCode = res.statusCode;
         throw err;
       }
@@ -68,6 +107,8 @@ export function useDeliveryBoardMutations(onClearSelection?: () => void) {
 
   const invalidateBoard = (taskId?: string) => {
     void queryClient.invalidateQueries({ queryKey: DELIVERY_BOARD_KEYS.all });
+    void queryClient.invalidateQueries({ queryKey: DELIVERY_BOARD_KEYS.tasksAll });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
     if (taskId) {
       void queryClient.invalidateQueries({ queryKey: DELIVERY_BOARD_KEYS.task(taskId) });
     }
@@ -97,7 +138,7 @@ export function useDeliveryBoardMutations(onClearSelection?: () => void) {
   const assignDriverMutation = useMutation({
     mutationFn: ({ taskId, driverId }: { taskId: string; driverId: string }) =>
       adminService.assignDeliveryTask(taskId, driverId),
-    onSuccess: (res: any, vars) => {
+    onSuccess: (res: { success: boolean; statusCode?: number; message?: string }, vars) => {
       if (res.success) {
         toast.success('تم تعيين/تغيير المندوب بنجاح');
         invalidateBoard(vars.taskId);
@@ -111,7 +152,7 @@ export function useDeliveryBoardMutations(onClearSelection?: () => void) {
 
   const cancelTaskMutation = useMutation({
     mutationFn: (taskId: string) => adminService.cancelDeliveryTask(taskId),
-    onSuccess: (res: any, taskId) => {
+    onSuccess: (res: { success: boolean; statusCode?: number; message?: string }, taskId) => {
       if (res.success) {
         toast.success('تم إلغاء المهمة وإعادة الطلبات إلى قائمة الجاهزة');
         invalidateBoard(taskId);
@@ -125,7 +166,7 @@ export function useDeliveryBoardMutations(onClearSelection?: () => void) {
 
   const retryTaskMutation = useMutation({
     mutationFn: (taskId: string) => adminService.retryDeliveryTask(taskId),
-    onSuccess: (res: any, taskId) => {
+    onSuccess: (res: { success: boolean; statusCode?: number; message?: string }, taskId) => {
       if (res.success) {
         toast.success('تم إنشاء مهمة جديدة للطلبات الفاشلة');
         invalidateBoard(taskId);

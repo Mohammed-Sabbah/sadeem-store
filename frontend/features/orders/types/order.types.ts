@@ -80,8 +80,68 @@ export interface BackendOrderGroupSummary {
   status?: BackendOrderGroup['status'];
 }
 
+export interface OrderFinancialSnapshot {
+  grossEligibleAmount?: number | null;
+  commissionPercentage?: number | null;
+  commissionAmount?: number | null;
+  storeNetEarnings?: number | null;
+  financiallyProcessedAt?: string | null;
+  refundedEligibleAmount?: number;
+}
+
+export interface OrderDeliveryLeg {
+  _id?: string;
+  sequence: number;
+  type: 'LOCAL_DELIVERY' | 'COLLECTING' | 'HUB_TRANSFER' | 'FINAL_DELIVERY' | 'RESTAURANT_DIRECT';
+  origin?: { kind?: string; regionId?: string; storeId?: string | null };
+  destination?: { kind?: string; regionId?: string; storeId?: string | null };
+  status: 'PENDING' | 'READY' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+}
+
+export interface OrderDeliveryPlan {
+  mode: 'LOCAL_ONLY' | 'MIXED_EXTERNAL' | 'COLLECTING_FINAL' | 'RESTAURANT_DIRECT';
+  destinationRegionId: string;
+  routeRegionIds: string[];
+  legs: OrderDeliveryLeg[];
+}
+
+export interface AdminOrdersStatusCounts {
+  all: number;
+  pending: number;
+  preparing: number;
+  ready: number;
+  collecting: number;
+  collected: number;
+  in_delivery: number;
+  delivered: number;
+  cancelled: number;
+}
+
+export interface AdminOrdersFinancialSummary {
+  totalOrdersCount: number;
+  activeOrdersCount: number;
+  deliveredOrdersCount: number;
+  cancelledOrdersCount: number;
+  totalGrossSubtotal: number;
+  deliveredSubtotal: number;
+  totalDeliveryFees: number;
+  totalPlatformCommission: number;
+  realizedPlatformCommission: number;
+  deliveredDeliveryCommission?: number;
+  jawwalCommissionAmount?: number;
+  deliveredJawwalCommission?: number;
+  netPlatformProfit?: number;
+  walletOrdersCount?: number;
+  walletTotalAmount?: number;
+  jawwalOrdersCount?: number;
+  jawwalTotalAmount?: number;
+  totalStoreNetEarnings: number;
+  totalRefundedAmount: number;
+}
+
 export interface BackendOrder {
   _id: string;
+  orderNumber?: string | null;
   orderGroupId: string;
   orderGroup?: BackendOrderGroupSummary | null;
   storeId: BackendStoreRef;
@@ -89,7 +149,11 @@ export interface BackendOrder {
   items: BackendOrderItem[];
   deliveryAddress: string;
   deliveryAddressDetails?: DeliveryAddressObject | null;
+  deliveryRegionName?: string;
+  deliveryCityName?: string;
   deliveryPhone: string;
+  deliveryPlan?: OrderDeliveryPlan;
+  financialSnapshot?: OrderFinancialSnapshot;
   subtotal: number;
   paymentStatus: BackendPaymentStatus;
   status:

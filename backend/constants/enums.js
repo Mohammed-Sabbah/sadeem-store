@@ -40,6 +40,7 @@ const TRANSACTION_TYPE = {
     STORE_EARNING: "store_earning",
     PLATFORM_COMMISSION: "platform_commission",
     PLATFORM_COMMISSION_REFUND: "platform_commission_refund",
+    DELIVERY_PLATFORM_COMMISSION: "delivery_platform_commission",
     STORE_EARNING_REFUND: "store_earning_refund",
     STORE_ORDER_REFUND: "store_order_refund",
     STORE_PAYOUT: "store_payout",

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Check, Clock, Truck, X } from 'lucide-react';
 import type { AdminDeliveryTask } from '../../types/admin.types';
 import { formatRelativeMinutes, getTaskTypeBadge } from '../../utils/deliveryErrors';
 
@@ -28,14 +29,14 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
   onQuickCancel,
 }) => {
   return (
-    <section className="bg-[#eceef1] rounded-xl border border-brand-border flex flex-col max-h-[calc(100vh-240px)] min-h-[320px] overflow-hidden font-almarai text-right">
+    <section className="bg-brand-bg/90 rounded-2xl border border-brand-border/80 flex flex-col max-h-[calc(100vh-260px)] min-h-[360px] overflow-hidden font-almarai text-right">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-10 bg-[#eceef1] px-3.5 py-2.5 border-b border-brand-border flex items-center justify-between gap-2">
+      <div className="sticky top-0 z-10 bg-brand-bg/95 backdrop-blur-xs px-3.5 py-3 border-b border-brand-border/80 flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-black text-brand-dark m-0">{title}</h2>
-          <p className="text-[12px] text-brand-muted m-0">{subtitle}</p>
+          <h2 className="text-sm font-extrabold text-brand-dark m-0">{title}</h2>
+          <p className="text-[11px] text-brand-muted m-0">{subtitle}</p>
         </div>
-        <span className="bg-brand-card border border-brand-border rounded-full px-2.5 py-0.5 text-xs font-bold text-brand-dark">
+        <span className="bg-brand-card border border-brand-border rounded-full px-2.5 py-0.5 text-xs font-extrabold text-brand-dark tabular-nums">
           {tasks.length}
         </span>
       </div>
@@ -65,15 +66,26 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
                 : 0;
             const isException = unstartedMinutes > 30 || delayedMinutes > 120;
 
-            const completedCount = task.completedItemsCount ?? items.filter((i) => i.outcome === 'succeeded').length;
+            const completedCount =
+              task.completedItemsCount ?? items.filter((i) => i.outcome === 'succeeded').length;
+            const pickedUpCount = items.filter((i) => Boolean(i.pickedUpAt)).length;
             const totalCount = task.totalItemsCount ?? items.length;
             const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+            const isLocal = task.type === 'LOCAL_DELIVERY';
+            const routeText =
+              task.originRegionName || task.destinationRegionName
+                ? task.originRegionName === task.destinationRegionName
+                  ? task.originRegionName
+                  : `${task.originRegionName || '—'} ← ${task.destinationRegionName || '—'}`
+                : null;
 
             return (
               <div
                 key={task._id}
                 className={`bg-brand-card rounded-xl p-3.5 border shadow-2xs space-y-2.5 transition-colors ${
-                  isException ? 'border-red-400 border-r-4' : 'border-brand-border'
+                  isException
+                    ? 'border-rose-400 border-r-4'
+                    : 'border-brand-border/80 hover:border-brand-primary/50'
                 }`}
               >
                 <button
@@ -83,47 +95,84 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span aria-hidden="true">🚚</span>
+                      <Truck className="w-4 h-4 text-brand-primary shrink-0" />
                       {task.driver ? (
-                        <span className="text-[14px] font-black text-brand-dark truncate">{task.driver.name}</span>
+                        <span className="text-[13px] font-extrabold text-brand-dark truncate">
+                          {task.driver.name}
+                        </span>
                       ) : (
-                        <span className="text-xs font-black px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                        <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
                           بدون سائق
                         </span>
                       )}
                     </div>
-                    <span className="text-xs font-mono font-bold text-brand-muted shrink-0">
+                    <span className="text-[11px] font-mono font-bold text-brand-muted shrink-0">
                       T-{task._id.slice(-4)}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${typeBadge.cls}`}>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border ${typeBadge.cls}`}
+                      >
                         {typeBadge.label}
                       </span>
-                      <span className="text-brand-dark font-bold">{totalCount} طلبات</span>
+                      <span className="text-brand-dark font-bold">{totalCount} طلب</span>
+                      {typeof task.driverEarning === 'number' && task.driverEarning > 0 && (
+                        <span className="text-[11px] font-bold text-brand-trust tabular-nums">
+                          · {task.driverEarning.toFixed(2)} ₪
+                        </span>
+                      )}
                     </div>
-                    {variant === 'pending' && task.assignedAt && (
-                      <span className={`text-[12px] ${unstartedMinutes > 30 ? 'text-red-700 font-bold' : 'text-brand-muted'}`}>
-                        {formatRelativeMinutes(task.assignedAt).text}
+                    {variant === 'pending' && (
+                      <span
+                        className={`text-[11px] inline-flex items-center gap-1 ${
+                          unstartedMinutes > 30 ? 'text-rose-700 font-bold' : 'text-brand-muted'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        {task.assignedAt
+                          ? formatRelativeMinutes(task.assignedAt).text
+                          : formatRelativeMinutes(task.createdAt).text}
                       </span>
                     )}
                     {variant === 'inprogress' && task.startedAt && (
-                      <span className={`text-[12px] ${delayedMinutes > 120 ? 'text-red-700 font-bold' : 'text-brand-muted'}`}>
+                      <span
+                        className={`text-[11px] inline-flex items-center gap-1 ${
+                          delayedMinutes > 120 ? 'text-rose-700 font-bold' : 'text-brand-muted'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
                         {formatRelativeMinutes(task.startedAt).text}
                       </span>
                     )}
                   </div>
 
+                  {routeText && (
+                    <div className="text-[11px] font-medium text-brand-muted truncate">
+                      المسار: {routeText}
+                    </div>
+                  )}
+
                   {/* First 2 orders preview */}
-                  <div className="space-y-0.5 text-[12px] text-brand-muted border-t border-brand-border/50 pt-1.5">
+                  <div className="space-y-1 text-[11px] text-brand-muted border-t border-brand-border/50 pt-2">
                     {previewItems.map((it, idx) => (
-                      <div key={idx} className="truncate">
-                        {it.orderNumber || `#${String(it.orderId).slice(-5)}`} · {it.storeName || 'متجر'} ← {it.customerName || 'زبون'}
+                      <div key={idx} className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          {it.orderNumber || `#${String(it.orderId).slice(-5)}`} ·{' '}
+                          {it.storeName || 'متجر'} &larr; {it.customerName || 'زبون'}
+                        </span>
+                        {it.outcome === 'succeeded' ? (
+                          <Check className="w-3.5 h-3.5 text-brand-trust shrink-0" />
+                        ) : it.outcome === 'failed' ? (
+                          <X className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        ) : null}
                       </div>
                     ))}
-                    {remainingCount > 0 && <div className="font-bold">+{remainingCount} آخر</div>}
+                    {remainingCount > 0 && (
+                      <div className="font-bold text-brand-primary">+{remainingCount} طلبات أخرى</div>
+                    )}
                   </div>
                 </button>
 
@@ -134,7 +183,7 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
                       <button
                         type="button"
                         onClick={() => onQuickReassign(task)}
-                        className="min-h-[34px] px-2.5 rounded-lg border border-brand-border bg-brand-surface hover:bg-brand-border/30 text-xs font-bold text-brand-dark cursor-pointer"
+                        className="min-h-[34px] px-2.5 rounded-lg border border-brand-border bg-brand-bg hover:bg-brand-border/40 text-xs font-bold text-brand-dark cursor-pointer"
                       >
                         {task.driver ? 'تغيير السائق' : 'إسناد سائق'}
                       </button>
@@ -143,7 +192,7 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
                       <button
                         type="button"
                         onClick={() => onQuickCancel(task)}
-                        className="min-h-[34px] px-2.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-bold text-red-700 cursor-pointer"
+                        className="min-h-[34px] px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 cursor-pointer"
                       >
                         إلغاء
                       </button>
@@ -153,18 +202,36 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
 
                 {variant === 'inprogress' && (
                   <div className="space-y-1.5 pt-1.5 border-t border-brand-border/60">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-bold text-brand-dark">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-brand-dark tabular-nums">
                         {completedCount} من {totalCount} تم
                       </span>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                        بانتظار الرمز
-                      </span>
+                      {isLocal ? (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            pickedUpCount === totalCount
+                              ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {pickedUpCount === totalCount
+                            ? 'تم الاستلام من المتجر'
+                            : `استلام المتجر: ${pickedUpCount}/${totalCount}`}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          {task.verificationCode || task.verificationCodes?.length
+                            ? 'بانتظار رمز التحقق'
+                            : 'قيد التسليم'}
+                        </span>
+                      )}
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-brand-surface overflow-hidden">
-                      <div className="h-full bg-brand-primary transition-all" style={{ width: `${progressPct}%` }} />
+                    <div className="w-full h-1.5 rounded-full bg-brand-bg overflow-hidden">
+                      <div
+                        className="h-full bg-brand-primary transition-all"
+                        style={{ width: `${progressPct}%` }}
+                      />
                     </div>
-                    <div className="text-[11px] text-brand-muted">الإلغاء من التفاصيل</div>
                   </div>
                 )}
               </div>

@@ -64,6 +64,7 @@ const getDeliveryTasks = async (req, res, next) => {
         return success(res, 200, {
             deliveryTasks: result.tasks,
             pagination: result.pagination,
+            ...(result.statusCounts ? { statusCounts: result.statusCounts } : {}),
         });
     } catch (err) {
         return next(err);

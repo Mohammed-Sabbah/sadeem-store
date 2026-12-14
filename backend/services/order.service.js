@@ -8,6 +8,8 @@ const Variant = require("../models/Variant")
 const Store = require("../models/Store")
 const User = require("../models/User")
 const Category = require("../models/Category")
+const Region = require("../models/Region")
+const Transaction = require("../models/Transaction.model")
 const OrderGroup = require("../models/OrderGroup.model")
 const DeliveryTask = require("../models/delivery.model")
 const Hub = require("../models/Hub.model")
@@ -21,6 +23,8 @@ const {
     ORDER_STATUS,
     ORDER_GROUP_STATUS,
     PAYMENT_STATUS,
+    TRANSACTION_TYPE,
+    TRANSACTION_STATUS,
     DELIVERY_MODE,
     DELIVERY_LEG_TYPE,
     DELIVERY_LEG_STATUS,
@@ -549,16 +553,45 @@ const listOrders = async ({
         query.status = status;
     }
 
-    // 3. Search by order number or product title.
+    // 3. Search by order number, product title, customer, store, or phone.
     if (search?.trim()) {
+        const trimmedSearch = search.trim();
         const searchRegex = new RegExp(
-            escapeRegex(search.trim()),
+            escapeRegex(trimmedSearch),
             "i"
         );
-        query.$or = [
+        const searchOr = [
             { orderNumber: searchRegex },
             { "items.productTitle": searchRegex },
         ];
+        if (actor.role === ROLE.ADMIN) {
+            searchOr.push({ deliveryPhone: searchRegex });
+            const [matchingStoreIds, matchingUserIds] = await Promise.all([
+                Store.find({ name: searchRegex }).distinct("_id"),
+                User.find({
+                    $or: [{ name: searchRegex }, { phoneNumber: searchRegex }],
+                }).distinct("_id"),
+            ]);
+            if (matchingStoreIds.length) {
+                searchOr.push({ storeId: { $in: matchingStoreIds } });
+            }
+            if (matchingUserIds.length) {
+                searchOr.push({ userId: { $in: matchingUserIds } });
+            }
+            const hexCandidate = trimmedSearch.replace(/^#/, "");
+            if (/^[a-f0-9]{4,24}$/i.test(hexCandidate)) {
+                searchOr.push({
+                    $expr: {
+                        $regexMatch: {
+                            input: { $toString: "$orderGroupId" },
+                            regex: `${hexCandidate}$`,
+                            options: "i",
+                        },
+                    },
+                });
+            }
+        }
+        query.$or = searchOr;
     }
 
     if (orderNumber?.trim()) {
@@ -641,6 +674,9 @@ const listOrders = async ({
     const sortField = sortBy === "totalAmount" ? "_effectiveTotalAmount" : sortBy;
 
     // 7. Fetch results and total count.
+    const baseQueryWithoutStatus = { ...query };
+    delete baseQueryWithoutStatus.status;
+
     let orders;
     let totalOrders;
     if (sortBy === "totalAmount") {
@@ -760,6 +796,197 @@ const listOrders = async ({
         orders = await attachOrderGroupSummaries(orders);
     }
 
+    let adminMeta = {};
+    if (actor.role === ROLE.ADMIN) {
+        const [regions, statusAgg, financialAgg, deliveryFeesAgg] = await Promise.all([
+            Region.find({}).select("id name cities").lean(),
+            Order.aggregate([
+                { $match: baseQueryWithoutStatus },
+                { $group: { _id: "$status", count: { $sum: 1 } } },
+            ]),
+            Order.aggregate([
+                { $match: query },
+                {
+                    $group: {
+                        _id: null,
+                        totalOrdersCount: { $sum: 1 },
+                        deliveredOrdersCount: {
+                            $sum: { $cond: [{ $eq: ["$status", ORDER_STATUS.DELIVERED] }, 1, 0] },
+                        },
+                        cancelledOrdersCount: {
+                            $sum: { $cond: [{ $eq: ["$status", ORDER_STATUS.CANCELLED] }, 1, 0] },
+                        },
+                        totalGrossSubtotal: {
+                            $sum: {
+                                $cond: [{ $ne: ["$status", ORDER_STATUS.CANCELLED] }, "$subtotal", 0],
+                            },
+                        },
+                        deliveredSubtotal: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", ORDER_STATUS.DELIVERED] }, "$subtotal", 0],
+                            },
+                        },
+                        totalPlatformCommission: {
+                            $sum: {
+                                $cond: [
+                                    { $ne: ["$status", ORDER_STATUS.CANCELLED] },
+                                    { $ifNull: ["$financialSnapshot.commissionAmount", 0] },
+                                    0,
+                                ],
+                            },
+                        },
+                        realizedPlatformCommission: {
+                            $sum: {
+                                $cond: [
+                                    { $eq: ["$status", ORDER_STATUS.DELIVERED] },
+                                    { $ifNull: ["$financialSnapshot.commissionAmount", 0] },
+                                    0,
+                                ],
+                            },
+                        },
+                        totalStoreNetEarnings: {
+                            $sum: {
+                                $cond: [
+                                    { $ne: ["$status", ORDER_STATUS.CANCELLED] },
+                                    { $ifNull: ["$financialSnapshot.storeNetEarnings", 0] },
+                                    0,
+                                ],
+                            },
+                        },
+                        totalRefundedAmount: {
+                            $sum: { $ifNull: ["$financialSnapshot.refundedEligibleAmount", 0] },
+                        },
+                    },
+                },
+            ]),
+            Order.aggregate([
+                { $match: { ...query, status: { $ne: ORDER_STATUS.CANCELLED } } },
+                { $group: { _id: "$orderGroupId" } },
+                {
+                    $lookup: {
+                        from: "ordergroups",
+                        localField: "_id",
+                        foreignField: "_id",
+                        as: "og",
+                    },
+                },
+                { $unwind: { path: "$og", preserveNullAndEmptyArrays: false } },
+                { $match: { "og.status": { $ne: ORDER_GROUP_STATUS.CANCELLED } } },
+                {
+                    $project: {
+                        _id: 1,
+                        deliveryFee: { $ifNull: ["$og.deliveryFee", 0] },
+                        totalAmount: { $ifNull: ["$og.totalAmount", 0] },
+                        paymentMethod: "$og.paymentMethod",
+                        status: "$og.status",
+                    },
+                },
+            ]),
+        ]);
+
+        const regionNameById = new Map();
+        const cityNameById = new Map();
+        for (const reg of regions) {
+            if (reg.id && reg.name) regionNameById.set(reg.id, reg.name);
+            for (const city of reg.cities || []) {
+                if (city.id && city.name) cityNameById.set(city.id, city.name);
+            }
+        }
+
+        orders = orders.map((o) => {
+            const regId = o.deliveryAddress?.region;
+            const cityId = o.deliveryAddress?.city;
+            return {
+                ...o,
+                deliveryRegionName: regionNameById.get(regId) || regId || "",
+                deliveryCityName: cityNameById.get(cityId) || regionNameById.get(regId) || cityId || "",
+            };
+        });
+
+        const byStatus = new Map(statusAgg.map((r) => [r._id, r.count]));
+        const statusCounts = {
+            all: statusAgg.reduce((sum, r) => sum + r.count, 0),
+            pending: byStatus.get(ORDER_STATUS.PENDING) || 0,
+            preparing: byStatus.get(ORDER_STATUS.PREPARING) || 0,
+            ready: byStatus.get(ORDER_STATUS.READY) || 0,
+            collecting: byStatus.get(ORDER_STATUS.COLLECTING) || 0,
+            collected: byStatus.get(ORDER_STATUS.COLLECTED) || 0,
+            in_delivery: byStatus.get(ORDER_STATUS.IN_DELIVERY) || 0,
+            delivered: byStatus.get(ORDER_STATUS.DELIVERED) || 0,
+            cancelled: byStatus.get(ORDER_STATUS.CANCELLED) || 0,
+        };
+
+        const matchingOgRows = deliveryFeesAgg || [];
+        const totalDeliveryFees = matchingOgRows.reduce((s, r) => s + Number(r.deliveryFee || 0), 0);
+        const walletGroups = matchingOgRows.filter((r) => r.paymentMethod === PAYMENT_METHODS.WALLET);
+        const jawwalGroups = matchingOgRows.filter((r) => r.paymentMethod === PAYMENT_METHODS.JAWWALPAY);
+        const deliveredOgIds = new Set(
+            matchingOgRows
+                .filter((r) => r.status === ORDER_GROUP_STATUS.DELIVERED)
+                .map((r) => r._id.toString())
+        );
+        const deliveredDeliveryCommission = matchingOgRows
+            .filter((r) => r.status === ORDER_GROUP_STATUS.DELIVERED)
+            .reduce((sum, r) => {
+                const fee = Number(r.deliveryFee || 0);
+                const driverPool = Math.round(Math.round(fee * 100) * 70 / 100) / 100;
+                return Number((sum + (fee - driverPool)).toFixed(2));
+            }, 0);
+
+        const jawwalGroupIds = jawwalGroups.map((r) => r._id.toString());
+        const jawwalTxRows = jawwalGroupIds.length
+            ? await Transaction.find({
+                  type: TRANSACTION_TYPE.JAWAL_PAY_COMMISSION,
+                  status: TRANSACTION_STATUS.APPROVED,
+                  referenceId: { $in: jawwalGroupIds },
+              })
+                  .select("amount referenceId")
+                  .lean()
+            : [];
+        const jawwalCommissionAmount = jawwalTxRows.reduce((s, t) => s + Number(t.amount || 0), 0);
+        const deliveredJawwalCommission = jawwalTxRows
+            .filter((t) => deliveredOgIds.has(String(t.referenceId)))
+            .reduce((s, t) => s + Number(t.amount || 0), 0);
+
+        const fin = financialAgg[0] || {};
+        const totalOrdersCount = Number(fin.totalOrdersCount || 0);
+        const deliveredOrdersCount = Number(fin.deliveredOrdersCount || 0);
+        const cancelledOrdersCount = Number(fin.cancelledOrdersCount || 0);
+        const realizedPlatformCommission = Number((fin.realizedPlatformCommission || 0).toFixed(2));
+        const netPlatformProfit = Number(
+            (realizedPlatformCommission + deliveredDeliveryCommission - deliveredJawwalCommission).toFixed(2)
+        );
+
+        adminMeta = {
+            statusCounts,
+            summary: {
+                totalOrdersCount,
+                activeOrdersCount: Math.max(0, totalOrdersCount - deliveredOrdersCount - cancelledOrdersCount),
+                deliveredOrdersCount,
+                cancelledOrdersCount,
+                totalGrossSubtotal: Number((fin.totalGrossSubtotal || 0).toFixed(2)),
+                deliveredSubtotal: Number((fin.deliveredSubtotal || 0).toFixed(2)),
+                totalDeliveryFees: Number(totalDeliveryFees.toFixed(2)),
+                totalPlatformCommission: Number((fin.totalPlatformCommission || 0).toFixed(2)),
+                realizedPlatformCommission,
+                deliveredDeliveryCommission: Number(deliveredDeliveryCommission.toFixed(2)),
+                jawwalCommissionAmount: Number(jawwalCommissionAmount.toFixed(2)),
+                deliveredJawwalCommission: Number(deliveredJawwalCommission.toFixed(2)),
+                netPlatformProfit,
+                walletOrdersCount: walletGroups.length,
+                walletTotalAmount: Number(
+                    walletGroups.reduce((s, r) => s + Number(r.totalAmount || 0), 0).toFixed(2)
+                ),
+                jawwalOrdersCount: jawwalGroups.length,
+                jawwalTotalAmount: Number(
+                    jawwalGroups.reduce((s, r) => s + Number(r.totalAmount || 0), 0).toFixed(2)
+                ),
+                totalStoreNetEarnings: Number((fin.totalStoreNetEarnings || 0).toFixed(2)),
+                totalRefundedAmount: Number((fin.totalRefundedAmount || 0).toFixed(2)),
+            },
+        };
+    }
+
     return {
         orders,
         pagination: {
@@ -771,6 +998,7 @@ const listOrders = async ({
             hasNextPage: skip + limit < totalOrders,
             hasPreviousPage: skip > 0,
         },
+        ...adminMeta,
     };
 };
 

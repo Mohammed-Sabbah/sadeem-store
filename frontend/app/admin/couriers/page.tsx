@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '@/features/admin/services/admin.service';
-import { ADMIN_QUERY_KEYS } from '@/features/admin/queries/useAdminQueries';
+import { ADMIN_QUERY_KEYS, useAdminOverviewQuery } from '@/features/admin/queries/useAdminQueries';
 import type { AdminUserItem } from '@/features/admin/types/admin.types';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { BrandLoader } from '@/components/ui/BrandLoader';
@@ -20,6 +20,8 @@ export default function AdminCouriersPage() {
 
   const [payoutDriver, setPayoutDriver] = useState<AdminUserItem | null>(null);
   const [payoutAmount, setPayoutAmount] = useState('');
+
+  const { metrics: overviewMetrics } = useAdminOverviewQuery();
 
   const { data: driversRes, isLoading } = useQuery({
     queryKey: ADMIN_QUERY_KEYS.drivers,
@@ -80,6 +82,7 @@ export default function AdminCouriersPage() {
             queryKey: ['admin', 'driver-balance', payoutDriver._id],
           });
         }
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر صرف المبلغ');
       }
@@ -116,6 +119,44 @@ export default function AdminCouriersPage() {
           <IconPlus size={15} aria-hidden="true" />
           <span>إضافة مندوب جديد</span>
         </button>
+      </div>
+
+      {/* Driver Earnings Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">مجموع أرباح السائقين</span>
+          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+            {overviewMetrics.totalDriverEarnings.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">70% من رسوم التوصيل المكتملة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">المبالغ المصروفة للسائقين</span>
+          <strong className="text-2xl font-black text-brand-trust tabular-nums block">
+            {overviewMetrics.totalDriverPayouts.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">إجمالي حوالات الصرف المعتمدة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">المتبقي المستحق للصرف</span>
+          <strong className="text-2xl font-black text-brand-primary tabular-nums block">
+            {overviewMetrics.totalDriverPayableBalance.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">
+            {overviewMetrics.activeDrivers} مندوب نشط من {overviewMetrics.totalDrivers}
+          </span>
+        </div>
       </div>
 
       {/* Couriers List */}

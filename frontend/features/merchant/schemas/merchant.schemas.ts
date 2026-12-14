@@ -29,8 +29,8 @@ export const StoreProfileSchema = z
           allowedOptions: z.array(z.string()).optional(),
         }),
       ])
-      .optional()
-      .default(''),
+      .nullish()
+      .transform((value) => value ?? ''),
     status: z.enum(['active', 'inActive']),
     approveStatus: z.enum(['pending', 'approved', 'rejected']),
     logo: z.string().optional(),

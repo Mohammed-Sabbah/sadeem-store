@@ -95,6 +95,9 @@ export function useAdminCategoriesQuery() {
 export function useAdminWalletTransactionsQuery(params?: {
   status?: string;
   type?: string;
+  search?: string;
+  createdFrom?: string;
+  createdTo?: string;
   offset?: number;
   limit?: number;
   enabled?: boolean;
@@ -104,6 +107,9 @@ export function useAdminWalletTransactionsQuery(params?: {
     queryKey: ADMIN_QUERY_KEYS.walletTransactions({
       status: params?.status,
       type: params?.type,
+      search: params?.search,
+      createdFrom: params?.createdFrom,
+      createdTo: params?.createdTo,
       offset: params?.offset,
       limit: params?.limit,
     }),
@@ -116,6 +122,7 @@ export function useAdminWalletTransactionsQuery(params?: {
     refetchInterval: params?.refetchInterval ?? 5000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+    placeholderData: (prev) => prev,
   });
 }
 
@@ -455,6 +462,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم اعتماد شحن الرصيد وإيداعه بنجاح');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر اعتماد الشحن');
       }
@@ -476,6 +484,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم رفض طلب الشحن وتوثيق السبب');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر رفض الشحن');
       }
@@ -499,6 +508,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم اعتماد السحب وتوثيق مرجع الحوالة');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر اعتماد السحب');
       }
@@ -520,6 +530,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم رفض طلب السحب واسترداد الرصيد للمستخدم');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر رفض السحب');
       }

@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
+  useAdminOverviewQuery,
   useAdminProductsPageQuery,
   useAdminStoresQuery,
   useAdminCategoriesQuery,
@@ -24,6 +25,7 @@ function AdminProductsContent() {
   const initialCategoryId = searchParams.get('categoryId') || 'all';
 
   const [page, setPage] = useState(1);
+  const { metrics: overviewMetrics } = useAdminOverviewQuery();
   const { data: productsPage, isLoading: isLoadingProducts } = useAdminProductsPageQuery({ page, limit: 50 });
   const products = productsPage?.data || [];
   const pagination = productsPage?.pagination || { page: 1, limit: 50, total: products.length, totalPages: 1 };
@@ -102,6 +104,43 @@ function AdminProductsContent() {
               إجمالي الأصناف: <strong className="text-brand-dark">{metrics.total}</strong>
             </span>
           </div>
+        </div>
+      </div>
+
+      {/* 1b. Backend Catalog KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">إجمالي المنتجات</span>
+          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+            {overviewMetrics.totalProducts}
+          </strong>
+          <span className="text-[11px] text-brand-muted">
+            {overviewMetrics.activeCategories} تصنيف نشط
+          </span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">بانتظار المراجعة</span>
+          <strong className="text-2xl font-black text-amber-700 tabular-nums block">
+            {overviewMetrics.pendingProducts}
+          </strong>
+          <span className="text-[11px] text-brand-muted">أصناف جديدة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">موقوفة / مرفوضة</span>
+          <strong className="text-2xl font-black text-rose-700 tabular-nums block">
+            {overviewMetrics.rejectedProducts}
+          </strong>
+          <span className="text-[11px] text-brand-muted">أصناف موقوفة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">نافدة المخزون</span>
+          <strong className="text-2xl font-black text-brand-primary tabular-nums block">
+            {overviewMetrics.outOfStockProducts}
+          </strong>
+          <span className="text-[11px] text-brand-muted">بحاجة لإعادة تعبئة</span>
         </div>
       </div>
 

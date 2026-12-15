@@ -85,6 +85,14 @@ const validateTransactionFilters = [
         .optional()
         .isMongoId()
         .withMessage('Invalid wallet id'),
+    query('search')
+        .optional()
+        .isString()
+        .withMessage('Search must be a string')
+        .bail()
+        .trim()
+        .isLength({ max: 100 })
+        .withMessage('Search is too long'),
     validateRequest,
 ];
 

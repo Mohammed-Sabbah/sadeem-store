@@ -234,24 +234,63 @@ export interface AdminOverviewResponse {
   recentAuditLogs: AdminOverviewAuditLog[];
 }
 
+export interface AdminWalletLedgerSummary {
+  approvedDeposits: number;
+  approvedWithdrawals: number;
+  approvedStorePayouts: number;
+  approvedDriverPayouts: number;
+  completedOrderCommissions: number;
+  approvedDeliveryCommissions: number;
+  approvedJawwalCommissions: number;
+  approvedRefunds: number;
+}
+
 export interface AdminWalletTransactionItem {
   _id: string;
-  walletId: string;
+  walletId?: string;
   userId?: {
     _id: string;
     name: string;
     phoneNumber?: string;
-
-  };
-  type: 'deposit' | 'withdrawal' | 'purchase' | 'refund' | 'driver_earning' | 'driver_payout';
-  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
+    role?: string;
+  } | null;
+  storeId?: {
+    _id: string;
+    name: string;
+  } | null;
+  verifiedBy?: {
+    _id: string;
+    name: string;
+  } | null;
+  type:
+    | 'deposit'
+    | 'withdrawal'
+    | 'purchase'
+    | 'refund'
+    | 'driver_earning'
+    | 'driver_payout'
+    | 'store_order_amount'
+    | 'store_earning'
+    | 'platform_commission'
+    | 'platform_commission_refund'
+    | 'delivery_platform_commission'
+    | 'store_earning_refund'
+    | 'store_order_refund'
+    | 'store_payout'
+    | 'jawwal_pay_commission';
+  status: 'pending' | 'approved' | 'completed' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
   amount: number;
   requestedAmount?: number;
-  balanceType: 'withdrawable' | 'storeCredit';
+  balanceType?: 'withdrawable' | 'storeCredit';
+  transferProvider?: 'palestine' | 'jawwalpay' | 'palpay';
   proofImage?: string;
   proofReviewed?: boolean;
   rejectReason?: string;
   referenceId?: string;
+  commissionPercentage?: number;
+  grossEligibleAmount?: number;
+  commissionAmount?: number;
+  storeNetEarnings?: number;
   payoutDetails?: {
     transferProvider?: 'palestine' | 'jawwalpay' | 'palpay';
     accountNumber?: string;
@@ -270,10 +309,21 @@ export interface AdminBalanceSummary {
 export interface AdminUserItem {
   _id: string;
   name: string;
-
   phoneNumber?: string;
   role: 'admin' | 'user' | 'seller' | 'driver';
   status: 'active' | 'inActive' | 'pendingApproval';
+  isPhoneVerified?: boolean;
+  walletBalance?: number;
+  withdrawableBalance?: number;
+  storeCreditBalance?: number;
+  ordersCount?: number;
+  totalSpent?: number;
+  driverEarnings?: number;
+  driverPayouts?: number;
+  driverBalance?: number;
+  completedTasksCount?: number;
+  activeTasksCount?: number;
+  failedTasksCount?: number;
   createdAt: string;
   updatedAt?: string;
 }

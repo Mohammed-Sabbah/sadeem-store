@@ -27,7 +27,7 @@ Source: [`routes/authRoutes.js`](../../backend/routes/authRoutes.js), [`controll
 |---|---|---|---|---|
 | GET | `/api/users/me` | Authenticated | `getMe` | — |
 | PATCH | `/api/users/profile` | Authenticated | `updateProfile` | `validateUpdateProfile` |
-| GET | `/api/users/` | Admin | `listUsers` | `validateListUsers` |
+| GET | `/api/users/` | Admin | `listUsers` | `validateListUsers`; returns `statusCounts`, `pagination`, and role-enriched stats (customer wallet/orders, driver earnings/payouts/tasks, seller store) |
 | POST | `/api/users/driver` | Admin | `createDriver` | `validateCreateDriver` |
 | GET | `/api/users/:id` | Admin | `listUser` | `validateUserId` |
 | PATCH | `/api/users/user/:id/status` | Admin | `changeUserStatus` | `validateChangeUserStatus` |
@@ -115,7 +115,7 @@ Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controller
 | GET | `/api/wallet/` | User | `getWallet` | Auth + user role |
 | GET | `/api/transactions/user` | User | `getTransactions` | history query |
 | PATCH | `/api/transactions/:id/cancel` | User | `cancelTransaction` | Transaction ID |
-| GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters |
+| GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters (`status`, `type`, `search`, `createdFrom`, `createdTo`, `offset`, `limit`); populates `userId`/`storeId`/`verifiedBy` and returns `summary` |
 | GET | `/api/transactions/:id` | Authenticated owner or admin | `getTransaction` | Transaction ID; handler scopes non-admin to owner |
 | POST | `/api/deposits/` | User | `createDepositRequest` | multipart `proofImage`, deposit schema, Cloudinary |
 | PATCH | `/api/deposits/:id/approve` | Admin | `approveDepositRequest` | deposit approval schema |

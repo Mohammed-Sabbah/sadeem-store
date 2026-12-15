@@ -2,11 +2,16 @@
 
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw, Search, ShoppingBag, Users, Wallet } from 'lucide-react';
 import { adminService } from '@/features/admin/services/admin.service';
-import { ADMIN_QUERY_KEYS } from '@/features/admin/queries/useAdminQueries';
+import { ADMIN_QUERY_KEYS, useAdminOverviewQuery } from '@/features/admin/queries/useAdminQueries';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useToast } from '@/components/ui/toast';
-import { IconUser } from '@/components/ui/icons';
+import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
+
+function formatMoney(val: number): string {
+  return `${Number(val || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪`;
+}
 
 export default function AdminCustomersPage() {
   const toast = useToast();
@@ -14,28 +19,36 @@ export default function AdminCustomersPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inActive'>('all');
+  const [page, setPage] = useState(1);
 
-  const { data: usersRes, isLoading } = useQuery({
-    queryKey: ADMIN_QUERY_KEYS.customers,
-    queryFn: () => adminService.getUsers({ role: 'user', limit: 100 }),
+  const { metrics: overviewMetrics } = useAdminOverviewQuery();
+
+  const { data: usersRes, isLoading, isFetching, refetch } = useQuery({
+    queryKey: [...ADMIN_QUERY_KEYS.customers, page, statusFilter, search],
+    queryFn: () =>
+      adminService.getUsers({
+        role: 'user',
+        status: statusFilter,
+        search,
+        page,
+        limit: 25,
+      }),
     staleTime: 20_000,
+    placeholderData: (prev) => prev,
   });
 
-  const customers = useMemo(() => {
-    const list = usersRes?.data || [];
-    return list.filter((u) => {
-      if (statusFilter !== 'all' && u.status !== statusFilter) return false;
-      if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        return (
-          u.name.toLowerCase().includes(q) ||
-
-          (u.phoneNumber || '').includes(q)
-        );
-      }
-      return true;
-    });
-  }, [usersRes, statusFilter, search]);
+  const customers = useMemo(() => usersRes?.data || [], [usersRes]);
+  const statusCounts = usersRes?.statusCounts || {
+    all: overviewMetrics.totalCustomers,
+    active: overviewMetrics.activeCustomers,
+    inActive: Math.max(0, overviewMetrics.totalCustomers - overviewMetrics.activeCustomers),
+  };
+  const pagination = usersRes?.pagination || {
+    page: 1,
+    limit: 25,
+    total: customers.length,
+    totalPages: 1,
+  };
 
   const toggleStatusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: 'active' | 'inActive' }) =>
@@ -44,6 +57,7 @@ export default function AdminCustomersPage() {
       if (res.success) {
         toast.success('تم تحديث حالة حساب الزبون');
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.customers });
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر تغيير حالة الحساب');
       }
@@ -51,77 +65,147 @@ export default function AdminCustomersPage() {
   });
 
   return (
-    <div className="space-y-6 font-almarai text-right">
+    <div className="space-y-5 font-almarai text-right pb-8">
       {/* Header */}
-      <div className="bg-brand-card rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-black text-brand-dark m-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
             حسابات الزبائن
-          </h2>
-          <p className="text-xs text-brand-muted mt-1 m-0">
-            استعراض الزبائن المسجلين وإدارة تفعيل أو إيقاف الحسابات.
+          </h1>
+          <p className="text-xs sm:text-sm text-brand-muted m-0">
+            استعراض الزبائن المسجلين وأرصدة محافظهم ومشترياتهم وإدارة حالة الحسابات.
           </p>
         </div>
 
-        <span className="text-xs font-bold text-brand-muted">
-          إجمالي الحسابات: <strong className="text-brand-dark">{usersRes?.data?.length || 0}</strong>
-        </span>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-xs font-bold text-brand-dark cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5 self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-brand-muted ${isFetching ? 'animate-spin' : ''}`} />
+          <span>{isFetching ? 'تحديث...' : 'تحديث'}</span>
+        </button>
       </div>
 
-      {/* Filters & Table */}
-      <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-1.5 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">إجمالي الزبائن</span>
+            <Users className="w-4 h-4 text-brand-primary" />
+          </div>
+          <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
+            {overviewMetrics.totalCustomers}
+          </strong>
+          <span className="text-[11px] text-brand-trust font-bold">
+            {overviewMetrics.activeCustomers} حساب نشط
+          </span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-1.5 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">أرصدة محافظ الزبائن</span>
+            <Wallet className="w-4 h-4 text-brand-trust" />
+          </div>
+          <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
+            {formatMoney(overviewMetrics.totalUserWalletBalance)}
+          </strong>
+          <span className="text-[11px] text-brand-muted tabular-nums">
+            سحب: {formatMoney(overviewMetrics.totalWithdrawableBalance)} · متجر:{' '}
+            {formatMoney(overviewMetrics.totalStoreCreditBalance)}
+          </span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-1.5 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-muted">الطلبات الكلية</span>
+            <ShoppingBag className="w-4 h-4 text-amber-600" />
+          </div>
+          <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
+            {overviewMetrics.totalOrders}
+          </strong>
+          <span className="text-[11px] text-brand-muted tabular-nums">
+            {overviewMetrics.deliveredOrders} مكتمل · {formatMoney(overviewMetrics.totalSalesRevenue)}
+          </span>
+        </div>
+      </div>
+
+      {/* Filters & List */}
+      <div className="bg-brand-card rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden">
+        <div className="p-4 border-b border-brand-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5">
             {(
               [
-                { id: 'all', label: 'الكل' },
-                { id: 'active', label: 'نشط' },
-                { id: 'inActive', label: 'موقوف' },
+                { id: 'all', label: 'الكل', count: statusCounts.all },
+                { id: 'active', label: 'نشط', count: statusCounts.active },
+                { id: 'inActive', label: 'موقوف', count: statusCounts.inActive },
               ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border transition-colors ${
-                  statusFilter === tab.id
-                    ? 'bg-brand-primary text-white border-brand-primary'
-                    : 'bg-brand-surface text-brand-muted border-brand-border hover:text-brand-dark'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ).map((tab) => {
+              const active = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition-colors inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-brand-primary text-white border-brand-primary'
+                      : 'bg-brand-bg text-brand-muted border-brand-border/70 hover:text-brand-dark'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white text-brand-muted border border-brand-border/60'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم أو الهاتف..."
-            className="w-full sm:w-72 h-9 px-3 rounded-lg border border-brand-border bg-brand-surface text-xs text-brand-dark focus:bg-white focus:border-brand-primary focus:outline-none"
-          />
+          <div className="relative w-full sm:w-72">
+            <Search className="w-3.5 h-3.5 text-brand-muted absolute right-3 top-2.5 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="بحث بالاسم أو الهاتف..."
+              className="w-full h-9 pr-8 pl-3 rounded-xl border border-brand-border bg-brand-bg text-xs text-brand-dark focus:bg-white focus:border-brand-primary focus:outline-none"
+            />
+          </div>
         </div>
 
-        {isLoading ? (
+        {isLoading && !usersRes ? (
           <BrandLoader label="جارٍ تحميل حسابات الزبائن..." />
         ) : customers.length === 0 ? (
           <div className="py-16 text-center text-xs text-brand-muted space-y-2">
-            <IconUser size={24} className="mx-auto text-brand-muted" aria-hidden="true" />
+            <Users className="w-6 h-6 mx-auto text-brand-muted" aria-hidden="true" />
             <p className="m-0 font-bold">لا توجد حسابات مطابقة</p>
           </div>
         ) : (
-          <div className="divide-y divide-brand-border">
+          <div className="divide-y divide-brand-border/60">
             {customers.map((customer) => {
               const isActive = customer.status === 'active';
               return (
                 <div
                   key={customer._id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-brand-bg/40 transition-colors"
                 >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <strong className="text-sm font-black text-brand-dark">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <strong className="text-sm font-extrabold text-brand-dark">
                         {customer.name}
                       </strong>
                       <span
@@ -134,15 +218,32 @@ export default function AdminCustomersPage() {
                         {isActive ? 'نشط' : 'موقوف'}
                       </span>
                     </div>
-                    <p className="text-xs text-brand-muted m-0">
-                      <bdi dir="ltr" className="font-mono">
+
+                    <div className="text-xs text-brand-muted flex items-center flex-wrap gap-2">
+                      <bdi dir="ltr" className="font-mono text-brand-dark">
                         {customer.phoneNumber || 'بدون هاتف'}
                       </bdi>
-                      {' · '}
-
-                      {' · '}
+                      <span>·</span>
                       <span>انضم في {new Date(customer.createdAt).toLocaleDateString('ar-EG')}</span>
-                    </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums pt-0.5">
+                      <span className="text-brand-muted">
+                        المحفظة:{' '}
+                        <strong className="text-brand-trust">
+                          {formatMoney(customer.walletBalance ?? 0)}
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        الطلبات: <strong className="text-brand-dark">{customer.ordersCount ?? 0}</strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        إجمالي الإنفاق:{' '}
+                        <strong className="text-brand-primary">
+                          {formatMoney(customer.totalSpent ?? 0)}
+                        </strong>
+                      </span>
+                    </div>
                   </div>
 
                   <button
@@ -154,10 +255,10 @@ export default function AdminCustomersPage() {
                         status: isActive ? 'inActive' : 'active',
                       })
                     }
-                    className={`h-9 px-3.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors self-start sm:self-auto ${
+                    className={`h-9 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors shrink-0 ${
                       isActive
-                        ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                        : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust hover:bg-emerald-100'
+                        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                        : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust hover:bg-brand-trust/10'
                     }`}
                   >
                     {isActive ? 'إيقاف الحساب' : 'تفعيل الحساب'}
@@ -167,6 +268,14 @@ export default function AdminCustomersPage() {
             })}
           </div>
         )}
+
+        <AdminPaginationBar
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          onPageChange={setPage}
+          isLoading={isFetching}
+        />
       </div>
     </div>
   );

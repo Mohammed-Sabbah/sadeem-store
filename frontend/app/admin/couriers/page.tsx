@@ -193,12 +193,47 @@ export default function AdminCouriersPage() {
                       </span>
                     </div>
                     <p className="text-xs text-brand-muted m-0">
-                      <bdi dir="ltr" className="font-mono">
+                      <bdi dir="ltr" className="font-mono text-brand-dark">
                         {driver.phoneNumber || 'بدون هاتف'}
                       </bdi>
-
-
+                      {' · '}
+                      <span>أُضيف في {new Date(driver.createdAt).toLocaleDateString('ar-EG')}</span>
                     </p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums pt-0.5">
+                      <span className="text-brand-muted">
+                        إجمالي الأرباح:{' '}
+                        <strong className="text-brand-dark">
+                          {(driver.driverEarnings ?? 0).toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ₪
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        المصروف:{' '}
+                        <strong className="text-brand-trust">
+                          {(driver.driverPayouts ?? 0).toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ₪
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        المتاح للصرف:{' '}
+                        <strong className="text-brand-primary">
+                          {(driver.driverBalance ?? 0).toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ₪
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        المهام: <strong className="text-brand-dark">{driver.completedTasksCount ?? 0}</strong> مكتملة
+                        {(driver.activeTasksCount ?? 0) > 0
+                          ? ` · ${driver.activeTasksCount} نشطة`
+                          : ''}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">

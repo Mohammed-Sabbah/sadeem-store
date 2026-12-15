@@ -4,7 +4,7 @@ require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { connectDB } = require('../config/db');
-const { ensureRegionsSeeded } = require('../services/region.service');
+const { GAZA_REGIONS } = require('../constants/gaza-regions');
 const User = require('../models/User');
 const Region = require('../models/Region');
 const Wallet = require('../models/Wallet');
@@ -31,8 +31,9 @@ const {
     TRANSFER_PROVIDER,
     BALANCE_TYPE,
     DELIVERY_STATUS,
-    DELIVERY_TYPE,
 } = require('../constants/enums');
+const DELIVERY_TYPE = null;
+const LEGACY_DELIVERY_TYPE = { COLLECTION: 'COLLECTION', FINAL: 'FINAL' };
 
 const SEED_PASSWORD = process.env.SEED_PASSWORD || 'Sadeem@123';
 
@@ -106,6 +107,7 @@ async function upsertStore(spec) {
                 ownerId: spec.ownerId,
                 name: spec.name,
                 storeType: spec.storeType || 'general',
+                categoryId: spec.storeType === 'restaurant' ? null : (spec.categoryId || null),
                 openingTime: spec.openingTime ?? null,
                 closingTime: spec.closingTime ?? null,
                 logo: spec.logo,
@@ -444,36 +446,39 @@ async function ensureOrderGroupScenario({
         });
     }
 
-    for (const delSpec of deliveriesSpec) {
-        const matchedOrders = delSpec.type === DELIVERY_TYPE.COLLECTION
-            ? orders.filter((o) => o.status !== ORDER_STATUS.CANCELLED)
-            : [];
+    // Legacy Delivery model was replaced by DeliveryTask; skip legacy deliveriesSpec creation.
+    if (false) {
+        for (const delSpec of deliveriesSpec) {
+            const matchedOrders = delSpec.type === LEGACY_DELIVERY_TYPE.COLLECTION
+                ? orders.filter((o) => o.status !== ORDER_STATUS.CANCELLED)
+                : [];
 
-        const pickupLocations = delSpec.type === DELIVERY_TYPE.COLLECTION
-            ? matchedOrders.map((o) => {
-                const so = storeOrdersSpec.find((s) => s.store._id.toString() === o.storeId.toString());
-                return {
-                    storeId: o.storeId,
-                    location: so.store.address.coordinates,
-                    orderIds: [o._id],
-                };
-            })
-            : [delSpec.hubAddress || storeOrdersSpec[0].store.address];
+            const pickupLocations = delSpec.type === LEGACY_DELIVERY_TYPE.COLLECTION
+                ? matchedOrders.map((o) => {
+                    const so = storeOrdersSpec.find((s) => s.store._id.toString() === o.storeId.toString());
+                    return {
+                        storeId: o.storeId,
+                        location: so.store.address.coordinates,
+                        orderIds: [o._id],
+                    };
+                })
+                : [delSpec.hubAddress || storeOrdersSpec[0].store.address];
 
-        await ensureDeliveryWithEarning({
-            seedKey,
-            orderGroup,
-            orderIds: matchedOrders.map((o) => o._id),
-            driverUser: delSpec.driverUser,
-            status: delSpec.status,
-            type: delSpec.type,
-            pickupLocations,
-            deliveryLocation: deliveryAddress,
-            driverPayment: delSpec.driverPayment,
-            adminUser,
-            assignedAt: delSpec.assignedAt,
-            completedAt: delSpec.completedAt,
-        });
+            await ensureDeliveryWithEarning({
+                seedKey,
+                orderGroup,
+                orderIds: matchedOrders.map((o) => o._id),
+                driverUser: delSpec.driverUser,
+                status: delSpec.status,
+                type: delSpec.type,
+                pickupLocations,
+                deliveryLocation: deliveryAddress,
+                driverPayment: delSpec.driverPayment,
+                adminUser,
+                assignedAt: delSpec.assignedAt,
+                completedAt: delSpec.completedAt,
+            });
+        }
     }
 
     return { orderGroup, orders };
@@ -481,14 +486,25 @@ async function ensureOrderGroupScenario({
 
 async function seed() {
     await connectDB();
+    if (process.argv.includes('--reset')) {
+        await mongoose.connection.dropDatabase();
+        console.log('Database cleared (--reset).');
+    }
     await Region.syncIndexes();
-    await ensureRegionsSeeded();
+    for (const region of GAZA_REGIONS) {
+        await Region.findOneAndUpdate(
+            { id: region.id },
+            { $set: region },
+            { upsert: true, new: true, runValidators: true }
+        );
+    }
 
     const passwordHash = await bcrypt.hash(SEED_PASSWORD, 12);
 
     // 1. Seed Users & Wallets
     const { user: adminUser, wallet: adminWallet } = await upsertUserWithWallet({
-        name: 'مدير منصة سَدِيم',        phoneNumber: '0599000001',
+        name: 'مدير منصة سَدِيم',
+        phoneNumber: '0599000001',
         role: ROLE.ADMIN,
         withdrawableBalance: 1000,
         addresses: [
@@ -504,7 +520,8 @@ async function seed() {
     });
 
     const { user: customerUser, wallet: customerWallet } = await upsertUserWithWallet({
-        name: 'سارة أحمد',        phoneNumber: '0599123456',
+        name: 'سارة أحمد',
+        phoneNumber: '0599123456',
         role: ROLE.USER,
         withdrawableBalance: 500,
         storeCreditBalance: 150,
@@ -528,7 +545,8 @@ async function seed() {
     });
 
     const { user: customer2User, wallet: customer2Wallet } = await upsertUserWithWallet({
-        name: 'محمد أبو عاصي',        phoneNumber: '0599112233',
+        name: 'محمد أبو عاصي',
+        phoneNumber: '0599112233',
         role: ROLE.USER,
         withdrawableBalance: 820,
         storeCreditBalance: 90,
@@ -552,7 +570,8 @@ async function seed() {
     });
 
     const { user: customer3User, wallet: customer3Wallet } = await upsertUserWithWallet({
-        name: 'نور الهدى سالم',        phoneNumber: '0599445566',
+        name: 'نور الهدى سالم',
+        phoneNumber: '0599445566',
         role: ROLE.USER,
         withdrawableBalance: 340,
         storeCreditBalance: 200,
@@ -576,7 +595,8 @@ async function seed() {
     });
 
     const { user: inactiveCustomerUser, wallet: inactiveCustomerWallet } = await upsertUserWithWallet({
-        name: 'محمود جودة',        phoneNumber: '0599778899',
+        name: 'محمود جودة',
+        phoneNumber: '0599778899',
         role: ROLE.USER,
         status: STATUS.IN_ACTIVE,
         withdrawableBalance: 45,
@@ -595,7 +615,8 @@ async function seed() {
     });
 
     const { user: driver1User, wallet: driver1Wallet } = await upsertUserWithWallet({
-        name: 'حسن الدباس',        phoneNumber: '0599881122',
+        name: 'حسن الدباس',
+        phoneNumber: '0599881122',
         role: ROLE.DRIVER,
         withdrawableBalance: 210,
         addresses: [
@@ -611,7 +632,8 @@ async function seed() {
     });
 
     const { user: driver2User, wallet: driver2Wallet } = await upsertUserWithWallet({
-        name: 'يوسف شعت',        phoneNumber: '0599883344',
+        name: 'يوسف شعت',
+        phoneNumber: '0599883344',
         role: ROLE.DRIVER,
         withdrawableBalance: 165,
         addresses: [
@@ -627,7 +649,8 @@ async function seed() {
     });
 
     const { user: pendingDriverUser } = await upsertUserWithWallet({
-        name: 'رامي حمدان',        phoneNumber: '0599885566',
+        name: 'رامي حمدان',
+        phoneNumber: '0599885566',
         role: ROLE.DRIVER,
         status: STATUS.PENDING_APPROVAL,
         withdrawableBalance: 0,
@@ -644,7 +667,8 @@ async function seed() {
     });
 
     const { user: sellerEnergy, wallet: sellerEnergyWallet } = await upsertUserWithWallet({
-        name: 'م. طارق الخطيب',        phoneNumber: '0599222111',
+        name: 'م. طارق الخطيب',
+        phoneNumber: '0599222111',
         role: ROLE.SELLER,
         withdrawableBalance: 250,
         addresses: [
@@ -660,7 +684,8 @@ async function seed() {
     });
 
     const { user: sellerOlive, wallet: sellerOliveWallet } = await upsertUserWithWallet({
-        name: 'أحمد العطار',        phoneNumber: '0599333222',
+        name: 'أحمد العطار',
+        phoneNumber: '0599333222',
         role: ROLE.SELLER,
         withdrawableBalance: 180,
         addresses: [
@@ -676,7 +701,8 @@ async function seed() {
     });
 
     const { user: sellerFashion, wallet: sellerFashionWallet } = await upsertUserWithWallet({
-        name: 'ليلى المنصور',        phoneNumber: '0599444333',
+        name: 'ليلى المنصور',
+        phoneNumber: '0599444333',
         role: ROLE.SELLER,
         withdrawableBalance: 320,
         addresses: [
@@ -692,7 +718,8 @@ async function seed() {
     });
 
     const { user: sellerHome, wallet: sellerHomeWallet } = await upsertUserWithWallet({
-        name: 'خالد النجار',        phoneNumber: '0599555444',
+        name: 'خالد النجار',
+        phoneNumber: '0599555444',
         role: ROLE.SELLER,
         withdrawableBalance: 140,
         addresses: [
@@ -708,7 +735,8 @@ async function seed() {
     });
 
     const { user: sellerRestaurant1 } = await upsertUserWithWallet({
-        name: 'فادي أبو عاصي',        phoneNumber: '0599777111',
+        name: 'فادي أبو عاصي',
+        phoneNumber: '0599777111',
         role: ROLE.SELLER,
         withdrawableBalance: 420,
         addresses: [
@@ -724,7 +752,8 @@ async function seed() {
     });
 
     const { user: sellerRestaurant2 } = await upsertUserWithWallet({
-        name: 'علاء الشوا',        phoneNumber: '0599777222',
+        name: 'علاء الشوا',
+        phoneNumber: '0599777222',
         role: ROLE.SELLER,
         withdrawableBalance: 380,
         addresses: [
@@ -740,7 +769,8 @@ async function seed() {
     });
 
     const { user: pendingSeller } = await upsertUserWithWallet({
-        name: 'نديم أبو سليم',        phoneNumber: '0599666555',
+        name: 'نديم أبو سليم',
+        phoneNumber: '0599666555',
         role: ROLE.SELLER,
         status: STATUS.PENDING_APPROVAL,
         addresses: [
@@ -752,6 +782,127 @@ async function seed() {
                 isDefault: true,
             },
         ],
+        passwordHash,
+    });
+
+    // Regional Sellers (Khan Younis, Gaza, North, Rafah)
+    const { user: sellerKyGeneral } = await upsertUserWithWallet({
+        name: 'محمود الأغا',
+        phoneNumber: '0599881001',
+        role: ROLE.SELLER,
+        withdrawableBalance: 520,
+        addresses: [{
+            region: 'khan_younis',
+            city: 'khan_younis_city',
+            detailedAddress: 'خان يونس، شارع جلال مقابل البلدية',
+            coordinates: { lat: 31.346, lng: 34.306 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerKyRestaurant } = await upsertUserWithWallet({
+        name: 'طارق الفرا',
+        phoneNumber: '0599881002',
+        role: ROLE.SELLER,
+        withdrawableBalance: 310,
+        addresses: [{
+            region: 'khan_younis',
+            city: 'qarara',
+            detailedAddress: 'القرارة، الشارع العام قرب مفترق القرارة',
+            coordinates: { lat: 31.375, lng: 34.335 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerGazaGeneral } = await upsertUserWithWallet({
+        name: 'ليلى العلمي',
+        phoneNumber: '0599882001',
+        role: ROLE.SELLER,
+        withdrawableBalance: 690,
+        addresses: [{
+            region: 'gaza',
+            city: 'rimal',
+            detailedAddress: 'مدينة غزة، حي الرمال، شارع عمر المختار',
+            coordinates: { lat: 31.512, lng: 34.445 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerGazaRestaurant } = await upsertUserWithWallet({
+        name: 'رامي حسونة',
+        phoneNumber: '0599882002',
+        role: ROLE.SELLER,
+        withdrawableBalance: 450,
+        addresses: [{
+            region: 'gaza',
+            city: 'sheikh_radwan',
+            detailedAddress: 'مدينة غزة، الشيخ رضوان، الشارع الأول',
+            coordinates: { lat: 31.525, lng: 34.465 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerNorthGeneral } = await upsertUserWithWallet({
+        name: 'سمير الكحلوت',
+        phoneNumber: '0599883001',
+        role: ROLE.SELLER,
+        withdrawableBalance: 410,
+        addresses: [{
+            region: 'north',
+            city: 'jabalia',
+            detailedAddress: 'شمال غزة، جباليا، شارع الترنس',
+            coordinates: { lat: 31.528, lng: 34.485 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerNorthRestaurant } = await upsertUserWithWallet({
+        name: 'أنس المصري',
+        phoneNumber: '0599883002',
+        role: ROLE.SELLER,
+        withdrawableBalance: 290,
+        addresses: [{
+            region: 'north',
+            city: 'beit_lahia',
+            detailedAddress: 'بيت لاهيا، المشروع، بجانب الدوار الغربي',
+            coordinates: { lat: 31.545, lng: 34.505 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerRafahGeneral } = await upsertUserWithWallet({
+        name: 'خليل زعرب',
+        phoneNumber: '0599884001',
+        role: ROLE.SELLER,
+        withdrawableBalance: 580,
+        addresses: [{
+            region: 'rafah',
+            city: 'rafah_city',
+            detailedAddress: 'رفح، وسط البلد، شارع البحر',
+            coordinates: { lat: 31.282, lng: 34.250 },
+            isDefault: true,
+        }],
+        passwordHash,
+    });
+
+    const { user: sellerRafahRestaurant } = await upsertUserWithWallet({
+        name: 'باسم قشطة',
+        phoneNumber: '0599884002',
+        role: ROLE.SELLER,
+        withdrawableBalance: 340,
+        addresses: [{
+            region: 'rafah',
+            city: 'tel_sultan',
+            detailedAddress: 'رفح، تل السلطان، الشارع العام',
+            coordinates: { lat: 31.295, lng: 34.235 },
+            isDefault: true,
+        }],
         passwordHash,
     });
 
@@ -815,6 +966,7 @@ async function seed() {
     const storeEnergy = await upsertStore({
         ownerId: sellerEnergy._id,
         name: 'واحة الطاقة والبدائل',
+        categoryId: categoriesMap.energy._id,
         logo: '/canaan_store_energy_1788865153153.jpg',
         description: 'منتجات موثوقة للطاقة والاتصال: محطات طاقة محمولة، بطاريات، مصابيح شحن وأجهزة راوتر في المحافظة الوسطى.',
         address: {
@@ -830,6 +982,7 @@ async function seed() {
     const storeOlive = await upsertStore({
         ownerId: sellerOlive._id,
         name: 'خيرات الزيتون',
+        categoryId: categoriesMap.food._id,
         logo: '/canaan_store_olive_1788865126935.jpg',
         description: 'زيت زيتون بكر ممتاز وزعتر بلدي طازج مع منتجات تموينية طبيعية من معاصر ومزارع المحافظة الوسطى.',
         address: {
@@ -845,6 +998,7 @@ async function seed() {
     const storeFashion = await upsertStore({
         ownerId: sellerFashion._id,
         name: 'متجر الأزياء',
+        categoryId: categoriesMap.fashion._id,
         logo: '/canaan_store_fashion_cover.jpg',
         description: 'ملابس قطنية يومية بألوان هادئة وخيارات متعددة للمقاسات مع ضمان الفحص والقياس عند الباب.',
         address: {
@@ -860,6 +1014,7 @@ async function seed() {
     const storeHome = await upsertStore({
         ownerId: sellerHome._id,
         name: 'تفاصيل البيت',
+        categoryId: categoriesMap.home._id,
         logo: '/canaan_store_pottery_1788865183231.jpg',
         description: 'قطع خزفية وفخارية مصنوعة بعناية وأدوات عملية للبيت والضيافة.',
         address: {
@@ -911,6 +1066,7 @@ async function seed() {
     await upsertStore({
         ownerId: pendingSeller._id,
         name: 'حِرف المغازي للتراث',
+        categoryId: categoriesMap.crafts._id,
         logo: '/canaan_store_pottery_1788865183231.jpg',
         description: 'أشغال يدوية ومشغولات تراثية — بانتظار المراجعة الميدانية من إدارة سَدِيم.',
         address: {
@@ -922,6 +1078,142 @@ async function seed() {
         },
         status: STATUS.PENDING_APPROVAL,
         approveStatus: APPROVE_STATUS.PENDING,
+    });
+
+    const storeKyGeneral = await upsertStore({
+        ownerId: sellerKyGeneral._id,
+        name: 'تكنو خان يونس للطاقة والشبكات',
+        categoryId: categoriesMap.network._id,
+        logo: '/canaan_store_energy_1788865153153.jpg',
+        description: 'راوترات 4G وبطاريات شحن ومستلزمات طاقة بديلة في محافظة خان يونس.',
+        address: {
+            region: 'khan_younis',
+            city: 'khan_younis_city',
+            detailedAddress: 'خان يونس، شارع جلال مقابل البلدية',
+            coordinates: { lat: 31.346, lng: 34.306 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 520,
+    });
+
+    const storeKyRestaurant = await upsertStore({
+        ownerId: sellerKyRestaurant._id,
+        name: 'مطعم ومشاوي القلعة',
+        storeType: 'restaurant',
+        openingTime: '10:30',
+        closingTime: '23:30',
+        logo: '/images/meals/mixed-grill.jpg',
+        description: 'مشاوي على الفحم ووجبات عائلية طازجة في خان يونس.',
+        address: {
+            region: 'khan_younis',
+            city: 'qarara',
+            detailedAddress: 'القرارة، الشارع العام قرب مفترق القرارة',
+            coordinates: { lat: 31.375, lng: 34.335 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 310,
+    });
+
+    const storeGazaGeneral = await upsertStore({
+        ownerId: sellerGazaGeneral._id,
+        name: 'دار الرمال للأزياء والحرف',
+        categoryId: categoriesMap.fashion._id,
+        logo: '/canaan_store_fashion_cover.jpg',
+        description: 'أزياء عصرية ومشغولات تراثية وحرفية من قلب مدينة غزة.',
+        address: {
+            region: 'gaza',
+            city: 'rimal',
+            detailedAddress: 'مدينة غزة، حي الرمال، شارع عمر المختار',
+            coordinates: { lat: 31.512, lng: 34.445 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 690,
+    });
+
+    const storeGazaRestaurant = await upsertStore({
+        ownerId: sellerGazaRestaurant._id,
+        name: 'مذاق الرمال للشاورما والحلويات',
+        storeType: 'restaurant',
+        openingTime: '11:00',
+        closingTime: '23:59',
+        logo: '/images/meals/kunafa.jpg',
+        description: 'أشهى وجبات الشاورما والكنافة النابلسية الساخنة في مدينة غزة.',
+        address: {
+            region: 'gaza',
+            city: 'sheikh_radwan',
+            detailedAddress: 'مدينة غزة، الشيخ رضوان، الشارع الأول',
+            coordinates: { lat: 31.525, lng: 34.465 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 450,
+    });
+
+    const storeNorthGeneral = await upsertStore({
+        ownerId: sellerNorthGeneral._id,
+        name: 'سوق الشمال للمؤونة والبيت',
+        categoryId: categoriesMap.food._id,
+        logo: '/canaan_store_olive_1788865126935.jpg',
+        description: 'منتجات غذائية بلدية وزيت زيتون وتجهيزات منزلية لشمال غزة.',
+        address: {
+            region: 'north',
+            city: 'jabalia',
+            detailedAddress: 'شمال غزة، جباليا، شارع الترنس',
+            coordinates: { lat: 31.528, lng: 34.485 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 410,
+    });
+
+    const storeNorthRestaurant = await upsertStore({
+        ownerId: sellerNorthRestaurant._id,
+        name: 'بيتزا ومعجنات الشمال',
+        storeType: 'restaurant',
+        openingTime: '12:00',
+        closingTime: '23:30',
+        logo: '/images/meals/pizza.jpg',
+        description: 'بيتزا فرن حطب وسماش برغر طازج في شمال غزة.',
+        address: {
+            region: 'north',
+            city: 'beit_lahia',
+            detailedAddress: 'بيت لاهيا، المشروع، بجانب الدوار الغربي',
+            coordinates: { lat: 31.545, lng: 34.505 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 290,
+    });
+
+    const storeRafahGeneral = await upsertStore({
+        ownerId: sellerRafahGeneral._id,
+        name: 'واحة رفح للطاقة والتجهيز',
+        categoryId: categoriesMap.energy._id,
+        logo: '/canaan_store_energy_1788865153153.jpg',
+        description: 'محطات طاقة ومصابيح شحن وإكسسوارات منزلية في محافظة رفح.',
+        address: {
+            region: 'rafah',
+            city: 'rafah_city',
+            detailedAddress: 'رفح، وسط البلد، شارع البحر',
+            coordinates: { lat: 31.282, lng: 34.250 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 580,
+    });
+
+    const storeRafahRestaurant = await upsertStore({
+        ownerId: sellerRafahRestaurant._id,
+        name: 'مطعم السلطان - رفح',
+        storeType: 'restaurant',
+        openingTime: '10:00',
+        closingTime: '23:00',
+        logo: '/images/meals/burger.jpg',
+        description: 'وجبات سريعة وبرغر وكريسبي طازج في محافظة رفح.',
+        address: {
+            region: 'rafah',
+            city: 'tel_sultan',
+            detailedAddress: 'رفح، تل السلطان، الشارع العام',
+            coordinates: { lat: 31.295, lng: 34.235 },
+            isDefault: true,
+        },
+        initialAvailableBalance: 340,
     });
 
     // 4. Seed Products & Variants
@@ -1104,85 +1396,221 @@ async function seed() {
         ],
     }));
 
+    // Restaurant products (categoryId: null, single default variant)
     seededProducts.push(await upsertProductWithVariants({
         storeId: storeRestaurant1._id,
-        categoryId: categoriesMap.meals._id,
+        categoryId: null,
         title: 'وجبة شاورما عربي',
         isFeatured: true,
         soldCount: 48,
         description: 'وجبة شاورما دجاج متبّلة على الفحم مع صوص الثوم والبطاطا المقلية المقرمشة.',
         images: ['/images/meals/shawarma.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 22, stock: 50, image: '/images/meals/shawarma.jpg' },
-            { attributes: { size: 'دبل' }, price: 32, stock: 50, image: '/images/meals/shawarma.jpg' },
+            { attributes: {}, price: 22, stock: 50, image: '/images/meals/shawarma.jpg' },
         ],
     }));
 
     seededProducts.push(await upsertProductWithVariants({
         storeId: storeRestaurant1._id,
-        categoryId: categoriesMap.meals._id,
+        categoryId: null,
         title: 'طبق مشاوي مشكل',
         isFeatured: true,
         soldCount: 29,
         description: 'أصياخ كباب وشيش طاووق مشوية على الفحم مع خبز محمّص وطماطم مشوية.',
         images: ['/images/meals/mixed-grill.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 48, stock: 30, image: '/images/meals/mixed-grill.jpg' },
-            { attributes: { size: 'عائلي' }, price: 115, stock: 20, image: '/images/meals/mixed-grill.jpg' },
+            { attributes: {}, price: 48, stock: 30, image: '/images/meals/mixed-grill.jpg' },
         ],
     }));
 
     seededProducts.push(await upsertProductWithVariants({
         storeId: storeRestaurant1._id,
-        categoryId: categoriesMap.meals._id,
+        categoryId: null,
         title: 'كنافة نابلسية ساخنة',
         soldCount: 41,
         description: 'كنافة بالجبنة النابلسية الطازجة والقطر الموزون مزينة بالفستق الحلبي.',
         images: ['/images/meals/kunafa.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 16, stock: 45, image: '/images/meals/kunafa.jpg' },
-            { attributes: { size: 'عائلي' }, price: 60, stock: 25, image: '/images/meals/kunafa.jpg' },
+            { attributes: {}, price: 16, stock: 45, image: '/images/meals/kunafa.jpg' },
         ],
     }));
 
     seededProducts.push(await upsertProductWithVariants({
         storeId: storeRestaurant2._id,
-        categoryId: categoriesMap.meals._id,
+        categoryId: null,
         title: 'سماش برغر كلاسيك',
         isFeatured: true,
         soldCount: 52,
         description: 'لحم بقري مشوي مع جبنة شيدر ذائبة وخبز بريوش وبطاطا ذهبية.',
         images: ['/images/meals/burger.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 26, stock: 40, image: '/images/meals/burger.jpg' },
-            { attributes: { size: 'دبل' }, price: 36, stock: 40, image: '/images/meals/burger.jpg' },
+            { attributes: {}, price: 26, stock: 40, image: '/images/meals/burger.jpg' },
         ],
     }));
 
     seededProducts.push(await upsertProductWithVariants({
         storeId: storeRestaurant2._id,
-        categoryId: categoriesMap.meals._id,
+        categoryId: null,
         title: 'بيتزا مارغريتا فرن حطب',
         isFeatured: true,
         soldCount: 37,
         description: 'عجينة مخمّرة مقرمشة مع صلصة طماطم إيطالية وموزاريلا طازجة وريحان.',
         images: ['/images/meals/pizza.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 32, stock: 35, image: '/images/meals/pizza.jpg' },
-            { attributes: { size: 'عائلي' }, price: 48, stock: 35, image: '/images/meals/pizza.jpg' },
+            { attributes: {}, price: 32, stock: 35, image: '/images/meals/pizza.jpg' },
         ],
     }));
 
     seededProducts.push(await upsertProductWithVariants({
         storeId: storeRestaurant2._id,
-        categoryId: categoriesMap.meals._id,
+        categoryId: null,
         title: 'بوكس كريسبي مقرمش',
         soldCount: 33,
         description: 'أصابع دجاج مقرمشة مع بطاطا مقلية وسلطة كول سلو وصوص خاص.',
         images: ['/images/meals/crispy-chicken.jpg'],
         variants: [
-            { attributes: { size: 'عادي' }, price: 24, stock: 40, image: '/images/meals/crispy-chicken.jpg' },
-            { attributes: { size: 'عائلي' }, price: 68, stock: 20, image: '/images/meals/crispy-chicken.jpg' },
+            { attributes: {}, price: 24, stock: 40, image: '/images/meals/crispy-chicken.jpg' },
+        ],
+    }));
+
+    // Regional General Store & Restaurant Products (Khan Younis, Gaza, North, Rafah)
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeKyGeneral._id,
+        categoryId: categoriesMap.network._id,
+        title: 'راوتر 4G ثنائي الهوائي - خان يونس',
+        isFeatured: true,
+        soldCount: 15,
+        description: 'راوتر سريع يدعم بطاريات خارجية وتغطية قوية للمنازل والمكاتب.',
+        images: ['/canaan_router_4g_1788788459540.jpg'],
+        variants: [
+            { attributes: {}, price: 245, compareAtPrice: 280, stock: 12, image: '/canaan_router_4g_1788788459540.jpg' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeKyGeneral._id,
+        categoryId: categoriesMap.energy._id,
+        title: 'باور بانك طاقة عالي السعة 20000mAh',
+        soldCount: 22,
+        description: 'شاحن متنقل بمدخلين USB-C وشحن سريع.',
+        images: ['/images/seed/powerbank.webp'],
+        variants: [
+            { attributes: { capacity: '20000mAh' }, price: 115, stock: 18, image: '/images/seed/powerbank.webp' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeKyRestaurant._id,
+        categoryId: null,
+        title: 'سدر مشاوي القلعة العائلي',
+        isFeatured: true,
+        soldCount: 19,
+        description: 'تشكيلة كباب وشيش طاووق وريش مشوية مع مقبلات وخبز طازج.',
+        images: ['/images/meals/mixed-grill.jpg'],
+        variants: [
+            { attributes: {}, price: 95, stock: 25, image: '/images/meals/mixed-grill.jpg' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeGazaGeneral._id,
+        categoryId: categoriesMap.fashion._id,
+        title: 'هودي قطن فلسطيني فاخر',
+        isFeatured: true,
+        soldCount: 27,
+        description: 'هودي قطن ثقيل مناسب للأجواء المعتدلة والباردة بخياطة متقنة.',
+        images: ['/images/seed/hoodie-olive.png', '/canaan_product_hoodie_clay.jpg'],
+        variants: [
+            { attributes: { color: 'زيتوني', size: 'M' }, price: 110, compareAtPrice: 135, stock: 14, image: '/images/seed/hoodie-olive.png' },
+            { attributes: { color: 'طيني', size: 'L' }, price: 110, stock: 10, image: '/canaan_product_hoodie_clay.jpg' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeGazaGeneral._id,
+        categoryId: categoriesMap.crafts._id,
+        title: 'طقم فخار خزفي مرسوم يدوياً',
+        soldCount: 11,
+        description: 'قطع فخار وخزف تراثية مزخرفة يدوياً للضيافة والديكور.',
+        images: ['/images/seed/platter.webp', '/images/seed/mug.webp'],
+        variants: [
+            { attributes: {}, price: 75, stock: 9, image: '/images/seed/platter.webp' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeGazaRestaurant._id,
+        categoryId: null,
+        title: 'كنافة خشنة بالجبنة - مذاق الرمال',
+        isFeatured: true,
+        soldCount: 34,
+        description: 'كنافة نابلسية ساخنة مقرمشة مع الفستق الحلبي.',
+        images: ['/images/meals/kunafa.jpg'],
+        variants: [
+            { attributes: {}, price: 18, stock: 40, image: '/images/meals/kunafa.jpg' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeNorthGeneral._id,
+        categoryId: categoriesMap.food._id,
+        title: 'زيت زيتون بكر معصرة الشمال',
+        isFeatured: true,
+        soldCount: 31,
+        description: 'زيت زيتون فلسطيني أصلي معصور على البارد.',
+        images: ['/images/seed/olive-oil.png'],
+        variants: [
+            { attributes: { size: '1 لتر' }, price: 45, stock: 25, image: '/images/seed/olive-oil.png' },
+            { attributes: { size: '2 لتر' }, price: 85, stock: 15, image: '/images/seed/olive-oil.png' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeNorthGeneral._id,
+        categoryId: categoriesMap.home._id,
+        title: 'مصباح طوارئ منزلي قابل للشحن',
+        soldCount: 16,
+        description: 'إضاءة LED طويلة الأمد مع بطارية داخلية مدمجة.',
+        images: ['/images/seed/lantern.webp'],
+        variants: [
+            { attributes: { color: 'أبيض' }, price: 55, stock: 20, image: '/images/seed/lantern.webp' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeNorthRestaurant._id,
+        categoryId: null,
+        title: 'بيتزا سوبريم فرن حطب',
+        soldCount: 28,
+        description: 'بيتزا غنية بالجبنة والخضار الطازجة والصلصة الإيطالية.',
+        images: ['/images/meals/pizza.jpg'],
+        variants: [
+            { attributes: {}, price: 38, stock: 30, image: '/images/meals/pizza.jpg' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeRafahGeneral._id,
+        categoryId: categoriesMap.energy._id,
+        title: 'محطة طاقة متنقلة 600W - رفح',
+        isFeatured: true,
+        soldCount: 14,
+        description: 'محطة طاقة مدمجة لتشغيل الإضاءة وأجهزة الاتصال واللابتوب.',
+        images: ['/canaan_power_station_1788773915636.jpg'],
+        variants: [
+            { attributes: { capacity: '600W' }, price: 940, compareAtPrice: 1050, stock: 7, image: '/canaan_power_station_1788773915636.jpg' },
+        ],
+    }));
+
+    seededProducts.push(await upsertProductWithVariants({
+        storeId: storeRafahRestaurant._id,
+        categoryId: null,
+        title: 'وجبة كريسبي دجاج سبيشال',
+        soldCount: 26,
+        description: 'قطع دجاج مقرمشة مع بطاطا مقلية وصوص كوكتيل.',
+        images: ['/images/meals/crispy-chicken.jpg'],
+        variants: [
+            { attributes: {}, price: 25, stock: 35, image: '/images/meals/crispy-chicken.jpg' },
         ],
     }));
 
@@ -1265,7 +1693,7 @@ async function seed() {
         },
         deliveriesSpec: [
             {
-                type: DELIVERY_TYPE.COLLECTION,
+                type: LEGACY_DELIVERY_TYPE.COLLECTION,
                 status: DELIVERY_STATUS.COMPLETED,
                 driverUser: driver1User,
                 driverPayment: 12,
@@ -1273,7 +1701,7 @@ async function seed() {
                 completedAt: daysAgo(5),
             },
             {
-                type: DELIVERY_TYPE.FINAL,
+                type: LEGACY_DELIVERY_TYPE.FINAL,
                 status: DELIVERY_STATUS.COMPLETED,
                 driverUser: driver1User,
                 driverPayment: 10,
@@ -1310,7 +1738,7 @@ async function seed() {
         ],
         deliveriesSpec: [
             {
-                type: DELIVERY_TYPE.COLLECTION,
+                type: LEGACY_DELIVERY_TYPE.COLLECTION,
                 status: DELIVERY_STATUS.COMPLETED,
                 driverUser: driver2User,
                 driverPayment: 14,
@@ -1318,7 +1746,7 @@ async function seed() {
                 completedAt: daysAgo(1, 12),
             },
             {
-                type: DELIVERY_TYPE.FINAL,
+                type: LEGACY_DELIVERY_TYPE.FINAL,
                 status: DELIVERY_STATUS.INPROGRESS,
                 driverUser: driver2User,
                 driverPayment: 15,
@@ -1359,7 +1787,7 @@ async function seed() {
         },
         deliveriesSpec: [
             {
-                type: DELIVERY_TYPE.COLLECTION,
+                type: LEGACY_DELIVERY_TYPE.COLLECTION,
                 status: DELIVERY_STATUS.INPROGRESS,
                 driverUser: driver1User,
                 driverPayment: 12,
@@ -1397,7 +1825,7 @@ async function seed() {
         },
         deliveriesSpec: [
             {
-                type: DELIVERY_TYPE.COLLECTION,
+                type: LEGACY_DELIVERY_TYPE.COLLECTION,
                 status: DELIVERY_STATUS.COMPLETED,
                 driverUser: driver2User,
                 driverPayment: 10,
@@ -1485,7 +1913,7 @@ async function seed() {
         },
         deliveriesSpec: [
             {
-                type: DELIVERY_TYPE.COLLECTION,
+                type: LEGACY_DELIVERY_TYPE.COLLECTION,
                 status: DELIVERY_STATUS.COMPLETED,
                 driverUser: driver1User,
                 driverPayment: 8,
@@ -1493,7 +1921,7 @@ async function seed() {
                 completedAt: daysAgo(7),
             },
             {
-                type: DELIVERY_TYPE.FINAL,
+                type: LEGACY_DELIVERY_TYPE.FINAL,
                 status: DELIVERY_STATUS.COMPLETED,
                 driverUser: driver1User,
                 driverPayment: 8,
@@ -1860,12 +2288,14 @@ async function seed() {
 
     const [
         totalUsers,
+        totalStores,
         totalOrderGroups,
         totalOrders,
         totalDeliveries,
         totalTransactions,
     ] = await Promise.all([
         User.countDocuments({ isDeleted: false }),
+        Store.countDocuments({ isDeleted: false }),
         OrderGroup.countDocuments(),
         Order.countDocuments(),
         Delivery.countDocuments(),
@@ -1874,9 +2304,9 @@ async function seed() {
     const totalVariants = seededProducts.reduce((sum, entry) => sum + entry.variants.length, 0);
 
     console.log('Seed completed successfully:');
-    console.log(`- Users total:        ${totalUsers} (1 admin, 4 customers, 3 drivers, 5 sellers)`);
+    console.log(`- Users total:        ${totalUsers}`);
     console.log(`- Categories seeded:  ${Object.keys(categoriesMap).length}`);
-    console.log(`- Stores seeded:      5 (4 approved active, 1 pending approval)`);
+    console.log(`- Stores total:       ${totalStores} (across all 5 Gaza governorates)`);
     console.log(`- Products seeded:    ${seededProducts.length} (${totalVariants} variants)`);
     console.log(`- OrderGroups total:  ${totalOrderGroups} (${totalOrders} sub-orders)`);
     console.log(`- Deliveries total:   ${totalDeliveries}`);

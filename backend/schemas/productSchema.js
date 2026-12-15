@@ -1,5 +1,5 @@
 const { body, param, query } = require('express-validator');
-const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../constants/enums');
+const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES, STORE_TYPE } = require('../constants/enums');
 const validateRequest = require('./validateRequest');
 const { validateVariantFields } = require('./variantSchema');
 const { isMoneyAmount } = require('../utils/wallet');
@@ -112,6 +112,12 @@ const validateCreateProduct = [
         .withMessage('Product description must be at most 3000 characters'),
     body('categoryId')
         .custom((value, { req }) => {
+            if (req.store?.storeType === STORE_TYPE.RESTAURANT) {
+                if (value !== undefined && value !== null && String(value).trim() !== '') {
+                    throw new Error('Category cannot be set for restaurant products');
+                }
+                return true;
+            }
             const effective = value || req.store?.categoryId;
             if (!effective || !/^[0-9a-fA-F]{24}$/.test(String(effective))) {
                 throw new Error('A valid product category is required');
@@ -221,9 +227,19 @@ const validateUpdateProduct = [
         .isLength({ max: 3000 })
         .withMessage('Product description must be at most 3000 characters'),
     body('categoryId')
-        .optional()
-        .isMongoId()
-        .withMessage('Category ID must be a valid Mongo id'),
+        .optional({ nullable: true })
+        .custom((value, { req }) => {
+            if (req.store?.storeType === STORE_TYPE.RESTAURANT) {
+                if (value !== undefined && value !== null && String(value).trim() !== '') {
+                    throw new Error('Category cannot be set for restaurant products');
+                }
+                return true;
+            }
+            if (!value || !/^[0-9a-fA-F]{24}$/.test(String(value))) {
+                throw new Error('Category ID must be a valid Mongo id');
+            }
+            return true;
+        }),
     body('images')
         .optional()
         .custom(() => {

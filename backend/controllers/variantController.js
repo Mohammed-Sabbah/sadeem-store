@@ -1,6 +1,6 @@
 const Product = require('../models/Product');
 const Variant = require('../models/Variant');
-const { APPROVE_STATUS, STATUS } = require('../constants/enums');
+const { APPROVE_STATUS, STATUS, STORE_TYPE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { getProductResponse } = require('../utils/product');
 const {
@@ -42,9 +42,11 @@ async function createVariants(req, res, next) {
     try {
         const product = await findProduct(req, { populateCategory: true });
         if (!product) return error(res, 404, 'Product not found');
-        if (!product.categoryId) {
+        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
+        if (!isRestaurant && !product.categoryId) {
             return error(res, 409, 'This product no longer has a valid category');
         }
+        const categoryAttributes = product.categoryId?.variantAttributes || [];
 
         const submittedVariants = getRequestVariants(req);
         if (!submittedVariants.length) {
@@ -59,7 +61,7 @@ async function createVariants(req, res, next) {
         for (const [index, submitted] of submittedVariants.entries()) {
             const attributes = normalizeAttributes(
                 submitted.attributes,
-                product.categoryId.variantAttributes
+                categoryAttributes
             );
             if (attributes.error) return error(res, 400, attributes.error);
 
@@ -110,9 +112,11 @@ async function updateVariants(req, res, next) {
     try {
         const product = await findProduct(req, { populateCategory: true });
         if (!product) return error(res, 404, 'Product not found');
-        if (!product.categoryId) {
+        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
+        if (!isRestaurant && !product.categoryId) {
             return error(res, 409, 'This product no longer has a valid category');
         }
+        const categoryAttributes = product.categoryId?.variantAttributes || [];
 
         const updates = getRequestVariants(req);
         if (!updates.length) return error(res, 400, 'At least one variant is required');
@@ -139,7 +143,7 @@ async function updateVariants(req, res, next) {
                 return error(res, 400, 'Variant images must be uploaded as image files');
             }
             if (update.attributes !== undefined) {
-                const result = normalizeAttributes(update.attributes, product.categoryId.variantAttributes);
+                const result = normalizeAttributes(update.attributes, categoryAttributes);
                 if (result.error) return error(res, 400, result.error);
                 variant.attributes = new Map(Object.entries(result.attributes));
                 variant.variantKey = getVariantKey(result.attributes);

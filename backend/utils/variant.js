@@ -107,16 +107,17 @@ async function hasActiveVariants(productId) {
 const prepareProductVariants = (variants, category, requireAttribute, defaultImage, { storeType = STORE_TYPE.GENERAL } = {}) => {
     const variantsToCreate = []
     const isRestaurant = storeType === STORE_TYPE.RESTAURANT;
+    const categoryAttributes = category?.variantAttributes || [];
     const requiredAttributesForStore = isRestaurant
-        ? (category.variantAttributes || []).filter(
+        ? categoryAttributes.filter(
             (def) => getNormalizedAttributeDefinitionKey(def) !== 'color'
         )
-        : (category.variantAttributes || []);
+        : categoryAttributes;
 
     for (const submittedVariant of variants) {
         const normalized = normalizeAttributes(
             submittedVariant.attributes,
-            category.variantAttributes
+            categoryAttributes
         );
 
         if (normalized.error) {

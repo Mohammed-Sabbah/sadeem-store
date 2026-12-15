@@ -155,6 +155,13 @@ export function createMerchantJoinSchema(
       }
       return;
     }
+    if (data.category && data.category.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'لا يمكن تحديد فئة عند التسجيل كمطعم',
+        path: ['category'],
+      });
+    }
     const hhmmRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
     if (!data.openingTime || !hhmmRegex.test(data.openingTime)) {
       ctx.addIssue({

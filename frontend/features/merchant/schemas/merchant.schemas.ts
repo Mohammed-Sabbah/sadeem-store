@@ -19,6 +19,7 @@ export const StoreProfileSchema = z
   .object({
     _id: z.string().min(1),
     name: z.string().min(1),
+    storeType: z.enum(['general', 'restaurant']).optional().default('general'),
     categoryId: z
       .union([
         z.string(),

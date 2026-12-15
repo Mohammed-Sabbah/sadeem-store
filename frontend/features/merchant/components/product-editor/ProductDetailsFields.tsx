@@ -5,6 +5,7 @@ import type { ProductEditorMode } from '../../types/product-studio.types';
 
 interface Props {
   mode: ProductEditorMode;
+  isRestaurantStore?: boolean;
   title: string;
   setTitle: (value: string) => void;
   categoryId: string;
@@ -18,13 +19,13 @@ interface Props {
 }
 
 export function ProductDetailsFields({
-  mode, title, setTitle, categoryId, onCategoryChange, categories,
+  mode, isRestaurantStore = false, title, setTitle, categoryId, onCategoryChange, categories,
   isLoadingCategories, isCategoriesError, onRetryCategories, description, setDescription,
 }: Props) {
   return (
     <>
       {/* Desktop 2-Column Inline Row: Title & Category Dropdown */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className={isRestaurantStore ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
         {/* Product Title */}
         <div>
           <label htmlFor="product-title" className="text-xs font-bold text-brand-dark block mb-1.5">
@@ -46,7 +47,8 @@ export function ProductDetailsFields({
           />
         </div>
 
-        {/* Unified Category Selection Dropdown */}
+        {/* Unified Category Selection Dropdown (Hidden for restaurant stores) */}
+        {!isRestaurantStore && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label htmlFor="product-category" className="text-xs font-bold text-brand-dark">
@@ -88,6 +90,7 @@ export function ProductDetailsFields({
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Description */}

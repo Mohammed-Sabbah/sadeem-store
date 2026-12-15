@@ -3,7 +3,7 @@ const Product = require('../models/Product');
 const Store = require('../models/Store');
 const User = require('../models/User');
 const Variant = require('../models/Variant');
-const { APPROVE_STATUS, ROLE, STATUS } = require('../constants/enums');
+const { APPROVE_STATUS, ROLE, STATUS, STORE_TYPE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { deleteImages } = require('../services/cloudinary.service');
 
@@ -83,7 +83,7 @@ async function getPublicProducts(req, res, next) {
             storeId: { $in: activeStoreIds },
             categoryId: req.query.categoryId
                 ? { $in: activeCategoryIds.filter((id) => String(id) === String(req.query.categoryId)) }
-                : { $in: activeCategoryIds },
+                : { $in: [...activeCategoryIds, null] },
         };
 
         const [products, total] = await Promise.all([
@@ -141,7 +141,8 @@ async function getPublicProduct(req, res, next) {
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             });
 
-        if (!product || !product.storeId || !product.categoryId) {
+        const isRestaurant = product?.storeId?.storeType === STORE_TYPE.RESTAURANT;
+        if (!product || !product.storeId || (!isRestaurant && !product.categoryId)) {
             return error(res, 404, 'Product not found');
         }
 
@@ -227,11 +228,20 @@ async function createProduct(req, res, next) {
     let productCreated = false;
     try {
         const { title, description, price, compareAtPrice, stock, variants, categoryId } = req.body || {}
-        const effectiveCategoryId = req.store?.categoryId || categoryId;
-        const category = await productService.reserveActiveCategory(effectiveCategoryId);
-        if (!category) {
+        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
+        if (isRestaurant && categoryId !== undefined && categoryId !== null && String(categoryId).trim() !== '') {
             await cleanupUploadedProductImages(req);
-            return error(res, 400, 'Select an active category');
+            return error(res, 400, 'Category cannot be set for restaurant products');
+        }
+
+        let category = null;
+        if (!isRestaurant) {
+            const effectiveCategoryId = req.store?.categoryId || categoryId;
+            category = await productService.reserveActiveCategory(effectiveCategoryId);
+            if (!category) {
+                await cleanupUploadedProductImages(req);
+                return error(res, 400, 'Select an active category');
+            }
         }
 
         try {
@@ -264,7 +274,7 @@ async function createProduct(req, res, next) {
                 storeId: req.store._id,
                 title: title,
                 description: description || '',
-                categoryId: category._id,
+                categoryId: category ? category._id : null,
                 images,
             }, variantsToCreate);
             productCreated = true;
@@ -274,7 +284,9 @@ async function createProduct(req, res, next) {
                 product: await getProductResponse(product),
             });
         } finally {
-            await productService.releaseCategoryReservation(category._id);
+            if (category?._id) {
+                await productService.releaseCategoryReservation(category._id);
+            }
         }
     } catch (err) {
         if (!productCreated) await cleanupUploadedProductImages(req);
@@ -304,8 +316,14 @@ async function updateProduct(req, res, next) {
             product.status = req.body.status;
         }
 
+        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
+        if (isRestaurant && req.body.categoryId !== undefined && req.body.categoryId !== null && String(req.body.categoryId).trim() !== '') {
+            await cleanupUploadedProductImages(req);
+            return error(res, 400, 'Category cannot be set for restaurant products');
+        }
+
         let targetCategory;
-        if (req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
+        if (!isRestaurant && req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
             targetCategory = await productService.reserveActiveCategory(req.body.categoryId);
             if (!targetCategory) {
                 await cleanupUploadedProductImages(req);

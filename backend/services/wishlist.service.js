@@ -4,7 +4,7 @@ const Variant = require('../models/Variant');
 const Store = require('../models/Store');
 const Category = require('../models/Category');
 const User = require('../models/User');
-const { STATUS, APPROVE_STATUS, ROLE } = require('../constants/enums');
+const { STATUS, APPROVE_STATUS, ROLE, STORE_TYPE } = require('../constants/enums');
 const error = require('../utils/error');
 
 const MAX_ITEMS = 50;
@@ -118,7 +118,7 @@ async function presentWishlist(wishlist) {
         let unavailableReason;
         if (!isAvailable(product)) unavailableReason = 'المنتج غير متاح حالياً';
         else if (!isAvailable(store) || !activeSellerIdSet.has(String(store.ownerId))) unavailableReason = 'المتجر غير متاح حالياً';
-        else if (!category) unavailableReason = 'التصنيف غير متاح حالياً';
+        else if (store?.storeType !== STORE_TYPE.RESTAURANT && !category) unavailableReason = 'التصنيف غير متاح حالياً';
         else if (inStockVariants.length === 0) unavailableReason = 'نفدت الكمية';
 
         const price = Number(preferredVariant?.price || 0);

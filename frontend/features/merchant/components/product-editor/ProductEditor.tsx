@@ -107,6 +107,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         {/* Card 1: Information & Gallery */}
         <ProductInfoAndMediaCard
           mode={mode}
+          isRestaurantStore={editor.isRestaurantStore}
           product={editor.product}
           title={editor.title}
           setTitle={editor.setTitle}

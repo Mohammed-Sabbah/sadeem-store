@@ -358,7 +358,7 @@ export const merchantService = {
       const fd = new FormData();
       fd.append('title', title);
       if (description) fd.append('description', description);
-      fd.append('categoryId', formData.categoryId);
+      if (formData.categoryId) fd.append('categoryId', formData.categoryId);
 
       if (formData.isSimple) {
         fd.append('price', String(initialPrice));

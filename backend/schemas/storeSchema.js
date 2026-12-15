@@ -64,6 +64,9 @@ const validateSellerStore = [
         if (!store || typeof store !== 'object') return true;
         const storeType = store.storeType || STORE_TYPE.GENERAL;
         if (storeType === STORE_TYPE.RESTAURANT) {
+            if (store.categoryId !== undefined && store.categoryId !== null && String(store.categoryId).trim() !== '') {
+                throw new Error('Store category cannot be set for restaurant stores');
+            }
             if (isValidTimeFormat(store.openingTime) && isValidTimeFormat(store.closingTime) &&
                 store.openingTime.trim() === store.closingTime.trim()) {
                 throw new Error('Opening time and closing time cannot be identical');

@@ -9,6 +9,7 @@ import type { ProductEditorMode } from '../../types/product-studio.types';
 
 interface ProductInfoAndMediaCardProps {
   mode: ProductEditorMode;
+  isRestaurantStore?: boolean;
   product?: ProductItem | null;
   title: string;
   setTitle: (value: string) => void;
@@ -33,6 +34,7 @@ interface ProductInfoAndMediaCardProps {
 
 export function ProductInfoAndMediaCard({
   mode,
+  isRestaurantStore = false,
   product,
   title,
   setTitle,
@@ -61,7 +63,7 @@ export function ProductInfoAndMediaCard({
           <h2 className="text-sm font-black text-brand-dark">بيانات المنتج</h2>
           {mode === 'edit' && product?._id && <span className="text-[10px] font-bold text-brand-muted">المعرف: {product._id.slice(-6)}</span>}
         </div>
-        <ProductDetailsFields mode={mode} title={title} setTitle={setTitle} categoryId={categoryId}
+        <ProductDetailsFields mode={mode} isRestaurantStore={isRestaurantStore} title={title} setTitle={setTitle} categoryId={categoryId}
           onCategoryChange={onCategoryChange} categories={categories} isLoadingCategories={isLoadingCategories}
           isCategoriesError={isCategoriesError} onRetryCategories={onRetryCategories}
           description={description} setDescription={setDescription} />

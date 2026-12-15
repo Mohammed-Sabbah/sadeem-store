@@ -60,6 +60,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const returnQuery = useSearchParams().get('returnQuery');
   const listHref = productListHref(returnQuery);
   const { store, isLoading: isAuthLoading } = useMerchantContext();
+  const isRestaurantStore = store?.storeType === 'restaurant';
   const recoveryKey = store?._id ? `${CREATE_RECOVERY_KEY}:${store._id}` : null;
   const toast = useToast();
 
@@ -96,7 +97,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   }, [mode, recoveryKey]);
 
   // Sub-hooks
-  const categoriesHook = useProductCategories(undefined, mode === 'create');
+  const categoriesHook = useProductCategories(undefined, mode === 'create' && !isRestaurantStore);
   const mediaHook = useProductMedia();
   const matrixHook = useVariantMatrix();
   const { setCategoryId } = categoriesHook;
@@ -285,7 +286,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       typeof product.categoryId === 'object' && product.categoryId !== null
         ? product.categoryId._id
         : product.categoryId;
-    if (categoriesHook.categoryId !== initialCatId) return true;
+    if (!isRestaurantStore && categoriesHook.categoryId !== initialCatId) return true;
 
     if (isProductActive !== (product.isActive !== false)) return true;
 
@@ -395,15 +396,17 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       return;
     }
 
-    if ((mode === 'create' || (product && categoriesHook.categoryId !== (typeof product.categoryId === 'object' && product.categoryId ? product.categoryId._id : product.categoryId))) && (categoriesHook.isLoadingCategories || categoriesHook.isCategoriesError || !categoriesHook.activeCategory)) {
-      setErrorMessage('تعذر التحقق من القسم. حمّل الأقسام واختر قسماً متاحاً قبل الحفظ.');
-      return;
-    }
+    if (!isRestaurantStore) {
+      if ((mode === 'create' || (product && categoriesHook.categoryId !== (typeof product.categoryId === 'object' && product.categoryId ? product.categoryId._id : product.categoryId))) && (categoriesHook.isLoadingCategories || categoriesHook.isCategoriesError || !categoriesHook.activeCategory)) {
+        setErrorMessage('تعذر التحقق من القسم. حمّل الأقسام واختر قسماً متاحاً قبل الحفظ.');
+        return;
+      }
 
-    if (!categoriesHook.categoryId) {
-      setErrorMessage('يرجى اختيار قسم الصنف.');
-      toast.error('القسم مطلوب', 'اختر قسماً من القائمة يطابق نوع الصنف.');
-      return;
+      if (!categoriesHook.categoryId) {
+        setErrorMessage('يرجى اختيار قسم الصنف.');
+        toast.error('القسم مطلوب', 'اختر قسماً من القائمة يطابق نوع الصنف.');
+        return;
+      }
     }
 
     if (matrixHook.variantsRows.some((row) => !row.dbId && Object.keys(row.attributes).some((key) =>
@@ -494,7 +497,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         productId,
         cleanTitle,
         description: description.trim(),
-        categoryId: categoriesHook.categoryId,
+        categoryId: isRestaurantStore ? '' : categoriesHook.categoryId,
         attributeTypes: Object.fromEntries(
           categoriesHook.categoryAttributes.map((a) => [getAttributeKey(a), normalizeAttributeType(a.type)])
         ),
@@ -619,6 +622,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     setBaseStock,
     isProductActive,
     setIsProductActive,
+    isRestaurantStore,
     categories: categoriesHook.categories,
     isLoadingCategories: categoriesHook.isLoadingCategories,
     isCategoriesError: categoriesHook.isCategoriesError,

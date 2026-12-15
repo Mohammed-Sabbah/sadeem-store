@@ -208,12 +208,22 @@ const validateOrderItems = async (items, session) => {
                 throw error("Invalid Order Items");
             }
 
-            const category = await Category.findOne({
-                _id: product.categoryId,
-                isActive: true,
-            }).session(session);
-            if (!category) {
-                throw error("Invalid Order Items");
+            if (product.categoryId) {
+                const category = await Category.findOne({
+                    _id: product.categoryId,
+                    isActive: true,
+                }).session(session);
+                if (!category) {
+                    throw error("Invalid Order Items");
+                }
+            } else {
+                const isRestaurantStore = await Store.exists({
+                    _id: product.storeId,
+                    storeType: STORE_TYPE.RESTAURANT,
+                }).session(session);
+                if (!isRestaurantStore) {
+                    throw error("Invalid Order Items");
+                }
             }
 
             // 4. Validate available stock (excluding active Jawwal reservations)

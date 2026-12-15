@@ -5,40 +5,64 @@ const DEFAULT_HI_FIVE_LINK = 'https://hi5sms.com/api.php';
 const DEFAULT_TIMEOUT_MS = 10000;
 
 const HI_FIVE_ERROR_CODES = {
-    '-100': 'معاملات ناقصة في طلب إرسال الرسالة',
-    '-110': 'بيانات المصادقة (اسم المستخدم أو كلمة المرور أو API Key) غير صحيحة',
-    '-113': 'الرصيد غير كافٍ في مزود الرسائل',
-    '-114': 'الإرسال من الموقع متوقف مؤقتاً',
-    '-115': 'اسم المرسل غير متاح',
-    '-116': 'اسم مرسل غير صالح',
-    '-2': 'رقم المستلم غير صالح',
-    '-999': 'فشل الإرسال من مزود الخدمة',
-    u: 'حالة إرسال غير معروفة',
+    '-100': 'معاملات ناقصة في طلب إرسال الرسالة النصية',
+    '-110': 'مفتاح المصادقة (API Key) غير صحيح أو غير صالح',
+    '-113': 'الرصيد غير كافٍ في مزود خدمة الرسائل النصية',
+    '-114': 'خدمة الإرسال متوقفة مؤقتاً من مزود الخدمة',
+    '-115': 'اسم المرسل (Sender Name) غير متاح أو غير مفعل',
+    '-116': 'اسم المرسل (Sender Name) غير صالح',
+    '-2': 'رقم هاتف المستلم غير صالح',
+    '-999': 'فشل إرسال الرسالة من مزود خدمة الرسائل النصية',
+    u: 'حالة إرسال غير معروفة من مزود الخدمة',
 };
 
 function generateOtp() {
     return crypto.randomInt(100000, 1000000).toString();
 }
 
-function getHiFiveConfig() {
+function getSmsConfig() {
     const rawLink = (process.env.HI_FIVE_LINK || process.env.SMS_PROVIDER_LINK || '').trim();
     const apiKey = (process.env.HI_FIVE_API_KEY || process.env.SMS_API_KEY || '').trim();
-    const user = (process.env.HI_FIVE_USER || process.env.SMS_USER || '').trim();
-    const pass = (process.env.HI_FIVE_PASS || process.env.SMS_PASS || '').trim();
     const sender = (process.env.HI_FIVE_SENDER || process.env.SMS_SENDER || '').trim();
-    const hasCredentials = Boolean(apiKey || (user && pass));
-    const apiLink = rawLink || (hasCredentials ? DEFAULT_HI_FIVE_LINK : '');
-    const timeoutMs = Number(process.env.HI_FIVE_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
+    const apiLink = rawLink || (apiKey ? DEFAULT_HI_FIVE_LINK : '');
+    const parsedTimeout = Number(process.env.HI_FIVE_TIMEOUT_MS || process.env.SMS_TIMEOUT_MS);
+    const timeoutMs = Number.isFinite(parsedTimeout) && parsedTimeout > 0
+        ? parsedTimeout
+        : DEFAULT_TIMEOUT_MS;
 
     return {
         apiLink,
         apiKey,
-        user,
-        pass,
         sender,
-        hasCredentials,
         timeoutMs,
     };
+}
+
+function validateSmsConfig(config, { requireSender = false, allowDevFallback = false } = {}) {
+    if (!config.apiLink || !config.apiKey) {
+        if (allowDevFallback && process.env.NODE_ENV !== 'production') {
+            return { ok: true, devFallback: true };
+        }
+        if (!config.apiLink) {
+            return { ok: false, error: 'رابط خدمة الرسائل النصية (API Link) غير مهيأ' };
+        }
+        return { ok: false, error: 'مفتاح خدمة الرسائل النصية (API Key) غير مهيأ' };
+    }
+
+    try {
+        const parsed = new URL(config.apiLink);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return { ok: false, error: 'رابط خدمة الرسائل النصية (API Link) غير صالح' };
+        }
+    } catch {
+        return { ok: false, error: 'رابط خدمة الرسائل النصية (API Link) غير صالح' };
+    }
+
+    if (requireSender && !config.sender) {
+        return { ok: false, error: 'اسم المرسل (Sender Name) غير مهيأ' };
+    }
+
+    return { ok: true, devFallback: false };
 }
 
 function normalizeRecipients(sendTo) {
@@ -64,29 +88,16 @@ function normalizeRecipients(sendTo) {
     return normalized.join(',');
 }
 
-function applyAuthParams(searchParams, config) {
-    if (config.apiKey) {
-        searchParams.set('api_key', config.apiKey);
-        return;
-    }
-    if (config.user && config.pass) {
-        searchParams.set('user', config.user);
-        searchParams.set('pass', config.pass);
-    }
-}
-
-function buildOfficeAuthBody(config) {
-    if (config.apiKey) {
-        return { api_key: config.apiKey };
-    }
-    return { user: config.user, pass: config.pass };
-}
-
 async function readResponsePayload(response) {
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
-        return response.json();
+        try {
+            return await response.json();
+        } catch {
+            return null;
+        }
     }
+
     const text = await response.text();
     try {
         return JSON.parse(text);
@@ -95,11 +106,37 @@ async function readResponsePayload(response) {
     }
 }
 
+function formatHttpError(status, payload, defaultMessage) {
+    if (status === 401 || status === 403) {
+        return 'بيانات المصادقة (API Key) غير صحيحة أو غير مصرح بها';
+    }
+    if (status >= 500) {
+        return 'مزود خدمة الرسائل النصية غير متاح حالياً';
+    }
+    if (typeof payload === 'string' && payload.trim()) {
+        return payload.trim();
+    }
+    if (payload && typeof payload === 'object') {
+        const msg = payload.message || payload.data || payload.error;
+        if (typeof msg === 'string' && msg.trim()) {
+            return msg.trim();
+        }
+    }
+    return `${defaultMessage} (رمز الحالة ${status})`;
+}
+
+function formatFetchError(err) {
+    if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+        return 'انتهت مهلة الاتصال بمزود خدمة الرسائل النصية';
+    }
+    return 'تعذر الاتصال بمزود خدمة الرسائل النصية، يرجى المحاولة لاحقاً';
+}
+
 function parseHiFiveTextError(trimmed) {
     if (!trimmed) {
         return {
             status: 'error',
-            data: 'استجابة فارغة من مزود الرسائل',
+            data: 'استجابة فارغة من مزود خدمة الرسائل النصية',
         };
     }
 
@@ -120,7 +157,7 @@ function parseHiFiveTextError(trimmed) {
             code: resultCode,
             messageId: parts[1] || null,
             mobile: parts[2] || null,
-            data: HI_FIVE_ERROR_CODES[resultCode] || trimmed,
+            data: HI_FIVE_ERROR_CODES[resultCode] || `رمز خطأ من مزود الرسائل (${resultCode})`,
             raw: trimmed,
         };
     }
@@ -129,12 +166,19 @@ function parseHiFiveTextError(trimmed) {
 }
 
 function parseSendSmsPayload(payload) {
-    if (payload && typeof payload === 'object') {
+    if (payload === null || payload === undefined) {
+        return {
+            status: 'error',
+            data: 'استجابة غير صالحة من مزود خدمة الرسائل النصية',
+        };
+    }
+
+    if (typeof payload === 'object') {
         if (payload.status === 'error' || (typeof payload.code === 'number' && payload.code < 0)) {
             return {
                 status: 'error',
                 code: payload.code,
-                data: payload.message || payload.data || 'فشل إرسال الرسالة النصية',
+                data: payload.message || payload.data || 'فشل إرسال الرسالة النصية من مزود الخدمة',
                 raw: payload,
             };
         }
@@ -144,7 +188,7 @@ function parseSendSmsPayload(payload) {
         };
     }
 
-    const trimmed = String(payload ?? '').trim();
+    const trimmed = String(payload).trim();
     const errorResult = parseHiFiveTextError(trimmed);
     if (errorResult) {
         return errorResult;
@@ -161,43 +205,37 @@ function parseSendSmsPayload(payload) {
 }
 
 /**
- * Sends an SMS message through the Hi5SMS HTTP API (https://hi5sms.com/api.php?comm=sendsms).
- * Uses Node's built-in fetch so no extra HTTP client dependency is required.
+ * Sends an SMS message through the configured Hi5SMS-compatible HTTP API
+ * using api_key, apiLink, and sender name.
  */
 async function sendSms(message, sendTo) {
     const normalizedRecipients = normalizeRecipients(sendTo);
     if (!normalizedRecipients) {
         return {
             status: 'error',
-            data: 'رقم الهاتف غير صحيح',
+            data: 'رقم الهاتف غير صالح أو غير مدعوم',
         };
     }
 
     if (typeof message !== 'string' || !message.trim()) {
         return {
             status: 'error',
-            data: 'يرجى اضافة رسالة',
+            data: 'نص الرسالة مطلوب ولا يمكن أن يكون فارغاً',
         };
     }
 
-    const config = getHiFiveConfig();
-
-    if (!config.apiLink || !config.hasCredentials) {
-        if (process.env.NODE_ENV !== 'production') {
-            console.log(`\x1b[33m[DEV SMS]\x1b[0m To: ${normalizedRecipients} | Message: ${message}`);
-            return { status: 'success', devFallback: true };
-        }
+    const config = getSmsConfig();
+    const check = validateSmsConfig(config, { requireSender: true, allowDevFallback: true });
+    if (!check.ok) {
         return {
             status: 'error',
-            data: 'SMS service is not configured',
+            data: check.error,
         };
     }
 
-    if (!config.sender) {
-        return {
-            status: 'error',
-            data: 'SMS sender is not configured',
-        };
+    if (check.devFallback) {
+        console.log(`\x1b[33m[DEV SMS]\x1b[0m To: ${normalizedRecipients} | Message: ${message}`);
+        return { status: 'success', devFallback: true };
     }
 
     try {
@@ -205,7 +243,7 @@ async function sendSms(message, sendTo) {
         if (!url.searchParams.has('comm')) {
             url.searchParams.set('comm', 'sendsms');
         }
-        applyAuthParams(url.searchParams, config);
+        url.searchParams.set('api_key', config.apiKey);
         url.searchParams.set('to', normalizedRecipients);
         url.searchParams.set('message', message);
         url.searchParams.set('sender', config.sender);
@@ -220,35 +258,36 @@ async function sendSms(message, sendTo) {
         if (!response.ok) {
             return {
                 status: 'error',
-                data: typeof payload === 'string' ? payload : payload?.message || 'فشل إرسال الرسالة النصية',
+                data: formatHttpError(response.status, payload, 'فشل إرسال الرسالة النصية'),
             };
         }
 
         return parseSendSmsPayload(payload);
-    } catch {
+    } catch (err) {
         return {
             status: 'error',
-            data: 'حدث خطا ما',
+            data: formatFetchError(err),
         };
     }
 }
 
 /**
- * Queries the Hi5SMS account balance (comm=chk_balance).
+ * Queries the SMS provider account balance (comm=chk_balance).
  */
 async function checkBalance() {
-    const config = getHiFiveConfig();
-    if (!config.apiLink || !config.hasCredentials) {
+    const config = getSmsConfig();
+    const check = validateSmsConfig(config);
+    if (!check.ok) {
         return {
             status: 'error',
-            data: 'SMS service is not configured',
+            data: check.error,
         };
     }
 
     try {
         const url = new URL(config.apiLink);
         url.searchParams.set('comm', 'chk_balance');
-        applyAuthParams(url.searchParams, config);
+        url.searchParams.set('api_key', config.apiKey);
 
         const response = await fetch(url.toString(), {
             method: 'GET',
@@ -259,7 +298,7 @@ async function checkBalance() {
         if (!response.ok) {
             return {
                 status: 'error',
-                data: typeof payload === 'string' ? payload : payload?.message || 'فشل الاستعلام عن الرصيد',
+                data: formatHttpError(response.status, payload, 'فشل الاستعلام عن رصيد الرسائل'),
             };
         }
 
@@ -277,20 +316,21 @@ async function checkBalance() {
             status: 'success',
             balance: trimmed,
         };
-    } catch {
+    } catch (err) {
         return {
             status: 'error',
-            data: 'حدث خطا ما',
+            data: formatFetchError(err),
         };
     }
 }
 
 async function postOfficeEndpoint(endpointPath, body) {
-    const config = getHiFiveConfig();
-    if (!config.apiLink || !config.hasCredentials) {
+    const config = getSmsConfig();
+    const check = validateSmsConfig(config);
+    if (!check.ok) {
         return {
             status: 'error',
-            data: 'SMS service is not configured',
+            data: check.error,
         };
     }
 
@@ -304,7 +344,7 @@ async function postOfficeEndpoint(endpointPath, body) {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                ...buildOfficeAuthBody(config),
+                api_key: config.apiKey,
                 ...body,
             }),
             signal: AbortSignal.timeout(config.timeoutMs),
@@ -314,28 +354,28 @@ async function postOfficeEndpoint(endpointPath, body) {
         if (!response.ok) {
             return {
                 status: 'error',
-                data: typeof payload === 'string' ? payload : payload?.message || 'فشل الاتصال بخدمة تقارير الرسائل',
+                data: formatHttpError(response.status, payload, 'فشل الاتصال بخدمة تقارير الرسائل'),
             };
         }
 
         return payload;
-    } catch {
+    } catch (err) {
         return {
             status: 'error',
-            data: 'حدث خطا ما',
+            data: formatFetchError(err),
         };
     }
 }
 
 /**
- * Fetches sent SMS archive and delivery reports (/api.php/office/get_archive).
+ * Fetches sent SMS archive and delivery reports (/office/get_archive).
  */
 async function getSmsArchive(filters = {}) {
     return postOfficeEndpoint('get_archive', filters);
 }
 
 /**
- * Fetches delivery report details for a specific message ID (/api.php/office/messagedetails).
+ * Fetches delivery report details for a specific message ID (/office/messagedetails).
  */
 async function getSmsDetails(messageId, mobile = '') {
     return postOfficeEndpoint('messagedetails', {
@@ -351,7 +391,7 @@ async function sendOtpSms(phoneNumber, otp, purpose = 'verification') {
 
     const result = await sendSms(message, phoneNumber);
     if (result && result.status === 'error') {
-        const err = new Error(result.data || 'Failed to send SMS');
+        const err = new Error(result.data || 'تعذر إرسال رمز التحقق عبر الرسائل النصية');
         err.statusCode = 502;
         throw err;
     }

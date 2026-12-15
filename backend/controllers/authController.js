@@ -182,22 +182,7 @@ async function registerSeller(req, res, next) {
             const storeType = storeInput.storeType === STORE_TYPE.RESTAURANT
                 ? STORE_TYPE.RESTAURANT
                 : STORE_TYPE.GENERAL;
-            let resolvedCategoryId = storeType === STORE_TYPE.GENERAL ? (storeInput.categoryId || null) : null;
-            if (storeType === STORE_TYPE.RESTAURANT) {
-                const restaurantCategory = await Category.findOne({
-                    isActive: true,
-                    isDeleting: { $ne: true },
-                    $or: [
-                        { slug: /restaurant|meal|food/i },
-                        { title: /مطعم|مطاعم|وجبات|مأكولات|طعام/ },
-                    ],
-                })
-                    .select('_id')
-                    .lean();
-                if (restaurantCategory?._id) {
-                    resolvedCategoryId = restaurantCategory._id;
-                }
-            }
+            const resolvedCategoryId = storeType === STORE_TYPE.GENERAL ? (storeInput.categoryId || null) : null;
             const [store] = await Store.create(
                 [
                     {

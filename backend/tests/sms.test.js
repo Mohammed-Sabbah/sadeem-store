@@ -14,10 +14,6 @@ const SMS_ENV_KEYS = [
     'SMS_PROVIDER_LINK',
     'HI_FIVE_API_KEY',
     'SMS_API_KEY',
-    'HI_FIVE_USER',
-    'SMS_USER',
-    'HI_FIVE_PASS',
-    'SMS_PASS',
     'HI_FIVE_SENDER',
     'SMS_SENDER',
 ];
@@ -48,7 +44,7 @@ function clearSmsEnv() {
     }
 }
 
-test('sendSms uses dev fallback in non-production when credentials are missing', async () => {
+test('sendSms uses dev fallback in non-production when API key is missing', async () => {
     const snapshot = saveEnv();
     const originalFetch = global.fetch;
     let fetchCalled = false;
@@ -72,7 +68,45 @@ test('sendSms uses dev fallback in non-production when credentials are missing',
     }
 });
 
-test('sendSms builds Hi5SMS GET request with api_key and sender and parses success response', async () => {
+test('sendSms returns logical Arabic errors for invalid inputs and missing config', async () => {
+    const snapshot = saveEnv();
+
+    try {
+        clearSmsEnv();
+        const invalidPhone = await sendSms('Test message', '12345');
+        assert.equal(invalidPhone.status, 'error');
+        assert.match(invalidPhone.data, /رقم الهاتف/);
+
+        const emptyMessage = await sendSms('   ', '0591234567');
+        assert.equal(emptyMessage.status, 'error');
+        assert.match(emptyMessage.data, /نص الرسالة/);
+
+        process.env.NODE_ENV = 'production';
+        const missingLink = await sendSms('Test', '0591234567');
+        assert.equal(missingLink.status, 'error');
+        assert.match(missingLink.data, /API Link/);
+
+        process.env.HI_FIVE_LINK = 'https://hi5sms.com/api.php';
+        const missingKey = await sendSms('Test', '0591234567');
+        assert.equal(missingKey.status, 'error');
+        assert.match(missingKey.data, /API Key/);
+
+        process.env.HI_FIVE_API_KEY = 'test-api-key';
+        const missingSender = await sendSms('Test', '0591234567');
+        assert.equal(missingSender.status, 'error');
+        assert.match(missingSender.data, /Sender Name/);
+
+        process.env.HI_FIVE_LINK = 'not-a-valid-url';
+        process.env.HI_FIVE_SENDER = 'SADEEM';
+        const invalidLink = await sendSms('Test', '0591234567');
+        assert.equal(invalidLink.status, 'error');
+        assert.match(invalidLink.data, /غير صالح/);
+    } finally {
+        restoreEnv(snapshot);
+    }
+});
+
+test('sendSms builds Hi5SMS GET request with api_key, apiLink, and sender and parses success response', async () => {
     const snapshot = saveEnv();
     const originalFetch = global.fetch;
     let capturedUrl = null;
@@ -113,35 +147,7 @@ test('sendSms builds Hi5SMS GET request with api_key and sender and parses succe
     }
 });
 
-test('sendSms falls back to user and pass auth when api_key is unset', async () => {
-    const snapshot = saveEnv();
-    const originalFetch = global.fetch;
-    let capturedUrl = null;
-
-    try {
-        clearSmsEnv();
-        process.env.HI_FIVE_USER = 'demo_user';
-        process.env.HI_FIVE_PASS = 'demo_pass';
-        process.env.HI_FIVE_SENDER = 'SADEEM';
-
-        global.fetch = async (url) => {
-            capturedUrl = new URL(url);
-            return new Response('1:991:0561234567', { status: 200 });
-        };
-
-        const result = await sendSms('Hello', '0561234567');
-        assert.equal(result.status, 'success');
-        assert.equal(capturedUrl.origin + capturedUrl.pathname, 'https://hi5sms.com/api.php');
-        assert.equal(capturedUrl.searchParams.get('user'), 'demo_user');
-        assert.equal(capturedUrl.searchParams.get('pass'), 'demo_pass');
-        assert.equal(capturedUrl.searchParams.get('api_key'), null);
-    } finally {
-        global.fetch = originalFetch;
-        restoreEnv(snapshot);
-    }
-});
-
-test('sendSms and sendOtpSms treat Hi5SMS error codes in 200 OK text body as failures', async () => {
+test('sendSms and sendOtpSms handle HTTP, timeout, network, and Hi5SMS error codes logically', async () => {
     const snapshot = saveEnv();
     const originalFetch = global.fetch;
 
@@ -154,11 +160,26 @@ test('sendSms and sendOtpSms treat Hi5SMS error codes in 200 OK text body as fai
         const insufficient = await sendSms('Test', '0591234567');
         assert.equal(insufficient.status, 'error');
         assert.equal(insufficient.code, '-113');
+        assert.match(insufficient.data, /الرصيد/);
+
+        global.fetch = async () => new Response('Unauthorized', { status: 401 });
+        const unauthorized = await sendSms('Test', '0591234567');
+        assert.equal(unauthorized.status, 'error');
+        assert.match(unauthorized.data, /API Key/);
+
+        global.fetch = async () => {
+            const err = new Error('Timed out');
+            err.name = 'TimeoutError';
+            throw err;
+        };
+        const timedOut = await sendSms('Test', '0591234567');
+        assert.equal(timedOut.status, 'error');
+        assert.match(timedOut.data, /انتهت مهلة/);
 
         global.fetch = async () => new Response('-999:20031:0591234567', { status: 200 });
         await assert.rejects(
             () => sendOtpSms('0591234567', '123456', 'verification'),
-            (err) => err.statusCode === 502
+            (err) => err.statusCode === 502 && /فشل إرسال/.test(err.message)
         );
     } finally {
         global.fetch = originalFetch;

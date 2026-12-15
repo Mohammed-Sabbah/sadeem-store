@@ -38,12 +38,12 @@ function form(count = 9) {
   return { name: 'Product', categoryId: 'category', isSimple: false, imageFiles: ['cover-file', 'selected-file'], images: ['cover-preview', 'selected-preview'], variants: Array.from({ length: count }, (_, i) => ({ attributes: { Size: i + 1, Color: 'Red' }, price: 10, stock: 1, image: 'selected-preview', status: i === 0 ? 'inActive' : 'active' })) };
 }
 
-test('maps reordered response by typed attributes and retries only the unconfirmed multipart batch', async () => {
+test('maps reordered response by typed attributes and retries only the rejected multipart batch', async () => {
   const input = form();
   const calls = [];
   const api = {
     postRequest: async (_path, body) => { calls.push(['post', body]); return { success: true, data: { product: { _id: 'product', variants: input.variants.map((v, i) => ({ _id: `id${i}`, attributes: { color: 'Red', size: i + 1 } })).reverse() } } }; },
-    patchRequest: async (path, body) => { calls.push(['patch', path, body]); return { success: calls.filter(([kind]) => kind === 'patch').length !== 2, message: 'failed' }; },
+    patchRequest: async (path, body) => { calls.push(['patch', path, body]); return calls.filter(([kind]) => kind === 'patch').length !== 2 ? { success: true } : { success: false, statusCode: 400, message: 'failed' }; },
   };
   const service = serviceWith(api);
   const session = { completed: 0 };
@@ -70,6 +70,42 @@ test('unknown POST outcome is blocked from retrying the create request', async (
   assert.equal((await service.createProduct(form(1), session)).success, false);
   assert.equal((await service.createProduct(form(1), session)).success, false);
   assert.equal(posts, 1);
+});
+
+test('a thrown POST or unconfirmed image update cannot be replayed', async () => {
+  const input = form(1);
+  let posts = 0;
+  const thrown = serviceWith({ postRequest: async () => { posts++; throw new Error('network'); } });
+  const unknownPost = { completed: 0 };
+  assert.equal((await thrown.createProduct(input, unknownPost)).success, false);
+  assert.equal((await thrown.createProduct(input, unknownPost)).success, false);
+  assert.equal(posts, 1);
+
+  let patches = 0;
+  const service = serviceWith({
+    postRequest: async () => {
+      posts++;
+      return { success: true, data: { product: { _id: 'product', variants: [{ _id: 'variant', attributes: input.variants[0].attributes }] } } };
+    },
+    patchRequest: async () => { patches++; return { success: false, statusCode: 408 }; },
+  });
+  const unknownPatch = { completed: 0 };
+  assert.equal((await service.createProduct(input, unknownPatch)).success, false);
+  assert.equal((await service.createProduct(input, unknownPatch)).success, false);
+  assert.equal(unknownPatch.productId, 'product');
+  assert.equal(patches, 1);
+  assert.equal(posts, 2);
+});
+
+test('new variants with images use ordered multipart files and default-image additions use JSON', async () => {
+  const bodies = [];
+  const service = serviceWith({ postRequest: async (_path, body) => { bodies.push(body); return { success: true }; } });
+  const rows = [{ attributes: { size: 1 }, price: 10, stock: 0 }, { attributes: { size: 2 }, price: 20, stock: 1 }];
+  await service.batchCreateVariants('product', rows, ['one', 'two']);
+  await service.batchCreateVariants('product', rows);
+  assert.deepEqual(JSON.parse(bodies[0].get('variants')), rows);
+  assert.deepEqual(bodies[0].getAll('image'), ['one', 'two']);
+  assert.equal(bodies[1], rows);
 });
 
 test('removed gallery image is rejected before creating a product', async () => {

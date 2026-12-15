@@ -77,6 +77,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
 
       if (activeKeysWithValues.length === 0) {
         if (options.keepRemoved !== true && appliedOptions && activeOptionKeys.length === 0) {
+          setOptionRemovedRows([...optionRemovedRows, ...variantsRows.filter((row) => row.source !== 'manual')]);
           setVariantsRows((rows) => rows.filter((row) => row.source === 'manual'));
           setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
           toast.trust('تم التحديث', 'حُذفت التوليفات المولدة وبقيت التوليفات المضافة يدوياً.');
@@ -122,24 +123,13 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           ? defaultStock
           : (variantsRows.find((r) => r.stock !== undefined)?.stock ?? 10);
 
-      // Smart Reconciliation:
-      // 1. Keep rows whose combination is in newCombinations (preserving price, stock, image, status, dbId)
-      // 2. Add combinations that are not yet in the table
-      // 3. Remove rows whose combination is no longer in newCombinations
-      //    (skipped with keepRemoved: edit mode never deletes saved variants implicitly)
-      const matchesCombination = (row: VariantRowState, combo: Record<string, string>) =>
-        Object.keys(row.attributes).length === Object.keys(combo).length &&
-        Object.entries(combo).every(
-          ([ak, av]) => String(row.attributes[ak] || '').trim().toLowerCase() === av.trim().toLowerCase()
-        );
-
       const keepRemoved = options.keepRemoved === true;
       const nextRows: VariantRowState[] = keepRemoved ? [...variantsRows] : variantsRows.filter((row) => row.source === 'manual');
-      const sourceRows = keepRemoved ? nextRows : variantsRows;
+      const sourceRows = keepRemoved ? nextRows : [...variantsRows, ...optionRemovedRows];
       let addedCount = 0;
 
       newCombinations.forEach((combo) => {
-        const existing = sourceRows.find((row) => matchesCombination(row, combo));
+        const existing = sourceRows.find((row) => sameCombination(row.attributes, combo));
 
         if (existing) {
           if (!keepRemoved && existing.source !== 'manual') nextRows.push(existing);
@@ -165,7 +155,10 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       }
 
       setVariantsRows(nextRows);
-      if (!keepRemoved) setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
+      if (!keepRemoved) {
+        setOptionRemovedRows(sourceRows.filter((row) => !nextRows.some((current) => sameCombination(current.attributes, row.attributes))));
+        setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
+      }
       toast.trust(
         'تم التحديث',
         keepRemoved
@@ -173,7 +166,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           : `تم تحديث جدول الأصناف (${nextRows.length} توليفة)`
       );
     },
-    [activeOptionKeys, selectedAttributeValues, variantsRows, toast, appliedOptions]
+    [activeOptionKeys, selectedAttributeValues, variantsRows, toast, appliedOptions, optionRemovedRows]
   );
 
   const handleApplyBulkPrice = useCallback(() => {
@@ -285,10 +278,14 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
     setSelectedAttributeValues({});
     setVariantsRows([]);
     setAppliedOptions(null);
+    setOptionRemovedRows([]);
   }, []);
 
   return {
     activeOptionKeys,
+    appliedOptionKeys: appliedOptions?.keys ?? [],
+    optionRemovedRows,
+    setOptionRemovedRows,
     setActiveOptionKeys,
     selectedAttributeValues,
     hasPendingOptions,

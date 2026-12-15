@@ -17,7 +17,7 @@ interface Props {
   onUpdate: (index: number, updates: Partial<VariantRowState>) => void;
   onRemove: (index: number) => void;
   onPickImage: (index: number) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
   attributes: CategoryVariantAttribute[];
   setRows: React.Dispatch<React.SetStateAction<VariantRowState[]>>;
   coverImage?: string;
@@ -163,7 +163,6 @@ export function ProductCreateVariants({
                       </label>
                     </div>
                     {compareInvalid && <p id={compareErrorId} role="alert" className="mt-1 text-xs font-bold text-brand-rose">يجب أن يكون السعر قبل الخصم أكبر من سعر البيع.</p>}
-                    {mode === 'edit' && <p className="mt-2 text-xs leading-6 text-brand-muted">{row.dbId ? 'تعديل صورة التوليفة المحفوظة غير متاح حالياً.' : 'تستخدم التوليفة الجديدة صورة غلاف المنتج، وتُضاف مفعّلة.'}</p>}
                     <div className="mt-3 flex flex-col gap-3 border-t border-brand-border/50 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                       <div className="flex flex-wrap items-center gap-3">
                         {mode === 'edit' && row.dbId && (
@@ -178,7 +177,7 @@ export function ProductCreateVariants({
                           />
                         )}
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <Button type="button" size="sm" variant={row.image ? 'soft' : 'outline'} disabled={mode === 'edit'} onClick={() => onPickImage(index)}>
+                          <Button type="button" size="sm" variant={row.image ? 'soft' : 'outline'} onClick={() => onPickImage(index)}>
                             <ImagePlus aria-hidden="true" size={16} />
                             {row.image ? 'تغيير الصورة' : 'اختيار صورة'}
                           </Button>
@@ -195,10 +194,10 @@ export function ProductCreateVariants({
         </div>
       </div>
 
-      <Button ref={addButton} type="button" variant="outline" className="w-full border-dashed" onClick={onAdd}>
+      {onAdd && <Button ref={addButton} type="button" variant="outline" className="w-full border-dashed" onClick={onAdd}>
         <span aria-hidden="true" className="text-base leading-none">+</span>
         إضافة توليفة يدوياً
-      </Button>
+      </Button>}
     </div>
   );
 }

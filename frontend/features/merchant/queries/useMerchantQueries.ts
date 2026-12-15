@@ -343,6 +343,7 @@ export interface SaveProductStudioPayload {
   deletedDbIds?: string[];
   product?: ProductItem | null;
   createSession?: import('../services/merchant.service').CreateProductSession;
+  editSession?: import('./saveEditedProduct').EditProductSession;
   onCreated?: (id: string) => void;
 }
 
@@ -351,6 +352,7 @@ export function useSaveProductStudioMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    retry: false,
     mutationFn: async (payload: SaveProductStudioPayload) => {
       const {
         mode,

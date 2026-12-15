@@ -119,3 +119,22 @@ test('manual-only creation establishes an empty applied selection', () => {
   assert.equal(matrix.hasPendingOptions, false);
   assert.equal(matrix.variantsRows.length, 1);
 });
+
+test('restoring generated selections restores draft fields instead of overwriting them with defaults', () => {
+  const render = createMatrix();
+  let matrix = render();
+  matrix.setActiveOptionKeys(['color']);
+  matrix.setSelectedAttributeValues({ color: ['red', 'blue'] });
+  render().handleGenerateCartesian(10, '', 3);
+  matrix = render();
+  matrix.handleUpdateVariantRow(0, { price: 35, stock: 11, image: 'red-image' });
+  matrix.setSelectedAttributeValues({ color: ['blue'] });
+  render().handleGenerateCartesian(10, '', 3);
+  matrix = render();
+  matrix.setSelectedAttributeValues({ color: ['red', 'blue'] });
+  render().handleGenerateCartesian(10, '', 3);
+  const red = render().variantsRows.find((row) => row.attributes.color === 'red');
+  assert.equal(red.price, 35);
+  assert.equal(red.stock, 11);
+  assert.equal(red.image, 'red-image');
+});

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { ProductPriceAndStockFields } from './ProductPriceAndStockFields';
 import { ProductCreateVariants } from './ProductCreateVariants';
 import { ProductOptionPicker } from './ProductOptionPicker';
@@ -53,6 +54,7 @@ export function ProductPricingAndOptionsCard({
 }: ProductPricingAndOptionsCardProps) {
   const { activeOptionKeys, variantsRows, handleUpdateVariantRow } = matrix;
   const simpleRow = mode === 'edit' && variantsRows.length === 1 && Object.keys(variantsRows[0].attributes).length === 0 ? variantsRows[0] : undefined;
+  const simpleImage = simpleRow?.image || coverImage;
   const showSimple = mode === 'create' ? !hasVariantsUnderTheHood && (!createVariantMode || !categorySupportsVariants) : Boolean(simpleRow) || !hasVariantsUnderTheHood;
 
   return (
@@ -60,7 +62,6 @@ export function ProductPricingAndOptionsCard({
       <div className="border-b border-brand-border/40 pb-3">
         <h2 className="text-sm font-black text-brand-dark">السعر والمخزون</h2>
       </div>
-      {mode === 'edit' && <p className="text-xs leading-6 text-brand-muted">تستخدم التوليفات الجديدة صورة غلاف المنتج.</p>}
       {mode === 'create' && categorySupportsVariants && (
         <label className="flex items-start gap-3 rounded-xl border border-brand-border/70 p-4 text-xs font-bold text-brand-dark">
           <input type="checkbox" className="mt-0.5 size-5 accent-brand-primary" checked={createVariantMode}
@@ -78,6 +79,10 @@ export function ProductPricingAndOptionsCard({
         />}
       {simpleRow?.dbId && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-border/70 bg-brand-bg/60 px-3.5 py-2.5">
+          <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-btn border border-brand-border px-3 text-xs font-bold" onClick={() => onOpenGalleryPicker(0)}>
+            {simpleImage && <Image src={simpleImage} alt="" width={28} height={28} unoptimized className="size-7 rounded object-cover" />}
+            تغيير صورة الصنف
+          </button>
           <ProductStatusSwitch
             checked={simpleRow.status !== 'inActive' && simpleRow.isEnabled !== false}
             label="حالة الصنف"
@@ -96,13 +101,18 @@ export function ProductPricingAndOptionsCard({
           )}
         </div>
       )}
-      {(mode === 'edit' || (createVariantMode && categorySupportsVariants)) && <>
+      {(mode === 'edit' || createVariantMode || hasVariantsUnderTheHood) && <>
         {categorySupportsVariants && <div className="border-t border-brand-border/60 pt-5">
           <ProductOptionPicker mode={mode} attributes={categoryAttributes} matrix={matrix} basePrice={basePrice}
             baseCompareAtPrice={baseCompareAtPrice} baseStock={baseStock} onAdd={onOpenAddSingleModal} onApplyEditOptions={onApplyEditOptions} />
         </div>}
+        {!categorySupportsVariants && matrix.hasPendingOptions && (
+          <button type="button" className="min-h-11 rounded-btn border border-brand-border px-4 text-xs font-bold" onClick={matrix.revertOptions}>
+            التراجع عن تغييرات الخيارات
+          </button>
+        )}
         {variantsRows.length > 0 && !simpleRow && <ProductCreateVariants rows={variantsRows} onUpdate={handleUpdateVariantRow}
-          onRemove={onRemoveVariantRow} onPickImage={onOpenGalleryPicker} onAdd={onOpenAddSingleModal}
+          onRemove={onRemoveVariantRow} onPickImage={onOpenGalleryPicker} onAdd={categorySupportsVariants ? onOpenAddSingleModal : undefined}
           attributes={categoryAttributes} setRows={matrix.setVariantsRows} coverImage={coverImage} mode={mode}
           onToggleStatus={matrix.handleToggleVariantStatus} />}
       </>}

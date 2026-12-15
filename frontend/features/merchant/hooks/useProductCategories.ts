@@ -21,6 +21,7 @@ export function useProductCategories(initialCategoryId?: string, autoSelect = tr
   const categories = query.data ?? EMPTY_CATEGORIES;
   const [chosenCategoryId, setCategoryId] = useState<string | undefined>(initialCategoryId);
   const categoryId = chosenCategoryId ?? (autoSelect ? categories[0]?._id ?? '' : '');
+  if (chosenCategoryId === undefined && categoryId) setCategoryId(categoryId);
 
   const activeCategory = useMemo(() => {
     return categories.find((c) => c._id === categoryId);

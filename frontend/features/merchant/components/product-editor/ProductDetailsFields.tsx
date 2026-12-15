@@ -13,14 +13,13 @@ interface Props {
   isLoadingCategories: boolean;
   isCategoriesError: boolean;
   onRetryCategories: () => void;
-  hasOptions: boolean;
   description: string;
   setDescription: (value: string) => void;
 }
 
 export function ProductDetailsFields({
   mode, title, setTitle, categoryId, onCategoryChange, categories,
-  isLoadingCategories, isCategoriesError, onRetryCategories, hasOptions, description, setDescription,
+  isLoadingCategories, isCategoriesError, onRetryCategories, description, setDescription,
 }: Props) {
   return (
     <>
@@ -53,11 +52,6 @@ export function ProductDetailsFields({
             <label htmlFor="product-category" className="text-xs font-bold text-brand-dark">
               {mode === 'create' ? 'القسم' : 'قسم الصنف'} <span className="text-red-500">*</span>
             </label>
-            {mode === 'edit' && hasOptions && (
-              <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
-                لتغيير القسم، يرجى حذف الخيارات أدناه أولاً
-              </span>
-            )}
           </div>
           {isLoadingCategories ? (
             <p role="status" className="min-h-11 flex items-center text-xs text-brand-muted">جارٍ تحميل الأقسام...</p>
@@ -76,7 +70,6 @@ export function ProductDetailsFields({
               <select
                 id="product-category"
                 value={categoryId}
-                disabled={hasOptions}
                 onChange={(e) => onCategoryChange(e.target.value)}
                 className="w-full h-11 px-3.5 text-xs font-bold rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
@@ -94,15 +87,6 @@ export function ProductDetailsFields({
               </div>
             </div>
           )}
-          {hasOptions ? (
-            <p className="text-[10px] text-amber-700 font-bold mt-1">
-              لتغيير القسم، يرجى حذف الخيارات والتوليفات أولاً.
-            </p>
-          ) : mode === 'edit' ? (
-            <p className="text-[10px] text-brand-muted mt-1">
-              يحدد القسم تلقائياً الخيارات والصفات المتاحة لهذا الصنف وفق قاعدة بيانات سَدِيم.
-            </p>
-          ) : null}
         </div>
       </div>
 

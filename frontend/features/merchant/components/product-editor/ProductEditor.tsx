@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import { useProductEditor } from '../../hooks/useProductEditor';
@@ -20,6 +20,17 @@ interface ProductEditorProps {
 export function ProductEditor({ mode, productId }: ProductEditorProps) {
   const editor = useProductEditor({ mode, productId });
   const [createVariantMode, setCreateVariantMode] = useState(false);
+  const variantPreviews = useRef<string[]>([]);
+  useEffect(() => () => {
+    for (const url of variantPreviews.current) URL.revokeObjectURL(url);
+  }, []);
+  const pickerIndex = editor.galleryPickerRowIdx;
+  const pickerRow = pickerIndex === null ? undefined : editor.matrix.variantsRows[pickerIndex];
+  const originalVariant = editor.product?.variants?.find((variant) => String(variant._id) === pickerRow?.dbId);
+  const originalImage = originalVariant?.images?.[0] || originalVariant?.image;
+  const newVariantImages = mode === 'edit' ? editor.images.filter((url, index) => index === 0 || url.startsWith('data:')) : editor.images;
+  const galleryChoices = mode === 'edit' && pickerRow?.dbId ? editor.images.filter((url) => url.startsWith('data:')) : newVariantImages;
+  const formLocked = editor.isSubmitting || Boolean(editor.editRecovery);
   const save = (event?: React.FormEvent) => {
     if ((mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions) {
       event?.preventDefault();
@@ -55,9 +66,9 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
     return <div role="alert" className="mx-auto max-w-xl space-y-4 rounded-xl border border-brand-border bg-white p-5 text-right font-almarai">
       <h1 className="text-lg font-bold">{editor.recovery.productId ? 'حُفظ المنتج جزئياً' : 'تعذر تأكيد الحفظ'}</h1>
       <p>{editor.recovery.message}</p>
-      <p>{editor.recovery.productId ? 'المنتج موجود بالفعل. يمكنك إكمال الحفظ دون إنشاء نسخة أخرى.' : 'راجع قائمة المنتجات قبل إنشاء نسخة جديدة.'}</p>
+      <p>{editor.recovery.canRetry ? 'يمكنك إكمال حفظ المنتج الحالي.' : 'راجع المنتج في القائمة قبل محاولة الإنشاء مجدداً.'}</p>
       <div className="flex flex-wrap gap-2">
-        {editor.recovery.canRetry && <button type="button" disabled={editor.isSubmitting} onClick={() => void editor.retryCreate()} className="min-h-11 rounded-lg bg-brand-primary px-4 font-bold text-white disabled:opacity-50">{editor.isSubmitting ? 'جارٍ الإكمال...' : 'إعادة محاولة إكمال الحفظ'}</button>}
+        {editor.recovery.canRetry && <button type="button" disabled={editor.isSubmitting} onClick={() => void editor.retrySave()} className="min-h-11 rounded-lg bg-brand-primary px-4 font-bold text-white disabled:opacity-50">{editor.isSubmitting ? 'جارٍ الإكمال...' : 'إعادة محاولة إكمال الحفظ'}</button>}
         <Link href={editor.listHref} className="inline-flex min-h-11 items-center rounded-lg border border-brand-border px-4 font-bold">العودة إلى المنتجات</Link>
         {!editor.recovery.canRetry && <button type="button" onClick={editor.clearRecovery} className="min-h-11 rounded-lg border border-brand-border px-4">تحققت من القائمة وأريد البدء من جديد</button>}
       </div>
@@ -75,15 +86,24 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         mode={mode}
         product={editor.product}
         isProductActive={editor.isProductActive}
-        onToggleActive={() => editor.setIsProductActive(!editor.isProductActive)}
-        onDelete={mode === 'edit' ? () => editor.setShowDeleteModal(true) : undefined}
+        onToggleActive={() => { if (!formLocked) editor.setIsProductActive(!editor.isProductActive); }}
+        onDelete={mode === 'edit' && !formLocked ? () => editor.setShowDeleteModal(true) : undefined}
         errorMessage={editor.errorMessage}
         onClearError={() => editor.setErrorMessage(null)}
         successMessage={editor.successMessage}
         onClearSuccess={() => editor.setSuccessMessage(null)}
       />
 
-      <form onSubmit={save} className="space-y-6">
+      {editor.editRecovery && <div role="alert" className="space-y-3 rounded-xl border border-brand-border bg-white p-4">
+        <p className="font-bold">{editor.editRecovery.canRetry ? 'حُفظت بعض التغييرات وتعذر إكمال الباقي' : 'راجع حالة المنتج قبل متابعة الحفظ'}</p>
+        <p>{editor.editRecovery.message}</p>
+        <div className="flex flex-wrap gap-2">
+          {editor.editRecovery.canRetry && <button type="button" disabled={editor.isSubmitting} className="min-h-11 rounded-lg bg-brand-primary px-4 font-bold text-white disabled:opacity-50" onClick={() => void editor.retrySave()}>إكمال حفظ التغييرات</button>}
+          <Link href={editor.listHref} className="inline-flex min-h-11 items-center rounded-lg border border-brand-border px-4 font-bold">العودة إلى المنتجات</Link>
+        </div>
+      </div>}
+      <form onSubmit={save}>
+        <fieldset disabled={formLocked} className="min-w-0 space-y-6">
         {/* Card 1: Information & Gallery */}
         <ProductInfoAndMediaCard
           mode={mode}
@@ -96,7 +116,6 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           isLoadingCategories={editor.isLoadingCategories}
           isCategoriesError={editor.isCategoriesError}
           onRetryCategories={editor.retryCategories}
-          hasOptions={editor.hasOptions || (mode === 'create' && editor.matrix.variantsRows.length > 0)}
           description={editor.description}
           setDescription={editor.setDescription}
           images={editor.images}
@@ -107,7 +126,10 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           onRemoveImage={editor.handleRemoveImage}
           onMoveImage={editor.handleMoveImage}
           onSetCoverImage={editor.handleSetCoverImage}
-          protectedImages={mode === 'edit' ? (editor.product?.variants || []).flatMap((variant) => [...(variant.images || []), ...(variant.image ? [variant.image] : [])]) : []}
+          protectedImages={[
+            ...(editor.product?.variants || []).flatMap((variant) => [...(variant.images || []), ...(variant.image ? [variant.image] : [])]),
+            ...[...editor.matrix.variantsRows, ...editor.matrix.optionRemovedRows].flatMap((row) => row.image ? [row.image] : []),
+          ]}
         />
 
         {/* Card 2: Pricing, Stock & Progressive Options */}
@@ -142,6 +164,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           isSubmitting={editor.isSubmitting}
           hasPendingOptions={(mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions}
         />
+        </fieldset>
       </form>
 
       {/* Delete Confirmation Modal (Edit Mode) */}
@@ -157,24 +180,26 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
 
       {/* Gallery Picker Modal */}
       <ProductGalleryPickerModal
-        isOpen={editor.galleryPickerRowIdx !== null}
+        key={pickerRow?.id ?? 'closed'}
+        isOpen={Boolean(pickerRow) && !formLocked}
         onClose={() => editor.setGalleryPickerRowIdx(null)}
-        images={editor.images}
-        currentImage={
-          editor.galleryPickerRowIdx !== null
-            ? editor.matrix.variantsRows[editor.galleryPickerRowIdx]?.image
-            : undefined
-        }
+        images={galleryChoices}
+        currentImage={pickerRow?.image}
+        canClear={Boolean(pickerRow?.imageFile || pickerRow?.image !== originalImage)}
+        clearLabel={pickerRow?.dbId ? 'استعادة الصورة المحفوظة' : 'استخدام الغلاف'}
         onSelectImage={(imgUrl) => {
-          if (editor.galleryPickerRowIdx !== null) {
-            editor.matrix.handleAssignImageToRow(editor.galleryPickerRowIdx, imgUrl);
-          }
+          if (pickerIndex !== null) editor.matrix.handleUpdateVariantRow(pickerIndex, { image: imgUrl, imageFile: undefined });
         }}
         onClearImage={() => {
-          if (editor.galleryPickerRowIdx !== null) {
-            editor.matrix.handleUpdateRowField(editor.galleryPickerRowIdx, 'image', undefined);
-          }
+          if (pickerIndex !== null) editor.matrix.handleUpdateVariantRow(pickerIndex, { image: originalImage, imageFile: undefined });
         }}
+        onUploadFile={mode === 'edit' ? (file) => {
+          if (pickerIndex === null || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024 || file.size === 0) return false;
+          const image = URL.createObjectURL(file);
+          variantPreviews.current.push(image);
+          editor.matrix.handleUpdateVariantRow(pickerIndex, { image, imageFile: file });
+          return true;
+        } : undefined}
       />
 
       {/* Add Single Variant Modal */}
@@ -185,7 +210,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         categoryAttributes={editor.categoryAttributes}
         selectedAttributeValues={editor.matrix.selectedAttributeValues}
         existingRows={editor.matrix.variantsRows}
-        images={mode === 'edit' ? [] : editor.images}
+        images={newVariantImages}
         defaultPrice={editor.basePrice}
         defaultCompareAtPrice={editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}

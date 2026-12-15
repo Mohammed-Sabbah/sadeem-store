@@ -29,6 +29,20 @@ export interface CreateProductSession {
   completed: number;
 }
 
+export const MAX_VARIANT_IMAGE_FILES = 8;
+
+export function isDefiniteProductRejection(statusCode?: number): boolean {
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 408;
+}
+
+function variantMutationBody(variants: unknown[], files: File[]) {
+  if (!files.length) return variants;
+  const form = new FormData();
+  form.append('variants', JSON.stringify(variants));
+  for (const file of files) form.append('image', file);
+  return form;
+}
+
 type RawVariant = Partial<ProductVariant> & { attributes?: Record<string, string> | Map<string, string> };
 type RawProduct = Partial<Omit<ProductItem, 'variants' | 'storeId' | 'categoryId'>> & {
   _id: string;
@@ -306,6 +320,8 @@ export const merchantService = {
    * إنشاء منتج جديد مع متغيراته وحفظه مباشرة في قاعدة البيانات
    */
   async createProduct(formData: CreateProductInput, session: CreateProductSession = { completed: 0 }, onCreated?: (id: string) => void): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
+    let awaitingCreate = false;
+    let awaitingBatch = false;
     try {
       const initialPrice = formData.isSimple ? (Number(formData.simplePrice) || 0) : (Number(formData.variants?.[0]?.price) || 0);
       const initialStock = formData.isSimple
@@ -369,9 +385,11 @@ export const merchantService = {
             return { success: false, message: 'صورة إحدى التوليفات لم تعد في معرض المنتج. اختر صورة أخرى.' };
           }
         }
+        awaitingCreate = true;
         const res = await postRequest<{ product: CreatedProductResponse; message?: string }>('/api/products', body, { timeoutMs: 60000 });
+        awaitingCreate = false;
         if (!res.success || !res.data?.product?._id) {
-          if (res.success || !res.statusCode || res.statusCode >= 500 || res.statusCode === 408) {
+          if (res.success || !isDefiniteProductRejection(res.statusCode)) {
             session.uncertain = true;
             return { success: false, message: 'تعذر تأكيد إنشاء المنتج. تحقق من قائمة المنتجات قبل أي محاولة جديدة لتجنب التكرار.' };
           }
@@ -407,8 +425,8 @@ export const merchantService = {
           }
         }
         session.batches = [];
-        for (let i = 0; i < imageUpdates.length; i += 8) {
-          const batch = imageUpdates.slice(i, i + 8);
+        for (let i = 0; i < imageUpdates.length; i += MAX_VARIANT_IMAGE_FILES) {
+          const batch = imageUpdates.slice(i, i + MAX_VARIANT_IMAGE_FILES);
           session.batches.push({ updates: batch.map(({ variantId, inactive }) => ({ variantId, ...(inactive ? { status: 'inActive' as const } : {}) })), files: batch.map(({ file }) => file) });
         }
         if (statusUpdates.length) session.batches.push({ updates: statusUpdates });
@@ -416,24 +434,26 @@ export const merchantService = {
       if (session.planError) return { success: false, message: session.planError };
       while (session.completed < (session.batches?.length || 0)) {
         const batch = session.batches![session.completed];
-        let result;
-        if (batch.files) {
-          const data = new FormData();
-          data.append('variants', JSON.stringify(batch.updates));
-          batch.files.forEach((file) => data.append('image', file));
-          result = await patchRequest<{ product?: CreatedProductResponse }>(`/api/products/${session.productId}/variants`, data, { timeoutMs: 60000 });
-        } else {
-          result = await patchRequest<{ product?: CreatedProductResponse }>(`/api/products/${session.productId}/variants`, batch.updates);
-        }
+        awaitingBatch = true;
+        const result = await this.batchUpdateVariants(session.productId!, batch.updates, batch.files);
         const alreadyApplied = !batch.files && result.statusCode === 400 && result.message === 'No variant fields changed';
-        if (!result.success && !alreadyApplied) return { success: false, message: result.message || 'تعذر إكمال حفظ التوليفات.' };
-        if (result.data?.product) session.product = this.mapProductItem(result.data.product);
+        if (!result.success && !alreadyApplied) {
+          const message = result.message || 'تعذر إكمال حفظ التوليفات.';
+          if (!isDefiniteProductRejection(result.statusCode)) {
+            session.planError = 'تعذر تأكيد نتيجة تحديث التوليفات. افتح المنتج المحفوظ لمراجعة التغييرات.';
+            return { success: false, message: session.planError };
+          }
+          return { success: false, message };
+        }
         session.completed += 1;
+        awaitingBatch = false;
+        const saved = result.data as { product?: CreatedProductResponse } | undefined;
+        if (saved?.product) session.product = this.mapProductItem(saved.product);
       }
-      const refreshed = await this.getProductById(session.productId!);
-      if (refreshed.success && refreshed.data) session.product = refreshed.data;
       return { success: true, data: session.product, message: 'تم حفظ المنتج بنجاح' };
     } catch (err: unknown) {
+      if (awaitingCreate) session.uncertain = true;
+      if (awaitingBatch) session.planError = 'تعذر تأكيد نتيجة تحديث التوليفات. افتح المنتج المحفوظ لمراجعة التغييرات.';
       if (session.productId && !session.batches) session.planError = 'تعذر تجهيز مزامنة التوليفات؛ راجع المنتج المحفوظ من القائمة.';
       return { success: false, message: err instanceof Error ? err.message : 'خطأ أثناء الاتصال بالخادم لإنشاء المنتج' };
     }
@@ -604,7 +624,7 @@ export const merchantService = {
       }
 
       if (hasFiles || Object.keys(patchBody).length > 0) {
-        const baseRes = await patchRequest(`/api/products/${productId}`, patchBody);
+        const baseRes = await patchRequest(`/api/products/${productId}`, patchBody, hasFiles ? { timeoutMs: 60000 } : undefined);
         if (!baseRes.success) {
           return { success: false, statusCode: baseRes.statusCode, message: baseRes.message || 'فشل تحديث بيانات المنتج الأساسية' };
         }
@@ -630,9 +650,10 @@ export const merchantService = {
       compareAtPrice?: number | null;
       stock: number;
       image?: string;
-    }>
+    }>,
+    files: File[] = []
   ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
-    return postRequest(`/api/products/${productId}/variants`, variants);
+    return postRequest(`/api/products/${productId}/variants`, variantMutationBody(variants, files), files.length ? { timeoutMs: 60000 } : undefined);
   },
 
   /**
@@ -645,12 +666,14 @@ export const merchantService = {
       price?: number;
       compareAtPrice?: number | null;
       stock?: number;
+      expectedStock?: number;
       status?: 'active' | 'inActive';
       attributes?: Record<string, string | number | boolean>;
       image?: string;
-    }>
+    }>,
+    files: File[] = []
   ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
-    return patchRequest(`/api/products/${productId}/variants`, updates);
+    return patchRequest(`/api/products/${productId}/variants`, variantMutationBody(updates, files), files.length ? { timeoutMs: 60000 } : undefined);
   },
 
   /**

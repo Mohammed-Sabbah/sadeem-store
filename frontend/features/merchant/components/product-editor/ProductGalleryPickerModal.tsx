@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import Image from 'next/image';
 import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 
@@ -11,6 +12,9 @@ interface ProductGalleryPickerModalProps {
   currentImage?: string;
   onSelectImage: (imgUrl: string) => void;
   onClearImage: () => void;
+  onUploadFile?: (file: File) => boolean;
+  canClear?: boolean;
+  clearLabel?: string;
 }
 
 export function ProductGalleryPickerModal({
@@ -20,8 +24,13 @@ export function ProductGalleryPickerModal({
   currentImage,
   onSelectImage,
   onClearImage,
+  onUploadFile,
+  canClear = Boolean(currentImage),
+  clearLabel = 'إلغاء تخصيص الصورة',
 }: ProductGalleryPickerModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = React.useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,14 +61,26 @@ export function ProductGalleryPickerModal({
   }, [isOpen]);
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} title="اختر صورة لهذا الصنف من المعرض" size="sm" className="[&_button]:min-h-11 [&_button]:min-w-11" footer={
+    <Drawer isOpen={isOpen} onClose={onClose} title="اختر صورة لهذا الصنف" size="sm" className="[&_button]:min-h-11 [&_button]:min-w-11" footer={
       <div className="flex items-center justify-between gap-2">
-        {currentImage ? <Button type="button" variant="danger" onClick={() => { onClearImage(); onClose(); }}>إلغاء تخصيص الصورة</Button> : <span />}
+        {canClear ? <Button type="button" variant="outline" onClick={() => { onClearImage(); onClose(); }}>{clearLabel}</Button> : <span />}
         <Button type="button" variant="outline" onClick={onClose}>إغلاق</Button>
       </div>
     }>
         <div ref={contentRef} className="space-y-3">
-          {images.length === 0 ? (
+          {onUploadFile && <>
+            <Button type="button" variant="outline" onClick={() => uploadRef.current?.click()}>اختر ملف صورة</Button>
+            <input ref={uploadRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (!file) return;
+              const accepted = onUploadFile(file);
+              setFileError(!accepted);
+              if (accepted) onClose();
+            }} />
+            {fileError && <p role="alert" className="text-xs text-brand-rose">اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز ١٠ ميغابايت.</p>}
+          </>}
+          {images.length === 0 && !onUploadFile ? (
             <div className="p-4 rounded-xl bg-brand-canvas text-center text-xs text-brand-muted font-bold">
               لا توجد صور مرفوعة في المعرض بعد. أضف صوراً أولاً في قسم صور المنتج.
             </div>
@@ -81,7 +102,7 @@ export function ProductGalleryPickerModal({
                       : 'border-brand-border hover:border-brand-primary/60'
                   }`}
                 >
-                  <img src={imgUrl} alt="" className="w-full h-full object-cover" />
+                  <Image src={imgUrl} alt="" fill unoptimized className="object-cover" />
                   {currentImage === imgUrl && (
                     <span className="absolute top-1 right-1 bg-brand-primary text-white text-[9px] font-black px-1 rounded-sm">
                       ✓

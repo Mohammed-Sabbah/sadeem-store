@@ -84,7 +84,7 @@ export function ProductCreateGallery({
             <button type="button" className={action} disabled={index === images.length - 1 || !onMoveImage} onClick={() => onMoveImage?.(index, index + 1)}>نقل للخلف</button>
             <Button type="button" variant="danger" disabled={protectedImages.includes(images[index])} onClick={() => { onRemoveImage(index); setSelected(null); }}>حذف</Button>
           </div>
-          {protectedImages.includes(images[index]) && <p className="text-xs leading-6 text-brand-muted">لا يمكن حذف الصورة لأنها مرتبطة بتوليفة محفوظة.</p>}
+          {protectedImages.includes(images[index]) && <p className="text-xs leading-6 text-brand-muted">هذه الصورة مرتبطة بتوليفة.</p>}
         </div>
       )}
       <p role="status" className="text-xs leading-6 text-brand-muted">{mediaMessage}</p>

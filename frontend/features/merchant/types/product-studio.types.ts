@@ -17,4 +17,5 @@ export interface VariantRowState {
   status: 'active' | 'inActive';
   isEnabled?: boolean;
   image?: string;
+  imageFile?: File;
 }

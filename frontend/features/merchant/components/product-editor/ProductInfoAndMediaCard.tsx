@@ -18,7 +18,6 @@ interface ProductInfoAndMediaCardProps {
   isLoadingCategories: boolean;
   isCategoriesError: boolean;
   onRetryCategories: () => void;
-  hasOptions: boolean;
   description: string;
   setDescription: (value: string) => void;
   images: string[];
@@ -43,7 +42,6 @@ export function ProductInfoAndMediaCard({
   isLoadingCategories,
   isCategoriesError,
   onRetryCategories,
-  hasOptions,
   description,
   setDescription,
   images,
@@ -65,7 +63,7 @@ export function ProductInfoAndMediaCard({
         </div>
         <ProductDetailsFields mode={mode} title={title} setTitle={setTitle} categoryId={categoryId}
           onCategoryChange={onCategoryChange} categories={categories} isLoadingCategories={isLoadingCategories}
-          isCategoriesError={isCategoriesError} onRetryCategories={onRetryCategories} hasOptions={hasOptions}
+          isCategoriesError={isCategoriesError} onRetryCategories={onRetryCategories}
           description={description} setDescription={setDescription} />
       </section>
       <ProductCreateGallery images={images} isUploadingImages={isUploadingImages} mediaMessage={mediaMessage}

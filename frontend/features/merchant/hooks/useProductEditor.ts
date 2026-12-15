@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/toast';
 import { getAttributeKey, getAttributeDisplayName, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 import type { CreateProductSession } from '../services/merchant.service';
 import type { SaveProductStudioPayload } from '../queries/useMerchantQueries';
-import { EditSaveUncertainError } from '../queries/saveEditedProduct';
+import { EditSaveUncertainError, type EditProductSession } from '../queries/saveEditedProduct';
 import { useMerchantKeys } from '../queries/useMerchantKeys';
 
 const CREATE_RECOVERY_KEY = 'merchant-product-create-recovery';
@@ -32,6 +32,16 @@ function writeRecoveryMarker(key: string | null, value?: string) {
     if (value) sessionStorage.setItem(key, value);
     else sessionStorage.removeItem(key);
   } catch { /* Recovery remains available while this page stays open. */ }
+}
+
+function createRecoveryFromMarker(id: string) {
+  return {
+    productId: id === 'unknown' ? undefined : id,
+    canRetry: false,
+    message: id === 'unknown'
+      ? 'تعذر تأكيد نتيجة محاولة سابقة. تحقق من القائمة قبل إنشاء المنتج مجدداً.'
+      : 'حُفظ المنتج، لكن تعذر استكمال العملية بعد إعادة تحميل الصفحة. راجع المنتج في القائمة.',
+  };
 }
 
 interface UseProductEditorOptions {
@@ -73,29 +83,32 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const [galleryPickerRowIdx, setGalleryPickerRowIdx] = useState<number | null>(null);
   const [showAddSingleModal, setShowAddSingleModal] = useState(false);
   const createSession = useRef<CreateProductSession>({ completed: 0 });
-  const createPayloadRef = useRef<SaveProductStudioPayload | null>(null);
+  const pendingPayload = useRef<SaveProductStudioPayload | null>(null);
   const savingRef = useRef(false);
-  const editSaveBlocked = useRef(false);
   const hydratedProductId = useRef<string | undefined>(undefined);
   const [recovery, setRecovery] = useState<{ productId?: string; message: string; canRetry: boolean } | null>(null);
+  const [editRecovery, setEditRecovery] = useState<{ message: string; canRetry: boolean } | null>(null);
 
   useEffect(() => {
     if (mode !== 'create' || !recoveryKey) return;
     const id = readRecoveryMarker(recoveryKey);
-    if (id) setRecovery({ productId: id === 'unknown' ? undefined : id, canRetry: false, message: id === 'unknown' ? 'تعذر تأكيد نتيجة محاولة سابقة. تحقق من القائمة قبل إنشاء المنتج مجدداً.' : 'حُفظ المنتج، لكن تعذر استكمال العملية بعد إعادة تحميل الصفحة. راجع المنتج في القائمة.' });
+    if (id) setRecovery(createRecoveryFromMarker(id));
   }, [mode, recoveryKey]);
 
   // Sub-hooks
   const categoriesHook = useProductCategories(undefined, mode === 'create');
   const mediaHook = useProductMedia();
   const matrixHook = useVariantMatrix();
+  const { setCategoryId } = categoriesHook;
+  const { setImages } = mediaHook;
+  const { setActiveOptionKeys, setSelectedAttributeValues, setVariantsRows, seedAppliedOptions } = matrixHook;
 
   // TanStack Query Hooks (Server State & Mutations)
   const productDetailQuery = useMerchantProductDetailQuery(mode === 'edit' ? productId : undefined, store?._id, returnQuery || undefined);
   const saveMutation = useSaveProductStudioMutation();
   const deleteMutation = useDeleteProductMutation();
 
-  const isLoadingProduct = mode === 'edit' && !productDetailQuery.isFetchedAfterMount && (isAuthLoading || productDetailQuery.isFetching);
+  const isLoadingProduct = mode === 'edit' && !product && (isAuthLoading || !productDetailQuery.isError);
   const isSubmitting = saveMutation.isPending;
   const isDeleting = deleteMutation.isPending;
 
@@ -121,13 +134,13 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         ? prod.categoryId._id
         : prod.categoryId;
     if (catId) {
-      categoriesHook.setCategoryId(catId);
+      setCategoryId(catId);
     }
 
     setIsProductActive(prod.isActive !== false);
 
     const loadedImages = Array.isArray(prod.images) ? prod.images : [];
-    mediaHook.setImages(loadedImages);
+    setImages(loadedImages);
 
     const loadedVariants: ProductVariant[] = prod.variants || [];
     setRawDbVariants(loadedVariants);
@@ -141,7 +154,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       Object.entries(vAttrs).forEach(([k, val]) => {
         collectedOptionKeys.add(k);
         if (!collectedValues[k]) collectedValues[k] = new Set();
-        if (val) collectedValues[k].add(String(val).trim());
+        if (val != null && String(val).trim()) collectedValues[k].add(String(val).trim());
       });
 
       const vStatus =
@@ -167,10 +180,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       parsedValues[k] = Array.from(set);
     });
 
-    matrixHook.setActiveOptionKeys(Array.from(collectedOptionKeys));
-    matrixHook.setSelectedAttributeValues(parsedValues);
-    matrixHook.setVariantsRows(initialRows);
-    matrixHook.seedAppliedOptions(Array.from(collectedOptionKeys), parsedValues);
+    const keys = Array.from(collectedOptionKeys);
+    setActiveOptionKeys(keys);
+    setSelectedAttributeValues(parsedValues);
+    setVariantsRows(initialRows);
+    seedAppliedOptions(keys, parsedValues);
 
     if (loadedVariants.length > 0) {
       setBasePrice(loadedVariants[0].price !== undefined ? loadedVariants[0].price : '');
@@ -182,17 +196,33 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       setBaseCompareAtPrice(prod.compareAtPrice ? Number(prod.compareAtPrice) : '');
       setBaseStock(prod.totalStock !== undefined ? prod.totalStock : 10);
     }
-  }, [mode, productId, productDetailQuery.data, productDetailQuery.isFetchedAfterMount, productDetailQuery.isSuccess]);
+  }, [
+    mode, productId, productDetailQuery.data, productDetailQuery.isFetchedAfterMount, productDetailQuery.isSuccess,
+    setCategoryId, setImages, setActiveOptionKeys, setSelectedAttributeValues, setVariantsRows, seedAppliedOptions,
+  ]);
 
-  // When category changes, prompt if options are present
   const handleCategoryChange = (newCatId: string) => {
-    if (matrixHook.activeOptionKeys.length > 0) {
-      const confirmReset = window.confirm(
-        'تغيير القسم سيؤدي إلى مسح الخيارات والأصناف المحددة حالياً لتتوافق مع القسم الجديد. هل تريد المتابعة؟'
-      );
-      if (!confirmReset) return;
-      matrixHook.resetMatrix();
+    const nextCategory = categoriesHook.categories.find((category) => category._id === newCatId);
+    if (!nextCategory || newCatId === categoriesHook.categoryId) return;
+    const nextTypes = new Map((nextCategory.variantAttributes || []).map((attribute) => [getAttributeKey(attribute), normalizeAttributeType(attribute.type)]));
+    const draftTypes = new Map(categoriesHook.categoryAttributes.map((attribute) => [getAttributeKey(attribute), normalizeAttributeType(attribute.type)]));
+    const draftKeys = new Set([...matrixHook.activeOptionKeys,
+      ...matrixHook.appliedOptionKeys,
+      ...matrixHook.variantsRows.flatMap((row) => Object.keys(row.attributes))]);
+    const incompatibleKey = (key: string) => !nextTypes.has(key) || (draftTypes.has(key) && draftTypes.get(key) !== nextTypes.get(key));
+    const incompatible =
+      [...draftKeys].some(incompatibleKey) ||
+      rawDbVariants.some((row) => Object.entries(row.attributes || {}).some(([key, value]) => nextTypes.get(key) !== typeof value));
+    if (incompatible) {
+      setErrorMessage('القسم المختار لا يدعم جميع الخيارات الحالية. راجع خيارات المنتج والتوليفات قبل تغيير القسم.');
+      return;
     }
+    const compatibleRemovedRows = matrixHook.optionRemovedRows.filter((row) => !Object.keys(row.attributes).some(incompatibleKey));
+    if (compatibleRemovedRows.length !== matrixHook.optionRemovedRows.length) {
+      if (!window.confirm('تغيير القسم سيفقد مسودات التوليفات التي أزلتها من الخيارات ولا يدعمها القسم الجديد. هل تريد المتابعة؟')) return;
+      matrixHook.setOptionRemovedRows(compatibleRemovedRows);
+    }
+    setErrorMessage(null);
     categoriesHook.setCategoryId(newCatId);
   };
 
@@ -307,7 +337,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         originalVar.images && originalVar.images.length > 0
           ? originalVar.images[0]
           : originalVar.image;
-      if ((row.image || undefined) !== (origImg || undefined)) return true;
+      if (row.imageFile || (row.image || undefined) !== (origImg || undefined)) return true;
     }
 
     return false;
@@ -341,13 +371,14 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   // Master Save Handler using TanStack Query useSaveProductStudioMutation
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (savingRef.current || recovery) return;
-    if (editSaveBlocked.current) {
-      setErrorMessage('قد تكون بعض التغييرات حُفظت أو لم تتأكد نتيجتها. راجع المنتج في القائمة وأعد فتحه قبل الحفظ مجدداً.');
-      return;
-    }
+    if (savingRef.current || recovery || editRecovery) return;
     if (mode === 'create' && !recoveryKey) {
       setErrorMessage('انتظر تحميل بيانات المتجر قبل حفظ المنتج.');
+      return;
+    }
+    const marker = mode === 'create' && recoveryKey && readRecoveryMarker(recoveryKey);
+    if (marker) {
+      setRecovery(createRecoveryFromMarker(marker));
       return;
     }
     setErrorMessage(null);
@@ -372,6 +403,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     if (!categoriesHook.categoryId) {
       setErrorMessage('يرجى اختيار قسم الصنف.');
       toast.error('القسم مطلوب', 'اختر قسماً من القائمة يطابق نوع الصنف.');
+      return;
+    }
+
+    if (matrixHook.variantsRows.some((row) => !row.dbId && Object.keys(row.attributes).some((key) =>
+      !categoriesHook.categoryAttributes.some((attribute) => getAttributeKey(attribute) === key)))) {
+      setErrorMessage('بعض الخيارات غير متاحة في القسم المحدد. راجع خيارات التوليفات الجديدة قبل الحفظ.');
       return;
     }
 
@@ -472,9 +509,10 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         rawDbVariants,
         deletedDbIds,
         product,
-        ...(mode === 'create' ? { createSession: createSession.current, onCreated: (id: string) => writeRecoveryMarker(recoveryKey, id) } : {}),
+        ...(mode === 'create' ? { createSession: createSession.current, onCreated: (id: string) => writeRecoveryMarker(recoveryKey, id) }
+          : { editSession: { completed: 0 } satisfies EditProductSession }),
       };
-      createPayloadRef.current = payload;
+      pendingPayload.current = payload;
       savingRef.current = true;
       if (mode === 'create') writeRecoveryMarker(recoveryKey, 'unknown');
       await saveMutation.mutateAsync(payload);
@@ -489,16 +527,17 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       );
       router.push(listHref);
     } catch (err: unknown) {
+      const session = createSession.current;
+      if (mode === 'create' && !session.productId && !session.uncertain) writeRecoveryMarker(recoveryKey);
       if (!isCurrent() || !pageActive.current) return;
       console.error('Error saving product via mutation:', err);
-      const msg = err instanceof EditSaveUncertainError
-        ? `${err.outcome === 'partial' ? 'حُفظت بعض التغييرات وتعذر إكمال الباقي' : 'تعذر تأكيد نتيجة الحفظ وقد تكون بعض التغييرات حُفظت'}: ${err.message}. راجع المنتج في القائمة وأعد فتحه قبل الحفظ مجدداً.`
-        : (err instanceof Error ? err.message : '') || 'حدث خطأ أثناء حفظ الصنف، يرجى المحاولة لاحقاً';
-      if (err instanceof EditSaveUncertainError) editSaveBlocked.current = true;
-      const session = createSession.current;
+      const msg = err instanceof Error ? err.message : 'حدث خطأ أثناء حفظ الصنف، يرجى المحاولة لاحقاً';
+      if (err instanceof EditSaveUncertainError) {
+        setEditRecovery({ message: msg, canRetry: err.outcome === 'partial' });
+      }
       if (mode === 'create' && (session.productId || session.uncertain)) {
         setRecovery({ productId: session.productId, message: msg, canRetry: Boolean(session.productId && !session.planError) });
-      } else if (mode === 'create') writeRecoveryMarker(recoveryKey);
+      }
       setErrorMessage(msg);
       toast.error('فشل الحفظ', msg);
     } finally {
@@ -506,18 +545,20 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     }
   };
 
-  const retryCreate = async () => {
-    if (savingRef.current || !createPayloadRef.current || !createSession.current.productId || createSession.current.planError) return;
+  const retrySave = async () => {
+    if (savingRef.current || !pendingPayload.current || !(recovery?.canRetry || editRecovery?.canRetry)) return;
     savingRef.current = true;
     try {
-      await saveMutation.mutateAsync(createPayloadRef.current);
-      writeRecoveryMarker(recoveryKey);
+      await saveMutation.mutateAsync(pendingPayload.current);
+      if (mode === 'create') writeRecoveryMarker(recoveryKey);
       if (!isCurrent() || !pageActive.current) return;
       toast.trust('تم الحفظ', 'اكتمل حفظ المنتج وتوليفاته.');
       router.push(listHref);
     } catch (err: unknown) {
       if (!isCurrent() || !pageActive.current) return;
-      setRecovery({ productId: createSession.current.productId, canRetry: true, message: err instanceof Error ? err.message : 'تعذر إكمال الحفظ، حاول مجدداً.' });
+      const message = err instanceof Error ? err.message : 'تعذر إكمال الحفظ، حاول مجدداً.';
+      if (mode === 'create') setRecovery({ productId: createSession.current.productId, canRetry: !createSession.current.planError, message });
+      else setEditRecovery({ message, canRetry: err instanceof EditSaveUncertainError && err.outcome === 'partial' });
     } finally {
       savingRef.current = false;
     }
@@ -525,7 +566,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
   // Delete Product Handler using TanStack Query useDeleteProductMutation
   const handleDeleteProduct = async () => {
-    if (!productId) return;
+    if (!productId || savingRef.current || editRecovery) return;
     setErrorMessage(null);
     try {
       await deleteMutation.mutateAsync(productId);
@@ -540,11 +581,30 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     }
   };
 
+  const clearRecovery = () => {
+    if (savingRef.current) return;
+    if (recovery?.productId) {
+      setTitle('');
+      setDescription('');
+      setBasePrice('');
+      setBaseCompareAtPrice('');
+      setBaseStock(10);
+      setIsProductActive(true);
+      mediaHook.setImages([]);
+      matrixHook.resetMatrix();
+    }
+    pendingPayload.current = null;
+    writeRecoveryMarker(recoveryKey);
+    createSession.current = { completed: 0 };
+    setRecovery(null);
+    setErrorMessage(null);
+  };
+
   return {
     mode,
     productId,
     isLoadingProduct,
-    productLoadError: productDetailQuery.error,
+    productLoadError: product ? null : productDetailQuery.error,
     retryProduct: productDetailQuery.refetch,
     product,
     title,
@@ -590,9 +650,10 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     isDirty,
     isSubmitting,
     recovery,
-    retryCreate,
+    editRecovery,
+    retrySave,
     listHref,
-    clearRecovery: () => { writeRecoveryMarker(recoveryKey); createSession.current = { completed: 0 }; setRecovery(null); },
+    clearRecovery,
     errorMessage,
     setErrorMessage,
     successMessage,

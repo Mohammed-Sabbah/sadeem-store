@@ -14,6 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import { persistPendingVerification } from './useVerifyPhone';
 import { resolvePostAuthDestination } from '../utils/authRedirect';
 import { merchantReturnPath, merchantSessionMessage, merchantSessionSchema } from '../utils/merchantSession';
+import { clearApplicationStatus, saveApplicationStatus } from '../utils/merchantApplicationStatus';
 
 function mapLoginErrorMessage(rawMsg: string): string {
   const lower = rawMsg.toLowerCase();
@@ -94,6 +95,12 @@ export function useLogin() {
 
     if (!res.success) {
       const msg = res.message || 'بيانات الدخول غير صحيحة';
+      const approval = res.details?.merchantApprovalStatus;
+      if (res.statusCode === 403 && (approval === 'pending' || approval === 'rejected')) {
+        saveApplicationStatus(approval);
+        router.push('/merchant/pending-approval');
+        return;
+      }
 
       // الحساب مسجل ولم يُؤكد برمز OTP بعد: نرسله مباشرة لصفحة تأكيد OTP
       if (
@@ -123,6 +130,7 @@ export function useLogin() {
     }
 
     if (res.data?.user) {
+      clearApplicationStatus();
       try {
         localStorage.removeItem('sadeem_last_order');
         // Guest cart is automatically and safely migrated to user cart by CartProvider

@@ -68,6 +68,9 @@ test('proxy protects eligible workspace and leaves public join without backend c
   assert.equal(calls[0][1].cache, 'no-store');
   assert.equal(calls[0][1]._retry, true);
   assert.equal((await guarded('/merchant/join', null)).calls.length, 0);
+  const pending = await guarded('/merchant/pending-approval', null);
+  assert.equal(pending.response.headers.get('x-middleware-next'), '1');
+  assert.equal(pending.calls.length, 0);
 });
 
 test('nonmerchant sections require a session cookie and preserve the login return path', async () => {
@@ -120,7 +123,7 @@ test('proxy uses generic status denials and never classifies message text', asyn
     assert.equal(new URL(unauthorized.response.headers.get('location')).searchParams.has('recovery'), false);
     const recoverable = await guarded('/merchant/dashboard', { success: false, statusCode: 401, details: { status: 'fail', msg } }, 'refreshToken=present');
     assert.equal(new URL(recoverable.response.headers.get('location')).searchParams.get('recovery'), 'merchant');
-    const denied = await guarded('/merchant/pending-approval', { success: false, statusCode: 403, details: { status: 'fail', msg } }, 'refreshToken=present');
+    const denied = await guarded('/merchant/dashboard', { success: false, statusCode: 403, details: { status: 'fail', msg } }, 'refreshToken=present');
     const url = new URL(denied.response.headers.get('location'));
     assert.equal(url.searchParams.get('session'), 'access_denied');
     assert.equal(url.searchParams.has('recovery'), false);

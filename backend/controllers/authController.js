@@ -368,6 +368,15 @@ async function login(req, res, next) {
         if (user.role === ROLE.SELLER) {
             const eligibility = await getSellerEligibility(user._id);
             if (!eligibility.eligible) {
+                if (!eligibility.store?.isDeleted && user.isPhoneVerified &&
+                    [APPROVE_STATUS.PENDING, APPROVE_STATUS.REJECTED].includes(eligibility.store?.approveStatus) &&
+                    [STATUS.ACTIVE, STATUS.PENDING_APPROVAL].includes(user.status)) {
+                    return res.status(403).json({
+                        status: 'fail',
+                        msg: eligibility.message,
+                        merchantApprovalStatus: eligibility.store.approveStatus,
+                    });
+                }
                 return error(res, eligibility.statusCode, eligibility.message);
             }
 

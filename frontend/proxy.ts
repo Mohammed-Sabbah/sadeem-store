@@ -20,7 +20,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (pathname === '/merchant/join' || pathname === '/merchant/join/') return NextResponse.next();
+  if (['/merchant/join', '/merchant/pending-approval'].includes(pathname.replace(/\/$/, ''))) return NextResponse.next();
 
   const cleanUrl = request.nextUrl.clone();
   const recoveryAttempted = cleanUrl.searchParams.has(RECOVERY_PARAM);
@@ -64,11 +64,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // The legacy pending page uses local demo state; eligible sellers use the real workspace.
-  const response = pathname.replace(/\/$/, '') === '/merchant/pending-approval'
-    ? NextResponse.redirect(new URL('/merchant/dashboard', request.url))
-    : NextResponse.next();
-  if (recoveryAttempted && pathname.replace(/\/$/, '') !== '/merchant/pending-approval') {
+  const response = NextResponse.next();
+  if (recoveryAttempted) {
     return NextResponse.redirect(cleanUrl);
   }
   return response;

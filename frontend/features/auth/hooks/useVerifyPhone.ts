@@ -7,6 +7,7 @@ import { normalizePalestinianPhoneClient } from '../schemas/auth.schema';
 import { normalizePhoneDigits } from '@/shared/lib/geolocation';
 import { useAuth } from '@/context/AuthContext';
 import { resolvePostAuthDestination } from '../utils/authRedirect';
+import { saveApplicationStatus } from '../utils/merchantApplicationStatus';
 
 export const PENDING_VERIFY_PHONE_KEY = 'sadeem_pending_verify_phone';
 export const PENDING_VERIFY_ROLE_KEY = 'sadeem_pending_verify_role';
@@ -167,12 +168,14 @@ export function useVerifyPhone() {
 
         clearPendingVerification();
         const verifiedUser = res.data?.user;
-        const isSeller =
-          verifiedUser?.role === 'seller' ||
-          verifiedUser?.status === 'pendingApproval' ||
-          accountRole === 'seller';
+        if (!verifiedUser) {
+          setErrorMsg('تعذر تأكيد نتيجة التحقق. يرجى تسجيل الدخول مجدداً.');
+          return false;
+        }
+        const isSeller = verifiedUser?.role === 'seller';
 
         if (isSeller) {
+          if (verifiedUser.status === 'pendingApproval') saveApplicationStatus('pending');
           setAccountRole('seller');
           setStep('seller_pending');
           return true;
@@ -193,7 +196,7 @@ export function useVerifyPhone() {
         setLoading(false);
       }
     },
-    [accountRole, redirectUrl, router, setSessionUser]
+    [redirectUrl, router, setSessionUser]
   );
 
   const resendCode = useCallback(async () => {

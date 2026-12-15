@@ -215,13 +215,6 @@ export const merchantService = {
   },
 
   /**
-   * دالة مساعدة لتحديث حالة الاعتماد محلياً (مخصصة لاختبارات واجهة التطوير)
-   */
-  updateLocalStoreApproval(status: 'pending' | 'approved' | 'rejected'): StoreProfile | null {
-    return null;
-  },
-
-  /**
    * دالة مساعدة لتوحيد نمذجة المنتج للأصناف ومؤشرات الحالة
    */
   mapProductItem(raw: unknown): ProductItem {

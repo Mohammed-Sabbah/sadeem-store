@@ -15,7 +15,7 @@ interface SectionWaveProps {
 }
 
 export function SectionWave({
-  fill = '#D6EEF7',
+  fill = '#EDF3F6',
   backdrop,
   circleSize = 26,
   direction = 'top',

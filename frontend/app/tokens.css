@@ -65,7 +65,7 @@
   --sd-glow: #1AB09D;
   --sd-glow-soft: #E7F8F5;
 
-  /* خلفيات الأقسام بالألوان الأصلية للنظام */
+  /* خلفيات الأقسام بالألوان السابقة للنظام */
   --sd-section-canvas: #F5F6FA;
   --sd-section-food: #ECEFF7;
   --sd-section-food-border: #D6DCEB;
@@ -77,8 +77,6 @@
   --sd-section-sky-border: #C4E4F0;
   --sd-section-navy: #ECEFF7;
   --sd-section-navy-border: #D6DCEB;
-  --sd-section-surface: #E7F8F5;
-  --sd-section-surface-border: #C5EAE1;
 
   /* التدرجات الرسمية المستخلصة من موجة شعار سَدِيم */
   --sd-brand-gradient: linear-gradient(135deg, #0D1230 0%, #372AC0 48%, #03749E 84%, #1AB09D 100%);

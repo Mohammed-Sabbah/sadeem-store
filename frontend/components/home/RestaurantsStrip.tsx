@@ -89,7 +89,7 @@ export function RestaurantsStrip({
                 />
 
                 <span className="absolute top-2.5 start-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-sm text-[#0D1230] text-[10.5px] font-extrabold shadow-xs">
-                  <IconPackage size={11} className="text-[var(--brand-secondary)]" aria-hidden="true" />
+                  <IconPackage size={11} className="text-[var(--brand-primary)]" aria-hidden="true" />
                   <span>{store.productsCount ? `${store.productsCount} وجبة` : 'القائمة'}</span>
                 </span>
 

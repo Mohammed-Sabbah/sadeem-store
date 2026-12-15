@@ -5,6 +5,7 @@
 | Path | Responsibility |
 |---|---|
 | `backend/app.js`, `backend/index.js` | Express setup, route mounting, Mongo connection, listen |
+| `backend/netlify.toml`, `backend/netlify/functions/api.js`, `backend/public/index.html` | Optional Netlify Functions `serverless-http` adapter, redirects, and isolated static publish dir |
 | `backend/routes/` | Active API route declarations and middleware chain |
 | `backend/controllers/` | HTTP handlers and response mapping |
 | `backend/services/` | Domain operations, transactions, aggregation |

@@ -1,6 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/shared/lib/coreApi';
+import { getStorePayoutAccounts, updateStorePayoutAccounts, type StorePayoutAccounts } from '@/shared/lib/storePayoutAccounts';
+import { useMerchantKeys } from '../queries/useMerchantKeys';
 import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
@@ -12,7 +16,7 @@ import {
   payoutAccountsStorageKey,
   payoutProviders,
   providerById,
-  savePayoutAccounts,
+  validatePayoutAccountInput,
 } from './merchantPayoutAccounts';
 
 type EditorView = 'list' | 'picker' | 'form' | 'discard';
@@ -33,15 +37,20 @@ export default function MerchantPayoutAccounts({
 }: {
   storeId: string | null;
 }) {
-  const [accounts, setAccounts] = useState<PayoutAccount[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      return parsePayoutAccounts(localStorage.getItem(payoutAccountsStorageKey(storeId || 'no-store')));
-    } catch {
-      return [];
-    }
-  });
   const [open, setOpen] = useState(false);
+  const { keys, isCurrent } = useMerchantKeys();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: keys.payoutAccounts(),
+    queryFn: () => getStorePayoutAccounts(storeId!),
+    enabled: Boolean(storeId) && !open,
+    retry: false,
+  });
+  const save = useMutation({ mutationFn: updateStorePayoutAccounts, retry: false });
+  const saving = useRef(false);
+  const [snapshot, setSnapshot] = useState<StorePayoutAccounts>();
+  const [legacy, setLegacy] = useState<PayoutAccount[]>([]);
+  const accounts = (open ? snapshot : query.data)?.accounts ?? [];
   const [view, setView] = useState<EditorView>('list');
   const [openedFrom, setOpenedFrom] = useState<OpenedFrom>('add');
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -58,11 +67,24 @@ export default function MerchantPayoutAccounts({
     accountNumber.trim() !== (editingAccount?.accountNumber ?? '')
   );
 
-  function persist(next: PayoutAccount[]) {
-    try { if (!savePayoutAccounts(localStorage, storeId || 'no-store', next)) return false; }
-    catch { return false; }
-    setAccounts(next);
-    return true;
+  async function persist(next: PayoutAccount[]) {
+    if (!snapshot || saving.current || !isCurrent()) return false;
+    saving.current = true;
+    setError('');
+    try {
+      const saved = await save.mutateAsync({ ...snapshot, accounts: next });
+      if (!isCurrent()) return false;
+      setSnapshot(saved);
+      client.setQueryData(keys.payoutAccounts(), saved);
+      return true;
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 409
+        ? 'تغيّرت الحسابات. أغلق النافذة وأعد فتحها لمراجعة آخر نسخة قبل التعديل.'
+        : 'تعذر تأكيد الحفظ. راجع الحسابات قبل إعادة المحاولة.');
+      return false;
+    } finally {
+      saving.current = false;
+    }
   }
 
   function closeEditor() {
@@ -76,6 +98,7 @@ export default function MerchantPayoutAccounts({
   }
 
   function requestClose() {
+    if (saving.current) return;
     if (view === 'discard') { setView('form'); return; }
     if (dirty) { setView('discard'); return; }
     closeEditor();
@@ -87,6 +110,8 @@ export default function MerchantPayoutAccounts({
   }
 
   function openAdd() {
+    setSnapshot(query.data);
+    readLegacy();
     setOpenedFrom('add');
     setEditingIndex(null);
     setProviderId(null);
@@ -99,6 +124,8 @@ export default function MerchantPayoutAccounts({
   }
 
   function openManage() {
+    setSnapshot(query.data);
+    readLegacy();
     setOpenedFrom('manage');
     setEditingIndex(null);
     setStatus('');
@@ -133,7 +160,21 @@ export default function MerchantPayoutAccounts({
     setView('form');
   }
 
-  function submit(event: React.FormEvent) {
+  function readLegacy() {
+    try {
+      setLegacy(storeId ? parsePayoutAccounts(localStorage.getItem(payoutAccountsStorageKey(storeId))) : []);
+    } catch { setLegacy([]); }
+  }
+
+  async function removeAccount() {
+    if (editingIndex === null || !window.confirm('حذف حساب الاستلام من المتجر؟')) return;
+    if (!await persist(accounts.filter((_, index) => index !== editingIndex))) return;
+    setEditingIndex(null);
+    setStatus('تم حذف الحساب.');
+    setView('list');
+  }
+
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!providerId) return;
     const candidate: PayoutAccount = {
@@ -141,19 +182,12 @@ export default function MerchantPayoutAccounts({
       accountName: accountName.trim(),
       accountNumber: accountNumber.trim(),
     };
-    if (!candidate.accountName) { setError('أدخل اسم صاحب الحساب.'); return; }
-    if (!candidate.accountNumber) { setError(`أدخل ${providerById(providerId)?.numberLabel || 'رقم الحساب'}.`); return; }
-    if (findDuplicatePayoutAccount(accounts, candidate, editingIndex ?? -1)) {
-      setError('هذا الحساب مضاف من قبل لدى نفس الجهة.');
-      return;
-    }
-    if (!persist(editingIndex !== null
+    const invalid = validatePayoutAccountInput(candidate, accounts, editingIndex ?? -1);
+    if (invalid) { setError(invalid); return; }
+    if (!await persist(editingIndex !== null
       ? accounts.map((entry, index) => (index === editingIndex ? candidate : entry))
-      : [...accounts, candidate])) {
-      setError('تعذر حفظ الحساب على هذا الجهاز. تحقق من إعدادات التخزين وحاول مجدداً.');
-      return;
-    }
-    setStatus('تم حفظ حساب الاستلام على هذا الجهاز.');
+      : [...accounts, candidate])) return;
+    setStatus('تم حفظ حساب الاستلام للمتجر.');
     setEditingIndex(null);
     setProviderId(null);
     setAccountName('');
@@ -179,7 +213,7 @@ export default function MerchantPayoutAccounts({
         </div>
         : <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={requestClose}>إلغاء</Button>
-          <Button form="merchant-payout-account-form" type="submit" className="flex-1">حفظ الحساب</Button>
+          <Button disabled={save.isPending} form="merchant-payout-account-form" type="submit" className="flex-1">{save.isPending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}</Button>
         </div>;
 
   return <>
@@ -187,10 +221,11 @@ export default function MerchantPayoutAccounts({
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
           <h2 id="merchant-payout-heading" className="m-0 text-sm font-black text-brand-dark">حسابات استلام الأرباح</h2>
-          <p className="m-0 mt-0.5 text-xs leading-5 text-brand-muted">{accountCountLabel(accounts.length)}</p>
-          <p className="m-0 mt-0.5 text-[11px] leading-5 text-brand-muted">تُحفظ حسابات الاستلام على جهازك حالياً ولا تُرسل للخادم.</p>
+          <p role="status" className="m-0 mt-0.5 text-xs leading-5 text-brand-muted">{query.isError ? 'تعذر تحميل حسابات الاستلام.' : query.data ? accountCountLabel(accounts.length) : 'جارٍ تحميل الحسابات…'}</p>
+          <p className="m-0 mt-0.5 text-[11px] leading-5 text-brand-muted">تُحفظ الحسابات للمتجر وتظهر للإدارة عند صرف الأرباح.</p>
         </div>
-        {accounts.length === 0
+        {query.isError ? <Button onClick={() => void query.refetch()}>إعادة المحاولة</Button>
+          : !query.data || query.isFetching ? null : accounts.length === 0
           ? <Button size="sm" onClick={openAdd}>إضافة حساب</Button>
           : <Button size="sm" variant="secondary" onClick={openManage}>إدارة الحسابات</Button>}
       </div>
@@ -225,6 +260,12 @@ export default function MerchantPayoutAccounts({
       </div>}
 
       {view === 'picker' && <div className="space-y-2" role="group" aria-label="جهات الاستلام">
+        {legacy.filter(item => !findDuplicatePayoutAccount(accounts, item)).map((item, index) =>
+          <Button key={index} variant="outline" className="w-full" onClick={() => {
+            chooseProvider(item.transferProvider);
+            setAccountName(item.accountName);
+            setAccountNumber(item.accountNumber);
+          }}>مراجعة حساب من هذا الجهاز · {providerById(item.transferProvider)?.name} {maskedAccountNumber(item.accountNumber)}</Button>)}
         {payoutProviders.map(itemProvider => <button key={itemProvider.id} type="button" onClick={() => chooseProvider(itemProvider.id)}
           className="flex min-h-11 w-full items-center gap-3 rounded-[10px] border border-brand-border bg-brand-surface px-3 py-2.5 text-right hover:border-brand-primary">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -234,6 +275,7 @@ export default function MerchantPayoutAccounts({
       </div>}
 
       {view === 'form' && provider && <form id="merchant-payout-account-form" onSubmit={submit} className="space-y-4" noValidate>
+        <fieldset disabled={save.isPending} className="min-w-0 space-y-4">
         <p className="m-0 text-sm font-bold text-brand-dark">{provider.name}</p>
         <div>
           <label className={fieldLabel} htmlFor="merchant-payout-name">اسم صاحب الحساب</label>
@@ -247,6 +289,8 @@ export default function MerchantPayoutAccounts({
             onChange={event => { setAccountNumber(event.target.value); setError(''); }} />
           {error && <p id="merchant-payout-error" role="alert" className="m-0 mt-1.5 text-xs text-brand-rose">{error}</p>}
         </div>
+        {editingAccount && <Button type="button" variant="danger" onClick={removeAccount}>حذف الحساب</Button>}
+        </fieldset>
       </form>}
 
       {view === 'discard' && <p className="m-0 text-sm leading-6 text-brand-muted">التغييرات اللي أدخلتها ما انحفظت.</p>}

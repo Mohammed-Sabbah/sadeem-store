@@ -6,6 +6,7 @@ const {
     APPROVE_STATUS,
     STORE_TYPE,
     STORE_TYPE_VALUES,
+    TRANSFER_PROVIDER_VALUES,
 } = require('../constants/enums');
 const { addressSchema } = require('./address');
 const { isValidTimeFormat } = require('../utils/storeHours');
@@ -25,6 +26,12 @@ const storeBalanceSchema = new mongoose.Schema(
     },
     { _id: false }
 );
+
+const payoutAccountSchema = new mongoose.Schema({
+    transferProvider: { type: String, enum: TRANSFER_PROVIDER_VALUES, required: true },
+    accountName: { type: String, trim: true, required: true, maxlength: 100 },
+    accountNumber: { type: String, trim: true, required: true, maxlength: 50 },
+}, { _id: false });
 
 const storeSchema = new mongoose.Schema(
     {
@@ -94,6 +101,8 @@ const storeSchema = new mongoose.Schema(
             type: storeBalanceSchema,
             default: () => ({}),
         },
+        payoutAccounts: { type: [payoutAccountSchema], select: false, default: undefined },
+        payoutAccountsRevision: { type: Number, select: false },
         status: {
             type: String,
             enum: STATUS_VALUES,

@@ -9,6 +9,8 @@ const {
     updateMyStore,
     uploadStoreLogo,
     getMyStoreBalance,
+    getPayoutAccounts,
+    updatePayoutAccounts,
     getMyStoreDashboard,
     getMyStoreSalesAnalytics,
     getMyStoreOrdersAnalytics,
@@ -25,6 +27,7 @@ const {
     validateAdminStoresQuery,
     validateUpdateMyStore,
     validateCreateStorePayout,
+    validatePayoutAccounts,
     validateSellerAnalyticsQuery,
 } = require('../schemas/storeSchema');
 const {
@@ -63,6 +66,8 @@ router.post('/me/logo',
     uploadToCloudinary('store-logos'),
     uploadStoreLogo
 );
+router.get('/me/payout-accounts', authorize(ROLE.SELLER), getPayoutAccounts);
+router.patch('/me/payout-accounts', authorize(ROLE.SELLER), validatePayoutAccounts, updatePayoutAccounts);
 router.get("/me/balance",
     authorize(ROLE.SELLER),
     getMyStoreBalance
@@ -96,6 +101,7 @@ router.use(authorize(ROLE.ADMIN))
 router.patch('/:id/toggle-status', validateStoreId, toggleStoreStatus);
 
 router.get('/:id/balance', validateStoreId, getStoreBalance);
+router.get('/:id/payout-accounts', validateStoreId, getPayoutAccounts);
 router.post(
     '/:id/payouts',
     validateIdempotencyKey,

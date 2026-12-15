@@ -2,12 +2,38 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
+import { useQuery } from '@tanstack/react-query';
+import { getStorePayoutAccounts } from '@/shared/lib/storePayoutAccounts';
+import { providerById, maskedAccountNumber } from '@/features/merchant/components/merchantPayoutAccounts';
 import Link from 'next/link';
 import type { AdminStoreItem } from '../types/admin.types';
 import {
   useAdminStoreBalanceQuery,
   useAdminStorePayoutMutation,
 } from '../queries/useAdminQueries';
+
+function StoreDestinations({ storeId }: { storeId: string }) {
+  const [visible, setVisible] = useState(false);
+  const query = useQuery({
+    queryKey: ['admin', 'stores', storeId, 'payout-accounts'],
+    queryFn: () => getStorePayoutAccounts(storeId, true),
+    enabled: visible,
+    gcTime: 0,
+    retry: false,
+  });
+  return <div className="text-xs">
+    <button type="button" className="min-h-11 underline" aria-expanded={visible}
+      onClick={() => setVisible(!visible)}>{visible ? 'إخفاء' : 'عرض'} حسابات استلام التاجر</button>
+    {visible && (query.isFetching ? <p role="status">جارٍ التحميل…</p>
+      : query.isError ? <button type="button" onClick={() => void query.refetch()}>تعذر التحميل، أعد المحاولة</button>
+      : query.data?.accounts.length ? <ul>{query.data.accounts.map(account =>
+        <li className="break-words py-1" key={account.transferProvider + account.accountNumber}>
+          {providerById(account.transferProvider)?.name} · {account.accountName}
+          <details><summary className="cursor-pointer">إظهار الرقم <bdi>{maskedAccountNumber(account.accountNumber)}</bdi></summary>
+            <bdi dir="ltr">{account.accountNumber}</bdi></details>
+        </li>)}</ul> : <p>لم يضف التاجر حساب استلام.</p>)}
+  </div>;
+}
 
 interface AdminStoreDetailsModalProps {
   store: AdminStoreItem | null;
@@ -197,6 +223,7 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
               </div>
             </div>
 
+            <StoreDestinations key={store._id} storeId={store._id} />
             {balance.available > 0 && (
               <form onSubmit={handlePayoutSubmit} className="flex items-center gap-2 pt-1">
                 <input

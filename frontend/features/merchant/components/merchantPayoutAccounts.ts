@@ -68,16 +68,3 @@ export function parsePayoutAccounts(raw: string | null): PayoutAccount[] {
     return [];
   }
 }
-
-export function serializePayoutAccounts(accounts: PayoutAccount[]) {
-  return JSON.stringify(accounts);
-}
-
-export function savePayoutAccounts(storage: Pick<Storage, 'setItem'>, storeId: string, accounts: PayoutAccount[]) {
-  try {
-    storage.setItem(payoutAccountsStorageKey(storeId), serializePayoutAccounts(accounts));
-    return true;
-  } catch {
-    return false;
-  }
-}

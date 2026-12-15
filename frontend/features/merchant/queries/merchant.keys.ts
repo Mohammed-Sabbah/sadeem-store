@@ -21,6 +21,7 @@ export const merchantKeys = {
       collectingQueues: () => [...store, 'collecting-queue'] as const,
       collectingQueue: (limit = 5) => [...store, 'collecting-queue', limit] as const,
       balance: () => [...store, 'balance'] as const,
+      payoutAccounts: () => [...store, 'payout-accounts'] as const,
       walletOrdersSummary: () => [...store, 'wallet-orders-summary'] as const,
       transactions: () => [...store, 'transactions'] as const,
       transactionList: (query: string) => [...store, 'transactions', 'list', query] as const,

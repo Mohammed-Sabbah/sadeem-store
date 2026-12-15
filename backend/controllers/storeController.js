@@ -52,6 +52,49 @@ async function updateMyStore(req, res, next) {
     }
 }
 
+function payoutAccountsResponse(res, store) {
+    res.set('Cache-Control', 'private, no-store');
+    return success(res, 200, {
+        storeId: store._id,
+        accounts: store.payoutAccounts || [],
+        revision: store.payoutAccountsRevision || 0,
+    });
+}
+
+async function getPayoutAccounts(req, res, next) {
+    try {
+        const store = await Store.findOne({ _id: req.params.id || req.store._id, isDeleted: false })
+            .select('_id payoutAccounts payoutAccountsRevision').lean();
+        if (!store) return error(res, 404, 'Store not found');
+        return payoutAccountsResponse(res, store);
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function updatePayoutAccounts(req, res, next) {
+    try {
+        const { accounts, storeId, revision } = req.body;
+        if (String(req.store._id) !== storeId) return error(res, 409, 'Store changed');
+        const store = await Store.findOneAndUpdate(
+            {
+                _id: req.store._id,
+                ownerId: req.user._id,
+                status: STATUS.ACTIVE,
+                approveStatus: APPROVE_STATUS.APPROVED,
+                isDeleted: false,
+                payoutAccountsRevision: revision === 0 ? { $in: [null, 0] } : revision,
+            },
+            { $set: { payoutAccounts: accounts }, $inc: { payoutAccountsRevision: 1 } },
+            { new: true, runValidators: true }
+        ).select('_id payoutAccounts payoutAccountsRevision').lean();
+        if (!store) return error(res, 409, 'Payout accounts changed. Reload before saving.');
+        return payoutAccountsResponse(res, store);
+    } catch (err) {
+        return next(err);
+    }
+}
+
 async function getMyStoreBalance(req, res, next) {
     try {
         const balance = await storeBalanceService.getStoreBalance(req.store._id);
@@ -450,6 +493,8 @@ async function getPublicStores(req, res, next) {
 }
 
 module.exports = {
+    getPayoutAccounts,
+    updatePayoutAccounts,
     getPublicStores,
     getPublicStore,
     approveStore,

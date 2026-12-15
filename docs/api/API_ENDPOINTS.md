@@ -79,6 +79,9 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | GET | `/api/stores/:id` | Public | `getPublicStore` | Store ID |
 | PATCH | `/api/stores/me` | Seller role | `updateMyStore` | update schema |
 | POST | `/api/stores/me/logo` | Seller role | `uploadStoreLogo` | `multipart` field `logo` (single image) through the shared multer + Cloudinary upload middleware; returns the hosted `{logo}` URL only — persistence stays with `PATCH /api/stores/me` (`logo` field, `''` removes it) |
+| GET | `/api/stores/me/payout-accounts` | Seller | `getPayoutAccounts` | Own store, returns `{storeId, revision, accounts}`. Older stores start at revision 0 with an empty list |
+| PATCH | `/api/stores/me/payout-accounts` | Seller | `updatePayoutAccounts` | Replace own list with `{storeId, revision, accounts}`. Entries have `transferProvider`, `accountName`, `accountNumber`. [Validation](../../backend/schemas/storeSchema.js) rejects provider duplicates ignoring number whitespace and case. [Handler](../../backend/controllers/storeController.js) increments revision atomically and rejects mismatches with 409 |
+| GET | `/api/stores/:id/payout-accounts` | Admin | `getPayoutAccounts` | Store ID, same private response as seller read |
 | GET | `/api/stores/me/balance` | Seller role | `getMyStoreBalance` | Embedded store `{pending, available}` balance |
 | GET | `/api/stores/me/transactions` | Seller role | `getMyStoreTransactions` | Store transaction-history schema (`type/status/page/limit/sortOrder`); each non-payout row carries `relatedOrder` (`_id`, `orderGroupId`, `status`, `subtotal`, `deliveredAt`, `createdAt`, `orderNumber` when present) |
 | GET | `/api/stores/me/dashboard` | Seller role | `getMyStoreDashboard` | analytics query |

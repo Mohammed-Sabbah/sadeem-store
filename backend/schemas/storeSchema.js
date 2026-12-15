@@ -4,6 +4,7 @@ const {
     STATUS_VALUES,
     STORE_TYPE,
     STORE_TYPE_VALUES,
+    TRANSFER_PROVIDER_VALUES,
 } = require('../constants/enums');
 const { isValidTimeFormat } = require('../utils/storeHours');
 const validateRequest = require('./validateRequest');
@@ -369,7 +370,29 @@ const validateCreateStorePayout = [
     validateRequest,
 ];
 
+const validatePayoutAccounts = [
+    body('storeId').isMongoId(),
+    body('revision').custom(value => Number.isSafeInteger(value) && value >= 0),
+    body('accounts').isArray().bail().custom(accounts => {
+        const keys = new Set();
+        for (const account of accounts) {
+            if (!account || !TRANSFER_PROVIDER_VALUES.includes(account.transferProvider) ||
+                typeof account.accountName !== 'string' || !account.accountName.trim() ||
+                typeof account.accountNumber !== 'string' || !account.accountNumber.trim() ||
+                account.accountName.length > 100 || account.accountNumber.length > 50) {
+                throw new Error('Invalid payout account');
+            }
+            const key = account.transferProvider + ':' + account.accountNumber.replace(/\s/g, '').toUpperCase();
+            if (keys.has(key)) throw new Error('Duplicate payout account');
+            keys.add(key);
+        }
+        return true;
+    }),
+    validateRequest,
+];
+
 module.exports = {
+    validatePayoutAccounts,
     validateSellerStore,
     validateStoreId,
     validateAdminStoresQuery,

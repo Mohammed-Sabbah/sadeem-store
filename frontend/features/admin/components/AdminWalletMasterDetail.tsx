@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import type { AdminWalletTransactionItem } from '../types/admin.types';
 import { AdminWalletRejectModal } from './AdminWalletRejectModal';
 
@@ -24,13 +24,17 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<'all' | 'deposit' | 'withdrawal'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [correctedAmount, setCorrectedAmount] = useState<string>('');
-  const [payoutRef, setPayoutRef] = useState<string>('');
+  const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
+  const [payoutRefDrafts, setPayoutRefDrafts] = useState<Record<string, string>>({});
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [itemToReject, setItemToReject] = useState<AdminWalletTransactionItem | null>(null);
 
+  const queueItems = pendingTransactions.filter(
+    (item) => item.type === 'deposit' || item.type === 'withdrawal'
+  );
+
   // Filter list
-  const filteredItems = pendingTransactions.filter((item) => {
+  const filteredItems = queueItems.filter((item) => {
     if (filterType !== 'all' && item.type !== filterType) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
@@ -40,30 +44,27 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
     return name.includes(q) || phone.includes(q) || id.includes(q);
   });
 
-  // Keep selectedId valid
-  useEffect(() => {
-    if (filteredItems.length > 0) {
-      if (!selectedId || !filteredItems.some((i) => i._id === selectedId)) {
-        setSelectedId(filteredItems[0]._id);
-      }
-    } else {
-      setSelectedId(null);
-    }
-  }, [filteredItems, selectedId]);
+  const selectedItem = filteredItems.find((i) => i._id === selectedId) || filteredItems[0] || null;
+  const activeSelectedId = selectedItem?._id || null;
+  const defaultAmount = selectedItem ? String(selectedItem.amount || selectedItem.requestedAmount || 0) : '';
+  const correctedAmount =
+    activeSelectedId && activeSelectedId in amountDrafts
+      ? amountDrafts[activeSelectedId]
+      : defaultAmount;
+  const payoutRef = activeSelectedId ? payoutRefDrafts[activeSelectedId] ?? '' : '';
 
-  const selectedItem = filteredItems.find((i) => i._id === selectedId) || null;
+  const setCorrectedAmount = (value: string) => {
+    if (!activeSelectedId) return;
+    setAmountDrafts((prev) => ({ ...prev, [activeSelectedId]: value }));
+  };
 
-  // Reset inputs when selectedItem changes
-  useEffect(() => {
-    if (selectedItem) {
-      const initialAmt = selectedItem.amount || selectedItem.requestedAmount || 0;
-      setCorrectedAmount(String(initialAmt));
-      setPayoutRef('');
-    }
-  }, [selectedItem?._id]);
+  const setPayoutRef = (value: string) => {
+    if (!activeSelectedId) return;
+    setPayoutRefDrafts((prev) => ({ ...prev, [activeSelectedId]: value }));
+  };
 
   const advanceToNext = () => {
-    const currentIndex = filteredItems.findIndex((i) => i._id === selectedId);
+    const currentIndex = filteredItems.findIndex((i) => i._id === activeSelectedId);
     if (currentIndex !== -1 && currentIndex < filteredItems.length - 1) {
       setSelectedId(filteredItems[currentIndex + 1]._id);
     } else if (filteredItems.length > 1) {
@@ -79,10 +80,12 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
     const validAmount = !isNaN(parsed) && parsed > 0 ? parsed : undefined;
     if (selectedItem.type === 'deposit') {
       onApproveDeposit(selectedItem._id, validAmount);
-    } else {
+    } else if (selectedItem.type === 'withdrawal') {
       const requested = selectedItem.amount || selectedItem.requestedAmount || 0;
       if (validAmount !== undefined && validAmount > requested) return;
       onApproveWithdrawal(selectedItem._id, payoutRef.trim() || undefined, validAmount);
+    } else {
+      return;
     }
     advanceToNext();
   };
@@ -91,14 +94,17 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
     if (!itemToReject) return;
     if (itemToReject.type === 'deposit') {
       onRejectDeposit(itemToReject._id, reason);
-    } else {
+    } else if (itemToReject.type === 'withdrawal') {
       onRejectWithdrawal(itemToReject._id, reason);
+    } else {
+      setItemToReject(null);
+      return;
     }
     setItemToReject(null);
     advanceToNext();
   };
 
-  if (pendingTransactions.length === 0) {
+  if (queueItems.length === 0) {
     return (
       <div className="bg-brand-card rounded-[14px] border border-brand-border p-12 text-center space-y-3 shadow-2xs font-almarai">
         <div className="w-16 h-16 rounded-[14px] bg-brand-trust-soft text-brand-trust border border-[var(--brand-trust-border)] flex items-center justify-center mx-auto shadow-2xs">
@@ -193,7 +199,7 @@ export const AdminWalletMasterDetail: React.FC<AdminWalletMasterDetailProps> = (
         {/* Scrollable Items */}
         <div className="overflow-y-auto divide-y divide-brand-border/50 flex-1">
           {filteredItems.map((item) => {
-            const isSelected = item._id === selectedId;
+            const isSelected = item._id === activeSelectedId;
             const isDeposit = item.type === 'deposit';
             const displayAmount = item.amount || item.requestedAmount || 0;
             const dateStr = new Date(item.createdAt).toLocaleTimeString('ar-EG', {

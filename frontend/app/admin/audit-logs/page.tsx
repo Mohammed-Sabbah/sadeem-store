@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useAdminAuditLogsQuery } from '@/features/admin/queries/useAdminQueries';
+import type { AdminAuditLogItem } from '@/features/admin/types/admin.types';
 import { CopyableId } from '@/features/admin/components/CopyableId';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 
@@ -77,7 +78,9 @@ const DOMAIN_TABS = [
   { value: 'PlatformCommission,DeliveryEarningsConfig', label: 'الإعدادات' },
 ];
 
-function formatMetadataChips(metadata: Record<string, any> | null | undefined): string[] {
+function formatMetadataChips(
+  metadata: AdminAuditLogItem['metadata']
+): string[] {
   if (!metadata || typeof metadata !== 'object') return [];
   const chips: string[] = [];
   if (metadata.amount !== undefined && metadata.amount !== null) chips.push(`المبلغ: ${metadata.amount} ₪`);
@@ -193,7 +196,7 @@ export default function AdminAuditLogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-brand-border/60">
-                {logs.map((log: any) => {
+                {logs.map((log: AdminAuditLogItem) => {
                   const metaChips = formatMetadataChips(log.metadata);
                   return (
                     <tr key={log._id} className="hover:bg-brand-surface/40">

@@ -239,8 +239,27 @@ async function writeCart(userId, body, importing = false) {
     return getCart(userId);
 }
 
-async function consumeCart(userId, purchased, revision, session) {
+async function consumeCart(userId, purchased, revision, session, { ignoreRevisionMismatch = false } = {}) {
     const cart = await Cart.findOne({ userId }).session(session).lean();
+    if (ignoreRevisionMismatch) {
+        if (!cart) return;
+        const items = consumeItems(cart.items, purchased);
+        const changed = await Cart.updateOne(
+            { userId, revision: cart.revision },
+            { $set: { items }, $inc: { revision: 1 } },
+            { session }
+        );
+        if (changed.modifiedCount !== 1) {
+            const latestCart = await Cart.findOne({ userId }).session(session).lean();
+            if (!latestCart) return;
+            await Cart.updateOne(
+                { userId, revision: latestCart.revision },
+                { $set: { items: consumeItems(latestCart.items, purchased) }, $inc: { revision: 1 } },
+                { session }
+            );
+        }
+        return;
+    }
     if (!cart || cart.revision !== revision) throw error('Cart changed. Refresh and confirm your order again.', 409);
     const items = consumeItems(cart.items, purchased);
     const changed = await Cart.updateOne({ userId, revision }, { $set: { items }, $inc: { revision: 1 } }, { session });

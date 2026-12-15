@@ -11,6 +11,11 @@ import {
   useAdminHubsQuery,
   useAdminRegionsQuery,
 } from '@/features/admin/queries/useAdminQueries';
+import type {
+  AdminHubItem,
+  AdminRegionCity,
+  AdminRegionItem,
+} from '@/features/admin/types/admin.types';
 
 const LeafletCoordinatePicker = dynamic(
   () => import('@/features/admin/components/LeafletCoordinatePicker'),
@@ -35,7 +40,7 @@ export default function AdminLogisticsPage() {
 
   // Hub modal state
   const [isHubModalOpen, setIsHubModalOpen] = useState(false);
-  const [editingHub, setEditingHub] = useState<any | null>(null);
+  const [editingHub, setEditingHub] = useState<AdminHubItem | null>(null);
   const [hubName, setHubName] = useState('');
   const [hubRegion, setHubRegion] = useState('');
   const [hubCity, setHubCity] = useState('');
@@ -46,11 +51,11 @@ export default function AdminLogisticsPage() {
   // Region/City modal state
   const [isRegionModalOpen, setIsRegionModalOpen] = useState(false);
   const [newRegionId, setNewRegionId] = useState('central');
-  const [newRegionName, setNewRegionName] = useState('الوسطى');
+  const [newRegionName, setNewRegionName] = useState('المحافظة الوسطى');
   const [newRegionLat, setNewRegionLat] = useState('31.4189');
   const [newRegionLng, setNewRegionLng] = useState('34.3514');
 
-  const [cityTargetRegion, setCityTargetRegion] = useState<any | null>(null);
+  const [cityTargetRegion, setCityTargetRegion] = useState<AdminRegionItem | null>(null);
   const [newCityId, setNewCityId] = useState('');
   const [newCityName, setNewCityName] = useState('');
   const [newCityLat, setNewCityLat] = useState('31.4189');
@@ -66,7 +71,7 @@ export default function AdminLogisticsPage() {
   } | null>(null);
 
   const selectedRegionCities = useMemo(() => {
-    const found = regions.find((r: any) => r.id === hubRegion);
+    const found = regions.find((r: AdminRegionItem) => r.id === hubRegion);
     return Array.isArray(found?.cities) ? found.cities : [];
   }, [regions, hubRegion]);
 
@@ -197,7 +202,7 @@ export default function AdminLogisticsPage() {
     setIsHubModalOpen(true);
   };
 
-  const openEditHub = (hub: any) => {
+  const openEditHub = (hub: AdminHubItem) => {
     setEditingHub(hub);
     setHubName(hub.name || '');
     setHubRegion(hub.address?.region || '');
@@ -267,7 +272,7 @@ export default function AdminLogisticsPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {hubs.map((hub: any) => (
+              {hubs.map((hub: AdminHubItem) => (
                 <div key={hub._id} className="bg-brand-card rounded-2xl border border-brand-border p-5 shadow-2xs space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -329,7 +334,7 @@ export default function AdminLogisticsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {regions.map((region: any) => (
+            {regions.map((region: AdminRegionItem) => (
               <div key={region.id} className="bg-brand-card rounded-2xl border border-brand-border p-5 shadow-2xs space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -385,7 +390,7 @@ export default function AdminLogisticsPage() {
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {(region.cities || []).map((c: any) => (
+                    {(region.cities || []).map((c: AdminRegionCity) => (
                       <button
                         key={c.id}
                         type="button"
@@ -447,12 +452,12 @@ export default function AdminLogisticsPage() {
                     onChange={(e) => {
                       const nextReg = e.target.value;
                       setHubRegion(nextReg);
-                      const found = regions.find((r: any) => r.id === nextReg);
+                      const found = regions.find((r: AdminRegionItem) => r.id === nextReg);
                       setHubCity(found?.cities?.[0]?.id || '');
                     }}
                     className="w-full h-9 px-2 rounded-lg border border-brand-border bg-brand-surface"
                   >
-                    {regions.map((r: any) => (
+                    {regions.map((r: AdminRegionItem) => (
                       <option key={r.id} value={r.id}>
                         {r.name}
                       </option>
@@ -466,7 +471,7 @@ export default function AdminLogisticsPage() {
                     onChange={(e) => setHubCity(e.target.value)}
                     className="w-full h-9 px-2 rounded-lg border border-brand-border bg-brand-surface"
                   >
-                    {selectedRegionCities.map((c: any) => (
+                    {selectedRegionCities.map((c: AdminRegionCity) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>

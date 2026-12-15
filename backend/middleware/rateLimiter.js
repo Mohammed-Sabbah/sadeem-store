@@ -113,9 +113,33 @@ const paymentLimiter = rateLimit({
     max: 30,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => `jawwal:${req.user?._id || req.ip}:${req.params.paymentId || ""}`,
+    keyGenerator: (req) => `jawwal:${req.user?._id || req.ip}`,
     handler: (req, res) => {
         return error(res, 429, 'تم تجاوز الحد المسموح لعمليات الدفع، يرجى المحاولة لاحقاً');
+    },
+});
+
+const orderMutationLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    skip: () => process.env.NODE_ENV === 'test',
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `order:${req.user?._id || req.ip}`,
+    handler: (req, res) => {
+        return error(res, 429, 'تم تجاوز الحد المسموح لطلبات الشراء، يرجى الانتظار قليلاً والمحاولة مجدداً');
+    },
+});
+
+const walletMutationLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    skip: () => process.env.NODE_ENV === 'test',
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `wallet:${req.user?._id || req.ip}`,
+    handler: (req, res) => {
+        return error(res, 429, 'تم تجاوز الحد المسموح لعمليات المحفظة، يرجى المحاولة لاحقاً');
     },
 });
 
@@ -126,4 +150,6 @@ module.exports = {
     loginAccountLimiter,
     passwordResetLimiter,
     paymentLimiter,
+    orderMutationLimiter,
+    walletMutationLimiter,
 };

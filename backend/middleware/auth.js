@@ -74,6 +74,23 @@ async function authenticate(req, res, next) {
             return error(res, 401, 'Session has been revoked');
         }
 
+        if (user.mustChangePassword) {
+            const requestPath = (req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '');
+            const allowedDuringPasswordReset = new Set([
+                '/api/auth/me',
+                '/api/auth/change-password',
+                '/api/auth/logout',
+                '/api/auth/refresh',
+            ]);
+            if (!allowedDuringPasswordReset.has(requestPath)) {
+                return res.status(403).json({
+                    status: 'fail',
+                    code: 'MUST_CHANGE_PASSWORD',
+                    msg: 'يجب تغيير كلمة المرور المؤقتة قبل متابعة استخدام الحساب',
+                });
+            }
+        }
+
         if (user.role === ROLE.SELLER) {
             const eligibility = await getSellerEligibility(user._id);
             if (!eligibility.eligible) {

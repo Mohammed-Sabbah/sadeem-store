@@ -10,6 +10,10 @@ export * from '../types/wallet.types';
 export { generateIdempotencyKey };
 export type UserWalletTransaction = WalletTransactionItem;
 
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
 export const walletService = {
   /**
    * جلب بيانات محفظة المستخدم ورصيده
@@ -21,8 +25,8 @@ export const walletService = {
         return { success: true, data: res.data.wallet };
       }
       return { success: false, message: res.message || 'تعذر استرجاع المحفظة' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر استرجاع المحفظة' };
+    } catch (err: unknown) {
+      return { success: false, message: getErrorMessage(err, 'تعذر استرجاع المحفظة') };
     }
   },
 
@@ -50,8 +54,8 @@ export const walletService = {
         };
       }
       return { success: false, data: [], total: 0, message: res.message };
-    } catch (err: any) {
-      return { success: false, data: [], total: 0, message: err?.message || 'تعذر جلب الحركات' };
+    } catch (err: unknown) {
+      return { success: false, data: [], total: 0, message: getErrorMessage(err, 'تعذر جلب الحركات') };
     }
   },
 
@@ -61,9 +65,9 @@ export const walletService = {
   async submitDeposit(
     data: { amount: number; transferProvider: TransferProvider; proofImage: File | string; referenceId?: string },
     idempotencyKey: string = generateIdempotencyKey()
-  ): Promise<{ success: boolean; message?: string; data?: any }> {
+  ): Promise<{ success: boolean; message?: string; data?: unknown }> {
     try {
-      let body: any;
+      let body: FormData | Record<string, unknown>;
       if (data.proofImage instanceof File) {
         const formData = new FormData();
         formData.append('amount', String(data.amount));
@@ -88,8 +92,8 @@ export const walletService = {
         },
       });
       return { success: res.success, message: res.message, data: res.data };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر إرسال طلب الشحن' };
+    } catch (err: unknown) {
+      return { success: false, message: getErrorMessage(err, 'تعذر إرسال طلب الشحن') };
     }
   },
 
@@ -106,7 +110,7 @@ export const walletService = {
       };
     },
     idempotencyKey: string = generateIdempotencyKey()
-  ): Promise<{ success: boolean; message?: string; data?: any }> {
+  ): Promise<{ success: boolean; message?: string; data?: unknown }> {
     try {
       const res = await postRequest('/api/withdrawals', data, {
         headers: {
@@ -114,8 +118,8 @@ export const walletService = {
         },
       });
       return { success: res.success, message: res.message, data: res.data };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر إرسال طلب السحب' };
+    } catch (err: unknown) {
+      return { success: false, message: getErrorMessage(err, 'تعذر إرسال طلب السحب') };
     }
   },
 
@@ -137,8 +141,8 @@ export const walletService = {
         }
       );
       return { success: res.success, message: res.message };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'تعذر إلغاء المعاملة' };
+    } catch (err: unknown) {
+      return { success: false, message: getErrorMessage(err, 'تعذر إلغاء المعاملة') };
     }
   },
 

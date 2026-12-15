@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { IconChevronLeft, IconStore, IconTruck } from '@/components/ui/icons';
-import { SITE_BRAND } from '@/config/siteConfig';
 
 interface NebulaFeatureBannerProps {
   storesCount?: number;
@@ -17,29 +16,27 @@ export function NebulaFeatureBanner({
       className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
       aria-label="تسوق من متاجر ومطاعم سَدِيم"
     >
-      <div className="relative overflow-hidden rounded-[24px] [background:var(--sd-brand-gradient)] border border-white/15 shadow-[0_18px_40px_-16px_rgba(13,18,48,0.45)] p-5 sm:p-7 min-[900px]:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-5 text-white">
-        {/* Sadeem Logo Wave Glow Orbs */}
+      <div className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] border border-white/15 shadow-[0_14px_32px_-16px_rgba(13,18,48,0.35)] p-5 sm:p-7 min-[900px]:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-5 text-white">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -start-12 w-56 h-56 rounded-full bg-[#6E52F0]/35 blur-3xl"
+          className="pointer-events-none absolute -top-16 -start-12 w-56 h-56 rounded-full bg-[#6E52F0]/28 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-16 -end-10 w-64 h-64 rounded-full bg-[#1AB09D]/30 blur-3xl"
+          className="pointer-events-none absolute -bottom-16 -end-10 w-64 h-64 rounded-full bg-[#1AB09D]/24 blur-3xl"
         />
 
         <div className="relative space-y-2 max-w-xl">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFCF5C] text-[#0D1230] text-[11px] font-extrabold">
-            <IconTruck size={14} aria-hidden="true" />
-            <span>{SITE_BRAND.defaultRegionLabel}</span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-white text-[11px] font-bold">
+            <IconTruck size={14} className="text-[#1AB09D]" aria-hidden="true" />
+            <span>توصيل مباشر ومتابعة فورية</span>
           </span>
 
           <h2 className="font-alexandria text-[20px] sm:text-[26px] font-bold text-white leading-[1.35] m-0">
-            تسوّق من عدة متاجر ومطاعم في طلب واحد
+            تسوّق من المطاعم والمتاجر المحلية بسهولة
           </h2>
           <p className="text-xs sm:text-sm text-[#DCE3FA] leading-relaxed m-0">
-            اجمع طلباتك من متاجر الوسطى ومطاعمها في سلة واحدة، مع متابعة مباشرة وتوصيل موحّد بـ{' '}
-            <bdi className="font-extrabold text-white">{SITE_BRAND.unifiedDeliveryFeeIls} ₪</bdi>.
+            اطلب احتياجاتك ووجباتك مع عرض واضح لأجرة التوصيل قبل تأكيد الطلب ومتابعة مباشرة خطوة بخطوة.
           </p>
         </div>
 

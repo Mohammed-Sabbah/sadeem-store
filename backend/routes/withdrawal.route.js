@@ -16,6 +16,7 @@ const {
 
 // Middlewares
 const { authenticate, authorize } = require("../middleware/auth")
+const { walletMutationLimiter } = require("../middleware/rateLimiter")
 const { validateIdempotencyKey } = require("../schemas/transactionSchema")
 
 router.use(authenticate)
@@ -23,6 +24,7 @@ router.use(authenticate)
 // Create Withdrawal - User
 router.post('/',
     authorize(ROLE.USER),
+    walletMutationLimiter,
     validateIdempotencyKey,
     validateWithdrawalRequest,
     createWithdrawalRequest

@@ -56,70 +56,72 @@ function harness(options = {}) {
 test('account loading must succeed before guest selections can be removed', async () => {
  const h=harness();const raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);
  h.service.get=async()=>({success:false,message:'offline'});let imports=0;h.service.import=async()=>{imports++;return {success:true};};
- h.setAuth({user:{id:'A'},isLoading:false});await h.flush();
+ h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();
  assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);assert.equal(imports,0);assert.equal(h.value().status,'error');
 });
 test('guest source is removed before dispatch and the original account revision is submitted', async () => {
  const h=harness();h.cart.revision=7;h.storage.setItem('sadeem_cart_guest',JSON.stringify([{product,quantity:2}]));let imports=0;
  h.service.import=async(owner,revision,items)=>{imports++;assert.equal(owner,'A');assert.equal(revision,7);assert.equal(h.storage.getItem('sadeem_cart_guest'),null);h.cart.revision=8;h.cart.items=[{variantId:product.variantId,product,quantity:items[0].quantity}];return {success:true,data:{cart:structuredClone(h.cart)}};};
- h.setAuth({user:{id:'A'},isLoading:false});await h.flush();assert.equal(imports,1);assert.equal(h.value().items[0].quantity,2);
+ h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();assert.equal(imports,1);assert.equal(h.value().items[0].quantity,2);
  assert.equal(h.storage.getItem('sadeem_cart_transfers'),null);
 });
 test('local removal failure sends nothing and leaves account cart usable', async () => {
  const h=harness();const raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);h.storage.removeItem=()=>{throw Error('blocked');};let imports=0;
- h.service.import=async()=>{imports++;return {success:true};};h.setAuth({user:{id:'A'},isLoading:false});await h.flush();
+ h.service.import=async()=>{imports++;return {success:true};};h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();
  assert.equal(imports,0);assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);assert.equal(h.value().status,'ready');assert.ok(h.value().error);
 });
 test('lost response after committed import refreshes account without resubmitting', async () => {
  const h=harness();h.storage.setItem('sadeem_cart_guest',JSON.stringify([{product,quantity:2}]));let imports=0;
  h.service.import=async()=>{imports++;h.cart.revision++;h.cart.items=[{variantId:product.variantId,product,quantity:2}];return {success:false,statusCode:408};};
- h.setAuth({user:{id:'A'},isLoading:false});await h.flush();assert.equal(h.value().items[0].quantity,2);assert.ok(h.value().error);
+ h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();assert.equal(h.value().items[0].quantity,2);assert.ok(h.value().error);
  await h.value().refreshCart();await h.flush();assert.equal(imports,1);assert.equal(h.storage.getItem('sadeem_cart_guest'),null);
 });
 test('failed guest import may lose guest selections but cannot mutate the account or replay', async () => {
  const h=harness();h.cart.items=[{variantId:product.variantId,product,quantity:4}];h.storage.setItem('sadeem_cart_guest',JSON.stringify([{product,quantity:2}]));let imports=0;
- h.service.import=async()=>{imports++;return {success:false,statusCode:503};};h.setAuth({user:{id:'A'},isLoading:false});await h.flush();
+ h.service.import=async()=>{imports++;return {success:false,statusCode:503};};h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();
  assert.equal(h.storage.getItem('sadeem_cart_guest'),null);assert.equal(h.value().items[0].quantity,4);assert.ok(h.value().error);
  await h.value().refreshCart();await h.flush();assert.equal(imports,1);
 });
 test('two tabs can claim the same guest source only once', async () => {
  const first=harness(),second=harness({storage:first.storage,locks:first.locks});first.storage.setItem('sadeem_cart_guest',JSON.stringify([{product,quantity:2}]));let imports=0;
  const receive=async(_owner,revision)=>{imports++;assert.equal(revision,0);await new Promise(resolve=>setImmediate(resolve));return {success:true,data:{cart:{ownerId:'A',revision:1,items:[]}}};};
- first.service.import=receive;second.service.import=receive;first.setAuth({user:{id:'A'},isLoading:false});second.setAuth({user:{id:'A'},isLoading:false});
+ first.service.import=receive;second.service.import=receive;first.setAuth({user:{id:'A',role:'customer'},isLoading:false});second.setAuth({user:{id:'A',role:'customer'},isLoading:false});
  await Promise.all([first.flush(),second.flush()]);assert.equal(imports,1);
 });
 test('old pending sources stay dormant even when they reference the current guest key', async () => {
  const h=harness(),raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);
  const metadata=JSON.stringify([{owner:'A',sources:[{key:'sadeem_cart_guest',raw}]}]);h.storage.setItem('sadeem_cart_transfers',metadata);let imports=0;
- h.service.import=async()=>{imports++;return {success:true};};h.setAuth({user:{id:'A'},isLoading:false});await h.flush();
+ h.service.import=async()=>{imports++;return {success:true};};h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();
  assert.equal(imports,0);assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);assert.equal(h.storage.getItem('sadeem_cart_transfers'),metadata);assert.equal(h.value().status,'ready');
 });
-test('missing Web Locks preserves source and does not block account cart', async () => {
+test('missing Web Locks transfers guest selections without blocking account cart', async () => {
  const h=harness({noLocks:true}),raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);
- h.setAuth({user:{id:'A'},isLoading:false});await h.flush();assert.equal(h.value().status,'ready');assert.ok(h.value().error);assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);
+ let imports=0;
+ h.service.import=async(_owner,_revision,items)=>{imports++;h.cart.revision=1;h.cart.items=[{variantId:product.variantId,product,quantity:items[0].quantity}];return {success:true,data:{cart:structuredClone(h.cart)}};};
+ h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();assert.equal(h.value().status,'ready');assert.equal(imports,1);assert.equal(h.value().items[0].quantity,2);assert.equal(h.storage.getItem('sadeem_cart_guest'),null);
 });
 test('corrupt local metadata preserves every source and leaves server cart usable', async () => {
  const h=harness(),raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);h.storage.setItem('sadeem_cart_transfers','{broken');
- h.setAuth({user:{id:'A'},isLoading:false});await h.flush();assert.equal(h.value().status,'ready');assert.ok(h.value().error);assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);
+ h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();assert.equal(h.value().status,'ready');assert.ok(h.value().error);assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);
 });
 test('queued claim cannot consume a source after the intended account changes', async () => {
  const h=harness();const raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);let release;
  const normal=h.locks.request;h.locks.request=(_name,run)=>new Promise(resolve=>{release=()=>resolve(run());});
- h.setAuth({user:{id:'A'},isLoading:false});await h.flush();h.locks.request=normal;h.setAuth({user:null,isLoading:false});await h.flush();release();await h.flush();
+ h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();h.locks.request=normal;h.setAuth({user:null,isLoading:false});await h.flush();release();await h.flush();
  assert.equal(h.storage.getItem('sadeem_cart_guest'),raw);assert.equal(h.value().items[0].quantity,2);
 });
 test('late old-account read does not expose cart after logout', async () => {
- const h=harness();let resolve;h.service.get=()=>new Promise(done=>{resolve=done;});h.setAuth({user:{id:'A'},isLoading:false});await h.flush();
+ const h=harness();let resolve;h.service.get=()=>new Promise(done=>{resolve=done;});h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();
  h.setAuth({user:null,isLoading:false});await h.flush();resolve({success:true,data:{cart:{ownerId:'A',revision:1,items:[{product,quantity:2,variantId:product.variantId}]}}});await h.flush();assert.equal(h.value().items.length,0);
 });
 test('lost ordinary mutation blocks further writes until authoritative refresh', async () => {
- const h=harness();h.setAuth({user:{id:'A'},isLoading:false});await h.flush();let writes=0;
+ const h=harness();h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();let writes=0;
  h.service.mutate=async()=>{writes++;h.cart.items=[{variantId:product.variantId,product,quantity:1}];h.cart.revision++;return {success:false,statusCode:408};};
  assert.equal((await h.value().addToCart(product)).success,false);assert.equal((await h.value().addToCart(product)).success,false);assert.equal(writes,1);
  await h.value().refreshCart();await h.flush();assert.equal(h.value().items[0].quantity,1);
 });
 test('sequential awaited account edits use confirmed revision without receipt identifiers', async () => {
- const h=harness();h.setAuth({user:{id:'A'},isLoading:false});await h.flush();h.service.mutate=async mutation=>{assert.equal(mutation.revision,h.cart.revision);assert.equal(mutation.operationId,undefined);h.cart.revision++;h.cart.items=[{variantId:product.variantId,product,quantity:h.cart.revision}];return {success:true,data:{cart:structuredClone(h.cart)}};};
+ const h=harness();h.setAuth({user:{id:'A',role:'customer'},isLoading:false});await h.flush();h.service.mutate=async mutation=>{assert.equal(mutation.revision,h.cart.revision);assert.equal(mutation.operationId,undefined);h.cart.revision++;h.cart.items=[{variantId:product.variantId,product,quantity:h.cart.revision}];return {success:true,data:{cart:structuredClone(h.cart)}};};
  assert.equal((await h.value().addToCart(product)).success,true);assert.equal((await h.value().addToCart(product)).success,true);await h.flush();assert.equal(h.value().items[0].quantity,2);
 });
 test('sequential guest additions retain selections and persist no account cart', async () => {
@@ -143,12 +145,12 @@ test('a stale guest tab adds only new intent after another tab consumes its sour
   }
   await Promise.all([first.flush(), second.flush()]);
   assert.equal(second.value().items[0].quantity, 2);
-  first.setAuth({ user: { id: 'A' }, isLoading: false });
+  first.setAuth({ user: { id: 'A', role: 'customer' }, isLoading: false });
   await first.flush();
   assert.equal(server.items[0].quantity, 2);
   assert.equal((await second.value().addToCart(product)).success, true);
   assert.equal(JSON.parse(first.storage.getItem('sadeem_cart_guest'))[0].quantity, 1);
-  second.setAuth({ user: { id: 'A' }, isLoading: false });
+  second.setAuth({ user: { id: 'A', role: 'customer' }, isLoading: false });
   await second.flush();
   assert.equal(server.items[0].quantity, 3);
 });

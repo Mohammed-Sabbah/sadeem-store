@@ -6,14 +6,14 @@ import { SITE_BRAND } from '@/config/siteConfig';
 export function ThreePillarsBanner() {
   const pillars = [
     {
-      title: 'طلب واحد من عدة متاجر',
-      description: 'اطلب من عدة تجار ومطاعم في المحافظة الوسطى معاً وتصلك في شحنة واحدة.',
+      title: 'تشكيلة متنوعة من المتاجر والمطاعم',
+      description: 'اختر من بين المطاعم والمتاجر المحلية المعتمدة بكل سهولة.',
       icon: IconPackage,
       badgeBg: 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]',
     },
     {
-      title: 'توصيل مرن ورسوم واضحة',
-      description: `أجرة توصيل واضحة (${SITE_BRAND.unifiedDeliveryFeeIls} ₪) تُعرض بشفافية قبل تأكيد الطلب بدون رسوم مخفية.`,
+      title: 'حساب واضح لأجرة التوصيل',
+      description: 'تُعرض أجرة التوصيل بشفافية حسب المسافة والعنوان قبل تأكيد الطلب.',
       icon: IconClock,
       badgeBg: 'bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)] border-[var(--brand-secondary-border)]',
     },

@@ -9,14 +9,19 @@ import {
   useAdminVariantApprovalMutation,
 } from '@/features/admin/queries/useAdminQueries';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+import type {
+  AdminCategoryAttribute,
+  AdminProductItem,
+  AdminProductVariant,
+} from '@/features/admin/types/admin.types';
 import { getProductTotalStock } from '@/features/admin/utils/productAdminFilters';
 import { AdminProductRejectModal } from '@/features/admin/components/AdminProductRejectModal';
 
-function getProductPrice(p: any): string {
+function getProductPrice(p: AdminProductItem): string {
   const variants = p.variants || [];
   if (variants.length > 0) {
     const prices = variants
-      .map((v: any) => Number(v.price) || 0)
+      .map((v: AdminProductVariant) => Number(v.price) || 0)
       .filter((pr: number) => pr > 0);
     if (prices.length > 0) {
       const min = Math.min(...prices);
@@ -54,7 +59,9 @@ export default function AdminProductDetailsPage() {
         </div>
         <h3 className="text-base font-black text-brand-dark">تعذر العثور على الصنف المطلوب</h3>
         <p className="text-xs text-brand-muted leading-relaxed">
-          {(error as any)?.message || 'قد يكون الصنف تم حذفه نهائياً أو أن المعرف غير صالح.'}
+          {error instanceof Error && error.message
+            ? error.message
+            : 'قد يكون الصنف تم حذفه نهائياً أو أن المعرف غير صالح.'}
         </p>
         <button
           type="button"
@@ -258,7 +265,7 @@ export default function AdminProductDetailsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-brand-border/40 font-medium">
-                    {variants.map((v: any) => {
+                    {variants.map((v: AdminProductVariant) => {
                       const vStock = Number(v.stock || 0);
                       const hasStock = vStock > 0;
                       const attrEntries = Object.entries(v.attributes || {});
@@ -278,7 +285,7 @@ export default function AdminProductDetailsPage() {
                           <td className="py-3 px-3">
                             {attrEntries.length > 0 ? (
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                {attrEntries.map(([k, val]: any, aIdx: number) => (
+                                {attrEntries.map(([k, val], aIdx: number) => (
                                   <span
                                     key={aIdx}
                                     className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-surface border border-brand-border text-brand-dark"
@@ -297,8 +304,8 @@ export default function AdminProductDetailsPage() {
                           </td>
 
                           <td className="py-3 px-3 font-bold text-brand-dark">
-                            <span>{v.price} ₪</span>
-                            {v.compareAtPrice && v.compareAtPrice > v.price && (
+                            <span>{v.price ?? 0} ₪</span>
+                            {v.compareAtPrice !== undefined && v.price !== undefined && v.compareAtPrice > v.price && (
                               <span className="text-[10px] text-brand-muted line-through block font-normal">
                                 {v.compareAtPrice} ₪
                               </span>
@@ -453,7 +460,7 @@ export default function AdminProductDetailsPage() {
                       {store.name}
                     </h4>
                     <span className="text-[11px] font-bold text-brand-trust block">
-                      {store.address?.city || 'المحافظة الوسطى'}
+                      {store.address?.city || 'غير محددة'}
                     </span>
                   </div>
                 </div>
@@ -496,7 +503,7 @@ export default function AdminProductDetailsPage() {
                       السمات والقيم المصرحة للفئة:
                     </span>
                     <div className="space-y-1.5">
-                      {category.variantAttributes.map((attr: any, idx: number) => (
+                      {category.variantAttributes.map((attr: AdminCategoryAttribute, idx: number) => (
                         <div
                           key={idx}
                           className="p-2 rounded-lg bg-brand-surface border border-brand-border text-xs flex items-center justify-between gap-2"
@@ -530,7 +537,7 @@ export default function AdminProductDetailsPage() {
           setVariantRejectId(null);
         }}
         onConfirm={handleConfirmReject}
-        productTitle={variantRejectId ? `خيار من ${product.title}` : product.title}
+        productTitle={variantRejectId ? `خيار من ${product.title || product.name || ''}` : product.title || product.name || ''}
         isSubmitting={isUpdating || variantApprovalMutation.isPending}
       />
     </div>

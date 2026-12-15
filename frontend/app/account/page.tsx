@@ -8,7 +8,7 @@ import { authService } from '@/features/auth/services/auth.service';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
-import { orderService } from '@/features/orders/services/order.service';
+import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { useToast } from '@/components/ui/toast';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -180,8 +180,7 @@ export default function AccountPage() {
         (sum, ord) => sum + ord.items.reduce((s, it) => s + it.quantity, 0),
         0
       );
-      const subtotal = ords.reduce((sum, ord) => sum + ord.subtotal, 0);
-      const deliveryFee = subtotal > 0 ? SITE_BRAND.unifiedDeliveryFeeIls : 0;
+      const { subtotal, total } = resolveParcelTotals(ords, 0);
       const stores = Array.from(
         new Set(
           ords.map((ord) =>
@@ -204,7 +203,7 @@ export default function AccountPage() {
         groupId,
         totalItems: totalItemsCount,
         subtotal,
-        total: subtotal + deliveryFee,
+        total,
         stores,
         stage,
         status: statusBucket,

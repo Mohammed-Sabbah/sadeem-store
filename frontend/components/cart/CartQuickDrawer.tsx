@@ -15,7 +15,6 @@ import {
   IconShoppingCart,
   IconTrash,
 } from '@/components/ui/icons';
-import { SITE_BRAND } from '@/config/siteConfig';
 
 export function CartQuickDrawer() {
   const {
@@ -77,7 +76,7 @@ export function CartQuickDrawer() {
       title={totalItems > 0 ? `سلة المشتريات (${totalItems})` : 'سلة المشتريات'}
       description={
         totalItems > 0
-          ? `التوصيل داخل ${SITE_BRAND.defaultRegionLabel}`
+          ? 'توصيل سريع وآمن إلى عنوانك'
           : undefined
       }
       size="md"

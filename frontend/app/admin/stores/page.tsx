@@ -11,7 +11,6 @@ import {
   type AdminStoreTab,
   type AdminStoreTypeFilter,
   computeAdminStoreMetrics,
-  filterAdminStores,
 } from '@/features/admin/utils/storeFilters';
 import { AdminStoreFilterBar } from '@/features/admin/components/AdminStoreFilterBar';
 import { AdminStoreTable } from '@/features/admin/components/AdminStoreTable';
@@ -21,9 +20,23 @@ import { BrandLoader } from '@/components/ui/BrandLoader';
 
 export default function AdminStoresPage() {
   const [page, setPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<AdminStoreTab>('approved');
+  const [selectedCity, setSelectedCity] = useState('all');
+  const [selectedStoreType, setSelectedStoreType] = useState<AdminStoreTypeFilter>('all');
+  const [selectedStore, setSelectedStore] = useState<AdminStoreItem | null>(null);
+
   const { metrics: overviewMetrics } = useAdminOverviewQuery();
-  const { data: storesPage, isLoading } = useAdminStoresPageQuery({ page, limit: 50 });
-  const stores = storesPage?.data || [];
+  const { data: storesPage, isLoading } = useAdminStoresPageQuery({
+    page,
+    limit: 50,
+    search: searchQuery.trim() || undefined,
+    approveStatus: activeTab !== 'all' ? activeTab : undefined,
+    city: selectedCity !== 'all' ? selectedCity : undefined,
+    storeType: selectedStoreType !== 'all' ? selectedStoreType : undefined,
+  });
+  const stores = useMemo(() => storesPage?.data || [], [storesPage?.data]);
+  const counts = storesPage?.counts;
   const pagination = storesPage?.pagination || { page: 1, limit: 50, total: stores.length, totalPages: 1 };
   const {
     approveStore,
@@ -34,22 +47,10 @@ export default function AdminStoresPage() {
     isToggling,
   } = useAdminStoreMutations();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<AdminStoreTab>('approved');
-  const [selectedCity, setSelectedCity] = useState('all');
-  const [selectedStoreType, setSelectedStoreType] = useState<AdminStoreTypeFilter>('all');
-  const [selectedStore, setSelectedStore] = useState<AdminStoreItem | null>(null);
-
-  const metrics = useMemo(() => computeAdminStoreMetrics(stores), [stores]);
-
-  const filteredStores = useMemo(() => {
-    return filterAdminStores(stores, {
-      query: searchQuery,
-      tab: activeTab,
-      city: selectedCity,
-      storeType: selectedStoreType,
-    });
-  }, [stores, searchQuery, activeTab, selectedCity, selectedStoreType]);
+  const metrics = useMemo(() => {
+    const pageMetrics = computeAdminStoreMetrics(stores);
+    return counts ? { ...pageMetrics, ...counts } : pageMetrics;
+  }, [stores, counts]);
 
   const isBusy = isApproving || isRejecting || isToggling;
 
@@ -126,22 +127,34 @@ export default function AdminStoresPage() {
       <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
         <AdminStoreFilterBar
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(q) => {
+            setSearchQuery(q);
+            setPage(1);
+          }}
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(tab) => {
+            setActiveTab(tab);
+            setPage(1);
+          }}
           selectedCity={selectedCity}
-          onCityChange={setSelectedCity}
+          onCityChange={(city) => {
+            setSelectedCity(city);
+            setPage(1);
+          }}
           selectedStoreType={selectedStoreType}
-          onStoreTypeChange={setSelectedStoreType}
+          onStoreTypeChange={(type) => {
+            setSelectedStoreType(type);
+            setPage(1);
+          }}
           metrics={metrics}
-          filteredCount={filteredStores.length}
+          filteredCount={pagination.total}
         />
 
         {isLoading ? (
           <BrandLoader label="جارٍ تحميل المتاجر..." />
         ) : (
           <AdminStoreTable
-            stores={filteredStores}
+            stores={stores}
             onApprove={approveStore}
             onReject={rejectStore}
             onToggleStatus={(id, reason) => toggleStoreStatus({ storeId: id, reason })}

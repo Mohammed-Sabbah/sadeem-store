@@ -52,6 +52,8 @@ export default function AdminWalletPage() {
   const {
     data: pendingStats,
     isLoading: isLoadingPending,
+    isError: isPendingError,
+    error: pendingError,
     refetch: refetchPending,
   } = useAdminWalletPendingCountQuery({
     refetchInterval: viewMode === 'pending' ? 3000 : false,
@@ -62,6 +64,8 @@ export default function AdminWalletPage() {
     data: allTransactionsRes,
     isLoading: isLoadingAll,
     isFetching: isFetchingAll,
+    isError: isLedgerError,
+    error: ledgerError,
     refetch: refetchAll,
   } = useAdminWalletTransactionsQuery({
     status: ledgerStatus !== 'all' ? ledgerStatus : undefined,
@@ -328,6 +332,20 @@ export default function AdminWalletPage() {
 
       {/* Main Content View */}
       {viewMode === 'pending' ? (
+        isPendingError ? (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
+            <p className="text-sm font-bold text-red-700">
+              {pendingError instanceof Error ? pendingError.message : 'تعذر تحميل طلبات الشحن والسحب المعلقة'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetchPending()}
+              className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : (
         <AdminWalletMasterDetail
           pendingTransactions={pendingItems}
           onApproveDeposit={(transactionId, amount) => approveDeposit({ transactionId, amount })}
@@ -345,7 +363,22 @@ export default function AdminWalletPage() {
             isRejectingWithdrawal
           }
         />
+        )
       ) : (
+        isLedgerError ? (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
+            <p className="text-sm font-bold text-red-700">
+              {ledgerError instanceof Error ? ledgerError.message : 'تعذر تحميل سجل المعاملات'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetchAll()}
+              className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : (
         <AdminWalletLedgerTable
           transactions={allTransactions}
           total={totalLedgerCount}
@@ -381,6 +414,7 @@ export default function AdminWalletPage() {
           onPageChange={setLedgerPage}
           onClearFilters={handleClearFilters}
         />
+        )
       )}
     </div>
   );

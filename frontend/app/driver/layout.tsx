@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   title: 'سَدِيم — بوابة المندوب',
   description: 'تطبيق مناديب التوصيل لمنصة سَدِيم',
   manifest: '/driver-manifest.webmanifest',
+  robots: {
+    index: false,
+    follow: false,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

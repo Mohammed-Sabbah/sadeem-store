@@ -24,26 +24,35 @@ export const AdminWalletRejectModal: React.FC<AdminWalletRejectModalProps> = ({
   transactionTitle,
   isSubmitting = false,
 }) => {
+  if (!isOpen) return null;
+
+  return (
+    <AdminWalletRejectModalContent
+      key={transactionTitle}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      transactionTitle={transactionTitle}
+      isSubmitting={isSubmitting}
+    />
+  );
+};
+
+const AdminWalletRejectModalContent: React.FC<Omit<AdminWalletRejectModalProps, 'isOpen'>> = ({
+  onClose,
+  onConfirm,
+  transactionTitle,
+  isSubmitting = false,
+}) => {
   const [selectedPreset, setSelectedPreset] = useState<string>('');
   const [customReason, setCustomReason] = useState<string>('');
 
   useEffect(() => {
-    if (isOpen) {
-      setSelectedPreset('');
-      setCustomReason('');
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  if (!isOpen) return null;
+  }, [isSubmitting, onClose]);
 
   const finalReason = customReason.trim() || selectedPreset;
   const canSubmit = Boolean(finalReason) && !isSubmitting;

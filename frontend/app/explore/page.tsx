@@ -26,7 +26,6 @@ import {
   IconX,
   IconZap,
 } from '@/components/ui/icons';
-import { SITE_BRAND } from '@/config/siteConfig';
 import { useStoreTaxonomy } from '@/features/store/hooks/useStoreTaxonomy';
 import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
 import { UtensilsCrossed } from 'lucide-react';
@@ -312,7 +311,7 @@ function ExploreContent() {
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="font-alexandria text-[20px] min-[801px]:text-[25px] font-bold text-white m-0 leading-[1.3]">
-                  {activeTab === 'products' ? 'تصفح منتجات الوسطى' : 'دليل متاجر الوسطى'}
+                  {activeTab === 'products' ? 'تصفح المنتجات والوجبات' : 'دليل المتاجر والمطاعم'}
                 </h1>
                 {!isLoading && (
                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFCF5C] text-[#0D1230] text-[11px] font-extrabold shadow-xs tabular-nums">
@@ -657,7 +656,7 @@ function ExploreContent() {
                     </h2>
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-muted)] shrink-0">
                       <IconMapPin size={12} aria-hidden="true" />
-                      <span>{store.city || SITE_BRAND.defaultRegionLabel}</span>
+                      <span>{store.city || 'متجر محلي'}</span>
                     </span>
                   </div>
 
@@ -697,7 +696,7 @@ function ExploreContent() {
                   <div className="mt-auto pt-2.5 border-t border-[var(--brand-border)]/70 flex items-center justify-between gap-2 text-[12px]">
                     <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-muted)]">
                       <IconMapPin size={13} className="text-[var(--brand-secondary)]" aria-hidden="true" />
-                      <span>{store.city || SITE_BRAND.defaultRegionLabel}</span>
+                      <span>{store.city || 'متجر محلي'}</span>
                     </span>
                     <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--brand-bg)] group-hover:bg-[#0D1230] text-[#0D1230] group-hover:text-white text-[11px] font-extrabold transition-colors">
                       <span>دخول المتجر</span>
@@ -830,7 +829,7 @@ function ExploreContent() {
                         : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary)]'
                     }`}
                   >
-                    {city === 'الكل' ? 'كل الوسطى' : city}
+                    {city === 'الكل' ? 'كل المدن' : city}
                   </button>
                 );
               })}

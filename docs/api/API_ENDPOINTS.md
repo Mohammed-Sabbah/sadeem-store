@@ -75,7 +75,7 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 |---|---|---|---|---|
 | GET | `/api/stores/` | Public | `getPublicStores` | — |
 | GET | `/api/stores/me` | Seller role | `getMyStore` | auth; seller eligibility enforced by auth middleware |
-| GET | `/api/stores/admin` | Admin | `getAdminStores` | admin-store query schema |
+| GET | `/api/stores/admin` | Admin | `getAdminStores` | admin-store query schema; returns `stores`, `count`, `counts` (`total`, `approved`, `pending`, `rejected`), and `pagination` |
 | GET | `/api/stores/:id` | Public | `getPublicStore` | Store ID |
 | PATCH | `/api/stores/me` | Seller role | `updateMyStore` | update schema |
 | POST | `/api/stores/me/logo` | Seller role | `uploadStoreLogo` | `multipart` field `logo` (single image) through the shared multer + Cloudinary upload middleware; returns the hosted `{logo}` URL only — persistence stays with `PATCH /api/stores/me` (`logo` field, `''` removes it) |
@@ -127,7 +127,7 @@ Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controller
 | GET | `/api/wallet/` | User | `getWallet` | Auth + user role |
 | GET | `/api/transactions/user` | User | `getTransactions` | history query |
 | PATCH | `/api/transactions/:id/cancel` | User | `cancelTransaction` | Transaction ID |
-| GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters (`status`, `type`, `search`, `createdFrom`, `createdTo`, `offset`, `limit`); populates `userId`/`storeId`/`verifiedBy` and returns `summary` |
+| GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters (`status`, comma-separated `type`, `search`, `createdFrom`, `createdTo`, `offset`, `limit`); populates `userId`/`storeId`/`verifiedBy` and returns `summary` |
 | GET | `/api/transactions/:id` | Authenticated owner or admin | `getTransaction` | Transaction ID; handler scopes non-admin to owner |
 | POST | `/api/deposits/` | User | `createDepositRequest` | multipart `proofImage`, deposit schema, Cloudinary |
 | PATCH | `/api/deposits/:id/approve` | Admin | `approveDepositRequest` | deposit approval schema |
@@ -143,11 +143,11 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
-| GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary |
+| GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary, resolved `deliveryRegionName`/`deliveryCityName`, `statusCounts`, and financial `summary` |
 | POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
-| POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema |
+| POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema (supports optional `deliveryRecipientName` snapshot) |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema + payment rate limiter; validates provider paid details before the shared settlement path |
 | GET | `/api/orders/jawwal-pay/payments/:paymentId` | User | `getPayment` | Payment ownership + payment rate limiter; queries provider status and reconciles only verified paid/terminal states |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/cancel` | User | `cancelPayment` | Payment ownership + payment rate limiter; provider cancellation is allowed only for pending/OTP-sent payments |

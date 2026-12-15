@@ -2,20 +2,21 @@
 
 import React from 'react';
 import Link from 'next/link';
+import type { AdminProductItem, AdminProductVariant } from '../types/admin.types';
 import { getProductTotalStock } from '../utils/productAdminFilters';
 
 interface AdminProductTableProps {
-  products: any[];
-  onOpenRejectModal: (product: any) => void;
+  products: AdminProductItem[];
+  onOpenRejectModal: (product: AdminProductItem) => void;
   onActivateProduct: (productId: string) => void;
   isBusy?: boolean;
 }
 
-function getProductPrice(p: any): string {
+function getProductPrice(p: AdminProductItem): string {
   const variants = p.variants || [];
   if (variants.length > 0) {
     const prices = variants
-      .map((v: any) => Number(v.price) || 0)
+      .map((v: AdminProductVariant) => Number(v.price) || 0)
       .filter((pr: number) => pr > 0);
     if (prices.length > 0) {
       const min = Math.min(...prices);

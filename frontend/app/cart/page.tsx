@@ -471,7 +471,7 @@ export default function CartPage() {
               سلتك فارغة حالياً
             </h2>
             <p className="text-[13px] sm:text-sm text-[var(--brand-muted)] max-w-sm m-0 leading-[1.65]">
-              تصفح المنتجات واختر ما يناسبك من متاجر الوسطى؛ تُجمع طلباتك في شحنة واحدة مريحة.
+              تصفح الوجبات والمنتجات واختر ما يناسبك من المطاعم والمتاجر المتوفرة.
             </p>
             <div className="flex items-center justify-center gap-2.5 flex-wrap mt-1">
               <Link

@@ -836,7 +836,7 @@ function ProductDetailInner({ id }: { id: string }) {
       : 0;
   const descriptionText =
     product.description ||
-    `متوفر للتوصيل داخل ${SITE_BRAND.defaultRegionLabel}.`;
+    'متوفر للطلب والتوصيل عبر سَدِيم.';
   const isLongDescription = descriptionText.length > 150;
 
   return (
@@ -894,7 +894,9 @@ function ProductDetailInner({ id }: { id: string }) {
                     <IconStore size={13} aria-hidden="true" />
                     <span>{product.vendor?.name || 'متجر محلي'}</span>
                   </Link>
-                  <span className="font-medium">· {product.vendor?.city || SITE_BRAND.defaultRegionLabel}</span>
+                  {product.vendor?.city ? (
+                    <span className="font-medium">· {product.vendor.city}</span>
+                  ) : null}
                   <RestaurantStatusBadge store={product.vendor} size="sm" />
                 </>
               )}
@@ -1477,9 +1479,9 @@ function ProductDetailInner({ id }: { id: string }) {
             <strong className="text-[var(--brand-dark)]">
               {isAnonymousVendor
                 ? `توريد مباشر عبر ${SITE_BRAND.name}`
-                : `${product.vendor?.name || 'متجر محلي'} · ${
-                    product.vendor?.city || SITE_BRAND.defaultRegionLabel
-                  }`}
+                : product.vendor?.city
+                ? `${product.vendor?.name || 'متجر محلي'} · ${product.vendor.city}`
+                : product.vendor?.name || 'متجر محلي'}
             </strong>
           </div>
           <div className="flex justify-between items-center p-2.5 bg-[var(--brand-surface-alt)] rounded-[8px]">
@@ -1509,7 +1511,7 @@ function ProductDetailInner({ id }: { id: string }) {
           <p className="m-0 flex items-center gap-1">
             <IconTruck size={13} aria-hidden="true" />
             <span>
-              2. تُحسب أجرة التوصيل حسب المسافة داخل {SITE_BRAND.defaultRegionLabel}.
+              2. تُحسب أجرة التوصيل حسب المسافة وعنوانك عند إتمام الطلب.
             </span>
           </p>
         </div>

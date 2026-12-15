@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { authService, type BackendUserDto, type UserResponse } from '@/features/auth/services/auth.service';
+import { clearDriverCache, setDriverStorageOwner } from '@/features/driver/services/driverStorage';
 import type { ServiceResult } from '@/shared/types/api.types';
 
 export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
@@ -124,15 +125,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
 
           if (profile.status === 'active') {
+            setDriverStorageOwner(profile.role === 'courier' ? profile.id : null);
             setUser(profile);
             setVerifiedMerchant(res.data.user.role === 'seller' && res.data.user.status === 'active' && typeof profile.id === 'string' && Boolean(profile.id.trim())
               ? { accountId: profile.id, storeId: typeof res.data.store?._id === 'string' ? res.data.store._id : null, generation }
               : null);
           } else {
+            setDriverStorageOwner(null);
             setUser(null);
             setVerifiedMerchant(null);
           }
         } else {
+          setDriverStorageOwner(null);
           setUser(null);
           setVerifiedMerchant(null);
         }
@@ -159,6 +163,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleSessionExpired = () => {
       sessionGeneration.current++;
       sessionCheck.current = null;
+      setDriverStorageOwner(null);
+      void clearDriverCache();
       setUser(null);
       setVerifiedMerchant(null);
       setIsLoading(false);
@@ -185,8 +191,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryClient.clear();
 
     if (profile.status === 'active') {
+      setDriverStorageOwner(profile.role === 'courier' ? profile.id : null);
       setUser(profile);
     } else {
+      setDriverStorageOwner(null);
       setUser(null);
     }
   }, [queryClient]);
@@ -197,6 +205,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sessionGeneration.current++;
     const generation = sessionGeneration.current;
     sessionCheck.current = null;
+    setDriverStorageOwner(null);
+    void clearDriverCache();
     setUser(null);
     setVerifiedMerchant(null);
     setIsLoading(true);

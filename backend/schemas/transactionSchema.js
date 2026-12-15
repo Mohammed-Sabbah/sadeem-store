@@ -32,8 +32,16 @@ const validateHistory = [
         .withMessage('Limit must be between 1 and 100'),
     query('type')
         .optional()
-        .isIn(TRANSACTION_TYPE_VALUES)
-        .withMessage('Unsupported transaction type'),
+        .custom((value) => {
+            const types = String(value)
+                .split(',')
+                .map((item) => item.trim())
+                .filter(Boolean);
+            if (types.length === 0 || types.some((item) => !TRANSACTION_TYPE_VALUES.includes(item))) {
+                throw new Error('Unsupported transaction type');
+            }
+            return true;
+        }),
     query('status')
         .optional()
         .isIn(TRANSACTION_STATUS_VALUES)
@@ -56,8 +64,16 @@ const validateTransactionFilters = [
         .withMessage('Limit must be between 1 and 100'),
     query('type')
         .optional()
-        .isIn(TRANSACTION_TYPE_VALUES)
-        .withMessage('Unsupported transaction type'),
+        .custom((value) => {
+            const types = String(value)
+                .split(',')
+                .map((item) => item.trim())
+                .filter(Boolean);
+            if (types.length === 0 || types.some((item) => !TRANSACTION_TYPE_VALUES.includes(item))) {
+                throw new Error('Unsupported transaction type');
+            }
+            return true;
+        }),
     query('status')
         .optional()
         .isIn(TRANSACTION_STATUS_VALUES)

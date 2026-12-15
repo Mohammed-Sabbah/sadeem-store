@@ -122,6 +122,7 @@ export interface CreateOrderPayload {
     isDefault?: boolean;
   };
   deliveryPhone: string;
+  deliveryRecipientName?: string;
   jawwalMobile?: string;
   paymentMethod: 'wallet' | 'jawwalpay';
 }

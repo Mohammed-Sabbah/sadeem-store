@@ -3,12 +3,13 @@
 import React from 'react';
 import Link from 'next/link';
 import { resolveCategoryImage } from '@/components/home/CategoryStrip';
+import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
 
 interface AdminCategoryGridProps {
-  categories: any[];
-  onEdit: (category: any) => void;
+  categories: AdminCategoryItem[];
+  onEdit: (category: AdminCategoryItem) => void;
   onDelete: (categoryId: string, title: string) => void;
-  onToggleActive: (category: any) => void;
+  onToggleActive: (category: AdminCategoryItem) => void;
   isBusy?: boolean;
 }
 
@@ -110,7 +111,7 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
                   </span>
                 ) : (
                   <div className="space-y-2">
-                    {attributes.map((attr: any, idx: number) => {
+                    {attributes.map((attr: AdminCategoryAttribute, idx: number) => {
                       const typeArabic = getArabicType(attr.type);
                       const values = Array.isArray(attr.values) ? attr.values : [];
 

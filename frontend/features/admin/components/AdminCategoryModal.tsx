@@ -11,6 +11,7 @@ import {
   validateCategoryDraft,
 } from '../utils/categoryAdminUtils';
 import { normalizeAttributeType } from '@/shared/lib/attributeUtils';
+import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
 
 interface AdminCategoryModalProps {
   isOpen: boolean;
@@ -20,7 +21,7 @@ interface AdminCategoryModalProps {
     image?: string;
     variantAttributes: Array<{ name: string; key: string; type: string; values: string[] }>;
   }) => void;
-  initialCategory?: any | null;
+  initialCategory?: AdminCategoryItem | null;
   isSubmitting?: boolean;
 }
 
@@ -31,49 +32,49 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
   initialCategory,
   isSubmitting = false,
 }) => {
+  if (!isOpen) return null;
+
+  return (
+    <AdminCategoryModalContent
+      key={initialCategory?._id || 'new'}
+      onClose={onClose}
+      onSubmit={onSubmit}
+      initialCategory={initialCategory}
+      isSubmitting={isSubmitting}
+    />
+  );
+};
+
+const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'>> = ({
+  onClose,
+  onSubmit,
+  initialCategory,
+  isSubmitting = false,
+}) => {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [title, setTitle] = useState('');
-  const [image, setImage] = useState('');
-  const [attributes, setAttributes] = useState<CategoryAttributeDraft[]>([]);
+  const [title, setTitle] = useState(() => initialCategory?.title || '');
+  const [image, setImage] = useState(() => initialCategory?.image || '');
+  const [attributes, setAttributes] = useState<CategoryAttributeDraft[]>(() =>
+    (initialCategory?.variantAttributes || []).map((a: AdminCategoryAttribute) => ({
+      name: a.name || '',
+      key: a.key || '',
+      type: normalizeAttributeType(a.type),
+      values: Array.isArray(a.values) ? a.values : [],
+    }))
+  );
   const [valueInputs, setValueInputs] = useState<Record<number, string>>({});
   const [error, setError] = useState('');
 
   const isEdit = Boolean(initialCategory);
 
   useEffect(() => {
-    if (isOpen) {
-      if (initialCategory) {
-        setTitle(initialCategory.title || '');
-        setImage(initialCategory.image || '');
-        setAttributes(
-          (initialCategory.variantAttributes || []).map((a: any) => ({
-            name: a.name || '',
-            key: a.key || '',
-            type: normalizeAttributeType(a.type),
-            values: Array.isArray(a.values) ? a.values : [],
-          }))
-        );
-      } else {
-        setTitle('');
-        setImage('');
-        setAttributes([]);
-      }
-      setValueInputs({});
-      setError('');
-    }
-  }, [isOpen, initialCategory]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  if (!isOpen) return null;
+  }, [isSubmitting, onClose]);
 
   const handleAddAttribute = () => {
     setAttributes((prev) => [
@@ -88,7 +89,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
       Boolean(initialCategory?._id) &&
       Boolean(targetAttr?.key) &&
       Array.isArray(initialCategory?.variantAttributes) &&
-      initialCategory.variantAttributes.some((a: any) => a.key === targetAttr.key);
+      initialCategory.variantAttributes.some((a: AdminCategoryAttribute) => a.key === targetAttr.key);
 
     if (isPersistedAttr && initialCategory?._id) {
       const res = await adminService.deleteCategoryVariantAttribute(initialCategory._id, targetAttr.key);

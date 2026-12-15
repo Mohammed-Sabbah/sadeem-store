@@ -83,18 +83,18 @@ export function HeroSlider() {
       }}
     >
       <div
-        className="relative rounded-[24px] min-[801px]:rounded-[28px] overflow-hidden border border-white/15 [background:var(--sd-brand-gradient)] shadow-[0_18px_40px_-16px_rgba(13,18,48,0.42)] touch-pan-y select-none min-h-[250px] sm:min-h-[290px] min-[801px]:min-h-[340px] flex items-center"
+        className="relative rounded-[22px] min-[801px]:rounded-[26px] overflow-hidden border border-[#1E2756]/25 [background:var(--sd-brand-gradient)] shadow-[0_14px_32px_-16px_rgba(13,18,48,0.28)] touch-pan-y select-none min-h-[220px] sm:min-h-[255px] min-[801px]:min-h-[296px] flex items-center"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
         {/* Subtle Sadeem Logo Nebula Orbs */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -start-16 w-64 h-64 rounded-full bg-[#6E52F0]/30 blur-3xl"
+          className="pointer-events-none absolute -top-20 -start-16 w-64 h-64 rounded-full bg-[#6E52F0]/22 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -end-12 w-72 h-72 rounded-full bg-[#1AB09D]/25 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 -end-12 w-72 h-72 rounded-full bg-[#1AB09D]/20 blur-3xl"
         />
 
         {isBanner && slide.artwork ? (
@@ -103,7 +103,7 @@ export function HeroSlider() {
             role="group"
             aria-roledescription="slide"
             aria-label={`${activeSlide + 1} من ${HOME_HERO_SLIDES.length}`}
-            className="relative z-10 w-full h-[250px] sm:h-[290px] min-[801px]:h-[340px]"
+            className="relative z-10 w-full h-[220px] sm:h-[255px] min-[801px]:h-[296px]"
           >
             <Link
               href={slide.href}
@@ -144,22 +144,22 @@ export function HeroSlider() {
               </span>
 
               {activeSlide === 0 ? (
-                <h1 className="font-alexandria text-[20px] min-[420px]:text-[23px] sm:text-[28px] min-[801px]:text-[36px] min-[1100px]:text-[40px] font-extrabold leading-[1.3] text-white max-w-[18ch] m-0">
+                <h1 className="font-alexandria text-[20px] min-[420px]:text-[23px] sm:text-[27px] min-[801px]:text-[34px] font-extrabold leading-[1.3] text-white max-w-[18ch] m-0">
                   {slide.title}
                 </h1>
               ) : (
-                <h2 className="font-alexandria text-[20px] min-[420px]:text-[23px] sm:text-[28px] min-[801px]:text-[36px] min-[1100px]:text-[40px] font-extrabold leading-[1.3] text-white max-w-[18ch] m-0">
+                <h2 className="font-alexandria text-[20px] min-[420px]:text-[23px] sm:text-[27px] min-[801px]:text-[34px] font-extrabold leading-[1.3] text-white max-w-[18ch] m-0">
                   {slide.title}
                 </h2>
               )}
 
-              <p className="text-[12px] sm:text-[13.5px] min-[801px]:text-[15px] leading-[1.6] text-[#DCE3FA] max-w-[38ch] mt-2 line-clamp-2 m-0">
+              <p className="text-[12px] sm:text-[13.5px] min-[801px]:text-[14.5px] leading-[1.6] text-[#DCE3FA] max-w-[38ch] mt-2 line-clamp-2 m-0">
                 {slide.description}
               </p>
 
               <Link
                 href={slide.href}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-[801px]:min-h-[44px] mt-4 px-5 rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] text-xs min-[801px]:text-[13px] font-extrabold shadow-[0_6px_18px_rgba(9,18,31,0.22)] transition-all active:scale-95 no-underline"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-[801px]:min-h-[42px] mt-4 px-5 rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] text-xs min-[801px]:text-[13px] font-extrabold shadow-[0_6px_16px_rgba(9,18,31,0.18)] transition-all active:scale-95 no-underline"
               >
                 <span>{slide.cta}</span>
                 <IconChevronLeft size={16} aria-hidden="true" />

@@ -193,9 +193,6 @@ function StoreDetailInner({ id }: { id: string }) {
   const memberYear = catalogStore.createdAt
     ? new Date(catalogStore.createdAt).getFullYear()
     : null;
-  const whatsappText = encodeURIComponent(
-    `مرحباً، استفسار عبر منصة ${SITE_BRAND.name} بخصوص منتجات متجر "${store.name}"`
-  );
 
   return (
     <div className="min-h-[75vh] bg-[var(--brand-bg)]">
@@ -250,7 +247,7 @@ function StoreDetailInner({ id }: { id: string }) {
               </h1>
               <p className="mt-1 m-0 text-xs sm:text-[13px] text-[#DCE3FA] inline-flex items-center gap-1.5 font-medium">
                 <IconMapPin size={13} className="text-[#1AB09D] shrink-0" aria-hidden="true" />
-                <span>{store.address || store.city || SITE_BRAND.defaultRegionLabel}</span>
+                <span>{store.address || store.city || 'متجر مشارك'}</span>
               </p>
             </div>
           </div>
@@ -291,7 +288,7 @@ function StoreDetailInner({ id }: { id: string }) {
 
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-muted)]">
                   <IconTruck size={12} className="text-[var(--brand-secondary)]" aria-hidden="true" />
-                  <span>توصيل داخل {SITE_BRAND.defaultRegionLabel}</span>
+                  <span>{store.city ? `توصيل في ${store.city}` : 'توصيل حسب منطقتك'}</span>
                 </span>
               </div>
             </div>
@@ -434,12 +431,12 @@ function StoreDetailInner({ id }: { id: string }) {
               <div className="text-[13px] font-bold text-[var(--brand-dark)]">
                 {isRestaurantStore(store)
                   ? 'توصيل مباشر من المطعم إلى باب منزلك'
-                  : 'التوصيل لجميع مناطق المحافظة الوسطى'}
+                  : 'التوصيل لمناطق التغطية المعتمدة'}
               </div>
               <p className="text-[12px] text-[var(--brand-muted)] mt-0.5 mb-0 leading-[1.6]">
                 {isRestaurantStore(store)
                   ? 'يتم توصيل وجبات هذا المطعم مباشرةً من المطعم إلى موقعك وتُحتسب أجرة التوصيل حسب المسافة عند إتمام الطلب.'
-                  : 'تُحتسب أجرة التوصيل حسب المسافة عند إتمام الطلب لمتاجر الوسطى.'}
+                  : 'تُحتسب أجرة التوصيل حسب المسافة وعنوانك عند إتمام الطلب.'}
               </p>
             </div>
           </div>
@@ -489,17 +486,17 @@ function StoreDetailInner({ id }: { id: string }) {
             </div>
           </div>
 
-          <div className="pt-2">
-            <a
-              href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${whatsappText}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-full bg-[#0D1230] text-white hover:bg-[var(--brand-primary)] text-[13px] font-bold transition-colors no-underline"
-            >
-              <IconPhone size={15} aria-hidden="true" />
-              <span>محادثة الدعم بخصوص هذا المتجر عبر واتساب</span>
-            </a>
-          </div>
+          {SITE_BRAND.adminPhoneHref && (
+            <div className="pt-2">
+              <a
+                href={SITE_BRAND.adminPhoneHref}
+                className="w-full flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-full bg-[#0D1230] text-white hover:bg-[var(--brand-primary)] text-[13px] font-bold transition-colors no-underline"
+              >
+                <IconPhone size={15} aria-hidden="true" />
+                <span>التواصل مع إدارة المنصة ({SITE_BRAND.adminPhone})</span>
+              </a>
+            </div>
+          )}
         </div>
       </BottomSheet>
     </div>

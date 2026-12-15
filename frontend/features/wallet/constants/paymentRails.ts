@@ -72,7 +72,7 @@ export const PAYMENT_RAILS: Record<PaymentRailId, PaymentRailConfig> = {
     badge: 'محفظة إلكترونية ونقاط بيع',
     depositAccount: '0598889900',
     depositAccountHolder: 'متجر سَدِيم التجاري',
-    depositInstruction: 'قم بالتحويل عبر تطبيق محفظتي أو أحد وكلاء بال باي في الوسطى مع إرفاق الإشعار.',
+    depositInstruction: 'قم بالتحويل عبر تطبيق محفظتي أو أحد وكلاء بال باي المعتمدين مع إرفاق الإشعار.',
     processingTime: 'اعتماد فوري خلال ساعات الدوام',
     accountLabel: 'رقم محفظة أو هاتف بال باي',
     accountPlaceholder: 'مثال: 0598889900',

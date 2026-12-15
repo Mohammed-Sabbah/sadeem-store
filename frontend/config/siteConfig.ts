@@ -2,18 +2,15 @@
  * سَدِيم (SADEEM) — مصدر البيانات والروابط الموحد للهيكل والملاحة (Single Source of Truth)
  */
 
-import { SUPPORT_WHATSAPP } from '@/shared/config/contact';
+import { ADMIN_PHONE, getAdminPhoneHref } from '@/shared/config/contact';
 
 export const SITE_BRAND = {
   name: 'سَدِيم',
   copyrightYear: 2026,
-  tagline: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن بسهولة وأمان.',
-  deliveryBadgeLabel: 'أجرة التوصيل',
-  unifiedDeliveryFeeIls: 8,
-  unifiedDeliveryBadge: 'توصيل سريع داخل منطقتك',
-  defaultRegionLabel: 'المحافظة الوسطى',
-  supportWhatsappNumber: SUPPORT_WHATSAPP,
-  supportWhatsappUrl: `https://wa.me/${SUPPORT_WHATSAPP}`,
+  tagline: 'منصة تسوّق محلية تربط المطاعم والمتاجر بالزبائن بسهولة وأمان.',
+  deliveryBadgeLabel: 'عنوان التوصيل',
+  adminPhone: ADMIN_PHONE,
+  adminPhoneHref: getAdminPhoneHref() || '',
 } as const;
 
 export const CHROME_ROUTES = {
@@ -40,8 +37,9 @@ export interface DesktopNavItem {
 
 export const DESKTOP_NAV_ITEMS: readonly DesktopNavItem[] = [
   { href: '/', label: 'الرئيسية', matchExact: true },
+  { href: '/#food', label: 'المطاعم والوجبات' },
   { href: '/explore', label: 'تسوّق المنتجات', matchExact: true },
-  { href: '/#stores', label: 'متاجر الوسطى' },
+  { href: '/#stores', label: 'المتاجر' },
   { href: '/orders', label: 'طلباتي', requiresAuth: true, matchExact: true },
   { href: '/#home-footer', label: 'خدمة الزبائن' },
 ] as const;
@@ -72,9 +70,10 @@ export interface FooterLinkItem {
 }
 
 export const FOOTER_SHOPPING_LINKS: readonly FooterLinkItem[] = [
+  { href: '/explore?type=restaurant', label: 'المطاعم والوجبات' },
   { href: '/explore', label: 'تسوّق المنتجات' },
-  { href: '/#stores', label: 'متاجر الوسطى' },
-  { href: '/orders', label: 'طلباتي والشحنات' },
+  { href: '/#stores', label: 'المتاجر المشاركة' },
+  { href: '/orders', label: 'طلباتي والتوصيل' },
   { href: '/account/wallet', label: 'محفظة سَدِيم الرقمية' },
 ] as const;
 
@@ -82,11 +81,15 @@ export const FOOTER_SERVICE_LINKS: readonly FooterLinkItem[] = [
   { href: '/policy', label: 'سياسة الاستخدام والشحن' },
   { href: '/returns', label: 'الاستبدال والاسترجاع' },
   { href: '/tracking', label: 'تتبع الطلب' },
-  {
-    href: SITE_BRAND.supportWhatsappUrl,
-    label: 'تواصل معنا (واتساب)',
-    external: true,
-  },
+  ...(SITE_BRAND.adminPhoneHref
+    ? [
+        {
+          href: SITE_BRAND.adminPhoneHref,
+          label: `التواصل مع الإدارة (${SITE_BRAND.adminPhone})`,
+          external: true,
+        } as const,
+      ]
+    : []),
 ] as const;
 
 export const FOOTER_TRUST_BADGES: readonly string[] = [
@@ -115,9 +118,20 @@ export interface HeroSlideItem {
 
 export const HOME_HERO_SLIDES: readonly HeroSlideItem[] = [
   {
+    id: 'food-first',
+    layout: 'structured',
+    kicker: 'المطاعم والوجبات',
+    title: 'وجبات طازجة تصلك ساخنة.',
+    description: 'اطلب من المطاعم المتوفرة حولك مع متابعة مباشرة من التحضير حتى الوصول.',
+    cta: 'استعرض الوجبات',
+    href: '/explore?type=restaurant',
+    image: '/images/carousel/food-640.webp',
+    imageAlt: 'أطعمة ومؤونة طازجة ومنتجات محلية',
+  },
+  {
     id: 'energy',
     layout: 'structured',
-    kicker: 'منتج مختار',
+    kicker: 'الأجهزة والطاقة',
     title: 'طاقة تكمل يومك.',
     description: 'اكتشف محطات الطاقة المحمولة وبدائل الكهرباء مع فحص وتشغيل عند الاستلام.',
     cta: 'شاهد المنتجات',
@@ -128,9 +142,9 @@ export const HOME_HERO_SLIDES: readonly HeroSlideItem[] = [
   {
     id: 'clothes-banner',
     layout: 'banner',
-    kicker: 'مجموعة منتجات',
+    kicker: 'تشكيلة المتاجر',
     title: 'تشكيلة كل يوم',
-    description: 'راحة وألوان على ذوقك بتوصيل لكل المحافظة الوسطى.',
+    description: 'راحة وألوان على ذوقك من متاجرنا المحلية.',
     cta: 'تصفّح التشكيلة',
     href: '/explore',
     artwork: {
@@ -138,16 +152,5 @@ export const HOME_HERO_SLIDES: readonly HeroSlideItem[] = [
       medium: '/images/carousel/medium-photo.png',
       mobile: '/images/carousel/clothes-mobile-3-2.webp',
     },
-  },
-  {
-    id: 'stores',
-    layout: 'structured',
-    kicker: 'متاجر الوسطى',
-    title: 'خيرات الوسطى.',
-    description: 'اطلب من عدة متاجر محلية في طلب واحد بأجرة توصيل 8 ₪ ثابتة.',
-    cta: 'تعرّف على المتاجر',
-    href: '/#stores',
-    image: '/images/carousel/food-640.webp',
-    imageAlt: 'منتجات مؤونة بلدية وزيت زيتون محلي',
   },
 ] as const;

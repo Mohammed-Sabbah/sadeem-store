@@ -84,7 +84,7 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
           </thead>
           <tbody className="divide-y divide-brand-border/40">
             {stores.map((store) => {
-              const city = store.address?.city || 'المحافظة الوسطى';
+              const city = store.address?.city || 'غير محددة';
               const ownerName = store.ownerId?.name || 'غير محدد';
               const ownerPhone = store.ownerId?.phoneNumber || 'غير محدد';
               const isPending = store.approveStatus === 'pending';
@@ -256,7 +256,7 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
       {/* 2. Mobile Responsive Touch Cards (No Horizontal Scroll, < 95px height) */}
       <div className="block lg:hidden divide-y divide-brand-border/40 font-almarai">
         {stores.map((store) => {
-          const city = store.address?.city || 'المحافظة الوسطى';
+          const city = store.address?.city || 'غير محددة';
           const ownerName = store.ownerId?.name || 'غير محدد';
           const isPending = store.approveStatus === 'pending';
           const isApproved = store.approveStatus === 'approved';

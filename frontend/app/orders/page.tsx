@@ -98,7 +98,10 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
   statusText: string;
 } {
   const isRestaurant = isRestaurantSubOrders(subOrders);
-  if (subOrders.every((o) => o.status === 'cancelled')) {
+  const activeOrders = subOrders.filter((o) => o.status !== 'cancelled');
+  const hasCancelledSubOrder = activeOrders.length < subOrders.length;
+
+  if (activeOrders.length === 0) {
     return {
       filterBucket: 'cancelled',
       backendStage: 'cancelled',
@@ -107,16 +110,18 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
       statusText: 'ملغي · أُعيد المبلغ بالكامل إلى المحفظة',
     };
   }
-  if (subOrders.every((o) => o.status === 'delivered')) {
+  if (activeOrders.every((o) => o.status === 'delivered')) {
     return {
       filterBucket: 'delivered',
       backendStage: 'delivered',
       stageIndex: 3,
       canCancel: false,
-      statusText: 'تم التسليم بنجاح',
+      statusText: hasCancelledSubOrder
+        ? 'تم تسليم الأصناف المتبقية بنجاح'
+        : 'تم التسليم بنجاح',
     };
   }
-  if (subOrders.some((o) => o.status === 'in_delivery')) {
+  if (activeOrders.some((o) => o.status === 'in_delivery')) {
     return {
       filterBucket: 'pending',
       backendStage: 'in_delivery',
@@ -127,7 +132,7 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
         : 'الشحنة مع المندوب في الطريق إليك',
     };
   }
-  if (subOrders.some((o) => o.status === 'ready')) {
+  if (activeOrders.some((o) => o.status === 'ready')) {
     return {
       filterBucket: 'pending',
       backendStage: 'ready',
@@ -136,7 +141,7 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
       statusText: 'طلبك جاهز في المطعم وبانتظار استلام المندوب',
     };
   }
-  if (subOrders.some((o) => o.status === 'preparing')) {
+  if (activeOrders.some((o) => o.status === 'preparing')) {
     return {
       filterBucket: 'pending',
       backendStage: 'preparing',
@@ -145,10 +150,10 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
       statusText: 'المطعم يقوم بتحضير وجبتك الآن',
     };
   }
-  if (subOrders.some((o) => o.status === 'collecting' || o.status === 'collected')) {
+  if (activeOrders.some((o) => o.status === 'collecting' || o.status === 'collected')) {
     return {
       filterBucket: 'pending',
-      backendStage: subOrders.some((o) => o.status === 'collected') ? 'collected' : 'collecting',
+      backendStage: activeOrders.some((o) => o.status === 'collected') ? 'collected' : 'collecting',
       stageIndex: 1,
       canCancel: false,
       statusText: 'يجري تجميع وفحص الأصناف في مركز التجهيز',
@@ -158,10 +163,12 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
     filterBucket: 'pending',
     backendStage: 'pending',
     stageIndex: 0,
-    canCancel: subOrders.every((o) => o.status === 'pending'),
-    statusText: isRestaurant
-      ? 'تم إرسال الطلب للمطعم وبانتظار القبول والبدء بالتحضير'
-      : 'تم تأكيد الطلب وجارٍ تجهيزه من المتاجر',
+    canCancel: !hasCancelledSubOrder && activeOrders.every((o) => o.status === 'pending'),
+    statusText: hasCancelledSubOrder
+      ? 'تم إلغاء جزء من الطلب · الأصناف المتبقية قيد التجهيز'
+      : isRestaurant
+        ? 'تم إرسال الطلب للمطعم وبانتظار القبول والبدء بالتحضير'
+        : 'تم تأكيد الطلب وجارٍ تجهيزه من المتاجر',
   };
 }
 
@@ -297,7 +304,7 @@ export default function OrdersPage() {
 
       const { subtotal: resolvedSubtotal, deliveryFee, total } = resolveParcelTotals(
         entry.subOrders,
-        SITE_BRAND.unifiedDeliveryFeeIls
+        0
       );
 
       const dateObj = new Date(entry.createdAt);
@@ -407,8 +414,8 @@ export default function OrdersPage() {
       total: parcel.total,
       paymentMethod: paymentMethodLabel,
       destination: {
-        town: SITE_BRAND.defaultRegionLabel,
-        area: SITE_BRAND.defaultRegionLabel,
+        town: parcel.subOrders[0]?.deliveryAddressDetails?.city || '',
+        area: parcel.subOrders[0]?.deliveryAddressDetails?.region || '',
         detailedAddress: parcel.deliveryAddress,
         recipientName: user?.name || 'عميلنا الكريم',
         phone: parcel.deliveryPhone,
@@ -560,7 +567,7 @@ export default function OrdersPage() {
                 طلباتي
               </h1>
               <p className="text-[13px] text-[#DCE3FA] mt-1 m-0">
-                متابعة طلباتك من متاجر الوسطى وحالة التوصيل
+                متابعة طلباتك وحالة التوصيل خطوة بخطوة
               </p>
             </div>
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-extrabold text-white tabular-nums">

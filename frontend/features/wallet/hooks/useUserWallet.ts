@@ -1,13 +1,13 @@
 'use client';
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { walletService } from '../services/wallet.service';
-import type { TransferProvider } from '../types/wallet.types';
+import { walletService, type UserWalletTransaction } from '../services/wallet.service';
+import type { TransferProvider, UserWalletData } from '../types/wallet.types';
 
 export const USER_WALLET_KEYS = {
   wallet: ['user', 'wallet'] as const,
-  transactions: (params?: any) => ['user', 'wallet', 'transactions', params] as const,
+  transactions: (params?: { offset?: number; limit?: number }) => ['user', 'wallet', 'transactions', params] as const,
   paymentAccounts: ['public', 'payment-accounts'] as const,
 };
 
@@ -27,9 +27,19 @@ export function usePublicPaymentAccountsQuery() {
   });
 }
 
+type UserWalletQueryKey = typeof USER_WALLET_KEYS.wallet;
+type UserTransactionsQueryKey = ReturnType<typeof USER_WALLET_KEYS.transactions>;
+
+type UserTransactionsResult = {
+  success: boolean;
+  data: UserWalletTransaction[];
+  total: number;
+  message?: string;
+};
+
 export function useUserWalletQuery(options?: {
   enabled?: boolean;
-  refetchInterval?: number | false | ((query: any) => number | false);
+  refetchInterval?: UseQueryOptions<UserWalletData, Error, UserWalletData, UserWalletQueryKey>['refetchInterval'];
 }) {
   return useQuery({
     queryKey: USER_WALLET_KEYS.wallet,
@@ -52,7 +62,12 @@ export function useUserTransactionsQuery(params?: {
   offset?: number;
   limit?: number;
   enabled?: boolean;
-  refetchInterval?: number | false | ((query: any) => number | false);
+  refetchInterval?: UseQueryOptions<
+    UserTransactionsResult,
+    Error,
+    UserTransactionsResult,
+    UserTransactionsQueryKey
+  >['refetchInterval'];
 }) {
   return useQuery({
     queryKey: USER_WALLET_KEYS.transactions({ offset: params?.offset, limit: params?.limit }),
@@ -67,9 +82,9 @@ export function useUserTransactionsQuery(params?: {
     staleTime: 1000 * 3,
     refetchInterval:
       params?.refetchInterval ??
-      ((query: any) => {
+      ((query) => {
         const items = query.state.data?.data;
-        if (Array.isArray(items) && items.some((t: any) => t.status === 'pending')) {
+        if (Array.isArray(items) && items.some((t) => t.status === 'pending')) {
           return 3000;
         }
         return false;

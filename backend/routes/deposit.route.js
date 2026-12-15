@@ -19,6 +19,7 @@ const {
 
 // Middlewares
 const { authenticate, authorize } = require("../middleware/auth")
+const { walletMutationLimiter } = require("../middleware/rateLimiter")
 const upload = require("../middleware/upload")
 const uploadToCloudinary = require("../middleware/uploadToCloudinary")
 
@@ -27,6 +28,7 @@ router.use(authenticate)
 // Create Deposit Transaction Request - User
 router.post('/',
     authorize(ROLE.USER),
+    walletMutationLimiter,
     validateIdempotencyKey,
     upload.single('proofImage'),
     validateDepositRequest,

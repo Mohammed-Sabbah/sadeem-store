@@ -2,12 +2,13 @@
 
 import React from 'react';
 import Link from 'next/link';
+import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
 
 interface AdminCategoryTableProps {
-  categories: any[];
-  onEdit: (category: any) => void;
+  categories: AdminCategoryItem[];
+  onEdit: (category: AdminCategoryItem) => void;
   onDelete: (categoryId: string, title: string) => void;
-  onToggleActive: (category: any) => void;
+  onToggleActive: (category: AdminCategoryItem) => void;
   isBusy?: boolean;
 }
 
@@ -76,7 +77,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-brand-surface text-brand-dark border border-brand-border">
                           {attributes.length} {attributes.length === 1 ? 'سمة' : 'سمات'}
                         </span>
-                        {attributes.slice(0, 2).map((a: any, aIdx: number) => (
+                        {attributes.slice(0, 2).map((a: AdminCategoryAttribute, aIdx: number) => (
                           <span
                             key={aIdx}
                             className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-brand-surface/60 text-brand-muted border border-brand-border/60"
@@ -195,7 +196,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                     'صنف قياسي (0 سمات)'
                   ) : (
                     <span className="font-bold text-brand-dark">
-                      {attributes.length} سمات: {attributes.map((a: any) => a.name).join('، ')}
+                      {attributes.length} سمات: {attributes.map((a: AdminCategoryAttribute) => a.name).join('، ')}
                     </span>
                   )}
                 </div>

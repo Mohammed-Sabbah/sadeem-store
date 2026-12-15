@@ -34,7 +34,7 @@ const { getSellerEligibility } = require('../middleware/auth');
 const OTP_TTL_MS = 10 * 60 * 1000;
 const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO6x6B5nQfX6hX0hM5q7N1J0i6K0k6R2a';
 
-async function upsertOtpAndSendSms({ user, purpose, phoneNumber, session = null }) {
+async function upsertOtpSession({ user, purpose, phoneNumber, session = null }) {
     const otp = generateOtp();
     const hashedOtp = await bcrypt.hash(otp, 10);
     const sessionToken = crypto.randomBytes(32).toString('hex');
@@ -64,8 +64,12 @@ async function upsertOtpAndSendSms({ user, purpose, phoneNumber, session = null 
         }
     );
 
-    await sendOtpSms(phoneNumber, otp, purpose);
+    return { otp, sessionToken };
+}
 
+async function upsertOtpAndSendSms({ user, purpose, phoneNumber, session = null }) {
+    const { otp, sessionToken } = await upsertOtpSession({ user, purpose, phoneNumber, session });
+    await sendOtpSms(phoneNumber, otp, purpose);
     return sessionToken;
 }
 
@@ -109,7 +113,7 @@ async function register(req, res, next) {
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
-        const { user, sessionToken } = await withMongoTransaction(async (session) => {
+        const { user, otp, sessionToken } = await withMongoTransaction(async (session) => {
             const createdUser = await createUserWithWallet({
                 name,
                 phoneNumber,
@@ -120,15 +124,17 @@ async function register(req, res, next) {
                 isPhoneVerified: false,
             }, session);
 
-            const otpSessionToken = await upsertOtpAndSendSms({
+            const otpSession = await upsertOtpSession({
                 user: createdUser,
                 purpose: OTP_PURPOSE.PHONE_VERIFICATION,
                 phoneNumber: createdUser.phoneNumber,
                 session,
             });
 
-            return { user: createdUser, sessionToken: otpSessionToken };
+            return { user: createdUser, otp: otpSession.otp, sessionToken: otpSession.sessionToken };
         });
+
+        await sendOtpSms(user.phoneNumber, otp, OTP_PURPOSE.PHONE_VERIFICATION);
 
         res.cookie(
             'phoneVerificationToken',
@@ -164,7 +170,7 @@ async function registerSeller(req, res, next) {
         }
 
         const hashedPassword = await bcrypt.hash(userInput.password, 12);
-        const { user: createdUser, store: createdStore, sessionToken } = await withMongoTransaction(async (session) => {
+        const { user: createdUser, store: createdStore, otp, sessionToken } = await withMongoTransaction(async (session) => {
             const options = session ? { session } : {};
             const user = await createUserWithWallet(
                 {
@@ -203,15 +209,17 @@ async function registerSeller(req, res, next) {
                 options
             );
 
-            const otpSessionToken = await upsertOtpAndSendSms({
+            const otpSession = await upsertOtpSession({
                 user,
                 purpose: OTP_PURPOSE.PHONE_VERIFICATION,
                 phoneNumber: user.phoneNumber,
                 session,
             });
 
-            return { user, store, sessionToken: otpSessionToken };
+            return { user, store, otp: otpSession.otp, sessionToken: otpSession.sessionToken };
         });
+
+        await sendOtpSms(createdUser.phoneNumber, otp, OTP_PURPOSE.PHONE_VERIFICATION);
 
         res.cookie(
             'phoneVerificationToken',
@@ -590,20 +598,19 @@ async function forgotPassword(req, res, next) {
     try {
         const { phoneNumber } = req.body;
         const user = await User.findOne({ phoneNumber });
+        let sessionToken = crypto.randomBytes(32).toString('hex');
 
-        if (!user || user.isDeleted || user.status !== STATUS.ACTIVE || !user.phoneNumber) {
-            return error(res, 404, 'No active account found with this phone number');
+        if (user && !user.isDeleted && user.status === STATUS.ACTIVE && user.phoneNumber) {
+            sessionToken = await upsertOtpAndSendSms({
+                user,
+                purpose: OTP_PURPOSE.PASSWORD_RESET,
+                phoneNumber: user.phoneNumber,
+            });
         }
-
-        const sessionToken = await upsertOtpAndSendSms({
-            user,
-            purpose: OTP_PURPOSE.PASSWORD_RESET,
-            phoneNumber: user.phoneNumber,
-        });
 
         res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
         return success(res, 200, {
-            message: 'A password reset code has been sent to your phone number.',
+            message: 'If an active account exists with this phone number, a password reset code has been sent.',
         });
     } catch (err) {
         return next(err);

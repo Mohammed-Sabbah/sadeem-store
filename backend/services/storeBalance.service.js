@@ -668,6 +668,7 @@ const createStorePayout = async ({ storeId, amount, adminId, idempotencyKey }) =
             status: TRANSACTION_STATUS.APPROVED,
             createdBy: adminId,
             referenceId: store._id.toString(),
+            idempotencyKey,
         }, session);
     });
 };

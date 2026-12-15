@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
-import { QuickActionsBar } from '@/components/home/QuickActionsBar';
 import { PromoHighlightBanner } from '@/components/home/PromoHighlightBanner';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
 import { MealsStrip } from '@/components/home/MealsStrip';
@@ -38,6 +37,11 @@ export default function HomePage() {
     () => products.filter((p) => p.vendor?.storeType === 'restaurant'),
     [products]
   );
+
+  const retailProducts = useMemo(() => {
+    const nonRestaurant = products.filter((p) => p.vendor?.storeType !== 'restaurant');
+    return nonRestaurant.length > 0 ? nonRestaurant : products;
+  }, [products]);
 
   const loadHomeData = useCallback(async () => {
     try {
@@ -96,19 +100,69 @@ export default function HomePage() {
     };
   }, []);
 
+  const showCategoriesBand = isLoading || categories.length > 0;
+  const showBudgetBand = isLoading || products.some((p) => p.inStock);
+
   return (
-    <main className="min-h-screen bg-[var(--brand-bg)] pt-4 sm:pt-6 pb-24 md:pb-12 font-almarai">
-      {/* 1. HERO + QUICK ACCESS + CATEGORIES + DEALS HOOK */}
-      <div className="space-y-6 sm:space-y-8 pb-6 sm:pb-8">
+    <main className="min-h-screen bg-[var(--sd-section-canvas)] pt-4 sm:pt-6 pb-20 md:pb-12 font-almarai">
+      {/* 1. HERO + YELLOW-ORANGE DEALS BANNER */}
+      <div className="space-y-5 sm:space-y-6 pb-6 sm:pb-8">
         <HeroSlider />
-        <QuickActionsBar />
-        <CategoryStrip categories={categories} isLoading={isLoading} />
         <PromoHighlightBanner products={products} />
       </div>
 
-      {/* 2. BAND 1: Semi-Circular Edge -> Indigo Mist (--sd-primary-soft #EFEFFD) */}
-      <SectionWave fill="#EFEFFD" circleSize={26} />
-      <div className="w-full bg-[#EFEFFD] border-b border-[#D8D5F7] py-6 sm:py-9">
+      {/* 2. FOOD FIRST: Soft Warm Cream Band (Top + Bottom Waves) */}
+      <SectionWave direction="top" fill="var(--sd-section-food)" circleSize={26} />
+      <div
+        id="food"
+        className="w-full bg-[var(--sd-section-food)] py-7 sm:py-9 space-y-8 sm:space-y-10"
+      >
+        <MealsStrip
+          meals={restaurantMeals}
+          restaurants={restaurants}
+          isLoading={isLoading}
+        />
+        <RestaurantsStrip
+          restaurants={restaurants}
+          isLoading={isStoresLoading}
+        />
+      </div>
+      <SectionWave direction="bottom" fill="var(--sd-section-food)" circleSize={26} />
+
+      <div className="h-5 sm:h-7" aria-hidden="true" />
+
+      {/* 3. BUDGET PICKS EARLY: Mint-Teal Glow Band (--sd-glow-soft #E7F8F5) */}
+      {showBudgetBand && (
+        <>
+          <SectionWave direction="top" fill="var(--sd-section-teal)" circleSize={26} />
+          <div className="w-full bg-[var(--sd-section-teal)] py-7 sm:py-9">
+            <BudgetDealsSection products={products} isLoading={isLoading} />
+          </div>
+          <SectionWave direction="bottom" fill="var(--sd-section-teal)" circleSize={26} />
+
+          <div className="h-5 sm:h-7" aria-hidden="true" />
+        </>
+      )}
+
+      {/* 4. CATEGORIES: Indigo Mist Band (--sd-primary-soft #EFEFFD) */}
+      {showCategoriesBand && (
+        <>
+          <SectionWave direction="top" fill="var(--sd-section-indigo)" circleSize={26} />
+          <div className="w-full bg-[var(--sd-section-indigo)] py-7 sm:py-9">
+            <CategoryStrip
+              categories={categories}
+              isLoading={isLoading}
+            />
+          </div>
+          <SectionWave direction="bottom" fill="var(--sd-section-indigo)" circleSize={26} />
+
+          <div className="h-5 sm:h-7" aria-hidden="true" />
+        </>
+      )}
+
+      {/* 5. CURATED PRODUCTS: Cerulean Sky Band (--sd-secondary-soft #E9F6FA) */}
+      <SectionWave direction="top" fill="var(--sd-section-sky)" circleSize={26} />
+      <div className="w-full bg-[var(--sd-section-sky)] py-7 sm:py-9">
         <section
           id="catalog"
           className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full"
@@ -116,8 +170,8 @@ export default function HomePage() {
         >
           <SectionHeader
             id="curated-head"
-            title="اختيارات من السوق"
-            subtitle="منتجات متنوعة من متاجر المحافظة الوسطى"
+            title="اختيارات من المتاجر"
+            subtitle="منتجات مختارة جاهزة للطلب والتوصيل"
             href="/explore"
             linkLabel="عرض كل المنتجات"
             accentClass="bg-white text-[var(--brand-primary)] border-[var(--brand-primary-border)]"
@@ -160,7 +214,7 @@ export default function HomePage() {
                 إعادة المحاولة
               </button>
             </div>
-          ) : products.length === 0 ? (
+          ) : retailProducts.length === 0 ? (
             <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-brand-border">
               <h3 className="font-alexandria text-base font-bold text-brand-dark m-0">
                 لا توجد منتجات متوفرة حالياً
@@ -177,42 +231,26 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5">
-              {products.slice(0, 8).map((product) => (
+              {retailProducts.slice(0, 8).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
           )}
         </section>
       </div>
+      <SectionWave direction="bottom" fill="var(--sd-section-sky)" circleSize={26} />
 
-      <div className="h-6 sm:h-8" aria-hidden="true" />
+      <div className="h-5 sm:h-7" aria-hidden="true" />
 
-      {/* 3. BAND 2: Semi-Circular Edge -> Mint-Teal Glow (--sd-glow-soft #E7F8F5) */}
-      <SectionWave fill="#E7F8F5" circleSize={26} />
-      <div className="w-full bg-[#E7F8F5] border-b border-[#C5EAE1] py-6 sm:py-9">
-        <BudgetDealsSection products={products} isLoading={isLoading} />
-      </div>
-
-      <div className="h-6 sm:h-8" aria-hidden="true" />
-
-      {/* 4. BAND 3: Semi-Circular Edge -> Cosmic Slate Mist (--sd-surface-alt #ECEFF7) */}
-      <SectionWave fill="#ECEFF7" circleSize={26} />
-      <div className="w-full bg-[#ECEFF7] border-b border-[#D6DCEB] py-6 sm:py-9 space-y-7 sm:space-y-9">
-        <MealsStrip
-          meals={restaurantMeals}
-          restaurants={restaurants}
-          isLoading={isLoading}
+      {/* 6. LOCAL STORES: Cosmic Navy Soft Band (Top + Bottom Waves) */}
+      <SectionWave direction="top" fill="var(--sd-section-navy)" circleSize={26} />
+      <div className="w-full bg-[var(--sd-section-navy)] py-7 sm:py-9">
+        <CuratedStores
+          stores={stores}
+          isLoading={isStoresLoading}
         />
-        <RestaurantsStrip restaurants={restaurants} isLoading={isStoresLoading} />
       </div>
-
-      <div className="h-6 sm:h-8" aria-hidden="true" />
-
-      {/* 5. BAND 4: Semi-Circular Edge -> Cerulean Sky (--sd-secondary-soft #E9F6FA) */}
-      <SectionWave fill="#E9F6FA" circleSize={26} />
-      <div className="w-full bg-[#E9F6FA] border-b border-[#C4E4F0] py-6 sm:py-9">
-        <CuratedStores stores={stores} isLoading={isStoresLoading} />
-      </div>
+      <SectionWave direction="bottom" fill="var(--sd-section-navy)" circleSize={26} />
     </main>
   );
 }

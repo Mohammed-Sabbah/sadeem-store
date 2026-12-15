@@ -1,14 +1,35 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useSyncExternalStore } from 'react';
 import {
   useAdminCategoriesQuery,
   useAdminCategoryMutations,
 } from '@/features/admin/queries/useAdminQueries';
+import type { AdminCategoryItem } from '@/features/admin/types/admin.types';
 import { AdminCategoryGrid } from '@/features/admin/components/AdminCategoryGrid';
 import { AdminCategoryTable } from '@/features/admin/components/AdminCategoryTable';
 import { AdminCategoryModal } from '@/features/admin/components/AdminCategoryModal';
 import { AdminCategoryDeleteModal } from '@/features/admin/components/AdminCategoryDeleteModal';
+
+const VIEW_MODE_EVENT = 'sadeem-category-view-mode-change';
+
+function subscribeCategoryViewMode(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(VIEW_MODE_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(VIEW_MODE_EVENT, callback);
+  };
+}
+
+function getCategoryViewModeSnapshot(): 'grid' | 'table' {
+  try {
+    const saved = localStorage.getItem('sadeem_category_view_mode');
+    return saved === 'table' || saved === 'grid' ? saved : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
 
 export default function AdminCategoriesPage() {
   const { data: categories = [], isLoading } = useAdminCategoriesQuery();
@@ -23,33 +44,26 @@ export default function AdminCategoriesPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterActive, setFilterActive] = useState<'all' | 'active' | 'inactive'>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const viewMode = useSyncExternalStore(
+    subscribeCategoryViewMode,
+    getCategoryViewModeSnapshot,
+    () => 'grid' as const
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<any | null>(null);
+  const [editingCategory, setEditingCategory] = useState<AdminCategoryItem | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<{ id: string; title: string } | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('sadeem_category_view_mode');
-      if (saved === 'table' || saved === 'grid') {
-        setViewMode(saved);
-      }
-    } catch {
-      // Ignore localStorage access errors
-    }
-  }, []);
-
   const handleViewModeChange = (mode: 'grid' | 'table') => {
-    setViewMode(mode);
     try {
       localStorage.setItem('sadeem_category_view_mode', mode);
+      window.dispatchEvent(new Event(VIEW_MODE_EVENT));
     } catch {
       // Ignore localStorage errors
     }
   };
 
   const filteredCategories = useMemo(() => {
-    return categories.filter((c: any) => {
+    return categories.filter((c: AdminCategoryItem) => {
       const matchQuery =
         !searchQuery ||
         c.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -70,7 +84,7 @@ export default function AdminCategoriesPage() {
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (category: any) => {
+  const handleOpenEdit = (category: AdminCategoryItem) => {
     setEditingCategory(category);
     setIsModalOpen(true);
   };
@@ -102,7 +116,7 @@ export default function AdminCategoriesPage() {
     }
   };
 
-  const handleToggleActive = (category: any) => {
+  const handleToggleActive = (category: AdminCategoryItem) => {
     const currentActive = category.isActive !== false;
     updateCategory({
       id: category._id,

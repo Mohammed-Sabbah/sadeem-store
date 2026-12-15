@@ -34,6 +34,7 @@ const validateCreateOrder = [
             "items",
             "deliveryAddress",
             "deliveryPhone",
+            "deliveryRecipientName",
             "jawwalMobile",
             "paymentMethod",
             "ownerId",
@@ -178,6 +179,14 @@ const validateCreateOrder = [
         .bail()
         .matches(/^\+?[0-9\s()-]{8,20}$/)
         .withMessage("Delivery phone number is invalid"),
+    body("deliveryRecipientName")
+        .optional({ values: "falsy" })
+        .isString()
+        .withMessage("Recipient name must be a string")
+        .bail()
+        .trim()
+        .isLength({ min: 2, max: 120 })
+        .withMessage("Recipient name must be between 2 and 120 characters"),
     body("jawwalMobile")
         .optional({ values: "falsy" })
         .trim()

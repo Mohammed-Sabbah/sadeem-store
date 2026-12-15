@@ -351,6 +351,7 @@ export default function CheckoutPage() {
       return;
     }
 
+    const trimmedRecipientName = activeSelectedAddress.recipientName?.trim();
     const orderPayload = {
       ownerId: user.id,
       cartRevision: revision,
@@ -366,6 +367,9 @@ export default function CheckoutPage() {
           : {}),
       },
       deliveryPhone: normalizedDeliveryPhone,
+      ...(trimmedRecipientName && trimmedRecipientName.length >= 2
+        ? { deliveryRecipientName: trimmedRecipientName.slice(0, 120) }
+        : {}),
       ...(paymentMethod === 'jawwalpay'
         ? { jawwalMobile: normalizePhoneDigits(jawwalMobile || normalizedDeliveryPhone) }
         : {}),
@@ -918,7 +922,7 @@ export default function CheckoutPage() {
                 </h1>
                 <p className="text-[12.5px] sm:text-[13px] text-white/80 m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
                   <IconShieldCheck size={14} className="text-[#1AB09D]" aria-hidden="true" />
-                  <span>التوصيل الآمن إلى مناطق {SITE_BRAND.defaultRegionLabel}</span>
+                  <span>توصيل آمن وحساب شفاف لأجرة التوصيل حسب عنوانك</span>
                 </p>
               </div>
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm tabular-nums">

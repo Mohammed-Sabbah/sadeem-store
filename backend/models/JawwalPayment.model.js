@@ -120,11 +120,20 @@ const jawwalPaymentSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    lastSettlementError: {
+      type: String,
+      default: null
+    },
+    lastSettlementAttemptAt: {
+      type: Date,
+      default: null
+    },
   },
   { timestamps: true }
 );
 
 jawwalPaymentSchema.index({ userId: 1, createdAt: -1 });
+jawwalPaymentSchema.index({ status: 1, reservationExpiresAt: 1 });
 jawwalPaymentSchema.index({ providerIdempotencyKey: 1 }, { unique: true });
 jawwalPaymentSchema.index(
   { externalReference: 1 },

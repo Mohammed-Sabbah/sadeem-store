@@ -346,7 +346,7 @@ async function getAdminStores(req, res, next) {
         const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
         const skip = (page - 1) * limit;
-        const [stores, total] = await Promise.all([
+        const [stores, total, statusCountsAgg] = await Promise.all([
             Store.find(filter)
                 .populate('ownerId', 'name phoneNumber')
                 .sort({ createdAt: -1 })
@@ -354,11 +354,26 @@ async function getAdminStores(req, res, next) {
                 .limit(limit)
                 .lean(),
             Store.countDocuments(filter),
+            Store.aggregate([
+                { $match: { isDeleted: false } },
+                { $group: { _id: '$approveStatus', count: { $sum: 1 } } },
+            ]),
         ]);
+
+        const countsByApprove = new Map(statusCountsAgg.map((row) => [row._id, row.count]));
+        const approvedCount = countsByApprove.get(APPROVE_STATUS.APPROVED) || 0;
+        const pendingCount = countsByApprove.get(APPROVE_STATUS.PENDING) || 0;
+        const rejectedCount = countsByApprove.get(APPROVE_STATUS.REJECTED) || 0;
 
         return success(res, 200, {
             stores,
             count: stores.length,
+            counts: {
+                total: approvedCount + pendingCount + rejectedCount,
+                approved: approvedCount,
+                pending: pendingCount,
+                rejected: rejectedCount,
+            },
             pagination: {
                 page,
                 limit,

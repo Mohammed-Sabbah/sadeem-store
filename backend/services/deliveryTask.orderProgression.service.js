@@ -25,9 +25,6 @@ function getOrderGroupStatus(orders) {
         ({ status }) => status !== ORDER_STATUS.CANCELLED
     );
     if (activeOrders.length === 0) return ORDER_GROUP_STATUS.CANCELLED;
-    if (activeOrders.length !== orders.length) {
-        return ORDER_GROUP_STATUS.PARTIALLY_CANCELLED;
-    }
     if (activeOrders.every(({ status }) => status === ORDER_STATUS.DELIVERED)) {
         return ORDER_GROUP_STATUS.DELIVERED;
     }
@@ -53,6 +50,9 @@ function getOrderGroupStatus(orders) {
     }
     if (activeOrders.some(({ status }) => status === ORDER_STATUS.PREPARING)) {
         return ORDER_GROUP_STATUS.PREPARING;
+    }
+    if (activeOrders.length !== orders.length) {
+        return ORDER_GROUP_STATUS.PARTIALLY_CANCELLED;
     }
     return ORDER_GROUP_STATUS.PENDING;
 }

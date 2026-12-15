@@ -6,9 +6,7 @@ import { SITE_BRAND } from '@/config/siteConfig';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
 export default function ReturnsPage() {
-  const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
-    `مرحباً ${SITE_BRAND.name}، أود طلب استبدال أو إرجاع للطلب رقم #`
-  )}`;
+  const adminPhoneHref = SITE_BRAND.adminPhoneHref;
 
   return (
     <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
@@ -53,17 +51,17 @@ export default function ReturnsPage() {
               </ul>
             </div>
 
-            <div className="hidden lg:block border-t border-[var(--brand-border)] pt-5 px-2 space-y-1.5 text-xs">
-              <span className="text-[var(--brand-muted)] block">هل تريد طلب استبدال؟</span>
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline inline-block"
-              >
-                طلب عبر واتساب
-              </a>
-            </div>
+            {adminPhoneHref && (
+              <div className="hidden lg:block border-t border-[var(--brand-border)] pt-5 px-2 space-y-1.5 text-xs">
+                <span className="text-[var(--brand-muted)] block">هل تريد مساعدة بخصوص الطلب؟</span>
+                <a
+                  href={adminPhoneHref}
+                  className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline inline-block"
+                >
+                  الاتصال بالإدارة ({SITE_BRAND.adminPhone})
+                </a>
+              </div>
+            )}
           </aside>
 
           {/* Single Clean Document Surface */}
@@ -84,7 +82,7 @@ export default function ReturnsPage() {
                 الاستبدال خلال 3 أيام
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                بعد استلام الطلب، يمكنك طلب الاستبدال خلال 3 أيام من تاريخ التسليم عبر إرسال رقم الطلب لخدمة العملاء على واتساب، بشرط توفر الشروط التالية:
+                بعد استلام الطلب، يمكنك تقديم طلب الاستبدال خلال 3 أيام من تاريخ التسليم عبر صفحة طلباتي أو التواصل مع إدارة المنصة، بشرط توفر الشروط التالية:
               </p>
               <ul className="m-0 pr-5 pt-1 space-y-1.5 text-sm text-[var(--brand-dark)]/85 leading-[1.8]">
                 <li>أن يكون المنتج غير مستخدم وبحالته وتغليفه الأصلي.</li>
@@ -129,14 +127,14 @@ export default function ReturnsPage() {
                 الانتقال إلى طلباتي ←
               </Link>
 
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline"
-              >
-                طلب استبدال عبر واتساب
-              </a>
+              {adminPhoneHref && (
+                <a
+                  href={adminPhoneHref}
+                  className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs sm:text-[13px] font-bold transition-colors no-underline"
+                >
+                  التواصل مع الإدارة ({SITE_BRAND.adminPhone})
+                </a>
+              )}
             </footer>
             </div>
           </article>

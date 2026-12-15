@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useToast } from '@/components/ui/toast';
 import { useCancelUnavailableItem } from '../queries/useDriverQueries';
@@ -18,22 +18,43 @@ export function CancelUnavailableSheet({
   taskItem,
   onClose,
 }: CancelUnavailableSheetProps) {
+  return (
+    <BottomSheet
+      isOpen={Boolean(taskItem)}
+      onClose={onClose}
+      title={`إلغاء صنف غير متوفر (${
+        taskItem?.orderNumber || (taskItem ? formatShortId(taskItem.orderId) : '')
+      })`}
+    >
+      {taskItem ? (
+        <CancelUnavailableForm
+          key={taskItem.orderId}
+          taskId={taskId}
+          taskItem={taskItem}
+          onClose={onClose}
+        />
+      ) : null}
+    </BottomSheet>
+  );
+}
+
+function CancelUnavailableForm({
+  taskId,
+  taskItem,
+  onClose,
+}: {
+  taskId: string;
+  taskItem: DeliveryTaskItem;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const cancelMutation = useCancelUnavailableItem(taskId);
-  const [variantId, setVariantId] = useState('');
+  const orderItems = taskItem.orderItems || [];
+  const [variantId, setVariantId] = useState(() => orderItems[0]?.variantId || '');
   const [reason, setReason] = useState('');
-
-  const orderItems = taskItem?.orderItems || [];
-
-  useEffect(() => {
-    if (!taskItem) return;
-    setVariantId(orderItems[0]?.variantId || '');
-    setReason('');
-  }, [taskItem?.orderId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taskItem) return;
 
     if (!variantId.trim()) {
       toast.error('يرجى اختيار الصنف غير المتوفر');
@@ -73,13 +94,6 @@ export function CancelUnavailableSheet({
   };
 
   return (
-    <BottomSheet
-      isOpen={Boolean(taskItem)}
-      onClose={onClose}
-      title={`إلغاء صنف غير متوفر (${
-        taskItem?.orderNumber || (taskItem ? formatShortId(taskItem.orderId) : '')
-      })`}
-    >
       <form onSubmit={handleSubmit} className="space-y-4 font-almarai text-right">
         {orderItems.length > 0 ? (
           <div className="space-y-2">
@@ -155,6 +169,5 @@ export function CancelUnavailableSheet({
           </button>
         </div>
       </form>
-    </BottomSheet>
   );
 }

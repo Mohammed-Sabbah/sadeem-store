@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useToast } from '@/components/ui/toast';
 import { IconCheck, IconLock, IconX } from '@/components/ui/icons';
@@ -30,6 +30,26 @@ export function CompleteTaskSheet({
   isOpen,
   onClose,
 }: CompleteTaskSheetProps) {
+  return (
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title="إتمام المهمة وتسجيل النتائج"
+    >
+      {isOpen ? (
+        <CompleteTaskSheetForm key={task._id} task={task} onClose={onClose} />
+      ) : null}
+    </BottomSheet>
+  );
+}
+
+function CompleteTaskSheetForm({
+  task,
+  onClose,
+}: {
+  task: DriverDeliveryTask;
+  onClose: () => void;
+}) {
   const { regions } = useRegionCatalog();
   const toast = useToast();
   const completeMutation = useCompleteDriverTask(task._id);
@@ -56,20 +76,17 @@ export function CompleteTaskSheet({
     return Array.from(groups.values());
   }, [pendingItems]);
 
-  const [selectedOrderGroupId, setSelectedOrderGroupId] = useState('');
-  const [outcomes, setOutcomes] = useState<Record<string, 'succeeded' | 'failed'>>({});
-  const [verificationCode, setVerificationCode] = useState('');
-
-  useEffect(() => {
-    if (!isOpen) return;
+  const [selectedOrderGroupId, setSelectedOrderGroupId] = useState(
+    () => orderGroupOptions[0]?.id || ''
+  );
+  const [outcomes, setOutcomes] = useState<Record<string, 'succeeded' | 'failed'>>(() => {
     const initial: Record<string, 'succeeded' | 'failed'> = {};
     for (const item of pendingItems) {
       initial[item.orderId] = 'succeeded';
     }
-    setOutcomes(initial);
-    setVerificationCode('');
-    setSelectedOrderGroupId(orderGroupOptions[0]?.id || '');
-  }, [isOpen, task._id, orderGroupOptions, pendingItems]);
+    return initial;
+  });
+  const [verificationCode, setVerificationCode] = useState('');
 
   const visibleItems = useMemo(() => {
     if (!needsOrderGroup || !selectedOrderGroupId) return pendingItems;
@@ -137,11 +154,6 @@ export function CompleteTaskSheet({
   };
 
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onClose={onClose}
-      title="إتمام المهمة وتسجيل النتائج"
-    >
       <form onSubmit={handleSubmit} className="space-y-4 font-almarai text-right">
         {/* If multiple OrderGroups exist in one LOCAL/FINAL task, let driver pick which customer */}
         {needsOrderGroup && orderGroupOptions.length > 1 && (
@@ -265,6 +277,5 @@ export function CompleteTaskSheet({
           </button>
         </div>
       </form>
-    </BottomSheet>
   );
 }

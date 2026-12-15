@@ -12,9 +12,9 @@ interface AdminStoreFreezeModalProps {
 
 const FREEZE_REASON_PRESETS = [
   'إغلاق مؤقت بناءً على طلب التاجر',
-  'مخالفة معايير التسعير أو التوصيل الموحد',
+  'مخالفة معايير التسعير أو سياسات التوصيل',
   'شكاوى متكررة من الزبائن حول جودة المنتجات',
-  'تأخر مستمر في تسليم الطرود لمندوب سَدِيم',
+  'تأخر مستمر في تسليم الطلبات لمندوب سَدِيم',
 ];
 
 export const AdminStoreFreezeModal: React.FC<AdminStoreFreezeModalProps> = ({
@@ -24,26 +24,35 @@ export const AdminStoreFreezeModal: React.FC<AdminStoreFreezeModalProps> = ({
   storeName,
   isSubmitting = false,
 }) => {
+  if (!isOpen) return null;
+
+  return (
+    <AdminStoreFreezeModalContent
+      key={storeName}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      storeName={storeName}
+      isSubmitting={isSubmitting}
+    />
+  );
+};
+
+const AdminStoreFreezeModalContent: React.FC<Omit<AdminStoreFreezeModalProps, 'isOpen'>> = ({
+  onClose,
+  onConfirm,
+  storeName,
+  isSubmitting = false,
+}) => {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (isOpen) {
-      setReason('');
-      setError('');
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  if (!isOpen) return null;
+  }, [isSubmitting, onClose]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +81,7 @@ export const AdminStoreFreezeModal: React.FC<AdminStoreFreezeModalProps> = ({
         <div className="text-center space-y-1">
           <h3 className="text-base font-black text-brand-dark">تجميد متجر &laquo;{storeName}&raquo;</h3>
           <p className="text-xs text-brand-muted leading-relaxed">
-            سيتم إيقاف ظهور المتجر واستقبال أي طلبات جديدة منه مؤقتاً في المحافظة الوسطى.
+            سيتم إيقاف ظهور المتجر واستقبال أي طلبات جديدة منه مؤقتاً على المنصة.
           </p>
         </div>
 

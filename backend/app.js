@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const errorHandler = require('./middleware/errorHandler');
@@ -13,6 +14,10 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 
@@ -59,8 +64,8 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 
 app.use((req, res, next) => {
@@ -127,8 +132,17 @@ const hubRoutes = require("./routes/hub.routes")
 const commissionRoutes = require("./routes/commission.route")
 const notificationRoutes = require("./routes/notification.route")
 
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok' });
+app.get('/health', async (req, res) => {
+  const readyState = mongoose.connection.readyState;
+  if (readyState !== 1) {
+    return res.status(503).json({ status: 'error', db: 'disconnected' });
+  }
+  try {
+    await mongoose.connection.db.admin().ping();
+    return res.status(200).json({ status: 'ok', db: 'connected' });
+  } catch {
+    return res.status(503).json({ status: 'error', db: 'unreachable' });
+  }
 });
 
 app.use('/api', apiLimiter);

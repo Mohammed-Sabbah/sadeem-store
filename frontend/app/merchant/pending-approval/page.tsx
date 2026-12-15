@@ -17,6 +17,7 @@ function subscribe(onChange: () => void) {
 export default function MerchantPendingApprovalPage() {
   const status = useSyncExternalStore(subscribe, readApplicationStatus, () => null);
   const rejected = status === 'rejected';
+  const adminPhoneHref = SITE_BRAND.adminPhoneHref;
 
   return (
     <section dir="rtl" className="mx-auto max-w-xl space-y-5 rounded-2xl border border-brand-border bg-brand-surface p-6 text-right font-almarai sm:p-10">
@@ -30,7 +31,11 @@ export default function MerchantPendingApprovalPage() {
       </p>
       <div className="flex flex-wrap gap-3">
         <Link href="/auth/login?redirect=%2Fmerchant%2Fdashboard" className="inline-flex min-h-11 items-center rounded-lg bg-brand-primary px-4 text-sm font-bold text-white">تسجيل الدخول للتحقق</Link>
-        <a href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-bold text-brand-primary">التواصل مع الإدارة</a>
+        {adminPhoneHref && (
+          <a href={adminPhoneHref} className="inline-flex min-h-11 items-center text-sm font-bold text-brand-primary">
+            التواصل مع الإدارة ({SITE_BRAND.adminPhone})
+          </a>
+        )}
         <Link href="/" className="inline-flex min-h-11 items-center text-sm font-bold text-brand-muted">الرئيسية</Link>
       </div>
     </section>

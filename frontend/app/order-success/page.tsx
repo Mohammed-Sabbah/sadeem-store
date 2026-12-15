@@ -146,10 +146,7 @@ function mapOrdersToSummary(
     }
   }
 
-  const { subtotal, deliveryFee, total } = resolveParcelTotals(
-    groupOrders,
-    SITE_BRAND.unifiedDeliveryFeeIls
-  );
+  const { subtotal, deliveryFee, total } = resolveParcelTotals(groupOrders, 0);
   const stage = resolveGroupStage(groupOrders);
   const isRestaurant = groupOrders.some(
     (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
@@ -161,7 +158,7 @@ function mapOrdersToSummary(
     isRestaurant,
     isRefunded: groupOrders.every((o) => o.paymentStatus === 'refunded') || stage === 'cancelled',
     customerName: fallbackName || 'عميلنا الكريم',
-    address: first.deliveryAddress || SITE_BRAND.defaultRegionLabel,
+    address: first.deliveryAddress || 'العنوان المسجل',
     phone: first.deliveryPhone || fallbackPhone || '',
     createdAt: first.createdAt,
     subtotal,
@@ -339,9 +336,7 @@ function OrderSuccessContent() {
     minute: '2-digit',
   });
 
-  const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
-    `مرحباً ${SITE_BRAND.name}، بخصوص طلبي #${cleanDisplayId}`
-  )}`;
+  const adminPhoneHref = SITE_BRAND.adminPhoneHref;
 
   const steps = ['تم التأكيد', summary.isRestaurant ? 'التحضير بالمطعم' : 'التجهيز والتجميع', 'التوصيل'];
 
@@ -533,14 +528,14 @@ function OrderSuccessContent() {
                 </Link>
               </div>
 
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-trust-deep)] underline underline-offset-4 transition-colors"
-              >
-                تواصل بخصوص الطلب عبر واتساب
-              </a>
+              {adminPhoneHref && (
+                <a
+                  href={adminPhoneHref}
+                  className="text-xs font-bold text-[var(--brand-muted)] hover:text-[var(--brand-primary-hover)] underline underline-offset-4 transition-colors"
+                >
+                  التواصل مع الإدارة ({SITE_BRAND.adminPhone})
+                </a>
+              )}
             </div>
           </div>
 

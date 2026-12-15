@@ -324,7 +324,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               سَدِيم للإدارة
             </span>
             <span className="text-[10px] font-bold text-brand-trust block">
-              المحافظة الوسطى · التوصيل 8 ₪
+              لوحة إدارة منصة سَدِيم
             </span>
           </div>
         </div>

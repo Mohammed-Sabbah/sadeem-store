@@ -9,9 +9,21 @@ import type {
 const DB_NAME = 'sadeem_driver_db';
 const DB_VERSION = 1;
 
+let activeDriverOwnerId: string | null = null;
+
+export function setDriverStorageOwner(driverId: string | null | undefined): void {
+  const normalized = typeof driverId === 'string' && driverId.trim() ? driverId.trim() : null;
+  activeDriverOwnerId = normalized;
+}
+
+export function getDriverStorageOwner(): string | null {
+  return activeDriverOwnerId;
+}
+
 export type QueuedDriverAction =
   | {
       id: string;
+      ownerId: string;
       type: 'START_TASK';
       taskId: string;
       url: string;
@@ -19,6 +31,7 @@ export type QueuedDriverAction =
     }
   | {
       id: string;
+      ownerId: string;
       type: 'PICKUP_CONFIRM';
       taskId: string;
       orderId: string;
@@ -27,6 +40,7 @@ export type QueuedDriverAction =
     }
   | {
       id: string;
+      ownerId: string;
       type: 'COMPLETE_TASK';
       taskId: string;
       url: string;
@@ -35,12 +49,32 @@ export type QueuedDriverAction =
     }
   | {
       id: string;
+      ownerId: string;
       type: 'CANCEL_UNAVAILABLE';
       taskId: string;
       url: string;
       cancellationReason: string;
       createdAt: number;
     };
+
+export type NewQueuedDriverAction =
+  | Omit<Extract<QueuedDriverAction, { type: 'START_TASK' }>, 'ownerId'>
+  | Omit<Extract<QueuedDriverAction, { type: 'PICKUP_CONFIRM' }>, 'ownerId'>
+  | Omit<Extract<QueuedDriverAction, { type: 'COMPLETE_TASK' }>, 'ownerId'>
+  | Omit<Extract<QueuedDriverAction, { type: 'CANCEL_UNAVAILABLE' }>, 'ownerId'>;
+
+type StoredDriverTask = DriverDeliveryTask & { __ownerId?: string };
+
+function resolveOwnerId(explicitOwnerId?: string | null): string | null {
+  if (typeof explicitOwnerId === 'string' && explicitOwnerId.trim()) {
+    return explicitOwnerId.trim();
+  }
+  return activeDriverOwnerId;
+}
+
+function balanceMetaKey(ownerId: string): string {
+  return `balance:${ownerId}`;
+}
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -86,8 +120,11 @@ function openDriverDB(): Promise<IDBDatabase> {
 }
 
 export async function cacheDriverTasks(
-  tasks: DriverDeliveryTask[]
+  tasks: DriverDeliveryTask[],
+  explicitOwnerId?: string | null
 ): Promise<void> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return;
   try {
     const db = await openDriverDB();
     await new Promise<void>((resolve) => {
@@ -95,7 +132,7 @@ export async function cacheDriverTasks(
       const store = tx.objectStore('cached_tasks');
       store.clear();
       for (const task of tasks) {
-        store.put(task);
+        store.put({ ...task, __ownerId: ownerId });
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
@@ -106,13 +143,16 @@ export async function cacheDriverTasks(
 }
 
 export async function cacheSingleDriverTask(
-  task: DriverDeliveryTask
+  task: DriverDeliveryTask,
+  explicitOwnerId?: string | null
 ): Promise<void> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return;
   try {
     const db = await openDriverDB();
     await new Promise<void>((resolve) => {
       const tx = db.transaction('cached_tasks', 'readwrite');
-      tx.objectStore('cached_tasks').put(task);
+      tx.objectStore('cached_tasks').put({ ...task, __ownerId: ownerId });
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
@@ -121,14 +161,26 @@ export async function cacheSingleDriverTask(
   }
 }
 
-export async function getCachedDriverTasks(): Promise<DriverDeliveryTask[]> {
+function stripOwner(row: StoredDriverTask): DriverDeliveryTask {
+  const copy = { ...row };
+  delete copy.__ownerId;
+  return copy as DriverDeliveryTask;
+}
+
+export async function getCachedDriverTasks(
+  explicitOwnerId?: string | null
+): Promise<DriverDeliveryTask[]> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return [];
   try {
     const db = await openDriverDB();
     return await new Promise((resolve) => {
       const tx = db.transaction('cached_tasks', 'readonly');
       const req = tx.objectStore('cached_tasks').getAll();
       req.onsuccess = () => {
-        const rows = (req.result || []) as DriverDeliveryTask[];
+        const rows = ((req.result || []) as StoredDriverTask[])
+          .filter((row) => row.__ownerId === ownerId)
+          .map(stripOwner);
         rows.sort(
           (a, b) =>
             new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -143,14 +195,24 @@ export async function getCachedDriverTasks(): Promise<DriverDeliveryTask[]> {
 }
 
 export async function getCachedDriverTaskById(
-  taskId: string
+  taskId: string,
+  explicitOwnerId?: string | null
 ): Promise<DriverDeliveryTask | undefined> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return undefined;
   try {
     const db = await openDriverDB();
     return await new Promise((resolve) => {
       const tx = db.transaction('cached_tasks', 'readonly');
       const req = tx.objectStore('cached_tasks').get(taskId);
-      req.onsuccess = () => resolve(req.result as DriverDeliveryTask | undefined);
+      req.onsuccess = () => {
+        const row = req.result as StoredDriverTask | undefined;
+        if (!row || row.__ownerId !== ownerId) {
+          resolve(undefined);
+          return;
+        }
+        resolve(stripOwner(row));
+      };
       req.onerror = () => resolve(undefined);
     });
   } catch {
@@ -159,13 +221,16 @@ export async function getCachedDriverTaskById(
 }
 
 export async function cacheDriverBalance(
-  balance: DriverBalanceSummary
+  balance: DriverBalanceSummary,
+  explicitOwnerId?: string | null
 ): Promise<void> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return;
   try {
     const db = await openDriverDB();
     await new Promise<void>((resolve) => {
       const tx = db.transaction('cached_meta', 'readwrite');
-      tx.objectStore('cached_meta').put({ key: 'balance', value: balance });
+      tx.objectStore('cached_meta').put({ key: balanceMetaKey(ownerId), value: balance });
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
@@ -174,12 +239,16 @@ export async function cacheDriverBalance(
   }
 }
 
-export async function getCachedDriverBalance(): Promise<DriverBalanceSummary | null> {
+export async function getCachedDriverBalance(
+  explicitOwnerId?: string | null
+): Promise<DriverBalanceSummary | null> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return null;
   try {
     const db = await openDriverDB();
     return await new Promise((resolve) => {
       const tx = db.transaction('cached_meta', 'readonly');
-      const req = tx.objectStore('cached_meta').get('balance');
+      const req = tx.objectStore('cached_meta').get(balanceMetaKey(ownerId));
       req.onsuccess = () => {
         const record = req.result as
           | { key: string; value: DriverBalanceSummary }
@@ -194,13 +263,16 @@ export async function getCachedDriverBalance(): Promise<DriverBalanceSummary | n
 }
 
 export async function queueDriverAction(
-  action: QueuedDriverAction
+  action: NewQueuedDriverAction,
+  explicitOwnerId?: string | null
 ): Promise<boolean> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return false;
   try {
     const db = await openDriverDB();
     return await new Promise((resolve) => {
       const tx = db.transaction('offline_actions', 'readwrite');
-      tx.objectStore('offline_actions').put(action);
+      tx.objectStore('offline_actions').put({ ...action, ownerId });
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
     });
@@ -209,14 +281,20 @@ export async function queueDriverAction(
   }
 }
 
-export async function getQueuedDriverActions(): Promise<QueuedDriverAction[]> {
+export async function getQueuedDriverActions(
+  explicitOwnerId?: string | null
+): Promise<QueuedDriverAction[]> {
+  const ownerId = resolveOwnerId(explicitOwnerId);
+  if (!ownerId) return [];
   try {
     const db = await openDriverDB();
     return await new Promise((resolve) => {
       const tx = db.transaction('offline_actions', 'readonly');
       const req = tx.objectStore('offline_actions').getAll();
       req.onsuccess = () => {
-        const rows = (req.result || []) as QueuedDriverAction[];
+        const rows = ((req.result || []) as QueuedDriverAction[]).filter(
+          (row) => row.ownerId === ownerId
+        );
         rows.sort((a, b) => a.createdAt - b.createdAt);
         resolve(rows);
       };
@@ -224,6 +302,35 @@ export async function getQueuedDriverActions(): Promise<QueuedDriverAction[]> {
     });
   } catch {
     return [];
+  }
+}
+
+export async function clearDriverCache(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if ('caches' in window) {
+    try {
+      const keys = await window.caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('sadeem-driver-pwa-'))
+          .map((key) => window.caches.delete(key))
+      );
+    } catch {
+      // non-fatal
+    }
+  }
+  if (!('indexedDB' in window)) return;
+  try {
+    const db = await openDriverDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(['cached_tasks', 'cached_meta'], 'readwrite');
+      tx.objectStore('cached_tasks').clear();
+      tx.objectStore('cached_meta').clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // non-fatal
   }
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { BrandLoader } from '@/components/ui/BrandLoader';
@@ -46,26 +46,26 @@ export default function AdminSettingsPage() {
   const { data: commissionData, isLoading: isLoadingCommission } = useAdminCommissionQuery();
   const { data: earningsData, isLoading: isLoadingEarnings } = useAdminDeliveryEarningsConfigQuery();
 
-  const [commissionPct, setCommissionPct] = useState<string>('5');
-  const [stageDrafts, setStageDrafts] = useState<Record<string, Record<string, string>>>({});
+  const [commissionOverride, setCommissionOverride] = useState<string | null>(null);
+  const [stageOverrides, setStageOverrides] = useState<Record<string, Record<string, string>>>({});
 
-  useEffect(() => {
-    if (commissionData?.commissionPercentage !== undefined) {
-      setCommissionPct(String(commissionData.commissionPercentage));
-    }
-  }, [commissionData]);
+  const commissionPct =
+    commissionOverride ??
+    (commissionData?.commissionPercentage !== undefined ? String(commissionData.commissionPercentage) : '5');
 
-  useEffect(() => {
-    if (!earningsData) return;
+  const stageDrafts = useMemo(() => {
     const next: Record<string, Record<string, string>> = {};
-    for (const [mode, stages] of Object.entries(earningsData)) {
+    for (const [mode, stages] of Object.entries(earningsData || {})) {
       next[mode] = {};
       for (const [k, v] of Object.entries(stages || {})) {
         next[mode][k] = String(v);
       }
     }
-    setStageDrafts(next);
-  }, [earningsData]);
+    for (const [mode, stages] of Object.entries(stageOverrides)) {
+      next[mode] = { ...(next[mode] || {}), ...stages };
+    }
+    return next;
+  }, [earningsData, stageOverrides]);
 
   const commissionMutation = useMutation({
     mutationFn: (pct: number) => adminService.updateCommissionSettings(pct),
@@ -163,7 +163,7 @@ export default function AdminSettingsPage() {
               max="100"
               step="0.01"
               value={commissionPct}
-              onChange={(e) => setCommissionPct(e.target.value)}
+              onChange={(e) => setCommissionOverride(e.target.value)}
               className="w-full h-10 px-3 rounded-xl border border-brand-border bg-brand-surface text-sm font-bold text-brand-dark focus:outline-none focus:border-brand-primary"
             />
           </div>
@@ -239,7 +239,7 @@ export default function AdminSettingsPage() {
                             step="0.01"
                             value={draft[stage.key] ?? ''}
                             onChange={(e) =>
-                              setStageDrafts((prev) => ({
+                              setStageOverrides((prev) => ({
                                 ...prev,
                                 [mode]: {
                                   ...(prev[mode] || {}),

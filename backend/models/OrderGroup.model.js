@@ -38,6 +38,11 @@ const orderGroupSchema = new mongoose.Schema(
             required: true,
             trim: true
         },
+        deliveryRecipientName: {
+            type: String,
+            trim: true,
+            default: null
+        },
         subtotal: {
             type: Number,
             required: true,

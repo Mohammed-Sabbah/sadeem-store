@@ -78,7 +78,7 @@ export default function MerchantGatekeeper({
             <div>
               <span className="text-brand-muted block mb-0.5">النطاق الجغرافي:</span>
               <strong className="text-brand-dark font-bold">
-                {store.address?.city || 'دير البلح'} · المحافظة الوسطى
+                {store.address?.city || 'عنوان المتجر مسجل'}
               </strong>
             </div>
             <div>
@@ -102,7 +102,7 @@ export default function MerchantGatekeeper({
               <div className="flex-1">
                 <div className="text-xs font-black text-brand-dark">1. استلام الطلب وتأكيد الحدود الجغرافية</div>
                 <div className="text-[11px] text-brand-muted leading-relaxed">
-                  تم التحقق آلياً من تواجد المتجر داخل المحافظة الوسطى (مركز التوزيع والربط الميداني).
+                  تم التحقق آلياً من إحداثيات المتجر ومطابقة نطاق التغطية الجغرافي.
                 </div>
               </div>
             </div>
@@ -137,17 +137,21 @@ export default function MerchantGatekeeper({
 
         {/* Actions & Support */}
         <div className="pt-6 border-t border-brand-border/60 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="text-xs text-brand-muted">
-            تحتاج مساعدة أو متابعة الطلب؟{' '}
-            <a
-              href={`https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(`مرحباً فريق سَدِيم، أرجو متابعة تفعيل متجري: ${store.name}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-brand-primary hover:underline"
-            >
-              تواصل مع الإدارة عبر واتساب
-            </a>
-          </div>
+          {SITE_BRAND.adminPhoneHref ? (
+            <div className="text-xs text-brand-muted">
+              تحتاج مساعدة أو متابعة الطلب؟{' '}
+              <a
+                href={SITE_BRAND.adminPhoneHref}
+                className="font-bold text-brand-primary hover:underline"
+              >
+                التواصل مع الإدارة ({SITE_BRAND.adminPhone})
+              </a>
+            </div>
+          ) : (
+            <div className="text-xs text-brand-muted">
+              سيتم إشعارك فور مراجعة طلب متجرك من قبل الإدارة.
+            </div>
+          )}
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <Link

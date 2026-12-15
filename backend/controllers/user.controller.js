@@ -1,8 +1,8 @@
+const crypto = require("crypto");
 const User = require("../models/User");
 const Store = require("../models/Store");
 const Wallet = require("../models/Wallet");
 const bcrypt = require('bcryptjs');
-const crypto = require('crypto');
 const { ROLE } = require("../constants/enums");
 const { sendSms } = require("../utils/sms");
 const { success } = require("../utils/responses");
@@ -121,7 +121,7 @@ exports.createDriver = async (req, res, next) => {
             throw error(conflicts, 409);
         }
 
-        const temporaryPassword = crypto.randomBytes(24).toString('base64url');
+        const temporaryPassword = `Sd${crypto.randomBytes(4).toString('hex')}9`;
         const passwordHash = await bcrypt.hash(temporaryPassword, 12);
         const driverData = {
             password: passwordHash,

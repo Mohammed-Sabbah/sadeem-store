@@ -235,3 +235,22 @@ test('checkBalance, getSmsArchive, and getSmsDetails call documented Hi5SMS endp
         restoreEnv(snapshot);
     }
 });
+
+test('sendOtpSms prints the OTP code to the server console', async () => {
+    const snapshot = saveEnv();
+    const originalLog = console.log;
+    const logs = [];
+
+    try {
+        clearSmsEnv();
+        process.env.NODE_ENV = 'development';
+        console.log = (...args) => logs.push(args.join(' '));
+
+        const result = await sendOtpSms('0591234567', '654321', 'verification');
+        assert.equal(result.status, 'success');
+        assert.ok(logs.some((line) => line.includes('654321') && line.includes('0591234567')));
+    } finally {
+        console.log = originalLog;
+        restoreEnv(snapshot);
+    }
+});

@@ -48,7 +48,18 @@ const normalizeMoneyFields = (values) => {
 function buildTransactionQuery(filters = {}) {
     const query = { isDeleted: { $ne: true } };
 
-    ['type', 'status', 'balanceType', 'userId'].forEach((field) => {
+    if (filters.type) {
+        const types = Array.isArray(filters.type)
+            ? filters.type
+            : String(filters.type).split(',').map((t) => t.trim()).filter(Boolean);
+        if (types.length === 1) {
+            query.type = types[0];
+        } else if (types.length > 1) {
+            query.type = { $in: types };
+        }
+    }
+
+    ['status', 'balanceType', 'userId'].forEach((field) => {
         if (filters[field]) query[field] = filters[field];
     });
 

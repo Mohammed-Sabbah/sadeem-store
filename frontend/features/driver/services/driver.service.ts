@@ -236,13 +236,20 @@ export const driverService = {
       }
     }
 
-    await queueDriverAction({
+    const queued = await queueDriverAction({
       id: `start_${taskId}_${Date.now()}`,
       type: 'START_TASK',
       taskId,
       url,
       createdAt: Date.now(),
     });
+    if (!queued) {
+      return {
+        success: false,
+        offline: false,
+        message: 'تعذر حفظ بدء المهمة محلياً. تحقق من التخزين أو أعد المحاولة عند توفر الشبكة.',
+      };
+    }
     notifyQueueUpdated();
 
     return {
@@ -275,7 +282,7 @@ export const driverService = {
       }
     }
 
-    await queueDriverAction({
+    const queued = await queueDriverAction({
       id: `pickup_${taskId}_${orderId}_${Date.now()}`,
       type: 'PICKUP_CONFIRM',
       taskId,
@@ -283,6 +290,13 @@ export const driverService = {
       url,
       createdAt: Date.now(),
     });
+    if (!queued) {
+      return {
+        success: false,
+        offline: false,
+        message: 'تعذر حفظ تأكيد الاستلام محلياً. تحقق من التخزين أو أعد المحاولة عند توفر الشبكة.',
+      };
+    }
     notifyQueueUpdated();
 
     return {
@@ -315,7 +329,7 @@ export const driverService = {
       }
     }
 
-    await queueDriverAction({
+    const queued = await queueDriverAction({
       id: `cancel_item_${taskId}_${orderId}_${variantId}_${Date.now()}`,
       type: 'CANCEL_UNAVAILABLE',
       taskId,
@@ -323,6 +337,13 @@ export const driverService = {
       cancellationReason,
       createdAt: Date.now(),
     });
+    if (!queued) {
+      return {
+        success: false,
+        offline: false,
+        message: 'تعذر حفظ إلغاء الصنف محلياً. تحقق من التخزين أو أعد المحاولة عند توفر الشبكة.',
+      };
+    }
     notifyQueueUpdated();
 
     return {
@@ -365,7 +386,7 @@ export const driverService = {
       }
     }
 
-    await queueDriverAction({
+    const queued = await queueDriverAction({
       id: `complete_${taskId}_${Date.now()}`,
       type: 'COMPLETE_TASK',
       taskId,
@@ -373,6 +394,13 @@ export const driverService = {
       payload,
       createdAt: Date.now(),
     });
+    if (!queued) {
+      return {
+        success: false,
+        offline: false,
+        message: 'تعذر حفظ إتمام المهمة محلياً. تحقق من التخزين أو أعد المحاولة عند توفر الشبكة.',
+      };
+    }
     notifyQueueUpdated();
 
     return {

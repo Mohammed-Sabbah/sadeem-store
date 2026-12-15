@@ -15,9 +15,19 @@ export const viewport: Viewport = {
   themeColor: '#0D1230',
 };
 
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim();
+
 export const metadata: Metadata = {
-  title: 'سَدِيم | متاجر المحافظة الوسطى',
-  description: 'منصة تسوّق محلية تربط متاجر المحافظة الوسطى بالزبائن بسهولة وأمان.',
+  ...(siteUrl ? { metadataBase: new URL(siteUrl) } : {}),
+  title: 'سَدِيم | تسوّق من المتاجر والمطاعم المحلية',
+  description: 'منصة تسوّق محلية تربط المطاعم والمتاجر بالزبائن بسهولة وأمان.',
+  openGraph: {
+    title: 'سَدِيم | تسوّق من المتاجر والمطاعم المحلية',
+    description: 'منصة تسوّق محلية تربط المطاعم والمتاجر بالزبائن بسهولة وأمان.',
+    locale: 'ar_PS',
+    type: 'website',
+    siteName: 'سَدِيم',
+  },
 };
 
 export default function RootLayout({

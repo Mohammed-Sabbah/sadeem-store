@@ -36,7 +36,7 @@ const {
 } = require("../schemas/orderSchema")
 const { validatePaymentId, validateConfirmPayment } = require("../schemas/jawwalPaySchema")
 const jawwalPayController = require("../controllers/jawwalPay.controller")
-const { paymentLimiter } = require("../middleware/rateLimiter")
+const { paymentLimiter, orderMutationLimiter } = require("../middleware/rateLimiter")
 
 // Get User Orders
 router.get("/", authorize(ROLE.USER), validateListOrders, getOrders)
@@ -51,6 +51,7 @@ router.get("/admin", authorize(ROLE.ADMIN), validateListOrders, getOrders)
 router.post(
     "/calculate-total",
     authorize(ROLE.USER),
+    orderMutationLimiter,
     validateCalculateOrderTotal,
     calculateOrderTotal
 )
@@ -83,7 +84,7 @@ router.post(
 router.get("/:id", authorize(...allowAll), validateOrderId, getOrderById)
 
 // Create Order
-router.post("/", authorize(ROLE.USER), validateIdempotencyKey, validateCreateOrder, placeOrder)
+router.post("/", authorize(ROLE.USER), orderMutationLimiter, validateIdempotencyKey, validateCreateOrder, placeOrder)
 
 // Cancel Order
 router.patch("/:orderGroupId/cancel",

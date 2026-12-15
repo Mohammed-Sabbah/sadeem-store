@@ -185,12 +185,7 @@ const validateCancelUnavailableOrderItem = [
         .withMessage('cancellationReason is required')
         .bail()
         .isLength({ max: 500 })
-        .withMessage('cancellationReason must be at most 500 characters')
-        .bail()
-        .custom((reason) =>
-            /(unavailable|not available|out of stock|غير متوفر|غير متاحة|نفد)/i.test(reason)
-        )
-        .withMessage('Reason must indicate that the item is unavailable at the store'),
+        .withMessage('cancellationReason must be at most 500 characters'),
     validateRequest,
 ];
 

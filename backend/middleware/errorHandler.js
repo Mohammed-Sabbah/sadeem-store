@@ -25,6 +25,10 @@ function errorHandler(err, req, res, next) {
         return error(res, 400, err.message || 'خطأ في رفع الملف');
     }
 
+    if (err.name === 'CastError') {
+        return error(res, 400, 'معرف غير صالح');
+    }
+
     if (err.name === 'ValidationError') {
         const messages = Object.values(err.errors || {}).map((e) => e.message);
         const message = messages.length > 0 ? messages.join('، ') : 'بيانات الإدخال غير صالحة';

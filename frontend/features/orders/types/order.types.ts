@@ -153,14 +153,8 @@ export interface BackendOrder {
   deliveryCityName?: string;
   deliveryPhone: string;
   deliveryPlan?: OrderDeliveryPlan;
-  financialSnapshot?: OrderFinancialSnapshot;
+  financialSnapshot?: OrderFinancialSnapshot | null;
   subtotal: number;
-  financialSnapshot?: {
-    commissionPercentage?: number | null;
-    commissionAmount?: number | null;
-    storeNetEarnings?: number | null;
-    financiallyProcessedAt?: string | null;
-  } | null;
   paymentStatus: BackendPaymentStatus;
   status:
     | 'pending'

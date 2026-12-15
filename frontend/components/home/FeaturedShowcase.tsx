@@ -6,7 +6,6 @@ import { IconChevronLeft, IconHeart, IconMapPin } from '@/components/ui/icons';
 import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/components/ui/toast';
 import type { CatalogProduct } from '@/features/catalog/catalog.service';
-import { SITE_BRAND } from '@/config/siteConfig';
 
 interface FeaturedShowcaseProps {
   products?: CatalogProduct[];
@@ -48,7 +47,7 @@ export function FeaturedShowcase({ products = [], isLoading = false }: FeaturedS
             اختيارات تستاهل الطلب
           </h2>
           <p className="text-xs text-[var(--brand-muted)] mt-0.5 m-0">
-            منتجات مختارة من متاجر المحافظة الوسطى جاهزة للتوصيل
+            منتجات مختارة جاهزة للتوصيل
           </p>
         </div>
 
@@ -122,7 +121,7 @@ export function FeaturedShowcase({ products = [], isLoading = false }: FeaturedS
                       <span className="truncate">
                         {product.isAnonymousVendor
                           ? 'توريد مباشر عبر سَدِيم'
-                          : product.vendor?.name || product.vendor?.city || SITE_BRAND.defaultRegionLabel}
+                          : product.vendor?.name || product.vendor?.city || 'متجر محلي'}
                       </span>
                     </p>
                   </div>

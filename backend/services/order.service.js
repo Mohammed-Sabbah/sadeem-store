@@ -163,7 +163,7 @@ const resolveExternalDeliveryRouting = async ({
     };
 };
 
-const validateOrderItems = async (items, session) => {
+const validateOrderItems = async (items, session, { reservedQuantitiesByVariantId = null } = {}) => {
     if (!Array.isArray(items) || items.length === 0) {
         throw error("Can't create an empty order");
     }
@@ -226,9 +226,13 @@ const validateOrderItems = async (items, session) => {
                 }
             }
 
-            // 4. Validate available stock (excluding active Jawwal reservations)
-            const availableStock = variant.stock - (variant.reservedStock || 0);
-            if (availableStock < quantity) {
+            // 4. Validate available stock (excluding other active Jawwal reservations)
+            const ownReservedQuantity = reservedQuantitiesByVariantId
+                ? (reservedQuantitiesByVariantId.get(String(variant._id)) || 0)
+                : 0;
+            const otherReservedStock = Math.max(0, (variant.reservedStock || 0) - ownReservedQuantity);
+            const availableStock = variant.stock - otherReservedStock;
+            if (variant.stock < quantity || availableStock < quantity) {
                 throw error("Insufficient Stock");
             }
 
@@ -334,7 +338,7 @@ const divideByStore = async (items, session) => {
     }));
 };
 
-const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryAddress, paymentStatus }, session) => {
+const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryRecipientName = null, deliveryAddress, paymentStatus }, session) => {
     const createdOrders = [];
 
     for (const order of orders) {
@@ -347,6 +351,7 @@ const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone,
             items: order.items,
             subtotal: order.subtotal,
             deliveryPhone,
+            ...(deliveryRecipientName ? { deliveryRecipientName } : {}),
             deliveryAddress,
             deliveryPlan: order.deliveryPlan,
             paymentStatus: paymentStatus || PAYMENT_STATUS.PAID,
@@ -370,9 +375,17 @@ const calculateTotalOrdersAmount = (storeOrders, deliveryFee) => {
     };
 }
 
-const calculateOrderTotals = async ({ items, deliveryAddress, session, isPaidSettlement = false }) => {
+const calculateOrderTotals = async ({
+    items,
+    deliveryAddress,
+    session,
+    isPaidSettlement = false,
+    reservedQuantitiesByVariantId = null,
+}) => {
     await assertRegionsAreActive([deliveryAddress?.region], session);
-    const { orderItems } = await validateOrderItems(items, session);
+    const { orderItems } = await validateOrderItems(items, session, {
+        reservedQuantitiesByVariantId,
+    });
     const storeOrders = await divideByStore(orderItems, session);
     const hasRestaurant = storeOrders.some(
         (storeOrder) => storeOrder.storeType === STORE_TYPE.RESTAURANT
@@ -1021,6 +1034,10 @@ const listOrders = async ({
         };
     }
 
+    if (actor.role === ROLE.SELLER) {
+        orders = orders.map(stripCustomerContact);
+    }
+
     return {
         orders,
         pagination: {
@@ -1069,9 +1086,22 @@ const listOrder = async ({ orderId, actor, storeId }) => {
         : enrichedOrder;
 };
 
-const prepareAndValidateCheckout = async ({ items, deliveryAddress, expectedSubtotal, session, isPaidSettlement = false }) => {
+const prepareAndValidateCheckout = async ({
+    items,
+    deliveryAddress,
+    expectedSubtotal,
+    session,
+    isPaidSettlement = false,
+    reservedQuantitiesByVariantId = null,
+}) => {
     const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
-        await calculateOrderTotals({ items, deliveryAddress, session, isPaidSettlement });
+        await calculateOrderTotals({
+            items,
+            deliveryAddress,
+            session,
+            isPaidSettlement,
+            reservedQuantitiesByVariantId,
+        });
     const isRestaurantOrder = storeOrders.length === 1 &&
         storeOrders[0].storeType === STORE_TYPE.RESTAURANT;
 
@@ -1130,6 +1160,7 @@ const persistOrderGroupAndOrders = async ({
     cartRevision,
     deliveryAddress,
     deliveryPhone,
+    deliveryRecipientName = null,
     paymentMethod,
     paymentStatus,
     externalPaymentReference = null,
@@ -1150,6 +1181,7 @@ const persistOrderGroupAndOrders = async ({
             storeType: isRestaurantOrder ? STORE_TYPE.RESTAURANT : STORE_TYPE.GENERAL,
             deliveryAddress,
             deliveryPhone,
+            ...(deliveryRecipientName ? { deliveryRecipientName } : {}),
             paymentMethod,
             subtotal,
             deliveryFee,
@@ -1168,6 +1200,7 @@ const persistOrderGroupAndOrders = async ({
         orderGroupId: orderGroup._id,
         deliveryAddress,
         deliveryPhone,
+        deliveryRecipientName,
         paymentStatus,
     }, session);
 
@@ -1212,7 +1245,9 @@ const persistOrderGroupAndOrders = async ({
     } else {
         await decreaseVariantsStock(orderItems, session);
     }
-    await consumeCart(userId, orderItems, cartRevision, session);
+    await consumeCart(userId, orderItems, cartRevision, session, {
+        ignoreRevisionMismatch: inventoryMode === "reservation",
+    });
 
     return { createdOrderGroup: orderGroup, createdOrders: subOrders };
 };
@@ -1225,20 +1260,36 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         items,
         deliveryAddress,
         deliveryPhone,
+        deliveryRecipientName = null,
         idempotencyKey,
     } = payload;
+    const reservedQuantitiesByVariantId = new Map();
+    if (!payment?.reservationReleasedAt && !payment?.reservationConvertedAt) {
+        for (const item of payment?.reservationItems || []) {
+            const key = String(item.variantId);
+            reservedQuantitiesByVariantId.set(
+                key,
+                (reservedQuantitiesByVariantId.get(key) || 0) + Number(item.quantity || 0)
+            );
+        }
+    }
     const prepared = await prepareAndValidateCheckout({
         items,
         deliveryAddress,
         expectedSubtotal,
         session,
         isPaidSettlement: true,
+        reservedQuantitiesByVariantId,
     });
+    if (roundMoney(prepared.totalAmount) !== roundMoney(payment.amount)) {
+        throw error("Captured payment amount does not match current order total", 409);
+    }
     return persistOrderGroupAndOrders({
         userId: payment.userId,
         cartRevision,
         deliveryAddress,
         deliveryPhone,
+        deliveryRecipientName,
         paymentMethod: PAYMENT_METHODS.JAWWALPAY,
         paymentStatus: PAYMENT_STATUS.PAID,
         externalPaymentReference: payment.externalReference || payment.paymentReference || null,
@@ -1255,8 +1306,11 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
     });
 };
 
-const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, jawwalMobile, paymentMethod, idempotencyKey }) => {
+const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, deliveryRecipientName, jawwalMobile, paymentMethod, idempotencyKey }) => {
     assertOwner(userId, ownerId);
+    const normalizedRecipientName = typeof deliveryRecipientName === "string" && deliveryRecipientName.trim()
+        ? deliveryRecipientName.trim()
+        : null;
     const checkoutResult = await withWalletIdempotency({
         userId,
         idempotencyKey,
@@ -1268,6 +1322,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             items,
             deliveryAddress,
             deliveryPhone,
+            ...(normalizedRecipientName ? { deliveryRecipientName: normalizedRecipientName } : {}),
             ...(jawwalMobile ? { jawwalMobile } : {}),
             paymentMethod,
         },
@@ -1294,6 +1349,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                     items,
                     deliveryAddress,
                     deliveryPhone,
+                    ...(normalizedRecipientName ? { deliveryRecipientName: normalizedRecipientName } : {}),
                     jawwalMobile: jawwalMobile || deliveryPhone,
                     idempotencyKey: key,
                 },
@@ -1311,6 +1367,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             cartRevision,
             deliveryAddress,
             deliveryPhone,
+            deliveryRecipientName: normalizedRecipientName,
             paymentMethod,
             paymentStatus: PAYMENT_STATUS.PAID,
             plannedStoreOrders: prepared.plannedStoreOrders,
@@ -1351,10 +1408,9 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 .findById(checkoutResult.jawwalPaymentId)
                 .lean();
             if (!currentPayment?.paymentReference) {
-                await mongoose.model("JawwalPayment").updateOne(
-                    { _id: checkoutResult.jawwalPaymentId },
-                    { $set: { status: "failed", providerStatus: currentPayment?.providerStatus || "failed" } }
-                ).catch(() => {});
+                await jawwalPayPaymentService
+                    .failUnreferencedPayment(checkoutResult.jawwalPaymentId)
+                    .catch(() => {});
                 throw error(
                     providerError.statusCode
                         ? (providerError.message && providerError.message !== "Jawwal Pay request failed"
@@ -1599,7 +1655,10 @@ const cancelOrderItem = async ({
             status: {
                 $in: [
                     ORDER_STATUS.PENDING,
+                    ORDER_STATUS.PREPARING,
+                    ORDER_STATUS.READY,
                     ORDER_STATUS.COLLECTING,
+                    ORDER_STATUS.COLLECTED,
                     ORDER_STATUS.IN_DELIVERY,
                     ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
                 ],

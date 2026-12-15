@@ -206,7 +206,7 @@ export default function AdminPaymentAccountsPage() {
                 <label className="block font-bold mb-1">المزود (Provider)</label>
                 <select
                   value={form.provider}
-                  onChange={(e) => setForm((p) => ({ ...p, provider: e.target.value as any }))}
+                  onChange={(e) => setForm((p) => ({ ...p, provider: e.target.value as PaymentAccountItem['provider'] }))}
                   className="w-full h-9 px-2 rounded-lg border border-brand-border bg-brand-surface"
                 >
                   <option value="palestine">بنك (palestine)</option>
@@ -218,7 +218,7 @@ export default function AdminPaymentAccountsPage() {
                 <label className="block font-bold mb-1">النوع</label>
                 <select
                   value={form.type}
-                  onChange={(e) => setForm((p) => ({ ...p, type: e.target.value as any }))}
+                  onChange={(e) => setForm((p) => ({ ...p, type: e.target.value as PaymentAccountItem['type'] }))}
                   className="w-full h-9 px-2 rounded-lg border border-brand-border bg-brand-surface"
                 >
                   <option value="bank">حساب بنكي</option>

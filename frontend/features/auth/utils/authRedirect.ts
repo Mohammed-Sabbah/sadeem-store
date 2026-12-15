@@ -1,7 +1,14 @@
 export function sanitizeRedirectPath(redirectUrl?: string | null): string | null {
   if (!redirectUrl) return null;
   const trimmed = redirectUrl.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/auth')) {
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    trimmed.startsWith('/auth') ||
+    /[\u0000-\u001f\u007f\\]/.test(trimmed) ||
+    /%2f|%5c|%25/i.test(trimmed)
+  ) {
     return null;
   }
   return trimmed;

@@ -193,6 +193,11 @@ const orderSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
+    deliveryRecipientName: {
+        type: String,
+        trim: true,
+        default: null,
+    },
     deliveryPlan: {
         type: deliveryPlanSchema,
         default: undefined,

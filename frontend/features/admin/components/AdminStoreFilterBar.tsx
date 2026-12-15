@@ -79,7 +79,7 @@ export const AdminStoreFilterBar: React.FC<AdminStoreFilterBarProps> = ({
           >
             <option value="all">كل المدن النشطة</option>
             {cities.map((city) => (
-              <option key={city.id} value={city.name}>
+              <option key={city.id} value={city.id}>
                 {city.name}
               </option>
             ))}

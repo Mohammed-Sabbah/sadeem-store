@@ -11,6 +11,7 @@ interface CategoryStripProps {
   isLoading?: boolean;
   selectedCategoryId?: string | null;
   onSelect?: (categoryId: string | null) => void;
+  tone?: 'light' | 'dark';
 }
 
 const DEFAULT_CATEGORY_FALLBACK_IMAGE = '/images/carousel/medium-photo.png';
@@ -65,8 +66,10 @@ export function CategoryStrip({
   isLoading = false,
   selectedCategoryId = null,
   onSelect,
+  tone = 'light',
 }: CategoryStripProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const isDark = tone === 'dark';
 
   if (!isLoading && categories.length === 0) {
     return null;
@@ -77,16 +80,20 @@ export function CategoryStrip({
       className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
       aria-labelledby="cat-head"
     >
-      <div className="rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_6px_24px_rgba(13,18,48,0.04)] p-4 sm:p-6">
-        <SectionHeader
-          id="cat-head"
-          title="تصفّح حسب التصنيف"
-          subtitle="اختر القسم للوصول السريع للمنتجات"
-          href="/explore"
-          linkLabel="جميع الأقسام"
-          accentClass="bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]"
-          icon={<IconShoppingBag size={18} />}
-        />
+      <SectionHeader
+        id="cat-head"
+        title="تصفّح حسب التصنيف"
+        subtitle="اختر القسم للوصول السريع للمنتجات"
+        href="/explore"
+        linkLabel="جميع الأقسام"
+        tone={tone}
+        accentClass={
+          isDark
+            ? 'bg-white/15 text-white border-white/25'
+            : 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]'
+        }
+        icon={<IconShoppingBag size={18} />}
+      />
 
       {isLoading && categories.length === 0 ? (
         <div className="flex min-[801px]:grid min-[801px]:grid-cols-7 gap-3.5 min-[801px]:gap-5 overflow-hidden py-2">
@@ -123,7 +130,11 @@ export function CategoryStrip({
               <span
                 className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
                   selectedCategoryId === null
-                    ? 'font-extrabold text-[var(--brand-primary)]'
+                    ? isDark
+                      ? 'font-extrabold text-[#7FE8DC]'
+                      : 'font-extrabold text-[var(--brand-primary)]'
+                    : isDark
+                    ? 'font-bold text-white group-hover:text-[#9CECE3]'
                     : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)]'
                 }`}
               >
@@ -161,7 +172,11 @@ export function CategoryStrip({
                 <span
                   className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
                     isSelected
-                      ? 'font-extrabold text-[var(--brand-primary)]'
+                      ? isDark
+                        ? 'font-extrabold text-[#7FE8DC]'
+                        : 'font-extrabold text-[var(--brand-primary)]'
+                      : isDark
+                      ? 'font-bold text-white group-hover:text-[#9CECE3]'
                       : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)]'
                   }`}
                 >
@@ -198,7 +213,6 @@ export function CategoryStrip({
           })}
         </div>
       )}
-      </div>
     </section>
   );
 }

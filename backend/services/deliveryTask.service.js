@@ -1274,7 +1274,7 @@ async function enrichDriverTasks(serializedTasks) {
     const [orders, stores, hubs] = await Promise.all([
         orderIds.size > 0
             ? Order.find({ _id: { $in: [...orderIds] } })
-                .select("orderNumber orderGroupId deliveryPhone userId items.productTitle items.variantId items.quantity items.attributes")
+                .select("orderNumber orderGroupId deliveryPhone deliveryRecipientName userId items.productTitle items.variantId items.quantity items.attributes")
                 .populate("userId", "name phoneNumber")
                 .lean()
             : [],
@@ -1343,7 +1343,7 @@ async function enrichDriverTasks(serializedTasks) {
                 orderGroupId: order?.orderGroupId ? order.orderGroupId.toString() : null,
                 customer: item.destination?.kind === DELIVERY_LOCATION_KIND.CUSTOMER
                     ? {
-                        name: order?.userId?.name || null,
+                        name: order?.deliveryRecipientName || order?.userId?.name || null,
                         phone: order?.deliveryPhone || order?.userId?.phoneNumber || null,
                     }
                     : null,

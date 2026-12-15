@@ -12,7 +12,7 @@ export function Footer() {
   return (
     <footer
       id="home-footer"
-      className="w-full bg-[#0D1230] text-[#E0E6FA] mt-12 text-right relative overflow-hidden"
+      className="w-full bg-[#0D1230] text-[#E0E6FA] text-right relative overflow-hidden"
     >
       <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
       <div
@@ -83,8 +83,9 @@ export function Footer() {
                       {link.external ? (
                         <a
                           href={link.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          {...(link.href.startsWith('http')
+                            ? { target: '_blank', rel: 'noopener noreferrer' }
+                            : {})}
                           className={linkClass}
                         >
                           <span>{link.label}</span>

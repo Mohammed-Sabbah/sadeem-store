@@ -2,7 +2,7 @@
 
 ## Base and routing
 
-API prefix is `/api`; all routes are mounted in [`backend/app.js`](../../backend/app.js). The frontend's [`next.config.ts`](../../frontend/next.config.ts) rewrites `/api/:path*` to `BACKEND_URL`, or `NEXT_PUBLIC_API_URL`, or local port 5000.
+API prefix is `/api`; all routes are mounted in [`backend/app.js`](../../backend/app.js). The frontend's [`next.config.ts`](../../frontend/next.config.ts) rewrites `/api/:path*` to `BACKEND_URL` or `NEXT_PUBLIC_API_URL` (required in production; falls back to `http://localhost:5000` in non-production).
 
 ## Request/response conventions
 
@@ -12,7 +12,9 @@ API prefix is `/api`; all routes are mounted in [`backend/app.js`](../../backend
 - Successful API responses are direct JSON objects passed through `success`; there is no universal `{data: ...}` server envelope. Errors generally use `{status:"fail", msg}`; validation responses may have an `errors` list.
 - CORS allows origins configured through `FRONTEND_URL` and comma-separated `CORS_ALLOWED_ORIGINS`. Outside production, when both are unset, it allows `http://localhost:3000` and `http://127.0.0.1:3000`. Mutating requests are rejected for cross-site fetch metadata or an unapproved Origin/Referer.
 - `authenticate` uses cookies, not Bearer token contents. Optional authentication's Bearer detection does not change this.
-- `express-rate-limit` is attached to registration, login, refresh, password-change and OTP routes. The exported general API limiter is not mounted in `app.js`.
+- `express-rate-limit` is mounted on `/api` via `apiLimiter` (`app.js`), on registration/login/refresh/password-change/OTP routes (`authRoutes.js`), on Jawwal Pay payment action routes (`paymentLimiter`), on order checkout/quote creation (`orderMutationLimiter`), and on deposit/withdrawal creation (`walletMutationLimiter`).
+- `authenticate` (`backend/middleware/auth.js`) enforces `user.mustChangePassword` by returning `403` (`code: 'MUST_CHANGE_PASSWORD'`) for endpoints outside `/api/auth/me`, `/api/auth/change-password`, `/api/auth/logout`, and `/api/auth/refresh`.
+- `GET /health` (`backend/app.js`) verifies `mongoose.connection.readyState === 1` and pings MongoDB, returning `503` if disconnected or unreachable.
 
 ## Route source of truth
 

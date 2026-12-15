@@ -190,7 +190,7 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
 
           <div className="bg-brand-surface/70 rounded-xl p-3 border border-brand-border/60 space-y-1">
             <span className="text-[11px] font-bold text-brand-muted block">العنوان والتسجيل</span>
-            <span className="font-black text-brand-trust block">{store.address?.city || 'المحافظة الوسطى'}</span>
+            <span className="font-black text-brand-trust block">{store.address?.city || 'غير محددة'}</span>
             <span className="text-[11px] text-brand-muted block">
               {store.address?.detailedAddress || 'العنوان التفصيلي غير مدخل'}
             </span>

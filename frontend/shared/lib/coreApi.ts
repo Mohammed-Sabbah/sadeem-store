@@ -1,7 +1,14 @@
 import type { ServiceResult } from '../types/api.types';
 
 // في المتصفح، الطلبات تكون نسبية ('') لتمر عبر Next.js rewrites
-const BASE_URL = typeof window !== 'undefined' ? '' : (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000');
+const RAW_SERVER_BASE_URL =
+  typeof window !== 'undefined'
+    ? ''
+    : (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/$/, '');
+const BASE_URL =
+  typeof window !== 'undefined'
+    ? ''
+    : RAW_SERVER_BASE_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 const DEFAULT_TIMEOUT_MS = 30000;
 
 function fallbackMessage(status: number): string {
@@ -83,6 +90,9 @@ export async function sendRequest<T>(path: string, options: RequestOptions = {})
     };
 
     const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    if (typeof window === 'undefined' && !BASE_URL) {
+      return { success: false, statusCode: 503, message: 'تعذر تحديد عنوان الخادم في بيئة الإنتاج' };
+    }
     const url = BASE_URL ? `${BASE_URL}${cleanPath}` : cleanPath;
 
     const res = await fetch(url, {

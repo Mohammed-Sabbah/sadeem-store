@@ -10,16 +10,20 @@ import {
   IconStore,
 } from '@/components/ui/icons';
 import { SectionHeader } from '@/components/home/SectionHeader';
-import { SITE_BRAND } from '@/config/siteConfig';
 import type { CatalogStore } from '@/features/catalog/catalog.service';
 import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
 
 interface CuratedStoresProps {
   stores?: CatalogStore[];
   isLoading?: boolean;
+  tone?: 'light' | 'dark';
 }
 
-export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresProps) {
+export function CuratedStores({
+  stores = [],
+  isLoading = false,
+  tone = 'light',
+}: CuratedStoresProps) {
   const retailStores = stores.filter((s) => s.storeType !== 'restaurant');
   const displayStores = (retailStores.length > 0 ? retailStores : stores).slice(0, 4);
 
@@ -31,11 +35,16 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
     >
       <SectionHeader
         id="stores-head"
-        title="من متاجر الوسطى"
-        subtitle="متاجر محلية موثوقة وتوصيل موحّد في سلة واحدة"
+        title="المتاجر"
+        subtitle="متاجر محلية موثوقة بتجهيز سريع"
         href="/explore?tab=stores"
         linkLabel="جميع المتاجر"
-        accentClass="bg-white text-[var(--brand-secondary)] border-[var(--brand-secondary-border)]"
+        tone={tone}
+        accentClass={
+          tone === 'dark'
+            ? 'bg-white/15 text-[#9CECE3] border-white/25'
+            : 'bg-white text-[var(--brand-secondary)] border-[var(--brand-secondary-border)]'
+        }
         icon={<IconStore size={18} />}
       />
 
@@ -47,7 +56,7 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
               className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
               aria-hidden="true"
             >
-              <div className="aspect-video bg-[var(--brand-surface-alt)]" />
+              <div className="aspect-[16/10] bg-[var(--brand-surface-alt)]" />
               <div className="p-3 space-y-2">
                 <div className="h-4 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
                 <div className="h-3 w-1/2 bg-[var(--brand-surface-alt)] rounded" />
@@ -69,18 +78,17 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
               href={`/store/${store.id}`}
               className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] rounded-[22px] bg-white shadow-[0_4px_18px_rgba(13,18,48,0.05)] hover:shadow-[0_14px_30px_rgba(13,18,48,0.10)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
             >
-              {/* 16:10 Cosmic-Overlay Store Cover */}
               <div className="relative aspect-[16/10] bg-[#0D1230] overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                   src={(store.image && store.image.trim()) || '/canaan_store_fashion_cover.jpg'}
                   alt={store.name}
                   loading="lazy"
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#09121F]/80 via-[#09121F]/15 to-transparent pointer-events-none"
+                  className="absolute inset-0 bg-gradient-to-t from-[#09121F]/70 via-[#09121F]/10 to-transparent pointer-events-none"
                 />
 
                 {typeof store.productsCount === 'number' && store.productsCount > 0 && (
@@ -92,13 +100,12 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
 
                 {typeof store.rating === 'number' && store.rating > 0 && (
                   <span className="absolute top-2.5 end-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0D1230]/80 backdrop-blur-sm text-white text-[10.5px] font-extrabold tabular-nums">
-                    <IconStar size={11} className="text-amber-400" aria-hidden="true" />
+                    <IconStar size={11} className="text-[#1AB09D]" aria-hidden="true" />
                     <bdi>{store.rating.toFixed(1)}</bdi>
                   </span>
                 )}
               </div>
 
-              {/* Store Info */}
               <div className="p-3 min-[801px]:p-3.5 flex-1 flex flex-col gap-1.5 min-w-0">
                 <strong className="font-alexandria text-[13.5px] min-[801px]:text-[15px] font-extrabold leading-[1.4] text-[#0D1230] group-hover:text-[var(--brand-primary)] transition-colors line-clamp-2 overflow-hidden">
                   {store.name}
@@ -108,11 +115,10 @@ export function CuratedStores({ stores = [], isLoading = false }: CuratedStoresP
                   <RestaurantStatusBadge store={store} showHours={false} size="sm" />
                 )}
 
-                {/* Card Footer */}
                 <div className="flex items-center justify-between gap-2 pt-2.5 mt-auto border-t border-[var(--brand-border-subtle)] text-[11px] sm:text-xs">
                   <span className="inline-flex items-center gap-1 text-[var(--brand-muted)] truncate min-w-0">
                     <IconMapPin size={12} className="shrink-0 text-[var(--brand-secondary)]" aria-hidden="true" />
-                    <span className="truncate">{store.city || SITE_BRAND.defaultRegionLabel}</span>
+                    <span className="truncate">{store.city || 'متجر محلي'}</span>
                   </span>
                   <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-bg)] group-hover:bg-[#0D1230] text-[#0D1230] group-hover:text-white text-[10.5px] font-extrabold transition-colors">
                     <span>تصفّح</span>

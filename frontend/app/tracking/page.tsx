@@ -16,12 +16,10 @@ import {
   IconCopy,
   IconMapPin,
   IconPackage,
-  IconPhone,
   IconShieldCheck,
   IconTruck,
   IconUser,
 } from '@/components/ui/icons';
-import { SITE_BRAND } from '@/config/siteConfig';
 
 interface TrackingItem {
   id: string;
@@ -54,13 +52,14 @@ interface TrackingData {
 }
 
 function resolveGroupStage(orders: BackendOrder[]): BackendParcelStage {
-  if (orders.every((o) => o.status === 'cancelled')) return 'cancelled';
-  if (orders.every((o) => o.status === 'delivered')) return 'delivered';
-  if (orders.some((o) => o.status === 'in_delivery')) return 'in_delivery';
-  if (orders.some((o) => o.status === 'ready')) return 'ready';
-  if (orders.some((o) => o.status === 'preparing')) return 'preparing';
-  if (orders.some((o) => o.status === 'collected')) return 'collected';
-  if (orders.some((o) => o.status === 'collecting')) return 'collecting';
+  const activeOrders = orders.filter((o) => o.status !== 'cancelled');
+  if (activeOrders.length === 0) return 'cancelled';
+  if (activeOrders.every((o) => o.status === 'delivered')) return 'delivered';
+  if (activeOrders.some((o) => o.status === 'in_delivery')) return 'in_delivery';
+  if (activeOrders.some((o) => o.status === 'ready')) return 'ready';
+  if (activeOrders.some((o) => o.status === 'preparing')) return 'preparing';
+  if (activeOrders.some((o) => o.status === 'collected')) return 'collected';
+  if (activeOrders.some((o) => o.status === 'collecting')) return 'collecting';
   return 'pending';
 }
 
@@ -152,10 +151,7 @@ function buildTrackingData(
     }
   }
 
-  const { subtotal, deliveryFee, total } = resolveParcelTotals(
-    groupOrders,
-    SITE_BRAND.unifiedDeliveryFeeIls
-  );
+  const { subtotal, deliveryFee, total } = resolveParcelTotals(groupOrders, 0);
 
   const isRestaurant = groupOrders.some(
     (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
@@ -169,7 +165,7 @@ function buildTrackingData(
     deliveredAt: groupOrders.find((o) => o.deliveredAt)?.deliveredAt,
     customerName: fallbackUserName || 'عميلنا الكريم',
     phone: first.deliveryPhone || fallbackUserPhone || '',
-    address: first.deliveryAddress || SITE_BRAND.defaultRegionLabel,
+    address: first.deliveryAddress || 'العنوان المسجل',
     items: groupItems,
     subtotal,
     deliveryFee,
@@ -344,10 +340,6 @@ function TrackingContent() {
     }
   };
 
-  const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
-    `مرحباً ${SITE_BRAND.name}، بخصوص الشحنة رقم #${cleanDisplayId}`
-  )}`;
-
   const steps = [
     { key: 'confirmed', label: 'تم التأكيد' },
     { key: 'collecting', label: tracking.isRestaurant ? 'التحضير بالمطعم' : 'تجميع الشحنة' },
@@ -512,7 +504,7 @@ function TrackingContent() {
                 </div>
               )}
 
-              {/* Integrated Delivery & WhatsApp Bar (Shown ONCE — no duplicated boxes) */}
+              {/* Integrated Delivery Address Bar */}
               <div className="pt-5 border-t border-[var(--brand-border)] grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
                 <div className="flex items-start gap-3 min-w-0">
                   <span className="w-10 h-10 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary)] flex items-center justify-center shrink-0">

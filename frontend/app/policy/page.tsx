@@ -6,9 +6,7 @@ import { SITE_BRAND } from '@/config/siteConfig';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
 export default function PolicyPage() {
-  const whatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
-    `مرحباً ${SITE_BRAND.name}، لدي استفسار حول سياسات المنصة`
-  )}`;
+  const adminPhoneHref = SITE_BRAND.adminPhoneHref;
 
   return (
     <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
@@ -63,17 +61,17 @@ export default function PolicyPage() {
               </ul>
             </div>
 
-            <div className="hidden lg:block border-t border-[var(--brand-border)] pt-5 px-2 space-y-1.5 text-xs">
-              <span className="text-[var(--brand-muted)] block">تحتاج مساعدة؟</span>
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline inline-block"
-              >
-                تواصل عبر واتساب
-              </a>
-            </div>
+            {adminPhoneHref && (
+              <div className="hidden lg:block border-t border-[var(--brand-border)] pt-5 px-2 space-y-1.5 text-xs">
+                <span className="text-[var(--brand-muted)] block">تحتاج مساعدة؟</span>
+                <a
+                  href={adminPhoneHref}
+                  className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline inline-block"
+                >
+                  التواصل مع الإدارة ({SITE_BRAND.adminPhone})
+                </a>
+              </div>
+            )}
           </aside>
 
           {/* Single Clean Document Surface */}
@@ -94,7 +92,7 @@ export default function PolicyPage() {
                 1. التوصيل والرسوم
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                عند الشراء من عدة متاجر داخل {SITE_BRAND.defaultRegionLabel} في سلة واحدة، تُحسب أجرة التوصيل ديناميكياً حسب المسافة وعدد المتاجر.
+                تُحتسب أجرة التوصيل ديناميكياً حسب المسافة وعنوان التوصيل المختار، وتُعرض بشفافية قبل تأكيد الطلب.
               </p>
             </section>
 
@@ -135,19 +133,19 @@ export default function PolicyPage() {
               </ul>
             </section>
 
-            <footer className="border-t border-[var(--brand-border)] pt-6 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-              <span className="text-[var(--brand-muted)]">
-                لديك استفسار لم تجده هنا؟
-              </span>
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
-              >
-                مراسلة خدمة العملاء عبر واتساب ←
-              </a>
-            </footer>
+            {adminPhoneHref && (
+              <footer className="border-t border-[var(--brand-border)] pt-6 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+                <span className="text-[var(--brand-muted)]">
+                  لديك استفسار لم تجده هنا؟
+                </span>
+                <a
+                  href={adminPhoneHref}
+                  className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
+                >
+                  الاتصال بإدارة المنصة ({SITE_BRAND.adminPhone}) ←
+                </a>
+              </footer>
+            )}
             </div>
           </article>
         </div>

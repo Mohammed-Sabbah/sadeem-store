@@ -13,7 +13,15 @@ export const ADMIN_QUERY_KEYS = {
   products: ['admin', 'products'] as const,
   product: (id: string) => ['admin', 'product', id] as const,
   categories: ['admin', 'categories'] as const,
-  walletTransactions: (params?: any) => ['admin', 'wallet', 'transactions', params] as const,
+  walletTransactions: (params?: {
+    status?: string;
+    type?: string;
+    search?: string;
+    createdFrom?: string;
+    createdTo?: string;
+    offset?: number;
+    limit?: number;
+  }) => ['admin', 'wallet', 'transactions', params] as const,
   walletPending: ['admin', 'wallet', 'pending'] as const,
   storeBalance: (id: string) => ['admin', 'store-balance', id] as const,
   orders: ['admin', 'orders'] as const,
@@ -39,11 +47,29 @@ export function useAdminStoresQuery() {
   });
 }
 
-export function useAdminStoresPageQuery(params: { page: number; limit: number }) {
+export function useAdminStoresPageQuery(params: {
+  page: number;
+  limit: number;
+  search?: string;
+  approveStatus?: string;
+  status?: string;
+  city?: string;
+  storeType?: string;
+}) {
   return useQuery({
-    queryKey: [...ADMIN_QUERY_KEYS.stores, params.page, params.limit],
+    queryKey: [
+      ...ADMIN_QUERY_KEYS.stores,
+      params.page,
+      params.limit,
+      params.search || '',
+      params.approveStatus || 'all',
+      params.status || 'all',
+      params.city || 'all',
+      params.storeType || 'all',
+    ],
     queryFn: async () => adminService.getStores(params),
     staleTime: 1000 * 30,
+    placeholderData: (prev) => prev,
   });
 }
 
@@ -115,6 +141,9 @@ export function useAdminWalletTransactionsQuery(params?: {
     }),
     queryFn: async () => {
       const res = await adminService.getWalletTransactions(params);
+      if (!res.success) {
+        throw new Error(res.message || 'تعذر جلب سجل معاملات المحفظة');
+      }
       return res;
     },
     enabled: params?.enabled ?? true,
@@ -133,8 +162,17 @@ export function useAdminWalletPendingCountQuery(options?: {
   return useQuery({
     queryKey: ADMIN_QUERY_KEYS.walletPending,
     queryFn: async () => {
-      const res = await adminService.getWalletTransactions({ status: 'pending', limit: 100 });
-      const items: AdminWalletTransactionItem[] = res.data || [];
+      const res = await adminService.getWalletTransactions({
+        status: 'pending',
+        type: 'deposit,withdrawal',
+        limit: 100,
+      });
+      if (!res.success) {
+        throw new Error(res.message || 'تعذر جلب طلبات المحفظة المعلقة');
+      }
+      const items: AdminWalletTransactionItem[] = (res.data || []).filter(
+        (t) => t.type === 'deposit' || t.type === 'withdrawal'
+      );
       const pendingDeposits = items.filter((t) => t.type === 'deposit');
       const pendingWithdrawals = items.filter((t) => t.type === 'withdrawal');
       const totalPendingAmount = items.reduce(

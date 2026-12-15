@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   useAdminOverviewQuery,
@@ -9,6 +9,7 @@ import {
   useAdminCategoriesQuery,
   useAdminProductMutations,
 } from '@/features/admin/queries/useAdminQueries';
+import type { AdminProductItem } from '@/features/admin/types/admin.types';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 import {
   type AdminProductTab,
@@ -35,22 +36,14 @@ function AdminProductsContent() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<AdminProductTab>('all');
-  const [selectedStoreId, setSelectedStoreId] = useState(initialStoreId);
-  const [selectedCategoryId, setSelectedCategoryId] = useState(initialCategoryId);
-  const [productToReject, setProductToReject] = useState<any | null>(null);
+  const [storeOverride, setStoreOverride] = useState<string | null>(null);
+  const [categoryOverride, setCategoryOverride] = useState<string | null>(null);
+  const [productToReject, setProductToReject] = useState<AdminProductItem | null>(null);
 
-  // Sync state if query params change
-  useEffect(() => {
-    if (initialStoreId !== 'all') {
-      setSelectedStoreId(initialStoreId);
-    }
-  }, [initialStoreId]);
-
-  useEffect(() => {
-    if (initialCategoryId !== 'all') {
-      setSelectedCategoryId(initialCategoryId);
-    }
-  }, [initialCategoryId]);
+  const selectedStoreId = storeOverride ?? initialStoreId;
+  const selectedCategoryId = categoryOverride ?? initialCategoryId;
+  const setSelectedStoreId = (value: string) => setStoreOverride(value);
+  const setSelectedCategoryId = (value: string) => setCategoryOverride(value);
 
   const metrics = useMemo(() => computeAdminProductMetrics(products), [products]);
 

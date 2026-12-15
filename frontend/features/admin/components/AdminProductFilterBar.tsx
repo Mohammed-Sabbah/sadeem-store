@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { AdminProductTab, AdminProductMetrics } from '../utils/productAdminFilters';
-import type { AdminStoreItem } from '../types/admin.types';
+import type { AdminCategoryItem, AdminStoreItem } from '../types/admin.types';
 
 interface AdminProductFilterBarProps {
   searchQuery: string;
@@ -14,7 +14,7 @@ interface AdminProductFilterBarProps {
   selectedCategoryId: string;
   onCategoryChange: (categoryId: string) => void;
   stores: AdminStoreItem[];
-  categories: any[];
+  categories: AdminCategoryItem[];
   metrics: AdminProductMetrics;
   filteredCount: number;
 }

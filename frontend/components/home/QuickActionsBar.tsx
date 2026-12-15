@@ -12,32 +12,32 @@ import {
 export function QuickActionsBar() {
   const quickTiles = [
     {
+      href: '/explore?type=restaurant',
+      label: 'المطاعم والوجبات',
+      sub: 'وجبات طازجة وطلب سريع',
+      icon: UtensilsCrossed,
+      tileClass: 'bg-[var(--sd-section-teal)] text-[var(--brand-secondary)] border-[var(--sd-section-teal-border)]',
+    },
+    {
       href: '/explore',
-      label: 'تسوّق الكل',
-      sub: 'منتجات الوسطى',
+      label: 'تسوّق المتاجر',
+      sub: 'منتجات وأقسام متنوعة',
       icon: IconShoppingBag,
       tileClass: 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]',
     },
     {
-      href: '/explore?type=restaurant',
-      label: 'المطاعم',
-      sub: 'وجبات سريعة',
-      icon: UtensilsCrossed,
-      tileClass: 'bg-[var(--sd-amber-soft)] text-[var(--brand-warning)] border-[var(--brand-warning-border)]',
-    },
-    {
       href: '/orders',
       label: 'طلباتي',
-      sub: 'تتبع الشحنات',
+      sub: 'متابعة التوصيل',
       icon: IconReceipt,
-      tileClass: 'bg-[var(--brand-trust-soft)] text-[var(--brand-trust)] border-[var(--brand-trust-border)]',
+      tileClass: 'bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)] border-[var(--brand-secondary-border)]',
     },
     {
       href: '/account/wallet',
       label: 'محفظتي',
       sub: 'الرصيد والشحن',
       icon: IconWallet,
-      tileClass: 'bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)] border-[var(--brand-secondary-border)]',
+      tileClass: 'bg-[var(--sd-section-navy)] text-[var(--brand-navy)] border-[var(--sd-section-navy-border)]',
     },
   ] as const;
 
@@ -53,10 +53,10 @@ export function QuickActionsBar() {
             <Link
               key={tile.href}
               href={tile.href}
-              className="group rounded-[18px] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-card)] hover:-translate-y-0.5 transition-all p-3 sm:p-3.5 flex items-center gap-3 text-right no-underline min-w-0"
+              className="group rounded-[16px] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-card)] hover:-translate-y-0.5 transition-all p-3 sm:p-3.5 flex items-center gap-3 text-right no-underline min-w-0"
             >
               <span
-                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-[14px] border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${tile.tileClass}`}
+                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-[12px] border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${tile.tileClass}`}
               >
                 <Icon size={19} aria-hidden="true" />
               </span>

@@ -493,3 +493,113 @@ export interface PaymentAccountItem {
   isActive: boolean;
   sortOrder: number;
 }
+
+export interface AdminCategoryAttribute {
+  name: string;
+  key: string;
+  type: string;
+  values?: string[];
+}
+
+export interface AdminCategoryItem {
+  _id: string;
+  title: string;
+  slug?: string;
+  image?: string;
+  isActive?: boolean;
+  variantAttributes?: AdminCategoryAttribute[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminProductVariant {
+  _id: string;
+  sku?: string;
+  price?: number;
+  compareAtPrice?: number;
+  stock?: number;
+  reservedStock?: number;
+  image?: string;
+  attributes?: Record<string, string | number | boolean>;
+  status?: 'active' | 'inActive' | string;
+  approveStatus?: 'pending' | 'approved' | 'rejected' | string;
+  isDeleted?: boolean;
+}
+
+export interface AdminProductItem {
+  _id: string;
+  title?: string;
+  name?: string;
+  description?: string;
+  images?: string[];
+  price?: number;
+  minPrice?: number;
+  maxPrice?: number;
+  stock?: number;
+  totalStock?: number;
+  inStock?: boolean;
+  status?: string;
+  approveStatus?: 'pending' | 'approved' | 'rejected' | string;
+  rejectReason?: string;
+  storeId?:
+    | string
+    | {
+        _id?: string;
+        name?: string;
+        logo?: string;
+        storeType?: string;
+        status?: string;
+        address?: { city?: string; region?: string };
+      }
+    | null;
+  categoryId?: string | AdminCategoryItem | null;
+  variants?: AdminProductVariant[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminHubItem {
+  _id: string;
+  name: string;
+  isActive?: boolean;
+  address?: {
+    region?: string;
+    city?: string;
+    detailedAddress?: string;
+    coordinates?: { lat: number; lng: number };
+  };
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminRegionCity {
+  id: string;
+  name: string;
+  center?: { lat: number; lng: number };
+  isActive?: boolean;
+}
+
+export interface AdminRegionItem {
+  id: string;
+  _id?: string;
+  name: string;
+  center?: { lat: number; lng: number };
+  isActive?: boolean;
+  cities?: AdminRegionCity[];
+}
+
+export interface AdminAuditLogItem {
+  _id: string;
+  actorId?: { _id?: string; name?: string; phoneNumber?: string } | null;
+  action: string;
+  targetModel: string;
+  targetId: string;
+  summary: string;
+  metadata?: Record<string, string | number | boolean | null | undefined> | null;
+  createdAt: string;
+}
+
+export interface AdminCommissionConfig {
+  commissionPercentage: number;
+  updatedAt?: string;
+}

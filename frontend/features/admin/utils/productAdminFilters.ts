@@ -1,3 +1,5 @@
+import type { AdminProductItem, AdminProductVariant } from '../types/admin.types';
+
 export type AdminProductTab = 'all' | 'approved' | 'rejected' | 'out_of_stock';
 
 export interface AdminProductFilterState {
@@ -14,16 +16,16 @@ export interface AdminProductMetrics {
   outOfStock: number;
 }
 
-export function getProductTotalStock(p: any): number {
+export function getProductTotalStock(p: AdminProductItem): number {
   if (Array.isArray(p?.variants) && p.variants.length > 0) {
     return p.variants
-      .filter((v: any) => !v.isDeleted)
-      .reduce((sum: number, v: any) => sum + Number(v.stock || 0), 0);
+      .filter((v: AdminProductVariant) => !v.isDeleted)
+      .reduce((sum: number, v: AdminProductVariant) => sum + Number(v.stock || 0), 0);
   }
   return Number(p?.totalStock ?? p?.stock ?? 0);
 }
 
-export function computeAdminProductMetrics(products: any[]): AdminProductMetrics {
+export function computeAdminProductMetrics(products: AdminProductItem[]): AdminProductMetrics {
   let approved = 0;
   let rejected = 0;
   let outOfStock = 0;
@@ -51,9 +53,9 @@ export function computeAdminProductMetrics(products: any[]): AdminProductMetrics
 }
 
 export function filterAdminProducts(
-  products: any[],
+  products: AdminProductItem[],
   filters: AdminProductFilterState
-): any[] {
+): AdminProductItem[] {
   const query = (filters.query || '').trim().toLowerCase();
   const tab = filters.tab || 'all';
   const storeId = filters.storeId || 'all';

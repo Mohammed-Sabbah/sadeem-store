@@ -87,7 +87,7 @@ export default function MerchantJoinPage() {
     categories.find((c) => c._id === categoryIdValue)?.title || 'غير محددة';
   const governorateLabel =
     hubGovernorates.find((g) => g.id === governorateValue)?.name ||
-    SITE_BRAND.defaultRegionLabel;
+    'غير محددة';
   const cityLabel =
     currentCities.find((c) => c.id === cityIdValue)?.name ||
     cityIdValue ||
@@ -187,7 +187,7 @@ export default function MerchantJoinPage() {
           <aside className="space-y-6 lg:sticky lg:top-24">
             <div className="space-y-2">
               <Badge variant="primary" size="md">
-                {SITE_BRAND.defaultRegionLabel}
+                بوابة شركاء {SITE_BRAND.name}
               </Badge>
               <h1 className="font-alexandria text-2xl sm:text-[28px] font-bold text-[var(--brand-dark)] m-0 leading-snug">
                 افتح متجرك على {SITE_BRAND.name}

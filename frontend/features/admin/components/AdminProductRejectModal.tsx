@@ -24,26 +24,35 @@ export const AdminProductRejectModal: React.FC<AdminProductRejectModalProps> = (
   productTitle,
   isSubmitting = false,
 }) => {
+  if (!isOpen) return null;
+
+  return (
+    <AdminProductRejectModalContent
+      key={productTitle}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      productTitle={productTitle}
+      isSubmitting={isSubmitting}
+    />
+  );
+};
+
+const AdminProductRejectModalContent: React.FC<Omit<AdminProductRejectModalProps, 'isOpen'>> = ({
+  onClose,
+  onConfirm,
+  productTitle,
+  isSubmitting = false,
+}) => {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (isOpen) {
-      setReason('');
-      setError('');
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  if (!isOpen) return null;
+  }, [isSubmitting, onClose]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

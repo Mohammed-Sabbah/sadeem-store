@@ -324,9 +324,7 @@ function WalletContent() {
     );
   };
 
-  const supportWhatsappUrl = `https://wa.me/${SITE_BRAND.supportWhatsappNumber}?text=${encodeURIComponent(
-    `مرحباً ${SITE_BRAND.name}، لدي استفسار حول رصيد المحفظة`
-  )}`;
+  const adminPhoneHref = SITE_BRAND.adminPhoneHref;
 
   if (isLoadingAuth) {
     return (
@@ -476,18 +474,17 @@ function WalletContent() {
               </div>
             </section>
 
-            {/* Single quiet support link */}
-            <div className="px-1 flex items-center justify-between text-xs text-[var(--brand-muted)]">
-              <span>هل تحتاج مساعدة في الرصيد؟</span>
-              <a
-                href={supportWhatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
-              >
-                دعم واتساب ←
-              </a>
-            </div>
+            {adminPhoneHref && (
+              <div className="px-1 flex items-center justify-between text-xs text-[var(--brand-muted)]">
+                <span>هل تحتاج مساعدة في الرصيد؟</span>
+                <a
+                  href={adminPhoneHref}
+                  className="font-bold text-[var(--brand-primary-hover)] hover:underline no-underline"
+                >
+                  الاتصال بالإدارة ({SITE_BRAND.adminPhone}) ←
+                </a>
+              </div>
+            )}
           </aside>
 
           {/* END COLUMN (8 cols): Clean Ledger Surface */}

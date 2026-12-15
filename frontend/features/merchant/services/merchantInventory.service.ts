@@ -11,7 +11,7 @@ export const merchantInventoryService = {
   list(query: string) {
     return getOrThrow<ProductListResponse>(`/api/products/seller?${query}`);
   },
-  setVariantsStock(id: string, updates: { variantId: string; stock: number }[]) {
+  setVariantsStock(id: string, updates: { variantId: string; stock: number; expectedStock: number }[]) {
     return patchOrThrow(`/api/products/${id}/variants`, updates);
   },
   setVisibility(id: string, status: 'active' | 'inActive') {

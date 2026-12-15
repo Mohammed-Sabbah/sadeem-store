@@ -141,7 +141,7 @@ const validateCreateVariant = [
 const validateVariantPatch = [
     body().custom((updates, { req }) => {
         validateArrayOfObjects(updates, 'Variant updates must be a non-empty array');
-        const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image'];
+        const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'expectedStock', 'attributes', 'status', 'image'];
         if (req.files?.length > updates.length) {
             throw new Error('Provide no more than one uploaded image per variant');
         }
@@ -171,6 +171,13 @@ const validateVariantPatch = [
             }
             if (variant.stock !== undefined && (!Number.isInteger(Number(variant.stock)) || Number(variant.stock) < 0)) {
                 throw new Error('Stock must be a non-negative whole number');
+            }
+            if (variant.expectedStock !== undefined && (
+                variant.stock === undefined ||
+                !Number.isSafeInteger(variant.expectedStock) ||
+                variant.expectedStock < 0
+            )) {
+                throw new Error('Expected stock must be a non-negative whole number and requires stock');
             }
             if (variant.status !== undefined && !STATUS_VALUES.includes(variant.status)) {
                 throw new Error('Variant status is invalid');

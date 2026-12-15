@@ -20,6 +20,8 @@ const { deleteImages } = require("../services/cloudinary.service")
 const createError = require("../utils/error")
 const { recordAuditLog } = require("../services/auditLog.service")
 
+const stockConflictMessage = 'Stock changed concurrently. Refresh and try again.';
+
 function getUploadedImage(req, variants, index) {
     const uploadIndex = variants
         .slice(0, index)
@@ -145,6 +147,9 @@ async function updateVariants(req, res, next) {
             if (update.price !== undefined) variant.price = update.price;
             if (update.compareAtPrice !== undefined) variant.compareAtPrice = update.compareAtPrice;
             if (update.stock !== undefined) {
+                if (update.expectedStock !== undefined && update.expectedStock !== variant.stock) {
+                    return error(res, 409, stockConflictMessage);
+                }
                 if (update.stock < (variant.reservedStock || 0)) {
                     return error(res, 409, 'Variant stock cannot be lower than reserved stock');
                 }
@@ -176,7 +181,8 @@ async function updateVariants(req, res, next) {
         await withMongoTransaction(async (session) => {
             const options = session ? { session } : {};
             for (const variant of targetVariants) {
-                const originalVariant = activeVariants.find((item) => String(item._id) === String(variant._id));
+                const variantId = String(variant._id);
+                const expectedStock = updateById.get(variantId).expectedStock;
                 const setFields = {};
                 if (variant.isModified('price')) setFields.price = variant.price;
                 if (variant.isModified('compareAtPrice')) setFields.compareAtPrice = variant.compareAtPrice;
@@ -190,11 +196,15 @@ async function updateVariants(req, res, next) {
                     setFields.stock = variant.stock;
                 }
 
+                const checksStock = stockUpdate || expectedStock !== undefined;
                 const filter = {
                     _id: variant._id,
                     productId: product._id,
                     isDeleted: { $ne: true },
-                    ...(stockUpdate && { stock: originalStockById.get(String(variant._id)) }),
+                    ...(checksStock && { stock: expectedStock ?? originalStockById.get(variantId) }),
+                    ...(stockUpdate && {
+                        $expr: { $lte: [{ $ifNull: ['$reservedStock', 0] }, variant.stock] },
+                    }),
                 };
                 const updated = await Variant.findOneAndUpdate(
                     filter,
@@ -202,9 +212,7 @@ async function updateVariants(req, res, next) {
                     { ...options, new: true, runValidators: true }
                 );
                 if (!updated) {
-                    throw createError(stockUpdate
-                        ? 'Stock changed concurrently. Refresh and try again.'
-                        : 'Variant not found', stockUpdate ? 409 : 404);
+                    throw createError(checksStock ? stockConflictMessage : 'Variant not found', checksStock ? 409 : 404);
                 }
                 Object.assign(variant, updated.toObject());
             }

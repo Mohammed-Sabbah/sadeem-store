@@ -9,6 +9,7 @@ import { Drawer } from '@/components/ui/drawer';
 import { MerchantListToolbar, MerchantTable } from './MerchantListPresentation';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/shared/lib/coreApi';
 import { merchantInventoryService } from '../services/merchantInventory.service';
 import { MERCHANT_INVENTORY_PAGE_SIZE } from '../services/inventory.constants';
 import type { SellerProduct, SellerVariant } from '../services/product.service';
@@ -85,9 +86,8 @@ function InventoryDialog({ product, editorHref, onClose, onEdit, onSaved }: {
         mutationFn: async () => {
             const updates = product.variants
                 .filter(v => validStock(stocks[v._id]))
-                .map(v => ({ variantId: v._id, stock: Number(stocks[v._id]), previous: baselineStocks[v._id] }))
-                .filter(item => item.stock !== item.previous)
-                .map(({ variantId, stock }) => ({ variantId, stock }));
+                .map(v => ({ variantId: v._id, stock: Number(stocks[v._id]), expectedStock: baselineStocks[v._id] }))
+                .filter(item => item.stock !== item.expectedStock);
             const statusChanged = isVisible !== baselineVisible;
             let stockRefresh: Promise<unknown> | undefined;
             if (updates.length) {
@@ -111,7 +111,20 @@ function InventoryDialog({ product, editorHref, onClose, onEdit, onSaved }: {
             onSaved();
             onClose();
         },
-        onError: (error) => setMessage(error instanceof Error ? error.message : 'تعذر حفظ التغييرات'),
+        onError: (error) => {
+            if (error instanceof ApiError && error.status === 409) {
+                if (error.message === 'Variant stock cannot be lower than reserved stock') {
+                    setMessage('الكمية أقل من المخزون المحجوز لطلبات الدفع. أدخل كمية أعلى ثم حاول الحفظ مجددًا.');
+                    return;
+                }
+                if (error.message === 'Stock changed concurrently. Refresh and try again.') {
+                    void invalidate();
+                    setMessage('تغيّر المخزون أثناء التعديل. ما زالت تعديلاتك في هذه النافذة. دوّن الكميات، ثم أعد فتح التعديل لمراجعة المخزون الحالي.');
+                    return;
+                }
+            }
+            setMessage(error instanceof Error ? error.message : 'تعذر حفظ التغييرات');
+        },
     });
     useEffect(() => {
         (body.current?.querySelector<HTMLElement>('input[type="number"]') || body.current?.querySelector<HTMLElement>('[role="switch"]'))?.focus();

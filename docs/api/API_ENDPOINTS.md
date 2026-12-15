@@ -63,7 +63,7 @@ Source: [`routes/user.route.js`](../../backend/routes/user.route.js), [`controll
 | PATCH | `/api/products/:id/approval` | Admin | `updateProductApproval` | ID + approval schema |
 | DELETE | `/api/products/:id` | Approved active seller | `deleteProduct` | ID validator |
 | POST | `/api/products/:id/variants` | Approved active seller | `createVariants` | multipart `image` (max 8), parse payload, schema, Cloudinary |
-| PATCH | `/api/products/:id/variants` | Approved active seller | `updateVariants` | multipart `image` (max 8), parse payload, patch schema, Cloudinary |
+| PATCH | `/api/products/:id/variants` | Approved active seller | `updateVariants` | multipart `image` (max 8), parse payload, [patch schema](../../backend/schemas/variantSchema.js), optional nonnegative integer `expectedStock` alongside `stock`, 409 on stale stock or conflict with reserved units, Cloudinary |
 | PATCH | `/api/products/:id/variants/approval` | Admin | `updateVariantsApproval` | ID + approval schema |
 | DELETE | `/api/products/:id/variants` | Approved active seller | `deleteVariants` | ID + batch IDs |
 

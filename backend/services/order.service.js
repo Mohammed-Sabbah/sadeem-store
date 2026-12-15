@@ -276,7 +276,7 @@ const divideByStore = async (items, session) => {
         isDeleted: false,
         approveStatus: APPROVE_STATUS.APPROVED,
     })
-        .select("_id ownerId storeType openingTime closingTime address.region address.coordinates")
+        .select("_id ownerId storeType openingTime closingTime isTemporarilyPaused address.region address.coordinates")
         .session(session)
         .lean();
 
@@ -307,6 +307,7 @@ const divideByStore = async (items, session) => {
                 storeType: getStoreType(store),
                 openingTime: store.openingTime,
                 closingTime: store.closingTime,
+                isTemporarilyPaused: store.isTemporarilyPaused,
                 ownerId: store.ownerId,
             }
         ])
@@ -355,7 +356,7 @@ const calculateTotalOrdersAmount = (storeOrders, deliveryFee) => {
     };
 }
 
-const calculateOrderTotals = async ({ items, deliveryAddress, session }) => {
+const calculateOrderTotals = async ({ items, deliveryAddress, session, isPaidSettlement = false }) => {
     await assertRegionsAreActive([deliveryAddress?.region], session);
     const { orderItems } = await validateOrderItems(items, session);
     const storeOrders = await divideByStore(orderItems, session);
@@ -371,8 +372,10 @@ const calculateOrderTotals = async ({ items, deliveryAddress, session }) => {
     if (hasRestaurant && storeOrders.length > 1) {
         throw error("Restaurant orders must contain items from one restaurant only", 400);
     }
-    if (hasRestaurant) {
-        assertStoreIsOpen(storeOrders[0]);
+    const now = new Date();
+    for (const storeOrder of storeOrders) {
+        // A temporary pause applies to new checkouts, including new payment attempts.
+        assertStoreIsOpen(isPaidSettlement ? { ...storeOrder, isTemporarilyPaused: false } : storeOrder, now);
     }
     const deliveryFee = await calculateDeliveryFee(storeOrders, deliveryAddress);
     const totals = calculateTotalOrdersAmount(storeOrders, deliveryFee);
@@ -832,9 +835,9 @@ const listOrder = async ({ orderId, actor, storeId }) => {
         : enrichedOrder;
 };
 
-const prepareAndValidateCheckout = async ({ items, deliveryAddress, expectedSubtotal, session }) => {
+const prepareAndValidateCheckout = async ({ items, deliveryAddress, expectedSubtotal, session, isPaidSettlement = false }) => {
     const { orderItems, storeOrders, deliveryFee, totalAmount, subtotal } =
-        await calculateOrderTotals({ items, deliveryAddress, session });
+        await calculateOrderTotals({ items, deliveryAddress, session, isPaidSettlement });
     const isRestaurantOrder = storeOrders.length === 1 &&
         storeOrders[0].storeType === STORE_TYPE.RESTAURANT;
 
@@ -995,6 +998,7 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         deliveryAddress,
         expectedSubtotal,
         session,
+        isPaidSettlement: true,
     });
     return persistOrderGroupAndOrders({
         userId: payment.userId,

@@ -375,38 +375,12 @@ async function toggleStoreStatus(req, res, next) {
                 ownerId: req.user._id,
                 isDeleted: false,
                 approveStatus: APPROVE_STATUS.APPROVED,
+                status: STATUS.ACTIVE,
             },
             { $set: { isTemporarilyPaused: !req.store.isTemporarilyPaused } },
             { new: true, runValidators: true }
         );
         if (!store) return error(res, 404, 'Store not found');
-        if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
-            return error(res, 409, 'Only approved stores can have their active status toggled');
-        }
-        const nextStatus = store.status === STATUS.ACTIVE ? STATUS.IN_ACTIVE : STATUS.ACTIVE;
-        store.status = nextStatus;
-        if (nextStatus === STATUS.IN_ACTIVE) {
-            const rawReason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
-            store.freezeReason = rawReason || null;
-            store.frozenAt = new Date();
-        } else {
-            store.freezeReason = null;
-            store.frozenAt = null;
-        }
-        await store.save();
-        if (store.status === STATUS.IN_ACTIVE && store.ownerId) {
-            await revokeRefreshFamiliesForUser(store.ownerId);
-        }
-        await recordAuditLog({
-            actorId: req.user?._id,
-            action: nextStatus === STATUS.IN_ACTIVE ? 'store_frozen' : 'store_activated',
-            targetModel: 'Store',
-            targetId: store._id,
-            summary: nextStatus === STATUS.IN_ACTIVE
-                ? `تجميد متجر "${store.name}"${store.freezeReason ? `: ${store.freezeReason}` : ''}`
-                : `تفعيل متجر "${store.name}"`,
-            metadata: { freezeReason: store.freezeReason },
-        });
         return success(res, 200, {
             message: store.isTemporarilyPaused
                 ? 'Store temporarily paused successfully'

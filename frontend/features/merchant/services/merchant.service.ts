@@ -141,9 +141,8 @@ export const merchantService = {
   /**
    * تبديل جاهزية المتجر (مفتوح يستقبل الطلبيات / متوقف مؤقتاً) عبر PATCH /api/stores/me
    */
-  async toggleStoreStatus(status: 'active' | 'inActive'): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
+  async toggleStoreStatus(isTemporarilyPaused: boolean): Promise<{ success: boolean; data?: StoreProfile; message?: string }> {
     try {
-      const isTemporarilyPaused = status === 'inActive';
       const res = await patchRequest<{ store: StoreProfile }>('/api/stores/me', { isTemporarilyPaused });
       if (res.success && res.data?.store) {
         return { success: true, data: res.data.store };

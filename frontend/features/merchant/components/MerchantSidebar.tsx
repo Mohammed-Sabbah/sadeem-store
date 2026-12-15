@@ -67,9 +67,24 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
     lastSeenOrdersAt,
   );
   const pendingBadgeLabel = pendingOrdersBadgeLabel(unseenPendingOrdersCount);
-  const isStoreActive = store?.status === 'active' && !store?.isTemporarilyPaused;
+  const isStoreActive = store?.status === 'active' && store?.approveStatus === 'approved';
+  const isPaused = isStoreActive && Boolean(store?.isTemporarilyPaused);
   const isRestaurant = store?.storeType === 'restaurant';
-  const isOpen = isRestaurant ? isRestaurantOpenNow(store) : isStoreActive;
+  const [now, setNow] = useState(() => new Date());
+  React.useEffect(() => {
+    if (!isRestaurant) return;
+    const tick = () => setNow(new Date());
+    const timer = window.setInterval(tick, 30_000);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, [isRestaurant]);
+  // The profile's isOpen flag is a snapshot and can outlive a shift boundary.
+  const isOpen = isStoreActive && !isPaused && isRestaurantOpenNow({
+    storeType: store?.storeType, openingTime: store?.openingTime, closingTime: store?.closingTime,
+  }, now);
   const openingHoursLabel = formatWorkingHoursRange(store?.openingTime, store?.closingTime);
 
   return (
@@ -82,43 +97,42 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
           <div className="grid min-w-0 gap-0.5 px-2.5">
             <strong className="text-[14px] font-bold leading-5 text-brand-dark [overflow-wrap:anywhere]">{store.name}</strong>
             <span className="text-[11px] leading-4 text-brand-muted">
-              {isRestaurant ? 'مطعم' : 'متجر'} · {isOpen ? 'مفتوح الآن' : isRestaurant ? 'مغلق الآن' : 'مغلق مؤقتًا'}
+              {isRestaurant ? 'مطعم' : 'متجر'} · {isOpen ? 'مفتوح الآن' : isPaused ? 'مغلق مؤقتًا' : 'مغلق الآن'}
             </span>
           </div>
 
-          {store.approveStatus === 'approved' && (
-            isRestaurant ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setHoursModalOpen(true)}
-                  className="mt-1.5 flex min-h-11 w-full cursor-pointer items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-start transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
-                >
-                  <Clock className="h-[18px] w-[18px] flex-none text-brand-muted" strokeWidth={1.8} aria-hidden="true" />
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="text-[0.8rem] font-bold leading-4 text-brand-dark">ساعات العمل</span>
-                    <span className="text-[11px] leading-4 text-brand-muted">
-                      {openingHoursLabel ? <bdi dir="ltr" className="tabular-nums">{openingHoursLabel}</bdi> : 'ساعات العمل غير محددة'}
-                    </span>
-                  </span>
-                </button>
-                {hoursModalOpen && <RestaurantHoursModal
-                  store={store}
-                  isOpen
-                  onClose={() => setHoursModalOpen(false)}
-                />}
-              </>
-            ) : (
+          {isStoreActive && isRestaurant && (
+            <>
               <button
                 type="button"
-                disabled={isTogglingStoreStatus}
-                onClick={() => void handleToggleStoreStatus()}
-                className="mt-1.5 flex min-h-11 w-full cursor-pointer items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-start text-[0.8rem] font-bold text-brand-dark transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
+                onClick={() => setHoursModalOpen(true)}
+                className="mt-1.5 flex min-h-11 w-full cursor-pointer items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-start transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
               >
-                <Store className="h-[18px] w-[18px] flex-none text-brand-muted" strokeWidth={1.8} aria-hidden="true" />
-                <span>{isStoreActive ? 'إغلاق المتجر مؤقتًا' : 'فتح المتجر'}</span>
+                <Clock className="h-[18px] w-[18px] flex-none text-brand-muted" strokeWidth={1.8} aria-hidden="true" />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="text-[0.8rem] font-bold leading-4 text-brand-dark">ساعات العمل</span>
+                  <span className="text-[11px] leading-4 text-brand-muted">
+                    {openingHoursLabel ? <bdi dir="ltr" className="tabular-nums">{openingHoursLabel}</bdi> : 'ساعات العمل غير محددة'}
+                  </span>
+                </span>
               </button>
-            )
+              {hoursModalOpen && <RestaurantHoursModal
+                store={store}
+                isOpen
+                onClose={() => setHoursModalOpen(false)}
+              />}
+            </>
+          )}
+          {isStoreActive && (!isRestaurant || isPaused) && (
+            <button
+              type="button"
+              disabled={isTogglingStoreStatus}
+              onClick={() => void handleToggleStoreStatus()}
+              className="mt-1.5 flex min-h-11 w-full cursor-pointer items-center gap-[10px] rounded-[8px] border border-transparent px-[10px] py-2 text-start text-[0.8rem] font-bold text-brand-dark transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Store className="h-[18px] w-[18px] flex-none text-brand-muted" strokeWidth={1.8} aria-hidden="true" />
+              <span>{isPaused ? 'استئناف استقبال الطلبات' : 'إيقاف استقبال الطلبات مؤقتًا'}</span>
+            </button>
           )}
         </div>
       )}

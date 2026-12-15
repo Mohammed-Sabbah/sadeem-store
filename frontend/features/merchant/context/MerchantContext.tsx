@@ -34,8 +34,8 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
   const store = profileQuery.data ?? null;
 
   const toggleStoreStatusMutation = useMutation({
-    mutationFn: async (nextStatus: 'active' | 'inActive') => {
-      const res = await merchantService.toggleStoreStatus(nextStatus);
+    mutationFn: async (isTemporarilyPaused: boolean) => {
+      const res = await merchantService.toggleStoreStatus(isTemporarilyPaused);
       if (!res.success || !res.data) {
         throw new Error(res.message || 'تعذر تغيير حالة المتجر، حاول مجدداً');
       }
@@ -50,14 +50,13 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
 
   const handleToggleStoreStatus = async () => {
     if (!store || toggleStoreStatusMutation.isPending) return;
-    const currentlyPaused = Boolean(store.isTemporarilyPaused);
-    const nextStatus = currentlyPaused ? 'active' : 'inActive';
+    const pause = !store.isTemporarilyPaused;
     try {
-      await toggleStoreStatusMutation.mutateAsync(nextStatus);
+      await toggleStoreStatusMutation.mutateAsync(pause);
       if (!isCurrent()) return;
       toast.trust(
-        nextStatus === 'active' ? 'تم فتح المتجر' : 'تم إيقاف المتجر مؤقتاً',
-        nextStatus === 'active' ? 'تم فتح المتجر لاستقبال الطلبات.' : 'تم إيقاف استقبال الطلبات مؤقتاً.'
+        pause ? 'تم إيقاف استقبال الطلبات' : 'تم استئناف استقبال الطلبات',
+        pause ? 'تم إيقاف استقبال الطلبات مؤقتًا.' : store.storeType === 'restaurant' ? 'يستقبل المطعم الطلبات خلال ساعات العمل.' : 'تم فتح المتجر لاستقبال الطلبات.'
       );
     } catch (err: unknown) {
       if (!isCurrent()) return;

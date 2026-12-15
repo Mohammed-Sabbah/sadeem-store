@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import StoreMapPicker from '@/features/store/components/StoreMapPicker';
@@ -28,6 +28,8 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
   const current = useMemo(() => normalizedStoreAddress(store.address), [store.address]);
 
   const [editing, setEditing] = useState(false);
+  const [baseline, setBaseline] = useState(current);
+  const submitting = useRef(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [region, setRegion] = useState(current.region);
   const [city, setCity] = useState(current.city);
@@ -46,11 +48,12 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
     ...(coordinates ? { coordinates } : {}),
     ...(typeof store.address?.isDefault === 'boolean' ? { isDefault: store.address.isDefault } : {}),
   };
-  const dirty = isStoreAddressDirty(current, candidate);
+  const dirty = isStoreAddressDirty(baseline, candidate);
   const busy = update.isPending;
   const coordinatesChanged = coordinates?.lat !== current.coordinates?.lat || coordinates?.lng !== current.coordinates?.lng;
 
   function startEdit() {
+    setBaseline(current);
     setRegion(current.region);
     setCity(current.city);
     setDetailedAddress(current.detailedAddress);
@@ -85,9 +88,15 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (submitting.current || !dirty) return;
+    if (isStoreAddressDirty(baseline, current)) {
+      setError('تغيّر العنوان أثناء التعديل. راجع آخر نسخة قبل الحفظ.');
+      return;
+    }
     const validationError = validateStoreAddress(candidate) ||
       validateAddressAgainstCatalog(candidate, catalog.isError || catalog.isLoading ? null : catalog.activeRegions);
     if (validationError) { setError(validationError); return; }
+    submitting.current = true;
     setError('');
     try {
       await update.mutateAsync({ address: candidate });
@@ -96,6 +105,8 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حفظ العنوان');
+    } finally {
+      submitting.current = false;
     }
   }
 
@@ -149,7 +160,7 @@ export default function MerchantStoreAddressSection({ store, onSaved }: { store:
               />
             </div>
             <p className="m-0 mt-2 text-xs leading-5 text-brand-muted">استخدم زر التقاط موقعي أو افتح الخريطة وحدد نقطة الاستلام، ثم راجع المحافظة والمدينة يدوياً.</p>
-            {coordinates && (() => {
+            {coordinates && catalog.regions.some(item => item.cities.length) && (() => {
               const match = matchNearestGazaCity(coordinates.lat, coordinates.lng, catalog.regions);
               return <p role="status" className="m-0 mt-2 text-xs leading-5 text-brand-muted">{match.governorateId && match.governorateId !== region
                 ? `أقرب مركز مسجل يقترح ${match.governorateName}؛ راجع المحافظة والمدينة. الاقتراح تقريبي ولا يغيّر نقطة الاستلام.`

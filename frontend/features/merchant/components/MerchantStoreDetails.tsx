@@ -39,13 +39,17 @@ export default function MerchantStoreDetails() {
 
       {profile.isLoading ? (
         <p role="status" className="px-4 py-12 text-center leading-[1.8] text-brand-muted">جارٍ تحميل بيانات المتجر…</p>
-      ) : profile.isError || !store ? (
+      ) : !store ? (
         <div role="alert" className="rounded-[14px] border border-brand-border bg-brand-surface px-4 py-12 text-center leading-[1.8] text-brand-muted">
           <p>تعذر تحميل بيانات المتجر.</p>
           <Button variant="secondary" onClick={() => void profile.refetch()}>إعادة المحاولة</Button>
         </div>
       ) : (
         <>
+          {profile.isError && <div role="alert" className="text-sm text-brand-rose">
+            تعذر تحديث البيانات. نعرض آخر نسخة متاحة مع الاحتفاظ بتعديلاتك.
+            <Button variant="secondary" disabled={profile.isFetching} onClick={() => void profile.refetch()}>إعادة المحاولة</Button>
+          </div>}
           {savedMessage && (
             <p role="status" className="m-0 rounded-lg border border-brand-border bg-brand-surface-alt p-3 text-xs">{savedMessage}</p>
           )}

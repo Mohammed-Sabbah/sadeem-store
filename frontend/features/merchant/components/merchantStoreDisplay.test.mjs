@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { StoreProfileSchema } from '../schemas/merchant.schemas.ts';
 import {
   STORE_LOGO_MAX_BYTES,
   isStoreAddressDirty,
@@ -14,6 +15,18 @@ import {
   validateStoreInfo,
   validateStoreLogoFile,
 } from './merchantStoreDisplay.ts';
+
+test('legacy profiles never invent a pickup pin when coordinates are absent or incomplete', () => {
+  for (const coordinates of [undefined, null, { lat: 31.5 }]) {
+    const profile = StoreProfileSchema.parse({
+      _id: 'store', name: 'Store', categoryId: null, approveStatus: 'approved', status: 'active',
+      address: { governorate: 'gaza', city: 'rimal', coordinates },
+    });
+    const address = normalizedStoreAddress(profile.address);
+    assert.equal(address.region, 'gaza');
+    assert.equal(address.coordinates, undefined);
+  }
+});
 
 test('address normalization prefers region and only keeps complete coordinates', () => {
   assert.deepEqual(

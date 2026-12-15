@@ -46,10 +46,12 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
   const [logoError, setLogoError] = useState('');
   const [uploading, setUploading] = useState(false);
   const logoInput = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
+  const [baseline, setBaseline] = useState(store);
 
   const busy = update.isPending || uploading;
-  const logoDirty = Boolean(logoFile) || (logoRemoved && Boolean(store.logo));
-  const dirty = isStoreInfoDirty(store, name, description) || logoDirty;
+  const logoDirty = Boolean(logoFile) || (logoRemoved && Boolean(baseline.logo));
+  const dirty = isStoreInfoDirty(baseline, name, description) || logoDirty;
 
   useEffect(() => () => {
     if (logoPreview) URL.revokeObjectURL(logoPreview);
@@ -65,6 +67,7 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
   }
 
   function startEdit() {
+    setBaseline(store);
     setName(store.name || '');
     setDescription(store.description || '');
     setError('');
@@ -113,8 +116,18 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (submitting.current || !dirty) return;
     const validationError = validateStoreInfo(name, description);
     if (validationError) { setError(validationError); return; }
+    const nameChanged = name.trim() !== baseline.name.trim();
+    const descriptionChanged = description.trim() !== (baseline.description || '').trim();
+    if ((nameChanged && store.name !== baseline.name) ||
+      (descriptionChanged && store.description !== baseline.description) ||
+      (logoDirty && store.logo !== baseline.logo)) {
+      setError('تغيّرت بيانات المتجر أثناء التعديل. راجع آخر نسخة قبل الحفظ.');
+      return;
+    }
+    submitting.current = true;
     setError('');
     try {
       let logo: string | undefined;
@@ -135,8 +148,8 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
         logo = '';
       }
       await update.mutateAsync({
-        name: name.trim(),
-        description: description.trim(),
+        ...(nameChanged ? { name: name.trim() } : {}),
+        ...(descriptionChanged ? { description: description.trim() } : {}),
         ...(logo !== undefined ? { logo } : {}),
       });
       setEditing(false);
@@ -145,6 +158,8 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حفظ بيانات المتجر');
+    } finally {
+      submitting.current = false;
     }
   }
 

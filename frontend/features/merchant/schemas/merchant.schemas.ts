@@ -2,16 +2,16 @@ import { z } from 'zod';
 
 export const StoreAddressSchema = z
   .object({
+    region: z.string().optional(),
     governorate: z.string().optional().default(''),
     city: z.string().optional().default(''),
     detailedAddress: z.string().optional().default(''),
     coordinates: z
       .object({
-        lat: z.number(),
-        lng: z.number(),
+        lat: z.number().optional(),
+        lng: z.number().optional(),
       })
-      .optional()
-      .default({ lat: 0, lng: 0 }),
+      .nullish().transform(value => value ?? undefined),
   })
   .passthrough();
 
@@ -40,7 +40,7 @@ export const StoreProfileSchema = z
       governorate: '',
       city: '',
       detailedAddress: '',
-      coordinates: { lat: 0, lng: 0 },
+      coordinates: undefined,
     }),
   })
   .passthrough();

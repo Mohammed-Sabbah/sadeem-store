@@ -31,7 +31,7 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
   const router = useRouter();
   const { type, validType, page, apiQuery, normalized } = parseWalletListParams(raw);
   const history = useMerchantStoreTransactionsQuery(apiQuery, validType);
-  const [selected, setSelected] = useState<StoreTransaction | null>(null);
+  const [opened, setSelected] = useState<StoreTransaction | null>(null);
 
   useEffect(() => {
     if (normalized !== raw) router.replace(`/merchant/wallet${normalized ? `?${normalized}` : ''}`, { scroll: false });
@@ -47,6 +47,8 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
   }
 
   const data = history.data;
+  const current = opened && data?.transactions.find(row => row._id === opened._id);
+  const selected = current ?? opened;
   const selectedDateTime = selected ? walletDateTime(selected.createdAt) : null;
   const selectedPresentation = selected ? walletTransactionPresentation(selected) : null;
 
@@ -114,6 +116,7 @@ export default function MerchantWalletHistory({ raw }: { raw: string }) {
     {selected && selectedDateTime && selectedPresentation && <Drawer isOpen onClose={() => setSelected(null)} title="تفاصيل الحركة" size="sm" containFocus
       description={[selectedPresentation.status, selectedDateTime.date, selectedDateTime.time].filter(Boolean).join(' · ')}
       className="[&_button]:min-h-11 [&_button]:min-w-11" footer={detailFooter}>
+      {(!current || history.isError) && <p role="status" className="text-xs text-brand-muted">نعرض آخر نسخة متاحة. أعد فتح الحركة من السجل للتحقق من حالتها.</p>}
       <p className="m-0 text-lg font-black tabular-nums">
         <bdi className={amountTone[selectedPresentation.tone]}>
           {selectedPresentation.amount}

@@ -80,7 +80,7 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | PATCH | `/api/stores/me` | Seller role | `updateMyStore` | update schema |
 | POST | `/api/stores/me/logo` | Seller role | `uploadStoreLogo` | `multipart` field `logo` (single image) through the shared multer + Cloudinary upload middleware; returns the hosted `{logo}` URL only — persistence stays with `PATCH /api/stores/me` (`logo` field, `''` removes it) |
 | GET | `/api/stores/me/balance` | Seller role | `getMyStoreBalance` | Embedded store `{pending, available}` balance |
-| GET | `/api/stores/me/transactions` | Seller role | `getMyStoreTransactions` | Store transaction-history schema (`type/status/page/limit/sortOrder`); each non-payout row carries `relatedOrder` (`_id`, `orderGroupId`, `status`, `subtotal`, `deliveredAt`, `createdAt` — no `orderNumber` selected) |
+| GET | `/api/stores/me/transactions` | Seller role | `getMyStoreTransactions` | Store transaction-history schema (`type/status/page/limit/sortOrder`); each non-payout row carries `relatedOrder` (`_id`, `orderGroupId`, `status`, `subtotal`, `deliveredAt`, `createdAt`, `orderNumber` when present) |
 | GET | `/api/stores/me/dashboard` | Seller role | `getMyStoreDashboard` | analytics query |
 | GET | `/api/stores/me/analytics/sales` | Seller role | `getMyStoreSalesAnalytics` | analytics query |
 | GET | `/api/stores/me/analytics/orders` | Seller role | `getMyStoreOrdersAnalytics` | analytics query |

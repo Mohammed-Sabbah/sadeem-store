@@ -63,8 +63,7 @@ export function walletDateTime(value: string) {
   };
 }
 
-// The transactions endpoint does not select orderNumber today, so fall back
-// to the short id label used across the merchant orders screen.
+// Older orders can lack an order number.
 export function relatedOrderLabel(order: StoreRelatedOrder | null | undefined) {
   if (!order) return '';
   return order.orderNumber || `#${order._id.slice(-8).toUpperCase()}`;

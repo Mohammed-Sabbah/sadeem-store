@@ -122,7 +122,7 @@ async function getStoreTransactions(storeId, filters = {}, pagination = {}) {
         .filter((id) => mongoose.isValidObjectId(id));
     const orders = orderIds.length
         ? await Order.find({ _id: { $in: orderIds }, storeId })
-            .select('_id orderGroupId status subtotal deliveredAt createdAt')
+            .select('_id orderNumber orderGroupId status subtotal deliveredAt createdAt')
             .lean()
         : [];
     const ordersById = new Map(orders.map((order) => [String(order._id), order]));

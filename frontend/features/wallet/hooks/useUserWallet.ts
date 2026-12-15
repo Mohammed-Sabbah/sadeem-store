@@ -16,9 +16,14 @@ export function usePublicPaymentAccountsQuery() {
     queryKey: USER_WALLET_KEYS.paymentAccounts,
     queryFn: async () => {
       const res = await walletService.getPublicPaymentAccounts();
+      if (!res.success) {
+        throw new Error(res.message || 'تعذر جلب حسابات التحويل المفعّلة');
+      }
       return res.data;
     },
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 }
 

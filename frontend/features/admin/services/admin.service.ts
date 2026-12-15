@@ -2,13 +2,20 @@ import { getRequest, postRequest, patchRequest, deleteRequest, generateIdempoten
 import type {
   AdminBalanceSummary,
   AdminDeliveryTask,
+  AdminOverviewResponse,
   AdminStoreItem,
   AdminUserItem,
+  AdminWalletLedgerSummary,
   AdminWalletTransactionItem,
   DeliveryBoardResponse,
   PaymentAccountItem,
 } from '../types/admin.types';
-import type { BackendOrder, OrderPagination } from '@/features/orders/types/order.types';
+import type {
+  AdminOrdersFinancialSummary,
+  AdminOrdersStatusCounts,
+  BackendOrder,
+  OrderPagination,
+} from '@/features/orders/types/order.types';
 import { formatDeliveryAddress } from '@/features/orders/services/order.service';
 
 export { generateIdempotencyKey };
@@ -156,20 +163,49 @@ export const adminService = {
   async getAdminOrders(params?: {
     status?: string;
     search?: string;
+    startDate?: string;
+    endDate?: string;
+    sortBy?: 'createdAt' | 'updatedAt' | 'totalAmount';
+    sortOrder?: 'asc' | 'desc';
     page?: number;
     limit?: number;
-  }): Promise<{ success: boolean; orders: BackendOrder[]; pagination: OrderPagination; message?: string }> {
+  }): Promise<{
+    success: boolean;
+    orders: BackendOrder[];
+    pagination: OrderPagination;
+    statusCounts?: AdminOrdersStatusCounts;
+    summary?: AdminOrdersFinancialSummary;
+    message?: string;
+  }> {
     try {
       const query = new URLSearchParams();
       if (params?.status && params.status !== 'all') query.set('status', params.status);
-      if (params?.search) query.set('search', params.search);
+      if (params?.search?.trim()) query.set('search', params.search.trim());
+      if (params?.startDate) query.set('startDate', params.startDate);
+      if (params?.endDate) query.set('endDate', params.endDate);
+      if (params?.sortBy) query.set('sortBy', params.sortBy);
+      if (params?.sortOrder) query.set('sortOrder', params.sortOrder);
       if (params?.page) query.set('page', String(params.page));
-      query.set('limit', String(params?.limit || 80));
+      query.set('limit', String(params?.limit || 50));
       const qs = query.toString() ? `?${query.toString()}` : '';
 
-      const res = await getRequest<any>(`/api/orders/admin${qs}`);
-      const raw = res.data?.orders?.orders || res.data?.orders || [];
-      const pagination: OrderPagination = res.data?.orders?.pagination || {
+      const res = await getRequest<{
+        orders:
+          | BackendOrder[]
+          | {
+              orders: BackendOrder[];
+              pagination?: OrderPagination;
+              statusCounts?: AdminOrdersStatusCounts;
+              summary?: AdminOrdersFinancialSummary;
+            };
+      }>(`/api/orders/admin${qs}`);
+
+      const ordersContainer = res.data?.orders;
+      const raw = Array.isArray(ordersContainer)
+        ? ordersContainer
+        : ordersContainer?.orders || [];
+      const pagination: OrderPagination = (!Array.isArray(ordersContainer) &&
+        ordersContainer?.pagination) || {
         page: 1,
         limit: raw.length,
         totalOrders: raw.length,
@@ -177,24 +213,46 @@ export const adminService = {
         hasNextPage: false,
         hasPreviousPage: false,
       };
-      const normalized = Array.isArray(raw)
-        ? raw.map((o: any) => ({
+      const statusCounts = !Array.isArray(ordersContainer)
+        ? ordersContainer?.statusCounts
+        : undefined;
+      const summary = !Array.isArray(ordersContainer) ? ordersContainer?.summary : undefined;
+
+      const normalized: BackendOrder[] = Array.isArray(raw)
+        ? raw.map((o) => ({
             ...o,
             storeType:
               o.storeType ??
-              (typeof o.storeId === 'object' ? o.storeId?.storeType : undefined) ??
-              (typeof o.orderGroupId === 'object' ? o.orderGroupId?.storeType : undefined),
-            deliveryAddressDetails: o.deliveryAddress && typeof o.deliveryAddress === 'object' ? o.deliveryAddress : null,
+              (typeof o.storeId === 'object' ? o.storeId?.storeType : undefined),
+            deliveryAddressDetails:
+              o.deliveryAddress && typeof o.deliveryAddress === 'object'
+                ? (o.deliveryAddress as BackendOrder['deliveryAddressDetails'])
+                : null,
             deliveryAddress: formatDeliveryAddress(o.deliveryAddress),
           }))
         : [];
-      return { success: res.success, orders: normalized, pagination, message: res.message };
-    } catch (err: any) {
+      return {
+        success: res.success,
+        orders: normalized,
+        pagination,
+        statusCounts,
+        summary,
+        message: res.message,
+      };
+    } catch (err: unknown) {
+      const e = err as { message?: string };
       return {
         success: false,
         orders: [],
-        pagination: { page: 1, limit: 20, totalOrders: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false },
-        message: err?.message || 'تعذر جلب الطلبات',
+        pagination: {
+          page: 1,
+          limit: 20,
+          totalOrders: 0,
+          totalPages: 0,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
+        message: e?.message || 'تعذر جلب الطلبات',
       };
     }
   },
@@ -375,18 +433,55 @@ export const adminService = {
     role?: 'admin' | 'user' | 'seller' | 'driver';
     status?: string;
     search?: string;
+    page?: number;
     limit?: number;
-  }): Promise<{ success: boolean; data: AdminUserItem[] }> {
+  }): Promise<{
+    success: boolean;
+    data: AdminUserItem[];
+    statusCounts?: { all: number; active: number; inActive: number };
+    pagination?: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasNextPage: boolean;
+      hasPreviousPage: boolean;
+    };
+  }> {
     try {
       const query = new URLSearchParams();
       if (params?.role) query.set('role', params.role);
       if (params?.status && params.status !== 'all') query.set('status', params.status);
-      if (params?.search) query.set('search', params.search);
+      if (params?.search?.trim()) query.set('search', params.search.trim());
+      if (params?.page) query.set('page', String(params.page));
       query.set('limit', String(params?.limit || 100));
       const qs = query.toString() ? `?${query.toString()}` : '';
-      const res = await getRequest<any>(`/api/users${qs}`);
-      const users = res.data?.users?.users || res.data?.users || [];
-      return { success: res.success, data: Array.isArray(users) ? users : [] };
+      const res = await getRequest<{
+        users:
+          | AdminUserItem[]
+          | {
+              users: AdminUserItem[];
+              statusCounts?: { all: number; active: number; inActive: number };
+              pagination?: {
+                page: number;
+                limit: number;
+                total: number;
+                totalPages: number;
+                hasNextPage: boolean;
+                hasPreviousPage: boolean;
+              };
+            };
+      }>(`/api/users${qs}`);
+      const container = res.data?.users;
+      const users = Array.isArray(container) ? container : container?.users || [];
+      const statusCounts = !Array.isArray(container) ? container?.statusCounts : undefined;
+      const pagination = !Array.isArray(container) ? container?.pagination : undefined;
+      return {
+        success: res.success,
+        data: Array.isArray(users) ? users : [],
+        statusCounts,
+        pagination,
+      };
     } catch {
       return { success: false, data: [] };
     }
@@ -622,30 +717,61 @@ export const adminService = {
   async getWalletTransactions(params?: {
     status?: string;
     type?: string;
+    search?: string;
+    createdFrom?: string;
+    createdTo?: string;
     offset?: number;
     limit?: number;
-  }): Promise<{ success: boolean; data: AdminWalletTransactionItem[]; total: number; message?: string }> {
+  }): Promise<{
+    success: boolean;
+    data: AdminWalletTransactionItem[];
+    total: number;
+    totalPages: number;
+    page: number;
+    summary?: AdminWalletLedgerSummary;
+    message?: string;
+  }> {
     try {
       const query = new URLSearchParams();
       if (params?.status && params.status !== 'all') query.set('status', params.status);
       if (params?.type && params.type !== 'all') query.set('type', params.type);
+      if (params?.search?.trim()) query.set('search', params.search.trim());
+      if (params?.createdFrom) query.set('createdFrom', params.createdFrom);
+      if (params?.createdTo) query.set('createdTo', params.createdTo);
       if (params?.offset !== undefined) query.set('offset', String(params.offset));
       if (params?.limit !== undefined) query.set('limit', String(params.limit));
 
       const qs = query.toString() ? `?${query.toString()}` : '';
-      const res = await getRequest<{ transactions: AdminWalletTransactionItem[]; total: number }>(
-        `/api/transactions/admin${qs}`
-      );
+      const res = await getRequest<{
+        transactions: AdminWalletTransactionItem[];
+        total: number;
+        totalPages?: number;
+        page?: number;
+        summary?: AdminWalletLedgerSummary;
+      }>(`/api/transactions/admin${qs}`);
       if (res.success && res.data) {
+        const total = res.data.total || (res.data.transactions ? res.data.transactions.length : 0);
+        const limit = params?.limit || 20;
         return {
           success: true,
           data: res.data.transactions || [],
-          total: res.data.total || (res.data.transactions ? res.data.transactions.length : 0),
+          total,
+          totalPages: res.data.totalPages || Math.ceil(total / limit) || 1,
+          page: res.data.page || 1,
+          summary: res.data.summary,
         };
       }
-      return { success: false, data: [], total: 0, message: res.message };
-    } catch (err: any) {
-      return { success: false, data: [], total: 0, message: err?.message || 'تعذر جلب معاملات المحفظة' };
+      return { success: false, data: [], total: 0, totalPages: 1, page: 1, message: res.message };
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      return {
+        success: false,
+        data: [],
+        total: 0,
+        totalPages: 1,
+        page: 1,
+        message: e?.message || 'تعذر جلب معاملات المحفظة',
+      };
     }
   },
 
@@ -969,15 +1095,10 @@ export const adminService = {
 
   async getOverview(): Promise<{
     success: boolean;
-    data?: {
-      metrics: any;
-      pendingStoresList: AdminStoreItem[];
-      pendingDispatchOrders: any[];
-      pendingWalletItems: AdminWalletTransactionItem[];
-    };
+    data?: AdminOverviewResponse;
   }> {
     try {
-      const res = await getRequest<any>('/api/admin/overview');
+      const res = await getRequest<AdminOverviewResponse>('/api/admin/overview');
       return { success: res.success, data: res.data };
     } catch {
       return { success: false };

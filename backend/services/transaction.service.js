@@ -6,6 +6,9 @@ const {
 } = require("../constants/enums")
 const Transaction = require("../models/Transaction.model")
 const Order = require("../models/order.model")
+const Store = require("../models/Store")
+const User = require("../models/User")
+const { escapeRegex } = require("../utils")
 const error = require("../utils/error")
 const { roundMoney } = require("../utils/wallet")
 const { withWalletIdempotency } = require("./walletIdempotency")
@@ -80,7 +83,10 @@ async function listTransactions(query, pagination = {}, populateUser = false) {
 
     let transactionsQuery = Transaction.find(query).sort({ createdAt: sortDirection, _id: sortDirection });
     if (populateUser) {
-        transactionsQuery = transactionsQuery.populate('userId', 'name phoneNumber');
+        transactionsQuery = transactionsQuery
+            .populate('userId', 'name phoneNumber role')
+            .populate('storeId', 'name')
+            .populate('verifiedBy', 'name');
     }
     const [transactions, total] = await Promise.all([
         transactionsQuery.skip(offset).limit(limit).lean(),
@@ -105,7 +111,94 @@ async function getTransactions(userId, filters = {}, pagination = {}) {
 }
 
 async function getAllTransactions(filters = {}, pagination = {}) {
-    return listTransactions(buildTransactionQuery(filters), pagination, true);
+    const query = buildTransactionQuery(filters);
+    if (typeof filters.search === 'string' && filters.search.trim()) {
+        const trimmed = filters.search.trim();
+        const regex = new RegExp(escapeRegex(trimmed), 'i');
+        const [matchingUserIds, matchingStoreIds] = await Promise.all([
+            User.find({ $or: [{ name: regex }, { phoneNumber: regex }] }).distinct('_id'),
+            Store.find({ name: regex }).distinct('_id'),
+        ]);
+        const orClauses = [{ referenceId: regex }];
+        if (matchingUserIds.length) orClauses.push({ userId: { $in: matchingUserIds } });
+        if (matchingStoreIds.length) orClauses.push({ storeId: { $in: matchingStoreIds } });
+        if (/^[a-f0-9]{4,24}$/i.test(trimmed)) {
+            orClauses.push({
+                $expr: {
+                    $regexMatch: {
+                        input: { $toString: '$_id' },
+                        regex: `${trimmed}$`,
+                        options: 'i',
+                    },
+                },
+            });
+        }
+        query.$or = orClauses;
+    }
+
+    const baseSummaryQuery = buildTransactionQuery({
+        createdFrom: filters.createdFrom,
+        createdTo: filters.createdTo,
+    });
+
+    const [listResult, summaryAgg] = await Promise.all([
+        listTransactions(query, pagination, true),
+        Transaction.aggregate([
+            { $match: baseSummaryQuery },
+            {
+                $group: {
+                    _id: { type: '$type', status: '$status' },
+                    count: { $sum: 1 },
+                    amount: { $sum: '$amount' },
+                },
+            },
+        ]),
+    ]);
+
+    let approvedDeposits = 0;
+    let approvedWithdrawals = 0;
+    let approvedStorePayouts = 0;
+    let approvedDriverPayouts = 0;
+    let completedOrderCommissions = 0;
+    let approvedDeliveryCommissions = 0;
+    let approvedJawwalCommissions = 0;
+    let approvedRefunds = 0;
+
+    for (const row of summaryAgg) {
+        const { type, status } = row._id;
+        const amt = Number(row.amount || 0);
+        if (type === TRANSACTION_TYPE.DEPOSIT && status === TRANSACTION_STATUS.APPROVED) {
+            approvedDeposits += amt;
+        } else if (type === TRANSACTION_TYPE.WITHDRAWAL && status === TRANSACTION_STATUS.APPROVED) {
+            approvedWithdrawals += amt;
+        } else if (type === TRANSACTION_TYPE.STORE_PAYOUT && status === TRANSACTION_STATUS.APPROVED) {
+            approvedStorePayouts += amt;
+        } else if (type === TRANSACTION_TYPE.DRIVER_PAYOUT && status === TRANSACTION_STATUS.APPROVED) {
+            approvedDriverPayouts += amt;
+        } else if (type === TRANSACTION_TYPE.PLATFORM_COMMISSION && status === TRANSACTION_STATUS.COMPLETED) {
+            completedOrderCommissions += amt;
+        } else if (type === TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION && status === TRANSACTION_STATUS.APPROVED) {
+            approvedDeliveryCommissions += amt;
+        } else if (type === TRANSACTION_TYPE.JAWAL_PAY_COMMISSION && status === TRANSACTION_STATUS.APPROVED) {
+            approvedJawwalCommissions += amt;
+        } else if (type === TRANSACTION_TYPE.REFUND && status === TRANSACTION_STATUS.APPROVED) {
+            approvedRefunds += amt;
+        }
+    }
+
+    return {
+        ...listResult,
+        summary: {
+            approvedDeposits: roundMoney(approvedDeposits),
+            approvedWithdrawals: roundMoney(approvedWithdrawals),
+            approvedStorePayouts: roundMoney(approvedStorePayouts),
+            approvedDriverPayouts: roundMoney(approvedDriverPayouts),
+            completedOrderCommissions: roundMoney(completedOrderCommissions),
+            approvedDeliveryCommissions: roundMoney(approvedDeliveryCommissions),
+            approvedJawwalCommissions: roundMoney(approvedJawwalCommissions),
+            approvedRefunds: roundMoney(approvedRefunds),
+        },
+    };
 }
 
 async function getStoreTransactions(storeId, filters = {}, pagination = {}) {

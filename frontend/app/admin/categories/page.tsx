@@ -146,6 +146,28 @@ export default function AdminCategoriesPage() {
         </div>
       </div>
 
+      {/* 1b. Category Summary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">إجمالي الفئات</span>
+          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+            {categories.length}
+          </strong>
+        </div>
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">الفئات النشطة</span>
+          <strong className="text-2xl font-black text-brand-trust tabular-nums block">
+            {categories.filter((c: { isActive?: boolean }) => c.isActive !== false).length}
+          </strong>
+        </div>
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">الفئات المعطّلة</span>
+          <strong className="text-2xl font-black text-brand-muted tabular-nums block">
+            {categories.filter((c: { isActive?: boolean }) => c.isActive === false).length}
+          </strong>
+        </div>
+      </div>
+
       {/* 2. Search, Filter & View Toggle Strip */}
       <div className="bg-brand-card rounded-2xl border border-brand-border p-4 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1">

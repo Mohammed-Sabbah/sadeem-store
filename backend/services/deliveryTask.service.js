@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const DeliveryTask = require("../models/delivery.model");
 const OrderGroup = require("../models/OrderGroup.model");
 const Hub = require("../models/Hub.model");
+const Region = require("../models/Region");
 const Order = require("../models/order.model");
 const Store = require("../models/Store");
 const User = require("../models/User");
@@ -23,6 +24,7 @@ const {
     DELIVERY_LOCATION_KIND,
     DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS,
+    ORDER_GROUP_STATUS,
     ORDER_STATUS,
     PAYMENT_STATUS,
     ROLE,
@@ -1480,46 +1482,242 @@ function paginationValues(page, limit) {
     };
 }
 
+async function buildAdminTaskSearchFilter(rawSearch) {
+    const trimmed = typeof rawSearch === "string" ? rawSearch.trim() : "";
+    if (!trimmed) return null;
+
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+
+    const [matchingDriverIds, matchingStoreIds, matchingCustomerIds] = await Promise.all([
+        User.find({
+            role: ROLE.DRIVER,
+            $or: [{ name: regex }, { phoneNumber: regex }],
+        }).distinct("_id"),
+        Store.find({ name: regex }).distinct("_id"),
+        User.find({
+            role: ROLE.USER,
+            $or: [{ name: regex }, { phoneNumber: regex }],
+        }).distinct("_id"),
+    ]);
+
+    const orderOr = [{ orderNumber: regex }];
+    if (matchingStoreIds.length) orderOr.push({ storeId: { $in: matchingStoreIds } });
+    if (matchingCustomerIds.length) orderOr.push({ userId: { $in: matchingCustomerIds } });
+
+    const matchingOrderIds = await Order.find({ $or: orderOr }).distinct("_id");
+
+    const orClauses = [];
+    if (matchingDriverIds.length) orClauses.push({ driverId: { $in: matchingDriverIds } });
+    if (matchingOrderIds.length) orClauses.push({ "items.orderId": { $in: matchingOrderIds } });
+
+    const hexCandidate = trimmed.replace(/^t-/i, "");
+    if (/^[a-f0-9]{4,24}$/i.test(hexCandidate)) {
+        orClauses.push({
+            $expr: {
+                $regexMatch: {
+                    input: { $toString: "$_id" },
+                    regex: `${hexCandidate}$`,
+                    options: "i",
+                },
+            },
+        });
+    }
+
+    if (orClauses.length === 0) {
+        return { _id: null };
+    }
+    return { $or: orClauses };
+}
+
+async function enrichAdminTasks(rawTasks) {
+    if (!rawTasks.length) return [];
+
+    const orderIds = [
+        ...new Set(
+            rawTasks.flatMap((t) =>
+                (t.items || []).map((i) => i.orderId?.toString()).filter(Boolean)
+            )
+        ),
+    ];
+
+    const [orders, regions] = await Promise.all([
+        orderIds.length
+            ? Order.find({ _id: { $in: orderIds } })
+                .select("orderNumber orderGroupId storeId userId subtotal deliveryPhone deliveryAddress")
+                .populate("storeId", "name")
+                .populate("userId", "name phoneNumber")
+                .lean()
+            : [],
+        Region.find({}).select("id name cities").lean(),
+    ]);
+
+    const orderById = new Map(orders.map((o) => [o._id.toString(), o]));
+    const regionNameById = new Map();
+    const cityNameById = new Map();
+    for (const region of regions) {
+        if (region.id && region.name) regionNameById.set(region.id, region.name);
+        for (const city of region.cities || []) {
+            if (city.id && city.name) cityNameById.set(city.id, city.name);
+        }
+    }
+    const resolveRegionName = (id) => regionNameById.get(id) || id || "";
+    const resolveCityName = (cityId, regionId) =>
+        cityNameById.get(cityId) || regionNameById.get(regionId) || cityId || "";
+
+    const activeStatuses = [
+        DELIVERY_TASK_STATUS.PENDING,
+        DELIVERY_TASK_STATUS.ASSIGNED,
+        DELIVERY_TASK_STATUS.IN_PROGRESS,
+    ];
+
+    return rawTasks.map((rawTask) => {
+        const serialized = serializeAdminTask(rawTask);
+        const items = (serialized.items || []).map((item) => {
+            const ord = orderById.get(item.orderId?.toString());
+            const regionId = ord?.deliveryAddress?.region || item.destination?.regionId || "";
+            const cityId = ord?.deliveryAddress?.city || "";
+            return {
+                ...item,
+                orderId: item.orderId?.toString(),
+                orderGroupId: ord?.orderGroupId?.toString() || "",
+                orderNumber: ord?.orderNumber || `#${String(item.orderId).slice(-5)}`,
+                storeName: ord?.storeId?.name || "متجر",
+                customerName: ord?.userId?.name || "زبون",
+                customerPhone: ord?.deliveryPhone || ord?.userId?.phoneNumber || "",
+                subtotal: Number(ord?.subtotal || 0),
+                cityName: resolveCityName(cityId, regionId),
+                regionName: resolveRegionName(regionId),
+                address: ord?.deliveryAddress?.detailedAddress || "",
+            };
+        });
+        const completedItemsCount = items.filter(
+            (i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+        ).length;
+        const canAssign =
+            [DELIVERY_TASK_STATUS.PENDING, DELIVERY_TASK_STATUS.ASSIGNED].includes(
+                serialized.status
+            ) && !serialized.startedAt;
+        const canCancel =
+            activeStatuses.includes(serialized.status) &&
+            items.every((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING);
+        const originRegionId = serialized.origins?.[0]?.regionId || "";
+        const destinationRegionId = serialized.destinations?.[0]?.regionId || "";
+
+        return {
+            ...serialized,
+            _id: serialized._id?.toString() || String(serialized._id),
+            originRegionId,
+            originRegionName: resolveRegionName(originRegionId),
+            destinationRegionId,
+            destinationRegionName: resolveRegionName(destinationRegionId),
+            driver: rawTask.driverId && typeof rawTask.driverId === "object" && rawTask.driverId._id
+                ? {
+                    _id: rawTask.driverId._id.toString(),
+                    name: rawTask.driverId.name || "مندوب",
+                    phoneNumber: rawTask.driverId.phoneNumber || "",
+                }
+                : null,
+            items,
+            completedItemsCount,
+            totalItemsCount: items.length,
+            canAssign,
+            canCancel,
+        };
+    });
+}
+
 async function getDeliveryTasks({ actor, filters = {} }) {
     requireAuthenticatedUser(actor);
     const { page, limit, skip } = paginationValues(filters.page, filters.limit);
-    const query = {};
 
-    if (actor.role === ROLE.ADMIN) {
-        if (filters.driverId) query.driverId = filters.driverId;
-    } else if (actor.role === ROLE.DRIVER) {
-        query.driverId = actor._id;
-    } else {
+    if (actor.role === ROLE.DRIVER) {
+        const query = {
+            driverId: actor._id,
+            "items.0": { $exists: true },
+        };
+        if (filters.status) query.status = filters.status;
+        if (filters.type) query.type = filters.type;
+
+        const [tasks, total] = await Promise.all([
+            DeliveryTask.find(query)
+                .sort({ createdAt: -1, _id: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            DeliveryTask.countDocuments(query),
+        ]);
+
+        return {
+            tasks: await enrichDriverTasks(tasks.map((task) => serializeDriverTask(task))),
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.ceil(total / limit),
+                hasNextPage: skip + limit < total,
+                hasPreviousPage: page > 1,
+            },
+        };
+    }
+
+    if (actor.role !== ROLE.ADMIN) {
         throw error("Forbidden", 403);
     }
 
-    query["items.0"] = { $exists: true };
-    if (filters.status) query.status = filters.status;
-    if (filters.type) query.type = filters.type;
-
-    let taskQuery = DeliveryTask.find(query)
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean();
-    if (actor.role === ROLE.ADMIN) {
-        taskQuery = taskQuery.select(VERIFICATION_CODES_SELECT);
+    const baseQuery = { "items.0": { $exists: true } };
+    if (filters.driverId) {
+        baseQuery.driverId = new mongoose.Types.ObjectId(filters.driverId);
+    }
+    if (filters.type) {
+        baseQuery.type = filters.type;
+    }
+    if (filters.search) {
+        const searchClause = await buildAdminTaskSearchFilter(filters.search);
+        if (searchClause) {
+            Object.assign(baseQuery, searchClause);
+        }
     }
 
-    const [tasks, total] = await Promise.all([
-        taskQuery,
-        DeliveryTask.countDocuments(query),
+    const listQuery = { ...baseQuery };
+    if (filters.status) {
+        listQuery.status = filters.status;
+    }
+
+    const [tasks, total, statusAgg] = await Promise.all([
+        DeliveryTask.find(listQuery)
+            .select(VERIFICATION_CODES_SELECT)
+            .populate("driverId", "name phoneNumber")
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean(),
+        DeliveryTask.countDocuments(listQuery),
+        DeliveryTask.aggregate([
+            { $match: baseQuery },
+            { $group: { _id: "$status", count: { $sum: 1 } } },
+        ]),
     ]);
 
+    const byStatus = new Map(statusAgg.map((row) => [row._id, row.count]));
+    const statusCounts = {
+        all: statusAgg.reduce((sum, row) => sum + row.count, 0),
+        pending: byStatus.get(DELIVERY_TASK_STATUS.PENDING) || 0,
+        assigned: byStatus.get(DELIVERY_TASK_STATUS.ASSIGNED) || 0,
+        inprogress: byStatus.get(DELIVERY_TASK_STATUS.IN_PROGRESS) || 0,
+        completed: byStatus.get(DELIVERY_TASK_STATUS.COMPLETED) || 0,
+        failed: byStatus.get(DELIVERY_TASK_STATUS.FAILED) || 0,
+        cancelled: byStatus.get(DELIVERY_TASK_STATUS.CANCELLED) || 0,
+    };
+
     return {
-        tasks: actor.role === ROLE.DRIVER
-            ? await enrichDriverTasks(tasks.map((task) => serializeDriverTask(task)))
-            : tasks.map((task) => serializeAdminTask(task)),
+        tasks: await enrichAdminTasks(tasks),
+        statusCounts,
         pagination: {
             page,
             limit,
             total,
-            totalPages: Math.ceil(total / limit),
+            totalPages: Math.ceil(total / limit) || 1,
             hasNextPage: skip + limit < total,
             hasPreviousPage: page > 1,
         },
@@ -1964,51 +2162,6 @@ async function completeDeliveryTask({
                     }, session);
                 }
             }
-            if (
-                item.leg.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT &&
-                item.order.storeType === STORE_TYPE.RESTAURANT
-            ) {
-                const orderGroup = await OrderGroup.findById(item.order.orderGroupId)
-                    .select("deliveryFee")
-                    .session(session)
-                    .lean();
-                if (!orderGroup) throw error("OrderGroup was not found", 404);
-                const deliveryFee = roundMoney(orderGroup.deliveryFee);
-                const commissionAmount = roundMoney(deliveryFee * 30 / 100);
-                if (commissionAmount > 0) {
-                    const commissionKey =
-                        `platform-delivery-commission:${task._id.toString()}:order:${item.orderId.toString()}`;
-                    const existingCommission = await Transaction.findOne({
-                        type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-                        idempotencyKey: commissionKey,
-                    }).session(session);
-                    if (existingCommission) {
-                        if (
-                            roundMoney(existingCommission.amount) !== commissionAmount ||
-                            existingCommission.status !== TRANSACTION_STATUS.APPROVED
-                        ) {
-                            throw error(
-                                "Existing restaurant delivery commission does not match the stored fee",
-                                409
-                            );
-                        }
-                    } else {
-                        await createTransaction({
-                            storeId: item.order.storeId,
-                            userId: null,
-                            amount: commissionAmount,
-                            type: TRANSACTION_TYPE.PLATFORM_COMMISSION,
-                            status: TRANSACTION_STATUS.COMPLETED,
-                            referenceId: task._id.toString(),
-                            idempotencyKey: commissionKey,
-                            commissionPercentage: 30,
-                            grossEligibleAmount: deliveryFee,
-                            commissionAmount,
-                            storeNetEarnings: roundMoney(deliveryFee - commissionAmount),
-                        }, session);
-                    }
-                }
-            }
 
             const taskItemUpdate = await DeliveryTask.updateOne(
                 {
@@ -2082,6 +2235,45 @@ async function completeDeliveryTask({
         }
         for (const orderGroupId of orderGroupsToCheck) {
             await syncOrderGroupStatus(orderGroupId, session);
+            const group = await OrderGroup.findById(orderGroupId)
+                .select("status deliveryFee")
+                .session(session)
+                .lean();
+            if (group && group.status === ORDER_GROUP_STATUS.DELIVERED) {
+                const deliveryFee = roundMoney(group.deliveryFee);
+                const driverPool = roundMoney(Math.round(roundMoney(deliveryFee * 100) * 70 / 100) / 100);
+                const commissionAmount = roundMoney(deliveryFee - driverPool);
+                if (commissionAmount > 0) {
+                    const commissionKey = `platform-delivery-commission:order-group:${group._id.toString()}`;
+                    const existingCommission = await Transaction.findOne({
+                        type: TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION,
+                        idempotencyKey: commissionKey,
+                    }).session(session);
+                    if (existingCommission) {
+                        if (
+                            roundMoney(existingCommission.amount) !== commissionAmount ||
+                            existingCommission.status !== TRANSACTION_STATUS.APPROVED
+                        ) {
+                            throw error(
+                                "Existing delivery platform commission does not match the stored fee",
+                                409
+                            );
+                        }
+                    } else {
+                        await createTransaction({
+                            userId: null,
+                            amount: commissionAmount,
+                            type: TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION,
+                            status: TRANSACTION_STATUS.APPROVED,
+                            referenceId: group._id.toString(),
+                            idempotencyKey: commissionKey,
+                            commissionPercentage: 30,
+                            grossEligibleAmount: deliveryFee,
+                            commissionAmount,
+                        }, session);
+                    }
+                }
+            }
         }
         if (newlyDeliveredOrders.length > 0) {
             await completeStoreEarnings({
@@ -2289,5 +2481,6 @@ module.exports = {
     serializeAdminTask,
     assertCompatibleLegs,
     createTaskLocation,
+    isOrderEligibleForTaskType,
     VERIFICATION_CODES_SELECT,
 };

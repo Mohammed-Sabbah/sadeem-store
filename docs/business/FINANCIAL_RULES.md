@@ -26,6 +26,7 @@ Financial values are stored as JavaScript numbers, validated/rounded through [`u
 ## Driver earning and payout
 
 - `calculateTaskDriverEarnings` takes a 70% pool of OrderGroup's delivery fee. Local delivery uses its type-specific stage percentage; external modes split the pool across eligible delivery modes/stages and deterministically distribute cents across Orders/legs.
+- The remaining 30% of OrderGroup's `deliveryFee` is permanently allocated as the platform's delivery share; when an `OrderGroup` transitions to `DELIVERED` inside `completeDeliveryTask`, an approved `DELIVERY_PLATFORM_COMMISSION` (`delivery_platform_commission`) transaction is recorded idempotently per `OrderGroup` (`referenceId: orderGroup._id`).
 - Default stage percentages: local 100%; `MIXED_EXTERNAL` collection 25%, transfer 35%, final 40%; `COLLECTING_FINAL` collection 38.46%, final 61.54%. Admin can store overrides per delivery mode.
 - A driver's successful task item creates an approved `DRIVER_EARNING` transaction with a stable task/order idempotency key. Failed/cancelled task items earn zero.
 - Driver balance is calculated from approved `DRIVER_EARNING` minus approved `DRIVER_PAYOUT`; there is no separate stored driver Wallet balance in this service. Admin payout is protected by idempotency and driver-document serialization.

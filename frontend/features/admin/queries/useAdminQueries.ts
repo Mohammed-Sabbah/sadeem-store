@@ -95,6 +95,9 @@ export function useAdminCategoriesQuery() {
 export function useAdminWalletTransactionsQuery(params?: {
   status?: string;
   type?: string;
+  search?: string;
+  createdFrom?: string;
+  createdTo?: string;
   offset?: number;
   limit?: number;
   enabled?: boolean;
@@ -104,6 +107,9 @@ export function useAdminWalletTransactionsQuery(params?: {
     queryKey: ADMIN_QUERY_KEYS.walletTransactions({
       status: params?.status,
       type: params?.type,
+      search: params?.search,
+      createdFrom: params?.createdFrom,
+      createdTo: params?.createdTo,
       offset: params?.offset,
       limit: params?.limit,
     }),
@@ -116,6 +122,7 @@ export function useAdminWalletTransactionsQuery(params?: {
     refetchInterval: params?.refetchInterval ?? 5000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+    placeholderData: (prev) => prev,
   });
 }
 
@@ -169,35 +176,99 @@ export function useAdminOverviewQuery() {
     totalStores: 0,
     pendingStores: 0,
     activeStores: 0,
+    inactiveStores: 0,
+    rejectedStores: 0,
     totalProducts: 0,
+    pendingProducts: 0,
     rejectedProducts: 0,
     outOfStockProducts: 0,
     totalCategories: 0,
     activeCategories: 0,
     totalPayableBalance: 0,
     totalPendingStoreBalance: 0,
+    totalStorePayouts: 0,
+    totalDeliveredStoreNetEarnings: 0,
+    totalDriverEarnings: 0,
+    totalDriverPayouts: 0,
+    totalDriverPayableBalance: 0,
+    totalUserWalletBalance: 0,
+    totalWithdrawableBalance: 0,
+    totalStoreCreditBalance: 0,
     storesByCity: [],
+    storesByRegion: [],
     pendingWalletRequestsCount: 0,
     pendingWalletAmount: 0,
+    pendingDepositsCount: 0,
+    pendingDepositsAmount: 0,
+    pendingWithdrawalsCount: 0,
+    pendingWithdrawalsAmount: 0,
     totalOrders: 0,
+    awaitingStoreOrders: 0,
     pendingOrders: 0,
     inTransitOrders: 0,
     deliveredOrders: 0,
     cancelledOrders: 0,
+    orderStatusBreakdown: {
+      pending: 0,
+      preparing: 0,
+      ready: 0,
+      collecting: 0,
+      collected: 0,
+      in_delivery: 0,
+      delivered: 0,
+      cancelled: 0,
+    },
     totalSalesRevenue: 0,
+    deliveredSalesRevenue: 0,
+    activeSalesRevenue: 0,
+    totalDeliveryFees: 0,
+    realizedPlatformCommission: 0,
+    deliveredOrderCommission: 0,
+    deliveredDeliveryCommission: 0,
+    deliveredJawwalPayCommission: 0,
+    totalJawwalPayCommission: 0,
+    netPlatformProfit: 0,
+    pendingPlatformCommission: 0,
+    paymentComparison: {
+      wallet: { ordersCount: 0, deliveredCount: 0, totalAmount: 0, deliveredAmount: 0 },
+      jawwalpay: {
+        ordersCount: 0,
+        deliveredCount: 0,
+        totalAmount: 0,
+        deliveredAmount: 0,
+        totalCommission: 0,
+        deliveredCommission: 0,
+      },
+    },
+    todayOrdersCount: 0,
+    todaySalesRevenue: 0,
+    todayDeliveredOrdersCount: 0,
     totalCustomers: 0,
+    activeCustomers: 0,
     activeDrivers: 0,
     totalDrivers: 0,
     inProgressDeliveries: 0,
+    pendingAssignDeliveries: 0,
+    assignedDeliveries: 0,
+    failedDeliveries: 0,
+    delayedDeliveries: 0,
+    unstartedDeliveries: 0,
+    completedDeliveriesToday: 0,
+    readyForDispatchCount: 0,
   };
 
   return {
+    generatedAt: query.data?.generatedAt,
     metrics: (query.data?.metrics || defaultMetrics) as AdminOverviewMetrics,
+    weeklySeries: query.data?.weeklySeries || [],
     pendingStoresList: query.data?.pendingStoresList || [],
-    ordersList: query.data?.pendingDispatchOrders || [],
     pendingDispatchOrders: query.data?.pendingDispatchOrders || [],
+    failedDeliveryTasks: query.data?.failedDeliveryTasks || [],
+    pendingAssignTasks: query.data?.pendingAssignTasks || [],
     pendingWalletItems: query.data?.pendingWalletItems || [],
+    recentAuditLogs: query.data?.recentAuditLogs || [],
     isLoading: query.isLoading,
+    isFetching: query.isFetching,
     refetch: query.refetch,
   };
 }
@@ -212,6 +283,7 @@ export function useAdminStoreMutations() {
       if (res.success) {
         toast.success('تم اعتماد المتجر وتفعيله بنجاح');
         queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر اعتماد المتجر');
       }
@@ -227,6 +299,7 @@ export function useAdminStoreMutations() {
       if (res.success) {
         toast.success('تم رفض طلب انضمام المتجر');
         queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر رفض المتجر');
       }
@@ -391,6 +464,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم اعتماد شحن الرصيد وإيداعه بنجاح');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر اعتماد الشحن');
       }
@@ -412,6 +486,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم رفض طلب الشحن وتوثيق السبب');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر رفض الشحن');
       }
@@ -435,6 +510,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم اعتماد السحب وتوثيق مرجع الحوالة');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر اعتماد السحب');
       }
@@ -456,6 +532,7 @@ export function useAdminWalletMutations() {
       if (res.success) {
         toast.success('تم رفض طلب السحب واسترداد الرصيد للمستخدم');
         queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر رفض السحب');
       }

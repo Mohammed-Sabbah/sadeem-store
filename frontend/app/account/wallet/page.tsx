@@ -8,11 +8,20 @@ import {
   useUserWalletQuery,
   useUserTransactionsQuery,
   useUserWalletOperations,
+  usePublicPaymentAccountsQuery,
 } from '@/features/wallet/hooks/useUserWallet';
-import type { WalletTransactionItem, WalletTransactionStatus, WalletTransactionType } from '@/features/wallet/types/wallet.types';
-import { PaymentRailId, PAYMENT_RAILS, mapRailToTransferProvider } from '@/features/wallet/constants/paymentRails';
+import type {
+  PublicPaymentAccount,
+  WalletTransactionItem,
+  WalletTransactionStatus,
+  WalletTransactionType,
+} from '@/features/wallet/types/wallet.types';
+import { PaymentRailId, mapRailToTransferProvider } from '@/features/wallet/constants/paymentRails';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
-import { PaymentRailSelector } from '@/features/wallet/components/PaymentRailSelector';
+import {
+  DepositAccountSelector,
+  PaymentRailSelector,
+} from '@/features/wallet/components/PaymentRailSelector';
 import { DepositAccountCard } from '@/features/wallet/components/DepositAccountCard';
 import {
   WithdrawalChannelFields,
@@ -161,8 +170,22 @@ function WalletContent() {
   const [txFilter, setTxFilter] = useState<'all' | 'pending' | 'deposit' | 'withdrawal'>('all');
   const [isLedgerExpanded, setIsLedgerExpanded] = useState(false);
 
-  // Deposit state
-  const [depositRail, setDepositRail] = useState<PaymentRailId>('JAWWAL_PAY');
+  // Deposit state (100% live payment accounts from DB)
+  const {
+    data: publicPaymentAccounts = [],
+    isLoading: isLoadingPaymentAccounts,
+    isError: isPaymentAccountsError,
+    refetch: refetchPaymentAccounts,
+  } = usePublicPaymentAccountsQuery();
+  const [selectedDepositAccountId, setSelectedDepositAccountId] = useState<string | null>(null);
+  const selectedDepositAccount: PublicPaymentAccount | null = useMemo(() => {
+    if (publicPaymentAccounts.length === 0) return null;
+    return (
+      publicPaymentAccounts.find((acc) => acc._id === selectedDepositAccountId) ||
+      publicPaymentAccounts[0]
+    );
+  }, [publicPaymentAccounts, selectedDepositAccountId]);
+
   const [depositAmount, setDepositAmount] = useState('50');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [compressionResult, setCompressionResult] = useState<CompressionResult | null>(null);
@@ -236,11 +259,10 @@ function WalletContent() {
   const handleDepositSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(depositAmount);
-    if (Number.isNaN(amt) || amt <= 0 || !proofFile) return;
+    if (Number.isNaN(amt) || amt <= 0 || !proofFile || !selectedDepositAccount) return;
 
-    const railConfig = PAYMENT_RAILS[depositRail];
-    const transferProvider = mapRailToTransferProvider(depositRail);
-    const signature = `${depositRail}:${amt}:${proofFile.name}:${proofFile.size}:${proofFile.lastModified}`;
+    const transferProvider = selectedDepositAccount.provider;
+    const signature = `${selectedDepositAccount._id}:${amt}:${proofFile.name}:${proofFile.size}:${proofFile.lastModified}`;
     if (depositIdempRef.current?.signature !== signature) {
       depositIdempRef.current = { signature, key: generateIdempotencyKey() };
     }
@@ -250,7 +272,7 @@ function WalletContent() {
         amount: amt,
         transferProvider,
         proofImage: proofFile,
-        referenceId: railConfig.name,
+        referenceId: selectedDepositAccount.name,
         idempotencyKey: depositIdempRef.current.key,
       },
       {
@@ -433,24 +455,23 @@ function WalletContent() {
                 </dl>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Button
-                    size="md"
+                  <button
+                    type="button"
                     onClick={() => setActiveForm('deposit')}
-                    className="w-full rounded-full bg-white hover:bg-[#EFEFFD] text-[#0D1230] border-white font-extrabold"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full px-4 rounded-full bg-[#1AB09D] hover:bg-[#159988] text-white text-sm font-extrabold border-0 shadow-[0_8px_20px_rgba(26,176,157,0.35)] transition-all active:scale-[0.98] cursor-pointer"
                   >
                     <IconPlus size={15} aria-hidden="true" />
                     <span>شحن المحفظة</span>
-                  </Button>
+                  </button>
 
-                  <Button
-                    variant="secondary"
-                    size="md"
+                  <button
+                    type="button"
                     onClick={() => setActiveForm('withdraw')}
-                    className="w-full rounded-full bg-white/14 hover:bg-white/22 text-white border-white/25 backdrop-blur-md"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full px-4 rounded-full bg-white/14 hover:bg-white/22 text-white text-sm font-bold border border-white/25 backdrop-blur-md transition-all active:scale-[0.98] cursor-pointer"
                   >
                     <IconArrowUp size={15} aria-hidden="true" />
                     <span>سحب نقدي</span>
-                  </Button>
+                  </button>
                 </div>
               </div>
             </section>
@@ -689,21 +710,28 @@ function WalletContent() {
             form="deposit-form"
             size="lg"
             isLoading={isSubmittingDeposit}
-            disabled={isSubmittingDeposit || isCompressing || !proofFile}
-            className="w-full"
+            disabled={isSubmittingDeposit || isCompressing || !proofFile || !selectedDepositAccount}
+            className="w-full rounded-full"
           >
             إرسال طلب الشحن
           </Button>
         }
       >
         <div className="space-y-4">
-          <PaymentRailSelector
-            selectedRail={depositRail}
-            onSelect={setDepositRail}
-            label="وسيلة التحويل:"
+          <DepositAccountSelector
+            accounts={publicPaymentAccounts}
+            selectedAccountId={selectedDepositAccount?._id ?? null}
+            onSelect={(acc) => setSelectedDepositAccountId(acc._id)}
+            isLoading={isLoadingPaymentAccounts}
+            isError={isPaymentAccountsError}
+            onRetry={() => void refetchPaymentAccounts()}
+            label="حسابات التحويل المفعّلة:"
           />
 
-          <DepositAccountCard railId={depositRail} />
+          <DepositAccountCard
+            account={selectedDepositAccount}
+            isLoading={isLoadingPaymentAccounts}
+          />
 
           <form id="deposit-form" onSubmit={handleDepositSubmit} className="space-y-4">
             <div className="space-y-2">

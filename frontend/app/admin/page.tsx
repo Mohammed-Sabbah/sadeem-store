@@ -2,87 +2,122 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Clock, RefreshCw, Wallet } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import {
   useAdminOverviewQuery,
   useAdminStoreMutations,
 } from '@/features/admin/queries/useAdminQueries';
+import { AdminAttentionStrip } from '@/features/admin/components/AdminAttentionStrip';
+import { AdminPlatformProfitSection } from '@/features/admin/components/AdminPlatformProfitSection';
 import { AdminPulseMetrics } from '@/features/admin/components/AdminPulseMetrics';
 import { AdminRecentApplications } from '@/features/admin/components/AdminRecentApplications';
 import {
-  buildLast7DaysSeries,
+  AdminDispatchQueueCard,
+  AdminFinancialCatalogCard,
+  AdminRecentAuditCard,
+  AdminWalletQueueCard,
+} from '@/features/admin/components/AdminOverviewQueues';
+import {
   StatusBreakdownBar,
   WeeklyActivityChart,
 } from '@/components/ui/DashboardCharts';
 
 export default function AdminPage() {
   const {
+    generatedAt,
     metrics,
+    weeklySeries,
     pendingStoresList,
-    ordersList,
     pendingDispatchOrders,
+    failedDeliveryTasks,
+    pendingAssignTasks,
     pendingWalletItems,
+    recentAuditLogs,
     isLoading,
+    isFetching,
     refetch,
   } = useAdminOverviewQuery();
   const { approveStore, rejectStore, isApproving, isRejecting } = useAdminStoreMutations();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastRefreshed, setLastRefreshed] = useState<string>('الآن');
 
-  const weeklySeries = useMemo(() => buildLast7DaysSeries(ordersList), [ordersList]);
+  const lastUpdatedLabel = useMemo(() => {
+    if (!generatedAt) return 'الآن';
+    const dt = new Date(generatedAt);
+    if (Number.isNaN(dt.getTime())) return 'الآن';
+    return dt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  }, [generatedAt]);
 
-  const orderStatusSegments = useMemo(
-    () => [
-      { label: 'بانتظار التجميع', count: metrics.pendingOrders, color: '#D97706' },
-      { label: 'قيد التوصيل', count: metrics.inTransitOrders, color: '#03749E' },
-      { label: 'مكتملة', count: metrics.deliveredOrders, color: '#107A50' },
-      { label: 'ملغاة', count: metrics.cancelledOrders, color: '#CBD5E1' },
-    ],
-    [metrics]
-  );
+  const orderStatusSegments = useMemo(() => {
+    const b = metrics.orderStatusBreakdown;
+    return [
+      { label: 'بانتظار المتجر / التجهيز', count: (b?.pending || 0) + (b?.preparing || 0), color: '#F59E0B' },
+      { label: 'جاهز للشحن', count: b?.ready || 0, color: '#FB923C' },
+      {
+        label: 'قيد التجميع والتوصيل',
+        count: (b?.collecting || 0) + (b?.collected || 0) + (b?.in_delivery || 0),
+        color: '#03749E',
+      },
+      { label: 'مكتملة (مسلّمة)', count: b?.delivered || 0, color: '#107A50' },
+      { label: 'ملغاة', count: b?.cancelled || 0, color: '#CBD5E1' },
+    ];
+  }, [metrics.orderStatusBreakdown]);
 
-  const citySegments = useMemo(() => {
-    const palette = ['#03749E', '#107A50', '#3B82F6', '#D97706', '#94A3B8'];
-    return (metrics.storesByCity || []).map((c, idx) => ({
-      label: c.city,
-      count: c.count,
+  const regionSegments = useMemo(() => {
+    const palette = ['#03749E', '#107A50', '#3B82F6', '#D97706', '#6366F1', '#94A3B8'];
+    const byName = new Map<string, number>();
+    for (const r of metrics.storesByRegion || []) {
+      const label = r.region || 'غير محدد';
+      byName.set(label, (byName.get(label) || 0) + r.count);
+    }
+    return Array.from(byName.entries()).map(([label, count], idx) => ({
+      label,
+      count,
       color: palette[idx % palette.length],
     }));
-  }, [metrics.storesByCity]);
+  }, [metrics.storesByRegion]);
+
+  const dispatchActionCount =
+    (metrics.failedDeliveries || 0) +
+    (metrics.readyForDispatchCount || 0) +
+    (metrics.pendingAssignDeliveries || 0);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     await refetch();
-    const now = new Date();
-    setLastRefreshed(now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }));
-    setTimeout(() => setIsRefreshing(false), 400);
+    setTimeout(() => setIsRefreshing(false), 350);
   };
 
   return (
-    <div className="space-y-6 sm:space-y-7 font-almarai text-right pb-6">
-      {/* 1. Calm Borderless Header */}
+    <div className="space-y-5 sm:space-y-6 font-almarai text-right pb-8">
+      {/* 1. Header & Quick Operational Shortcuts */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
         <div className="space-y-1">
           <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
             نظرة عامة على المنصة
           </h1>
           <p className="text-xs sm:text-sm text-brand-muted m-0">
-            ملخص المبيعات والطلبات والحسابات الجارية في سَدِيم.
+            متابعة المبيعات والعمليات اللوجستية والمالية في سَدِيم · آخر تحديث: {lastUpdatedLabel}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
-            href="/admin/orders"
+            href="/admin/delivery"
             className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors shadow-2xs"
           >
-            إدارة الطلبات
-            {metrics.pendingOrders > 0 && (
+            لوحة التوصيل
+            {dispatchActionCount > 0 && (
               <span className="mr-1.5 px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] tabular-nums">
-                {metrics.pendingOrders}
+                {dispatchActionCount}
               </span>
             )}
+          </Link>
+          <Link
+            href="/admin/orders"
+            className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold inline-flex items-center no-underline transition-colors"
+          >
+            الطلبات ({metrics.totalOrders})
           </Link>
           <Link
             href="/admin/wallet"
@@ -93,25 +128,31 @@ export default function AdminPage() {
           <button
             type="button"
             onClick={() => void handleManualRefresh()}
-            disabled={isRefreshing || isLoading}
+            disabled={isRefreshing || isLoading || isFetching}
             className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white text-brand-muted hover:text-brand-dark hover:bg-brand-bg text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
-            title={`آخر تحديث: ${lastRefreshed}`}
+            title={`آخر تحديث: ${lastUpdatedLabel}`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? 'تحديث...' : 'تحديث'}</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || isFetching ? 'animate-spin' : ''}`} />
+            <span>{isRefreshing || isFetching ? 'تحديث...' : 'تحديث'}</span>
           </button>
         </div>
       </div>
 
-      {/* 2. 4 Airy KPI Cards */}
+      {/* 2. Immediate Attention Strip */}
+      <AdminAttentionStrip metrics={metrics} isLoading={isLoading} />
+
+      {/* 3. 4 Primary KPI Cards */}
       <AdminPulseMetrics metrics={metrics} isLoading={isLoading} />
 
-      {/* 3. Balanced Analytics Row */}
+      {/* 3b. Net Platform Profit & Payment Method Comparison */}
+      <AdminPlatformProfitSection metrics={metrics} isLoading={isLoading} />
+
+      {/* 4. Analytics Row: True 7-Day Trend + Complete Order Pipeline */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-7">
           <WeeklyActivityChart
             title="حركة المبيعات والطلبات"
-            subtitle="تحليل آخر 7 أيام من الطلبات المسجلة"
+            subtitle="جميع الطلبات المسجلة خلال آخر 7 أيام (بتوقيت فلسطين)"
             data={weeklySeries}
             metric="revenue"
           />
@@ -119,174 +160,62 @@ export default function AdminPage() {
 
         <div className="lg:col-span-5">
           <StatusBreakdownBar
-            title="توزيع حالات الطلبات"
-            subtitle="نسبة الإنجاز الحالية في المنصة"
+            title="توزيع مسار الطلبات"
+            subtitle="كافة حالات الطلبات المسجلة على المنصة"
             segments={orderStatusSegments}
             totalLabel="طلب"
           />
         </div>
       </div>
 
-      {/* 4. Actionable Dashboard Queues */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Pending Orders Awaiting Courier Dispatch */}
-        <section className="lg:col-span-6 rounded-2xl bg-brand-card border border-brand-border/75 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden">
-          <div className="px-5 sm:px-6 py-4 border-b border-brand-border/60 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" strokeWidth={2} />
-              </div>
-              <div>
-                <h3 className="text-[15px] font-bold text-brand-dark m-0">
-                  طلبات بانتظار التجميع
-                </h3>
-                <p className="text-xs text-brand-muted m-0 mt-0.5">
-                  تحتاج لتكليف مندوب توصيل
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/admin/orders"
-              className="text-xs font-bold text-brand-primary hover:underline no-underline shrink-0"
-            >
-              عرض الكل &larr;
-            </Link>
-          </div>
-
-          {pendingDispatchOrders.length === 0 ? (
-            <div className="py-12 px-5 text-center text-xs font-medium text-brand-muted">
-              لا توجد طلبات بانتظار التجميع حالياً.
-            </div>
-          ) : (
-            <ul className="m-0 p-0 list-none divide-y divide-brand-border/50">
-              {pendingDispatchOrders.slice(0, 5).map((ord) => (
-                <li
-                  key={ord._id}
-                  className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-xs hover:bg-brand-bg/50 transition-colors"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-brand-dark" dir="ltr">
-                        #{ord._id.slice(-6).toUpperCase()}
-                      </span>
-                      <span className="font-bold text-brand-dark truncate">
-                        {ord.storeId?.name || 'متجر'}
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-brand-muted block truncate">
-                      {ord.userId?.name || 'عميل'} ·{' '}
-                      {new Date(ord.createdAt).toLocaleDateString('ar-EG')}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-extrabold text-brand-dark tabular-nums">
-                      {ord.subtotal} ₪
-                    </span>
-                    <Link
-                      href="/admin/orders"
-                      className="px-3 py-1.5 rounded-lg bg-brand-primary-soft text-brand-primary text-[11px] font-bold no-underline hover:bg-brand-primary hover:text-white transition-colors"
-                    >
-                      تكليف
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {/* Pending Wallet Deposits / Withdrawals */}
-        <section className="lg:col-span-6 rounded-2xl bg-brand-card border border-brand-border/75 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden">
-          <div className="px-5 sm:px-6 py-4 border-b border-brand-border/60 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-brand-primary-soft text-brand-primary flex items-center justify-center shrink-0">
-                <Wallet className="w-4 h-4" strokeWidth={2} />
-              </div>
-              <div>
-                <h3 className="text-[15px] font-bold text-brand-dark m-0">
-                  طلبات المحفظة المعلقة
-                </h3>
-                <p className="text-xs text-brand-muted m-0 mt-0.5">
-                  شحن رصيد وسحوبات بانتظار التدقيق
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/admin/wallet"
-              className="text-xs font-bold text-brand-primary hover:underline no-underline shrink-0"
-            >
-              فتح المحفظة &larr;
-            </Link>
-          </div>
-
-          {pendingWalletItems.length === 0 ? (
-            <div className="py-12 px-5 text-center text-xs font-medium text-brand-muted">
-              جميع طلبات الشحن والسحب مدققة حالياً.
-            </div>
-          ) : (
-            <ul className="m-0 p-0 list-none divide-y divide-brand-border/50">
-              {pendingWalletItems.slice(0, 5).map((tx) => (
-                <li
-                  key={tx._id}
-                  className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-xs hover:bg-brand-bg/50 transition-colors"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <span className="font-bold text-brand-dark block truncate">
-                      {tx.type === 'deposit' ? 'شحن رصيد' : 'طلب سحب'} ·{' '}
-                      {tx.userId?.name || 'مستخدم'}
-                    </span>
-                    <span className="text-[11px] text-brand-muted block">
-                      {new Date(tx.createdAt).toLocaleString('ar-EG', {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-extrabold text-brand-dark tabular-nums">
-                      {tx.amount} ₪
-                    </span>
-                    <Link
-                      href="/admin/wallet"
-                      className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-800 text-[11px] font-bold no-underline hover:bg-amber-100 transition-colors"
-                    >
-                      تدقيق
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      {/* 5. Stores by City + Pending Applications */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className={pendingStoresList.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}>
-          <StatusBreakdownBar
-            title="توزيع المتاجر حسب المنطقة"
-            subtitle="المتاجر المسجلة في المحافظة الوسطى"
-            segments={citySegments}
-            totalLabel="متجر"
+      {/* 5. Actionable Queues: Delivery Dispatch & Wallet Verification */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-6">
+          <AdminDispatchQueueCard
+            metrics={metrics}
+            failedTasks={failedDeliveryTasks}
+            pendingAssignTasks={pendingAssignTasks}
+            readyOrders={pendingDispatchOrders}
           />
         </div>
 
-        {pendingStoresList.length > 0 && (
-          <div className="lg:col-span-7">
-            <AdminRecentApplications
-              pendingStores={pendingStoresList}
-              onApprove={approveStore}
-              onReject={rejectStore}
-              isApproving={isApproving}
-              isRejecting={isRejecting}
-            />
-          </div>
-        )}
+        <div className="lg:col-span-6">
+          <AdminWalletQueueCard
+            metrics={metrics}
+            pendingWalletItems={pendingWalletItems}
+          />
+        </div>
       </div>
+
+      {/* 6. Pending Store Applications (when present) */}
+      {pendingStoresList.length > 0 && (
+        <AdminRecentApplications
+          pendingStores={pendingStoresList}
+          onApprove={approveStore}
+          onReject={rejectStore}
+          isApproving={isApproving}
+          isRejecting={isRejecting}
+        />
+      )}
+
+      {/* 7. Financial & Catalog Summary + Regional Distribution */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-7">
+          <AdminFinancialCatalogCard metrics={metrics} />
+        </div>
+
+        <div className="lg:col-span-5">
+          <StatusBreakdownBar
+            title="توزيع المتاجر حسب المنطقة"
+            subtitle={`${metrics.activeStores} متجر نشط من أصل ${metrics.totalStores} متجر مسجل`}
+            segments={regionSegments}
+            totalLabel="متجر"
+          />
+        </div>
+      </div>
+
+      {/* 8. Recent Admin Activity */}
+      <AdminRecentAuditCard logs={recentAuditLogs} />
     </div>
   );
 }

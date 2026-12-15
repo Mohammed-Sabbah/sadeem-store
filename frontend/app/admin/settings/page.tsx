@@ -177,6 +177,33 @@ export default function AdminSettingsPage() {
         </form>
       </section>
 
+      {/* 1b. Fixed Platform Rules Overview */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">حصة المنصة من التوصيل</span>
+          <strong className="text-xl font-black text-brand-primary tabular-nums block">30% دائمة</strong>
+          <p className="text-[11px] text-brand-muted m-0">
+            تُسجّل تلقائياً في سجل الحركات عند اكتمال تسليم مجموعة الطلب.
+          </p>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">حصة السائقين من التوصيل</span>
+          <strong className="text-xl font-black text-brand-trust tabular-nums block">70%</strong>
+          <p className="text-[11px] text-brand-muted m-0">
+            تُوزّع على مراحل التوصيل حسب النسب المضبوطة أدناه.
+          </p>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">عمولة جوال باي</span>
+          <strong className="text-xl font-black text-rose-700 tabular-nums block">1 ₪ / 100 ₪</strong>
+          <p className="text-[11px] text-brand-muted m-0">
+            تُخصم من صافي أرباح المنصة للطلبات المدفوعة عبر جوال باي.
+          </p>
+        </div>
+      </section>
+
       {/* 2. Delivery Earnings Config */}
       <section className="space-y-4">
         <div>

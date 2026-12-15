@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '@/features/admin/services/admin.service';
-import { ADMIN_QUERY_KEYS } from '@/features/admin/queries/useAdminQueries';
+import { ADMIN_QUERY_KEYS, useAdminOverviewQuery } from '@/features/admin/queries/useAdminQueries';
 import type { AdminUserItem } from '@/features/admin/types/admin.types';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { BrandLoader } from '@/components/ui/BrandLoader';
@@ -20,6 +20,8 @@ export default function AdminCouriersPage() {
 
   const [payoutDriver, setPayoutDriver] = useState<AdminUserItem | null>(null);
   const [payoutAmount, setPayoutAmount] = useState('');
+
+  const { metrics: overviewMetrics } = useAdminOverviewQuery();
 
   const { data: driversRes, isLoading } = useQuery({
     queryKey: ADMIN_QUERY_KEYS.drivers,
@@ -80,6 +82,7 @@ export default function AdminCouriersPage() {
             queryKey: ['admin', 'driver-balance', payoutDriver._id],
           });
         }
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر صرف المبلغ');
       }
@@ -118,6 +121,44 @@ export default function AdminCouriersPage() {
         </button>
       </div>
 
+      {/* Driver Earnings Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">مجموع أرباح السائقين</span>
+          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+            {overviewMetrics.totalDriverEarnings.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">70% من رسوم التوصيل المكتملة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">المبالغ المصروفة للسائقين</span>
+          <strong className="text-2xl font-black text-brand-trust tabular-nums block">
+            {overviewMetrics.totalDriverPayouts.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">إجمالي حوالات الصرف المعتمدة</span>
+        </div>
+
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">المتبقي المستحق للصرف</span>
+          <strong className="text-2xl font-black text-brand-primary tabular-nums block">
+            {overviewMetrics.totalDriverPayableBalance.toLocaleString('en-US', {
+              maximumFractionDigits: 2,
+            })}{' '}
+            ₪
+          </strong>
+          <span className="text-[11px] text-brand-muted">
+            {overviewMetrics.activeDrivers} مندوب نشط من {overviewMetrics.totalDrivers}
+          </span>
+        </div>
+      </div>
+
       {/* Couriers List */}
       <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
         {isLoading ? (
@@ -152,12 +193,47 @@ export default function AdminCouriersPage() {
                       </span>
                     </div>
                     <p className="text-xs text-brand-muted m-0">
-                      <bdi dir="ltr" className="font-mono">
+                      <bdi dir="ltr" className="font-mono text-brand-dark">
                         {driver.phoneNumber || 'بدون هاتف'}
                       </bdi>
-
-
+                      {' · '}
+                      <span>أُضيف في {new Date(driver.createdAt).toLocaleDateString('ar-EG')}</span>
                     </p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums pt-0.5">
+                      <span className="text-brand-muted">
+                        إجمالي الأرباح:{' '}
+                        <strong className="text-brand-dark">
+                          {(driver.driverEarnings ?? 0).toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ₪
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        المصروف:{' '}
+                        <strong className="text-brand-trust">
+                          {(driver.driverPayouts ?? 0).toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ₪
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        المتاح للصرف:{' '}
+                        <strong className="text-brand-primary">
+                          {(driver.driverBalance ?? 0).toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ₪
+                        </strong>
+                      </span>
+                      <span className="text-brand-muted">
+                        المهام: <strong className="text-brand-dark">{driver.completedTasksCount ?? 0}</strong> مكتملة
+                        {(driver.activeTasksCount ?? 0) > 0
+                          ? ` · ${driver.activeTasksCount} نشطة`
+                          : ''}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">

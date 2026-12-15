@@ -202,7 +202,7 @@ const validateConfirmOrderPickup = [
 
 const validateListDeliveryTasks = [
     query().custom((value) => {
-        const allowed = ['status', 'type', 'driverId', 'page', 'limit'];
+        const allowed = ['status', 'type', 'driverId', 'search', 'page', 'limit'];
         if (Object.keys(value).some((field) => !allowed.includes(field))) {
             throw new Error('Unsupported delivery task filter');
         }

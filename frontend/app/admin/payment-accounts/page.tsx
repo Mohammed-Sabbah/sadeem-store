@@ -118,6 +118,28 @@ export default function AdminPaymentAccountsPage() {
         </button>
       </div>
 
+      {/* Summary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">إجمالي حسابات الدفع</span>
+          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+            {accounts.length}
+          </strong>
+        </div>
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">الحسابات المفعّلة</span>
+          <strong className="text-2xl font-black text-brand-trust tabular-nums block">
+            {accounts.filter((a) => a.isActive).length}
+          </strong>
+        </div>
+        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+          <span className="text-xs font-bold text-brand-muted block">الحسابات المعطّلة</span>
+          <strong className="text-2xl font-black text-brand-muted tabular-nums block">
+            {accounts.filter((a) => !a.isActive).length}
+          </strong>
+        </div>
+      </div>
+
       {accounts.length === 0 ? (
         <div className="bg-brand-card rounded-2xl border border-brand-border p-10 text-center text-xs text-brand-muted">
           لا توجد حسابات دفع مسجلة في قاعدة البيانات بعد. أضف حساباً لتظهر البيانات الحية للزبائن.

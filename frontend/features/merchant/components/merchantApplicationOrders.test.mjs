@@ -31,3 +31,21 @@ test('application status is display only, expires and rejects invalid data', () 
   api.clearApplicationStatus();
   assert.equal(values.size, 0);
 });
+
+test('order outcomes refresh before allowing another action, including failures', async () => {
+  const { reconcileMerchantOrder } = load('./reconcileMerchantOrder.ts');
+  for (const success of [true, false]) {
+    const calls = [];
+    const outcome = await reconcileMerchantOrder({ success }, () => calls.push('related'), async () => {
+      calls.push('detail'); return { isSuccess: false };
+    });
+    assert.deepEqual(calls, ['related', 'detail']);
+    assert.equal(outcome.needsRefresh, true);
+    assert.equal(outcome.feedback.type, 'error');
+  }
+  const conflict = await reconcileMerchantOrder({ success: false, message: 'Conflict' }, () => {}, async () => ({ isSuccess: true }));
+  assert.equal(conflict.needsRefresh, false);
+  assert.equal(conflict.feedback.type, 'error');
+  const failed = await reconcileMerchantOrder({ success: true }, () => {}, async () => { throw Error('offline'); });
+  assert.equal(failed.needsRefresh, true);
+});

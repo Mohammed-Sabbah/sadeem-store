@@ -3,6 +3,7 @@ import type {
   BackendJawwalPayment,
   BackendOrder,
   BackendOrderGroup,
+  BackendOrderGroupSummary,
   DeliveryAddressObject,
   OrderPagination,
 } from '../types/order.types';
@@ -27,7 +28,14 @@ export function formatDeliveryAddress(
   return [prefixParts.join(' · '), detailed].filter(Boolean).join(' — ');
 }
 
-function normalizeOrder(order: any): BackendOrder {
+type RawGroup = BackendOrderGroupSummary & Pick<BackendOrder, 'storeType'>;
+type RawOrder = Omit<BackendOrder, 'orderGroup' | 'orderGroupId' | 'deliveryAddress'> & {
+  orderGroup?: RawGroup | null;
+  orderGroupId: string | RawGroup;
+  deliveryAddress: string | DeliveryAddressObject;
+};
+
+function normalizeOrder(order: RawOrder): BackendOrder {
   if (!order || typeof order !== 'object') return order;
   const rawAddr = order.deliveryAddress;
   const rawGroup =
@@ -143,11 +151,17 @@ export interface ListOrdersResponse {
   pagination: OrderPagination;
 }
 
+type RawOrderList = RawOrder[] | {
+  orders?: RawOrder[] | { orders: RawOrder[]; pagination?: OrderPagination };
+  pagination?: OrderPagination;
+  data?: RawOrderList;
+};
+
 /**
  * دالة تطبيع دفاعية لاستخراج قائمة الطلبات وبيانات الترقيم مهما كان هيكل استجابة الباك إند
  * (سواء كانت مصفوفة مباشرة، أو { orders: [...] } أو مغلفة { orders: { orders: [...] } })
  */
-function normalizeOrdersResponse(raw: any): ListOrdersResponse {
+function normalizeOrdersResponse(raw: RawOrderList): ListOrdersResponse {
   if (!raw) {
     return {
       orders: [],
@@ -178,7 +192,7 @@ function normalizeOrdersResponse(raw: any): ListOrdersResponse {
   }
 
   // الحالة 2: غلاف الباك إند المزدوج { orders: { orders: [...], pagination } }
-  if (raw.orders && typeof raw.orders === 'object' && Array.isArray(raw.orders.orders)) {
+  if (raw.orders && !Array.isArray(raw.orders) && typeof raw.orders === 'object' && Array.isArray(raw.orders.orders)) {
     return {
       orders: raw.orders.orders.map(normalizeOrder),
       pagination: raw.orders.pagination || {
@@ -417,7 +431,7 @@ export const orderService = {
       if (params?.search) query.set('search', params.search);
 
       const qs = query.toString() ? `?${query.toString()}` : '';
-      const res = await getRequest<any>(`/api/orders${qs}`);
+      const res = await getRequest<RawOrderList>(`/api/orders${qs}`);
 
       if (res.success && res.data) {
         return { success: true, data: normalizeOrdersResponse(res.data) };
@@ -445,7 +459,7 @@ export const orderService = {
       if (params?.search) query.set('search', params.search);
 
       const qs = query.toString() ? `?${query.toString()}` : '';
-      const res = await getRequest<any>(`/api/orders/store${qs}`);
+      const res = await getRequest<RawOrderList>(`/api/orders/store${qs}`);
 
       if (res.success && res.data) {
         return { success: true, data: normalizeOrdersResponse(res.data) };
@@ -518,7 +532,8 @@ export const orderService = {
     try {
       const res = await patchRequest(
         `/api/orders/${orderId}/items/${variantId}/cancel`,
-        {}
+        {},
+        { headers: { 'Idempotency-Key': `order-item-cancel:${orderId}:${variantId}` } }
       );
       if (res.success) {
         return { success: true, data: res.data };
@@ -622,7 +637,7 @@ export const orderService = {
    */
   async cancelRestaurantStoreOrder(
     orderId: string,
-    idempotencyKey: string = generateIdempotencyKey()
+    idempotencyKey: string = `restaurant-order-cancel:${orderId}`
   ): Promise<{
     success: boolean;
     data?: unknown;

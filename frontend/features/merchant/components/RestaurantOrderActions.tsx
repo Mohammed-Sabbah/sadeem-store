@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CheckCircle2, ChefHat, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { orderService } from '@/features/orders/services/order.service';
@@ -9,52 +9,39 @@ import { restaurantActionsForStatus } from './merchantOrderDisplay';
 
 interface RestaurantOrderActionsProps {
   order: BackendOrder;
-  onStatusUpdated: (orderId: string, nextStatus: BackendOrder['status']) => void;
-  onError?: (message: string) => void;
+  disabled?: boolean;
+  onStart: () => boolean;
+  onSettled: (result: { success: boolean; message?: string }) => Promise<void>;
 }
 
 export default function RestaurantOrderActions({
   order,
-  onStatusUpdated,
-  onError,
+  disabled,
+  onStart,
+  onSettled,
 }: RestaurantOrderActionsProps) {
   const [loadingAction, setLoadingAction] = useState<'accept' | 'ready' | 'cancel' | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const lock = useRef(false);
 
-  const handleAccept = async () => {
-    if (loadingAction) return;
-    setLoadingAction('accept');
-    const res = await orderService.acceptRestaurantOrder(order._id);
-    setLoadingAction(null);
-    if (res.success) {
-      onStatusUpdated(order._id, res.data?.status || 'preparing');
-    } else {
-      onError?.(res.message || 'تعذر بدء تحضير الطلب');
-    }
-  };
-
-  const handleMarkReady = async () => {
-    if (loadingAction) return;
-    setLoadingAction('ready');
-    const res = await orderService.markRestaurantOrderReady(order._id);
-    setLoadingAction(null);
-    if (res.success) {
-      onStatusUpdated(order._id, res.data?.status || 'ready');
-    } else {
-      onError?.(res.message || 'تعذر تحديد الطلب كجاهز');
-    }
-  };
-
-  const handleCancelOrder = async () => {
-    if (loadingAction) return;
-    setLoadingAction('cancel');
-    const res = await orderService.cancelRestaurantStoreOrder(order._id);
-    setLoadingAction(null);
-    setConfirmCancel(false);
-    if (res.success) {
-      onStatusUpdated(order._id, 'cancelled');
-    } else {
-      onError?.(res.message || 'تعذر إلغاء الطلب');
+  const execute = async (action: 'accept' | 'ready' | 'cancel') => {
+    if (lock.current || disabled || !onStart()) return;
+    lock.current = true;
+    setLoadingAction(action);
+    try {
+      let result: { success: boolean; message?: string };
+      try {
+        result = action === 'accept' ? await orderService.acceptRestaurantOrder(order._id)
+          : action === 'ready' ? await orderService.markRestaurantOrderReady(order._id)
+          : await orderService.cancelRestaurantStoreOrder(order._id);
+      } catch {
+        result = { success: false, message: 'تعذر تأكيد العملية' };
+      }
+      await onSettled(result);
+    } finally {
+      lock.current = false;
+      setLoadingAction(null);
+      setConfirmCancel(false);
     }
   };
 
@@ -71,8 +58,8 @@ export default function RestaurantOrderActions({
               variant="danger"
               size="sm"
               className="w-full whitespace-normal px-2"
-              disabled={loadingAction !== null}
-              onClick={() => void handleCancelOrder()}
+              disabled={disabled || loadingAction !== null}
+              onClick={() => void execute('cancel')}
             >
               {loadingAction === 'cancel' ? 'جارٍ الإلغاء…' : 'تأكيد الإلغاء'}
             </Button>
@@ -97,8 +84,8 @@ export default function RestaurantOrderActions({
           type="button"
           size="sm"
           className="w-full whitespace-normal px-2"
-          disabled={loadingAction !== null}
-          onClick={() => void handleAccept()}
+          disabled={disabled || loadingAction !== null}
+          onClick={() => void execute('accept')}
         >
           <ChefHat className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{loadingAction === 'accept' ? 'جارٍ التأكيد…' : 'قبول وبدء التحضير'}</span>
@@ -108,7 +95,7 @@ export default function RestaurantOrderActions({
           variant="danger"
           size="sm"
           className="w-full whitespace-normal px-2"
-          disabled={loadingAction !== null}
+          disabled={disabled || loadingAction !== null}
           onClick={() => setConfirmCancel(true)}
         >
           <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -125,8 +112,8 @@ export default function RestaurantOrderActions({
         variant="trust"
         size="sm"
         className="w-full whitespace-normal"
-        disabled={loadingAction !== null}
-        onClick={() => void handleMarkReady()}
+        disabled={disabled || loadingAction !== null}
+        onClick={() => void execute('ready')}
       >
         <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>{loadingAction === 'ready' ? 'جارٍ التحديث…' : 'الطلب جاهز للتوصيل'}</span>

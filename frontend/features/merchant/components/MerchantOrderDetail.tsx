@@ -8,6 +8,7 @@ import type { BackendOrderItem } from '@/features/orders/types/order.types';
 import { useMerchantOrder, useRefreshMerchantOrders } from '../queries/useMerchantOrders';
 import { useMerchantProfileQuery } from '../queries/useMerchantQueries';
 import RestaurantOrderActions from './RestaurantOrderActions';
+import { reconcileMerchantOrder } from './reconcileMerchantOrder';
 import { canApologizeForItem, orderDeliverySection, orderFinancialDisplay, orderMoney, orderNumber, orderSummary } from './merchantOrderDisplay';
 
 const state = 'px-4 py-12 text-center leading-[1.8] text-brand-muted';
@@ -19,8 +20,8 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
   const refresh = useRefreshMerchantOrders();
   const [target, setTarget] = useState<{ orderId: string; item: BackendOrderItem } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dialogError, setDialogError] = useState('');
-  const [restaurantError, setRestaurantError] = useState('');
+  const mutationLock = useRef(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const mounted = useRef(false);
   const confirmation = useRef<HTMLDivElement>(null);
@@ -46,23 +47,60 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
   function backFromConfirmation() {
     restoreItem.current = target?.item.variantId || null;
     setTarget(null);
-    setDialogError('');
+  }
+
+  async function reconcile(result: { success: boolean; message?: string }) {
+    // Every outcome can be stale: a conflict or a lost response may follow a commit.
+    const outcome = await reconcileMerchantOrder(result, refresh, () => detail.refetch({ cancelRefetch: false }));
+    if (!mounted.current) return;
+    setNeedsRefresh(outcome.needsRefresh);
+    setFeedback(outcome.feedback);
+  }
+
+  async function retryRefresh() {
+    const fresh = await detail.refetch();
+    if (mounted.current && fresh.isSuccess) {
+      setNeedsRefresh(false);
+      setFeedback(null);
+    }
+  }
+
+  function startMutation() {
+    if (mutationLock.current || needsRefresh || detail.isError || detail.isFetching) return false;
+    mutationLock.current = true;
+    setBusy(true);
+    setFeedback(null);
+    return true;
+  }
+
+  async function finishRestaurantMutation(result: { success: boolean; message?: string }) {
+    try { await reconcile(result); }
+    finally {
+      mutationLock.current = false;
+      if (mounted.current) setBusy(false);
+    }
   }
 
   async function cancelItem() {
-    if (!target || busy) return;
+    if (!target || !startMutation()) return;
     const { orderId, item } = target;
-    setBusy(true);
-    setDialogError('');
-    const result = await orderService.cancelOrderItem(orderId, item.variantId);
-    if (result.success) refresh();
-    if (!mounted.current) return;
-    setBusy(false);
-    if (result.success) {
-      setTarget(null);
-      setFeedback({ type: 'success', message: 'تم الاعتذار عن الصنف.' });
-    } else {
-      setDialogError(result.message || 'تعذر الاعتذار عن الصنف');
+    try {
+      const current = detail.data?.items.find(candidate => candidate.variantId === item.variantId);
+      let result: { success: boolean; message?: string };
+      try {
+        result = detail.data && current && canApologizeForItem(detail.data.status, current.status)
+          ? await orderService.cancelOrderItem(orderId, item.variantId)
+          : { success: false, message: 'تغيرت حالة الصنف أو الطلب' };
+      } catch {
+        result = { success: false, message: 'تعذر تأكيد العملية' };
+      }
+      await reconcile(result);
+    } finally {
+      mutationLock.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        setTarget(null);
+      }
     }
   }
 
@@ -70,30 +108,29 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
   const delivery = order ? orderDeliverySection(order) : { recipient: '', detailed: '', area: '' };
   const summary = order ? orderSummary(order) : undefined;
   const financial = order ? orderFinancialDisplay(order) : null;
-  return <Drawer isOpen onClose={() => { if (!busy) { if (target) backFromConfirmation(); else onClose(); } }}
+  return <Drawer isOpen onClose={() => { if (!mutationLock.current) { if (target) backFromConfirmation(); else onClose(); } }}
     title={target ? 'الاعتذار عن توفير الصنف' : order ? `طلب ${orderNumber(order)}` : 'تفاصيل الطلب'}
     description={target ? undefined : summary}
     size={target ? 'sm' : 'md'}
     containFocus dismissOnBackdrop={!busy} showCloseButton={!busy} className="[&_button]:min-h-11 [&_button]:min-w-11"
     footer={target ? <div className="flex gap-2">
       <Button variant="outline" className="flex-1" disabled={busy} onClick={backFromConfirmation}>تراجع</Button>
-      <Button variant="danger" className="flex-1" disabled={busy} onClick={() => void cancelItem()}>{busy ? 'جارٍ التنفيذ…' : 'تأكيد الاعتذار'}</Button>
+      <Button variant="danger" className="flex-1" disabled={busy || needsRefresh || detail.isError || detail.isFetching} onClick={() => void cancelItem()}>{busy ? 'جارٍ التنفيذ…' : 'تأكيد الاعتذار'}</Button>
     </div> : <div className="space-y-2">
       {/* Keep actions mounted during background refetches (polling) so their
           loading/confirmation state is not lost; the fetching indicator above
           already signals the refresh. */}
-      {order && (profile.data?.storeType === 'restaurant' || order.storeType === 'restaurant') && <RestaurantOrderActions order={order} onStatusUpdated={() => { refresh(); if (mounted.current) { setRestaurantError(''); setFeedback({ type: 'success', message: 'تم تحديث الطلب.' }); } }} onError={message => { if (mounted.current) setRestaurantError(message); }} />}
-      {restaurantError && <p role="alert" className="m-0 text-xs text-brand-rose">{restaurantError}</p>}
-      <Button variant="secondary" className="w-full" onClick={onClose}>إغلاق</Button>
+      {order && (profile.data?.storeType === 'restaurant' || order.storeType === 'restaurant') && <RestaurantOrderActions order={order} disabled={busy || needsRefresh || detail.isError || detail.isFetching} onStart={startMutation} onSettled={finishRestaurantMutation} />}
+      {needsRefresh && !detail.isError && <Button variant="secondary" disabled={detail.isFetching} onClick={() => void retryRefresh()}>تحديث حالة الطلب</Button>}
+      <Button variant="secondary" className="w-full" disabled={busy} onClick={onClose}>إغلاق</Button>
     </div>}>
     {target ? <div ref={confirmation} tabIndex={-1} role="group" aria-label="تأكيد الاعتذار عن الصنف" className="space-y-2 text-sm leading-6 text-brand-muted">
       <p className="m-0">هل تريد الاعتذار عن توفير «{target.item.productTitle}»؟</p><p className="m-0">تُعالج قيمة الصنف وفق إجراءات إلغاء الطلب.</p>
-      {dialogError && <p role="alert" className="m-0 text-brand-rose">{dialogError}</p>}
     </div> : !validId ? <div className={state} role="alert">معرّف الطلب غير صالح.</div>
       : detail.isLoading ? <div className={state} role="status">جارٍ تحميل الطلب…</div>
       : detail.isError || !order ? <div className={state} role="alert">
         <p>تعذر تحميل الطلب أو الوصول إليه.</p>
-        <Button variant="secondary" onClick={() => void detail.refetch()}>إعادة المحاولة</Button>
+        <Button variant="secondary" disabled={detail.isFetching} onClick={() => void retryRefresh()}>إعادة المحاولة</Button>
       </div> : <div ref={detailBody} tabIndex={-1} className="space-y-4">
         {feedback && <p role={feedback.type === 'error' ? 'alert' : 'status'} className="m-0 rounded-lg border border-brand-border bg-brand-surface-alt p-3 text-xs">{feedback.message}</p>}
         {detail.isFetching && <p role="status" className="m-0 text-xs text-brand-muted">جارٍ التحديث…</p>}
@@ -113,8 +150,8 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
                 <strong className="shrink-0 text-sm tabular-nums text-brand-dark">{orderMoney(item.subtotal)}</strong>
               </div>
               {canApologizeForItem(order.status, item.status) && <div className="mt-1.5 flex justify-end">
-                <Button ref={element => { if (element) itemButtons.current.set(item.variantId, element); else itemButtons.current.delete(item.variantId); }} disabled={detail.isFetching} variant="danger" size="sm" className="focus-visible:outline-brand-rose!" aria-label={`الاعتذار عن الصنف ${item.productTitle}`} onClick={() => {
-                  setFeedback(null); setDialogError(''); setTarget({ orderId: order._id, item });
+                <Button ref={element => { if (element) itemButtons.current.set(item.variantId, element); else itemButtons.current.delete(item.variantId); }} disabled={detail.isFetching || needsRefresh || busy} variant="danger" size="sm" className="focus-visible:outline-brand-rose!" aria-label={`الاعتذار عن الصنف ${item.productTitle}`} onClick={() => {
+                  setFeedback(null); setTarget({ orderId: order._id, item });
                 }}>اعتذار عن الصنف</Button>
               </div>}
             </li>)}

@@ -3,7 +3,6 @@ import type {
   AdminAuditLogItem,
   AdminBalanceSummary,
   AdminCategoryItem,
-  AdminCommissionConfig,
   AdminDeliveryTask,
   AdminHubItem,
   AdminOverviewResponse,
@@ -902,33 +901,6 @@ export const adminService = {
       return { success: res.success, message: res.message, data: res.data };
     } catch (err: unknown) {
       return { success: false, message: getErrorMessage(err, 'تعذر رفض السحب') };
-    }
-  },
-
-  /**
-   * جلب إعدادات عمولة المنصة
-   */
-  async getCommissionSettings(): Promise<{ success: boolean; data?: AdminCommissionConfig; message?: string }> {
-    try {
-      const res = await getRequest<{ commission: AdminCommissionConfig }>('/api/admin/settings/commission');
-      if (res.success && res.data?.commission) {
-        return { success: true, data: res.data.commission };
-      }
-      return { success: false, message: res.message || 'تعذر جلب إعدادات العمولة' };
-    } catch (err: unknown) {
-      return { success: false, message: getErrorMessage(err, 'تعذر جلب إعدادات العمولة') };
-    }
-  },
-
-  /**
-   * تحديث نسبة عمولة المنصة
-   */
-  async updateCommissionSettings(commissionPercentage: number): Promise<{ success: boolean; data?: AdminCommissionConfig; message?: string }> {
-    try {
-      const res = await patchRequest<{ commission: AdminCommissionConfig }>('/api/admin/settings/commission', { commissionPercentage });
-      return { success: res.success, data: res.data?.commission, message: res.message };
-    } catch (err: unknown) {
-      return { success: false, message: getErrorMessage(err, 'تعذر تحديث نسبة العمولة') };
     }
   },
 

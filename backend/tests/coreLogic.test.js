@@ -16,6 +16,11 @@ const {
     calculateCommission,
     validateProviderResponse,
 } = require('../services/jawwalPayPayment.service');
+const {
+    DEFAULT_COMMISSION_PERCENTAGE,
+    getPlatformCommissionPercentage,
+    calculateStoreCommission,
+} = require('../services/platformCommission.service');
 
 function createMockRes() {
     const res = {
@@ -54,6 +59,56 @@ describe('Wallet money parsing & rounding', () => {
         assert.equal(parseNonNegativeMoney(0, 'Store credit'), 0);
         assert.equal(parseNonNegativeMoney(15.25, 'Withdrawable'), 15.25);
         assert.throws(() => parseNonNegativeMoney(-0.01, 'Store credit'), (err) => err.statusCode === 400);
+    });
+});
+
+describe('Platform commission configuration', () => {
+    it('uses the environment percentage for new store earnings', () => {
+        const previousPercentage = process.env.PLATFORM_COMMISSION_PERCENTAGE;
+        try {
+            process.env.PLATFORM_COMMISSION_PERCENTAGE = '12.5';
+            assert.equal(getPlatformCommissionPercentage(), 12.5);
+            assert.deepEqual(
+                calculateStoreCommission({
+                    grossEligibleAmount: 100,
+                    commissionPercentage: getPlatformCommissionPercentage(),
+                }),
+                {
+                    grossEligibleAmount: 100,
+                    commissionPercentage: 12.5,
+                    commissionAmount: 12.5,
+                    storeNetEarnings: 87.5,
+                }
+            );
+        } finally {
+            if (previousPercentage === undefined) {
+                delete process.env.PLATFORM_COMMISSION_PERCENTAGE;
+            } else {
+                process.env.PLATFORM_COMMISSION_PERCENTAGE = previousPercentage;
+            }
+        }
+    });
+
+    it('defaults to 5% and rejects invalid environment values', () => {
+        const previousPercentage = process.env.PLATFORM_COMMISSION_PERCENTAGE;
+        try {
+            delete process.env.PLATFORM_COMMISSION_PERCENTAGE;
+            assert.equal(getPlatformCommissionPercentage(), DEFAULT_COMMISSION_PERCENTAGE);
+
+            for (const invalidPercentage of ['', 'NaN', '-1', '100.01']) {
+                process.env.PLATFORM_COMMISSION_PERCENTAGE = invalidPercentage;
+                assert.throws(
+                    () => getPlatformCommissionPercentage(),
+                    (err) => err.statusCode === 500
+                );
+            }
+        } finally {
+            if (previousPercentage === undefined) {
+                delete process.env.PLATFORM_COMMISSION_PERCENTAGE;
+            } else {
+                process.env.PLATFORM_COMMISSION_PERCENTAGE = previousPercentage;
+            }
+        }
     });
 });
 

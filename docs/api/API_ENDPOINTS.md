@@ -171,8 +171,6 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/delivery/driver/:id/balance` | Admin | `getDriverBalance` | Driver ID |
 | GET | `/api/admin/overview` | Admin | `getAdminOverview` | Delegates to `adminOverview.service.js`; returns `metrics`, `weeklySeries` (7-day `Asia/Hebron`), `pendingStoresList`, `pendingDispatchOrders`, `failedDeliveryTasks`, `pendingAssignTasks`, `pendingWalletItems`, `recentAuditLogs` |
 | GET | `/api/admin/audit-logs` | Admin | `listAuditLogs` | Paginated `AdminAuditLog` query (`page`, `limit`, `action`, `targetModel`) |
-| GET | `/api/admin/settings/commission` | Admin | `getCommission` | — |
-| PATCH | `/api/admin/settings/commission` | Admin | `updateCommission` | commission schema |
 
 ## Payment Accounts
 
@@ -184,7 +182,7 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | PATCH | `/api/payment-accounts/admin/:id` | Admin | `updatePaymentAccount` | Updates payment account + records audit log |
 | PATCH | `/api/payment-accounts/admin/:id/toggle` | Admin | `togglePaymentAccountStatus` | Toggles active status + records audit log |
 
-Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`commission.route.js`](../../backend/routes/commission.route.js), [`controllers/commission.controller.js`](../../backend/controllers/commission.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
+Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`admin.route.js`](../../backend/routes/admin.route.js), [`controllers/admin.controller.js`](../../backend/controllers/admin.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
 
 ## Notifications
 

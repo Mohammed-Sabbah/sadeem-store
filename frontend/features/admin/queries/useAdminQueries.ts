@@ -29,7 +29,6 @@ export const ADMIN_QUERY_KEYS = {
   drivers: ['admin', 'drivers'] as const,
   activeDrivers: ['admin', 'drivers', 'active'] as const,
   customers: ['admin', 'customers'] as const,
-  commission: ['admin', 'settings', 'commission'] as const,
   deliveryEarnings: ['admin', 'settings', 'delivery-earnings'] as const,
   hubs: ['admin', 'logistics', 'hubs'] as const,
   regions: ['admin', 'logistics', 'regions'] as const,
@@ -647,18 +646,6 @@ export function useAdminVariantApprovalMutation(productId: string) {
       }
     },
     onError: () => toast.error('حدث خطأ أثناء تحديث الخيار'),
-  });
-}
-
-export function useAdminCommissionQuery() {
-  return useQuery({
-    queryKey: ADMIN_QUERY_KEYS.commission,
-    queryFn: async () => {
-      const res = await adminService.getCommissionSettings();
-      if (!res.success || !res.data) throw new Error(res.message || 'تعذر جلب العمولة');
-      return res.data;
-    },
-    staleTime: 30_000,
   });
 }
 

@@ -598,8 +598,3 @@ export interface AdminAuditLogItem {
   metadata?: Record<string, string | number | boolean | null | undefined> | null;
   createdAt: string;
 }
-
-export interface AdminCommissionConfig {
-  commissionPercentage: number;
-  updatedAt?: string;
-}

@@ -7,7 +7,7 @@ const { createTransaction } = require("./transaction.service");
 const { withWalletIdempotency } = require("./walletIdempotency");
 const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const {
-    getGlobalCommissionPercentage,
+    getPlatformCommissionPercentage,
     calculateStoreCommission,
 } = require("./platformCommission.service");
 
@@ -65,7 +65,7 @@ const createStoreEarning = async ({ order, session }) => {
     }
     await ensureStoreBalanceObject(store._id, session);
 
-    const commissionPercentage = await getGlobalCommissionPercentage(session);
+    const commissionPercentage = getPlatformCommissionPercentage();
     const commissionSnapshot = calculateStoreCommission({
         grossEligibleAmount: order.subtotal,
         commissionPercentage,

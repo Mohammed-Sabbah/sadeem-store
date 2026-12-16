@@ -125,7 +125,7 @@
 - **الخطورة:** عالية عند ضبط العمولة على 100%.
 - **الأدلة:** إعداد العمولة يقبل القيم من 0 إلى 100. عند 100% يصبح صافي ربح المتجر صفراً، لذلك يتخطى `createStoreEarning` إنشاء معاملة `STORE_EARNING`. لكن `completeStoreEarnings` و`cancelPendingStoreEarning` يشترطان وجود تلك المعاملة ويرميان خطأ عند غيابها.
 - **الأثر:** إذا ضُبطت العمولة على 100%، يفشل إكمال التسليم عند تسوية أرباح المتجر، كما قد يفشل إلغاء الطلب قبل التسوية. العمليات أعلاه ضمن جلسة المعاملة، لذلك يُتوقع التراجع عن تحديثات التسليم/الإلغاء ذات الصلة.
-- **المراجع:** [commissionSchema.js](../../backend/schemas/commissionSchema.js#L4)، [platformCommission.service.js](../../backend/services/platformCommission.service.js#L8)، [storeBalance.service.js](../../backend/services/storeBalance.service.js#L67)، [storeBalance.service.js](../../backend/services/storeBalance.service.js#L233)، [storeBalance.service.js](../../backend/services/storeBalance.service.js#L290).
+- **المراجع:** [platformCommission.service.js](../../backend/services/platformCommission.service.js#L8)، [storeBalance.service.js](../../backend/services/storeBalance.service.js#L67)، [storeBalance.service.js](../../backend/services/storeBalance.service.js#L233)، [storeBalance.service.js](../../backend/services/storeBalance.service.js#L290).
 - **اتجاه المعالجة:** إما منع إعداد 100% إن لم يكن مطلوباً تجارياً، أو جعل مساري الإكمال والإلغاء يتعاملان مع صافي صفر اعتماداً على snapshot/معاملة العمولة دون اشتراط سجل أرباح غير موجود.
 
 ### WLT-008 — رفض الإيداع لا يسجل وقت المراجعة

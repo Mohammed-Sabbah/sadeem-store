@@ -129,7 +129,7 @@ const deliveryRoutes = require("./routes/delivery.route")
 const sadeemBinaryBody = require("./middleware/sadeemBinary")
 const gzipJsonResponse = require("./middleware/gzipResponse")
 const hubRoutes = require("./routes/hub.routes")
-const commissionRoutes = require("./routes/commission.route")
+const adminRoutes = require("./routes/admin.route")
 const notificationRoutes = require("./routes/notification.route")
 
 app.get('/health', async (req, res) => {
@@ -160,7 +160,7 @@ app.use('/api/deposits', depositRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/delivery', sadeemBinaryBody, gzipJsonResponse, deliveryRoutes);
 app.use('/api/hubs', hubRoutes);
-app.use('/api/admin', commissionRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
 app.use('/api/notifications', notificationRoutes);

@@ -16,6 +16,8 @@ const SMS_ENV_KEYS = [
     'SMS_API_KEY',
     'HI_FIVE_SENDER',
     'SMS_SENDER',
+    'HI_FIVE_TIMEOUT_MS',
+    'SMS_TIMEOUT_MS',
 ];
 
 function saveEnv() {
@@ -251,6 +253,40 @@ test('sendOtpSms prints the OTP code to the server console', async () => {
         assert.ok(logs.some((line) => line.includes('654321') && line.includes('0591234567')));
     } finally {
         console.log = originalLog;
+        restoreEnv(snapshot);
+    }
+});
+
+test('sendSms logs safe fetch failure details without leaking apiKey and respects timeout override', async () => {
+    const snapshot = saveEnv();
+    const originalFetch = global.fetch;
+    const originalError = console.error;
+    const errorLogs = [];
+
+    try {
+        clearSmsEnv();
+        process.env.HI_FIVE_API_KEY = 'secret-test-key';
+        process.env.HI_FIVE_SENDER = 'SADEEM';
+        process.env.HI_FIVE_TIMEOUT_MS = '15000';
+        console.error = (...args) => errorLogs.push(args.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join(' '));
+
+        global.fetch = async () => {
+            const err = new Error('The operation was aborted due to timeout');
+            err.name = 'TimeoutError';
+            throw err;
+        };
+
+        const result = await sendSms('Test', '0591234567');
+        assert.equal(result.status, 'error');
+        assert.match(result.data, /انتهت مهلة/);
+        assert.equal(errorLogs.length, 1);
+        assert.match(errorLogs[0], /sendSms failed/);
+        assert.match(errorLogs[0], /hi5sms\.com/);
+        assert.match(errorLogs[0], /15000/);
+        assert.equal(errorLogs[0].includes('secret-test-key'), false);
+    } finally {
+        console.error = originalError;
+        global.fetch = originalFetch;
         restoreEnv(snapshot);
     }
 });

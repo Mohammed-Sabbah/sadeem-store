@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { normalizePalestinianPhone } = require('./phone');
 
 const DEFAULT_HI_FIVE_LINK = 'https://hi5sms.com/api.php';
-const DEFAULT_TIMEOUT_MS = 10000;
+const DEFAULT_TIMEOUT_MS = 25000;
 
 const HI_FIVE_ERROR_CODES = {
     '-100': 'معاملات ناقصة في طلب إرسال الرسالة النصية',
@@ -130,6 +130,23 @@ function formatFetchError(err) {
         return 'انتهت مهلة الاتصال بمزود خدمة الرسائل النصية';
     }
     return 'تعذر الاتصال بمزود خدمة الرسائل النصية، يرجى المحاولة لاحقاً';
+}
+
+function logSmsFetchError(action, err, config) {
+    let host = 'unknown';
+    try {
+        host = new URL(config.apiLink).host;
+    } catch {
+        // Ignore invalid URL during error logging
+    }
+    const cause = err && err.cause ? (err.cause.code || err.cause.message || String(err.cause)) : undefined;
+    console.error(`[SMS] ${action} failed`, {
+        host,
+        timeoutMs: config.timeoutMs,
+        name: err?.name,
+        message: err?.message,
+        ...(cause ? { cause } : {}),
+    });
 }
 
 function parseHiFiveTextError(trimmed) {
@@ -264,6 +281,7 @@ async function sendSms(message, sendTo) {
 
         return parseSendSmsPayload(payload);
     } catch (err) {
+        logSmsFetchError('sendSms', err, config);
         return {
             status: 'error',
             data: formatFetchError(err),
@@ -317,6 +335,7 @@ async function checkBalance() {
             balance: trimmed,
         };
     } catch (err) {
+        logSmsFetchError('checkBalance', err, config);
         return {
             status: 'error',
             data: formatFetchError(err),
@@ -360,6 +379,7 @@ async function postOfficeEndpoint(endpointPath, body) {
 
         return payload;
     } catch (err) {
+        logSmsFetchError(`office/${endpointPath}`, err, config);
         return {
             status: 'error',
             data: formatFetchError(err),

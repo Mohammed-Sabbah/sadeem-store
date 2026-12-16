@@ -278,7 +278,7 @@ export interface AdminWalletTransactionItem {
     | 'store_order_refund'
     | 'store_payout'
     | 'jawwal_pay_commission';
-  status: 'pending' | 'approved' | 'completed' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
   amount: number;
   requestedAmount?: number;
   balanceType?: 'withdrawable' | 'storeCredit';

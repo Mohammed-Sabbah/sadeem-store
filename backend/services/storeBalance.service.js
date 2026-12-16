@@ -387,9 +387,9 @@ const completeStoreEarnings = async ({ orders, session }) => {
                 throw error("Platform commission not found for zero store earning", 409);
             }
             if ([TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(commission.status)) {
-                commission.status = TRANSACTION_STATUS.COMPLETED;
+                commission.status = TRANSACTION_STATUS.APPROVED;
                 await commission.save({ session });
-            } else if (commission.status !== TRANSACTION_STATUS.COMPLETED) {
+            } else if (commission.status !== TRANSACTION_STATUS.APPROVED) {
                 throw error("Platform commission is not eligible for completion", 409);
             }
 
@@ -408,7 +408,7 @@ const completeStoreEarnings = async ({ orders, session }) => {
             }
             continue;
         }
-        if (earning.status === TRANSACTION_STATUS.COMPLETED) {
+        if (earning.status === TRANSACTION_STATUS.APPROVED) {
             continue;
         }
         if (![TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(earning.status)) {
@@ -428,7 +428,7 @@ const completeStoreEarnings = async ({ orders, session }) => {
                 _id: earning._id,
                 status: { $in: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND] },
             },
-            { $set: { status: TRANSACTION_STATUS.COMPLETED } },
+            { $set: { status: TRANSACTION_STATUS.APPROVED } },
             { session, new: true }
         );
         if (!claimed) continue;
@@ -459,7 +459,7 @@ const completeStoreEarnings = async ({ orders, session }) => {
             throw error("Platform commission not found for store earning", 409);
         }
         if (commission && [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.PARTIALLY_REFUND].includes(commission.status)) {
-            commission.status = TRANSACTION_STATUS.COMPLETED;
+            commission.status = TRANSACTION_STATUS.APPROVED;
             await commission.save({ session });
         }
 

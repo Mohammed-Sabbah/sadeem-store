@@ -16,7 +16,6 @@ export type WalletTransactionType =
 export type WalletTransactionStatus =
   | 'pending'
   | 'approved'
-  | 'completed'
   | 'rejected'
   | 'cancelled'
   | 'refunded'

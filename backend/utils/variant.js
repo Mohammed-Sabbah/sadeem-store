@@ -36,7 +36,7 @@ function normalizeAttributes(attributes, definitions) {
     for (const [key, value] of entries) {
         const definition = definitionByKey.get(normalizeAttributeKey(key));
         if (!definition) {
-            return { attributes: null, error: `Variant attribute key "${key}" is not available for this category` };
+            return { attributes: null, error: `السمة «${key}» غير متاحة لهذا التصنيف.` };
         }
 
         const type = definition.type || ATTRIBUTE_VALUE_TYPE.STRING;
@@ -53,7 +53,7 @@ function normalizeAttributes(attributes, definitions) {
         if (!isValidValue) {
             return {
                 attributes: null,
-                error: `Value for "${definition.name}" must be a valid ${type}`,
+                error: `قيمة «${definition.name}» غير صالحة.`,
             };
         }
         normalized[getAttributeDefinitionKey(definition)] =
@@ -88,7 +88,7 @@ function validateVariantsAgainstCategoryDefinitions(variants, definitions) {
     for (const variant of variants) {
         const result = normalizeAttributes(variant.attributes, definitions);
         if (result.error) {
-            const variantId = variant._id ? `Variant ${variant._id}: ` : '';
+            const variantId = variant._id ? `الخيار ${variant._id}: ` : '';
             return `${variantId}${result.error}`;
         }
     }
@@ -133,12 +133,12 @@ const prepareProductVariants = (variants, category, requireAttribute, defaultIma
             requiredAttributesForStore.length > 0 &&
             Object.keys(normalized.attributes).length === 0
         ) {
-            return { variantsToCreate: [], err: { code: 400, msg: 'Variant attributes are required for this category' } };
+            return { variantsToCreate: [], err: { code: 400, msg: 'أدخل سمات الخيارات المطلوبة لهذا التصنيف.' } };
         }
 
         const variantImage = submittedVariant.image || defaultImage;
         if (!variantImage) {
-            return { variantsToCreate: [], err: { code: 400, msg: 'Product must have at least one image' } };
+            return { variantsToCreate: [], err: { code: 400, msg: 'أضف صورة واحدة على الأقل للمنتج أو الخيار.' } };
         }
 
         const variant = {
@@ -154,12 +154,12 @@ const prepareProductVariants = (variants, category, requireAttribute, defaultIma
             const firstKeys = Object.keys(variantsToCreate[0].attributes).sort().join(',');
             const currentKeys = Object.keys(variant.attributes).sort().join(',');
             if (firstKeys !== currentKeys) {
-                return { variantsToCreate: [], err: { code: 400, msg: 'All variants must have the same set of attributes' } };
+                return { variantsToCreate: [], err: { code: 400, msg: 'يجب أن تتضمن جميع الخيارات السمات نفسها.' } };
             }
         }
 
         if (findDuplicateVariant(variantsToCreate, variant.attributes)) {
-            return { variantsToCreate: [], err: { code: 409, msg: 'A variant with these attributes already exists' } };
+            return { variantsToCreate: [], err: { code: 409, msg: 'يوجد خيار بهذه السمات بالفعل.' } };
         }
 
         variantsToCreate.push(variant);
@@ -190,7 +190,7 @@ function parseVariantPayload(req, _res, next) {
         return next();
     }
     if (Object.keys(req.body).some((field) => field !== 'variants')) {
-        return next(createError('Variant request contains unsupported fields', 400));
+        return next(createError('يتضمن طلب الخيارات حقولاً غير مدعومة.', 400));
     }
 
     let variants = req.body.variants;
@@ -198,11 +198,11 @@ function parseVariantPayload(req, _res, next) {
         try {
             variants = JSON.parse(variants);
         } catch {
-            return next(createError('Variants must contain valid JSON', 400));
+            return next(createError('بيانات الخيارات ليست بصيغة JSON صالحة.', 400));
         }
     }
     if (!Array.isArray(variants)) {
-        return next(createError('Variants must be an array', 400));
+        return next(createError('يجب إرسال الخيارات في قائمة.', 400));
     }
 
     req.body = variants;

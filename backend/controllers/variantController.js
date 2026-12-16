@@ -20,7 +20,7 @@ const { deleteImages } = require("../services/cloudinary.service")
 const createError = require("../utils/error")
 const { recordAuditLog } = require("../services/auditLog.service")
 
-const stockConflictMessage = 'Stock changed concurrently. Refresh and try again.';
+const stockConflictMessage = 'تغير المخزون أثناء التعديل. حدّث الصفحة وحاول مجدداً.';
 
 function getUploadedImage(req, variants, index) {
     const uploadIndex = variants
@@ -96,7 +96,7 @@ async function createVariants(req, res, next) {
         variantsCreated = true;
 
         return success(res, 201, {
-            message: 'Variants added and submitted for approval',
+            message: 'تمت إضافة الخيارات وإرسالها للمراجعة.',
             variants: createdVariants,
             product: await getProductResponse(product),
         });
@@ -254,7 +254,7 @@ async function updateVariants(req, res, next) {
         }
 
         return success(res, 200, {
-            message: 'Variants updated successfully',
+            message: 'تم تحديث الخيارات.',
             variants: targetVariants,
             product: await getProductResponse(product),
         });
@@ -363,8 +363,8 @@ async function deleteVariants(req, res, next) {
         }
         return success(res, 200, {
             message: variantsToDelete.length === 1
-                ? 'Variant deleted successfully'
-                : 'Variants deleted successfully',
+                ? 'تم حذف الخيار.'
+                : 'تم حذف الخيارات.',
             product: await getProductResponse(product),
         });
     } catch (err) {

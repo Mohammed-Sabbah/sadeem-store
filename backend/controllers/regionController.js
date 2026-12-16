@@ -71,7 +71,7 @@ async function createRegion(req, res, next) {
         });
 
         return success(res, 201, {
-            message: 'Region created successfully',
+            message: 'تم إنشاء المنطقة.',
             region: getRegionResponse(region.toObject()),
         });
     } catch (err) {
@@ -106,7 +106,7 @@ async function addCity(req, res, next) {
         });
 
         return success(res, 201, {
-            message: 'City added successfully',
+            message: 'تمت إضافة المدينة.',
             region: getRegionResponse(region),
         });
     } catch (err) {
@@ -133,7 +133,7 @@ async function updateRegionStatus(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Region status updated successfully',
+            message: 'تم تحديث حالة المنطقة.',
             region: getRegionResponse(region),
         });
     } catch (err) {
@@ -160,7 +160,7 @@ async function updateRegionCenter(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Region center updated successfully',
+            message: 'تم تحديث مركز المنطقة.',
             region: getRegionResponse(region),
         });
     } catch (err) {
@@ -187,7 +187,7 @@ async function updateCityCenter(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'City center updated successfully',
+            message: 'تم تحديث مركز المدينة.',
             region: getRegionResponse(region),
         });
     } catch (err) {

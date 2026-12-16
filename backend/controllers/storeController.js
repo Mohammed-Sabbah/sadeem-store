@@ -272,7 +272,7 @@ async function approveStore(req, res, next) {
             summary: `اعتماد متجر "${result.store.name}"`,
         });
         return success(res, 200, {
-            message: 'Store approved successfully',
+            message: 'تمت الموافقة على المتجر.',
             store: result.store.toObject(),
         });
     } catch (err) {
@@ -422,7 +422,9 @@ async function toggleStoreStatus(req, res, next) {
                 metadata: { freezeReason: store.freezeReason },
             });
             return success(res, 200, {
-                message: `Store ${nextStatus === STATUS.ACTIVE ? 'activated' : 'frozen'} successfully`,
+                message: nextStatus === STATUS.ACTIVE
+                    ? 'تم تفعيل المتجر.'
+                    : 'تم إيقاف المتجر.',
                 store: store.toObject(),
             });
         }
@@ -441,8 +443,8 @@ async function toggleStoreStatus(req, res, next) {
         if (!store) return error(res, 404, 'Store not found');
         return success(res, 200, {
             message: store.isTemporarilyPaused
-                ? 'Store temporarily paused successfully'
-                : 'Store reopened successfully',
+                ? 'تم إيقاف استقبال الطلبات مؤقتاً.'
+                : 'عاد المتجر لاستقبال الطلبات.',
             store: store.toObject(),
         });
     } catch (err) {
@@ -469,7 +471,7 @@ async function rejectStore(req, res, next) {
             targetId: store._id,
             summary: `رفض طلب متجر "${store.name}"`,
         });
-        return success(res, 200, { message: 'Store rejected successfully', store: store.toObject() });
+        return success(res, 200, { message: 'تم رفض المتجر.', store: store.toObject() });
     } catch (err) {
         return next(err);
     }

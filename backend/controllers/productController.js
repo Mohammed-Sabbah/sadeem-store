@@ -280,7 +280,7 @@ async function createProduct(req, res, next) {
             productCreated = true;
 
             return success(res, 201, {
-                message: 'Product created.',
+                message: 'تم إنشاء المنتج.',
                 product: await getProductResponse(product),
             });
         } finally {
@@ -354,7 +354,7 @@ async function updateProduct(req, res, next) {
             productUpdated = true;
 
             return success(res, 200, {
-                message: 'Product updated successfully',
+                message: 'تم تحديث المنتج.',
                 product: await getProductResponse(updatedProduct),
             });
         } finally {
@@ -419,7 +419,7 @@ async function deleteProduct(req, res, next) {
         if (!deletedProduct) {
             return error(res, 404, 'Product not found');
         }
-        return success(res, 200, { msg: 'Product deleted successfully' });
+        return success(res, 200, { msg: 'تم حذف المنتج.' });
     } catch (err) {
         return next(err);
     }

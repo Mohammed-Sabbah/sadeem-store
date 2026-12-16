@@ -12,22 +12,22 @@ async function getSellerEligibility(userId) {
 
 function evaluateSellerEligibility(store) {
     if (!store) {
-        return { eligible: false, statusCode: 401, message: 'Store not found' };
+        return { eligible: false, statusCode: 401, message: 'لم يتم العثور على المتجر.' };
     }
     if (store.isDeleted) {
-        return { eligible: false, statusCode: 403, message: 'Store is not active' };
+        return { eligible: false, statusCode: 403, message: 'المتجر غير نشط.' };
     }
     if (store.approveStatus !== APPROVE_STATUS.APPROVED) {
         return {
             eligible: false,
             statusCode: 403,
             message: store.approveStatus === APPROVE_STATUS.PENDING
-                ? 'Your merchant store is pending admin approval'
-                : 'Your merchant store is not approved',
+                ? 'طلب متجرك بانتظار موافقة الإدارة.'
+                : 'لم تتم الموافقة على متجرك.',
         };
     }
     if (store.status !== STATUS.ACTIVE) {
-        return { eligible: false, statusCode: 403, message: 'Store is not active' };
+        return { eligible: false, statusCode: 403, message: 'المتجر غير نشط.' };
     }
 
     return { eligible: true, statusCode: 200, message: null };
@@ -37,31 +37,31 @@ async function authenticate(req, res, next) {
     const token = req.cookies && req.cookies.accessToken;
 
     if (!token) {
-        return error(res, 401, 'Unauthorized');
+        return error(res, 401, 'يرجى تسجيل الدخول للمتابعة.');
     }
 
     let payload;
     try {
         payload = verifyToken(token);
     } catch (tokenError) {
-        return error(res, 401, 'Invalid or expired access token');
+        return error(res, 401, 'جلسة الدخول غير صالحة أو منتهية. سجل الدخول مجدداً.');
     }
 
     if (payload.type !== 'access') {
-        return error(res, 401, 'Invalid access token');
+        return error(res, 401, 'رمز الدخول غير صالح.');
     }
     if (typeof payload.familyId !== 'string' || !payload.familyId) {
-        return error(res, 401, 'Invalid or expired access token');
+        return error(res, 401, 'جلسة الدخول غير صالحة أو منتهية. سجل الدخول مجدداً.');
     }
 
     try {
         const user = await User.findById(payload.userId);
         if (!user || user.isDeleted) {
-            return error(res, 401, 'User is inactive or deleted');
+            return error(res, 401, 'الحساب غير نشط أو غير متاح.');
         }
 
         if (user.status !== STATUS.ACTIVE) {
-            return error(res, 401, 'User is inactive or deleted');
+            return error(res, 401, 'الحساب غير نشط أو غير متاح.');
         }
 
         const activeSession = await RefreshToken.findOne({
@@ -71,7 +71,7 @@ async function authenticate(req, res, next) {
             expiresAt: { $gt: new Date() },
         });
         if (!activeSession) {
-            return error(res, 401, 'Session has been revoked');
+            return error(res, 401, 'انتهت صلاحية الجلسة. سجل الدخول مجدداً.');
         }
 
         if (user.mustChangePassword) {
@@ -109,11 +109,11 @@ async function authenticate(req, res, next) {
 function authorize(...allowedRoles) {
     return (req, res, next) => {
         if (!req.user) {
-            return error(res, 401, 'Unauthorized');
+            return error(res, 401, 'يرجى تسجيل الدخول للمتابعة.');
         }
 
         if (!allowedRoles.includes(req.user.role)) {
-            return error(res, 403, 'Forbidden');
+            return error(res, 403, 'لا تملك صلاحية تنفيذ هذا الإجراء.');
         }
 
         next();

@@ -18,7 +18,7 @@ async function createDepositRequest(req, res, next) {
             idempotencyKey: req.get("Idempotency-Key"),
         })
         return success(res, 201, {
-            message: 'Deposit request created successfully',
+            message: 'تم إرسال طلب الإيداع.',
             deposit,
         });
     } catch (err) {
@@ -49,7 +49,7 @@ async function approveDepositRequest(req, res, next) {
             },
         });
         return success(res, 200, {
-            message: 'Deposit approved successfully',
+            message: 'تمت الموافقة على طلب الإيداع.',
             transaction,
         });
     } catch (err) {
@@ -78,7 +78,7 @@ async function rejectDepositRequest(req, res, next) {
             },
         });
         return success(res, 200, {
-            message: 'Deposit rejected successfully',
+            message: 'تم رفض طلب الإيداع.',
             transaction,
         });
     } catch (err) {

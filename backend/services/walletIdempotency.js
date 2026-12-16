@@ -52,7 +52,7 @@ function createIdempotencyError(message, statusCode = 400) {
 function assertMatchingRequest(record, requestHash) {
     if (record.requestHash !== requestHash) {
         throw createIdempotencyError(
-            'Idempotency key has already been used with a different request',
+            'استخدم مفتاح منع التكرار مسبقاً مع طلب مختلف.',
             409
         );
     }
@@ -68,10 +68,10 @@ async function withWalletIdempotency({
 }, execute) {
     const key = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
     if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
-        throw createIdempotencyError('Invalid idempotency user id');
+        throw createIdempotencyError('معرّف المستخدم غير صالح لتنفيذ الطلب.');
     }
     if (key.length < 8 || key.length > 128) {
-        throw createIdempotencyError('A valid idempotency key is required');
+        throw createIdempotencyError('مفتاح منع التكرار غير صالح أو مفقود.');
     }
 
     const requestHash = crypto

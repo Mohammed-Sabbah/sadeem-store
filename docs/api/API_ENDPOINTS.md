@@ -23,7 +23,7 @@ Source: [`routes/authRoutes.js`](../../backend/routes/authRoutes.js), [`controll
 
 ### Session responses and eligibility
 
-`GET /api/auth/me` reads the `accessToken` cookie and returns `200 { user, store? }` (customer responses may also contain `wallet`). `POST /api/auth/login` returns `200 { message: "Login successful", user }` and session cookies. `POST /api/auth/refresh` reads `refreshToken`, rotates the existing token family and cookies, and returns `200 { message: "Access token refreshed" }`. Paths, success bodies and HTTP status/message fields are unchanged.
+`GET /api/auth/me` reads the `accessToken` cookie and returns `200 { user, store? }` (customer responses may also contain `wallet`). `POST /api/auth/login` returns `200 { message: "تم تسجيل الدخول بنجاح.", user }` and session cookies. `POST /api/auth/refresh` reads `refreshToken`, rotates the existing token family and cookies, and returns `200 { message: "تم تحديث جلسة الدخول." }`. Paths, response fields and HTTP statuses are unchanged; user-facing messages are Arabic.
 
 After valid seller credentials and phone verification the [login handler](../../backend/controllers/authController.js) can include `merchantApprovalStatus` (pending or rejected) in a 403 response without issuing a session. The frontend does not classify session denials by message text: a protected /me 401 with a refresh cookie may attempt one browser recovery; 403 receives generic access-denied feedback. The server never refreshes cookies. Only a verified active, nondeleted seller with an active, approved, nondeleted store enters the merchant workspace.
 

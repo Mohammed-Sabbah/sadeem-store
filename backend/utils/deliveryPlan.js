@@ -17,7 +17,7 @@ function buildDeliveryPlans(
     finalCollectionRegionId
 ) {
     if (!Array.isArray(storeOrders) || storeOrders.length === 0) {
-        throw new TypeError('At least one store order is required to build delivery plans');
+        throw new TypeError('يلزم وجود طلب متجر واحد على الأقل لإنشاء خطة التوصيل.');
     }
 
     const deliveryMode = storeOrders.some((storeOrder) =>
@@ -41,7 +41,7 @@ function buildDeliveryPlans(
                 routeRegionIds[routeRegionIds.length - 1] !== finalCollectionRegionId
             )
         ) {
-            throw new TypeError("No active Hub is available along the delivery route");
+            throw new TypeError('لا يتوفر مركز توزيع نشط على مسار التوصيل.');
         }
 
         if (deliveryMode === DELIVERY_MODE.MIXED_EXTERNAL) {
@@ -50,7 +50,7 @@ function buildDeliveryPlans(
             );
             if (missingHubRegionIds.length > 0) {
                 throw new TypeError(
-                    `No active Hub is available in required route regions: ${missingHubRegionIds.join(", ")}`
+                    `لا يتوفر مركز توزيع نشط في مناطق المسار المطلوبة: ${missingHubRegionIds.join('، ')}.`
                 );
             }
         }
@@ -119,11 +119,11 @@ function buildDeliveryPlans(
 
 function buildRestaurantDeliveryPlan(storeOrder, destinationAddress) {
     if (!storeOrder || storeOrder.storeType !== 'restaurant') {
-        throw new TypeError('A restaurant store order is required');
+        throw new TypeError('يلزم وجود طلب من متجر مطعم.');
     }
     if (!storeOrder.storeId || !storeOrder.storePoint || !storeOrder.region ||
         !destinationAddress?.region) {
-        throw new TypeError('Restaurant and customer locations are required');
+        throw new TypeError('يلزم تحديد موقع المطعم وموقع العميل.');
     }
 
     const origin = createLocation(

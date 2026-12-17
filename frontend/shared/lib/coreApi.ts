@@ -1,20 +1,11 @@
 import type { ServiceResult } from '../types/api.types';
-
-function normalizeServerOrigin(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed)) {
-    return `http://${trimmed}`;
-  }
-  return `https://${trimmed}`;
-}
+import { normalizeBackendOrigin } from './backendOrigin';
 
 // في المتصفح، الطلبات تكون نسبية ('') لتمر عبر Next.js rewrites
 const RAW_SERVER_BASE_URL =
   typeof window !== 'undefined'
     ? ''
-    : normalizeServerOrigin(process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || '');
+    : normalizeBackendOrigin(process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || '');
 const BASE_URL =
   typeof window !== 'undefined'
     ? ''

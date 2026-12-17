@@ -1,0 +1,70 @@
+name: Daily MongoDB Atlas Backup
+
+on:
+  schedule:
+    # 01:00 UTC = 03:00 AM (+02:00)
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install MongoDB Database Tools & rclone
+        run: |
+          set -euo pipefail
+          wget -q https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2204-x86_64-100.10.0.tgz
+          tar -xzf mongodb-database-tools-ubuntu2204-x86_64-100.10.0.tgz
+          sudo mv mongodb-database-tools-*/bin/mongodump /usr/local/bin/
+          rm -rf mongodb-database-tools-*
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+
+      - name: Dump & Encrypt MongoDB
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MONGODB_URI}" ] || [ -z "${BACKUP_PASSPHRASE}" ]; then
+            echo "Missing MONGODB_URI or BACKUP_PASSPHRASE secret." >&2
+            exit 1
+          fi
+
+          DATE=$(date -u +%F_%H-%M)
+          ARCHIVE="sadeem-db-${DATE}.gz"
+          ENCRYPTED="${ARCHIVE}.enc"
+
+          mongodump --uri="$MONGODB_URI" --archive="$ARCHIVE" --gzip
+          test -s "$ARCHIVE"
+
+          openssl enc -aes-256-cbc -salt -pbkdf2 -in "$ARCHIVE" -out "$ENCRYPTED" -pass env:BACKUP_PASSPHRASE
+          test -s "$ENCRYPTED"
+          rm -f "$ARCHIVE"
+
+          echo "BACKUP_FILE=$ENCRYPTED" >> "$GITHUB_ENV"
+
+      - name: Upload to Google Drive & Prune Older Than 14 Days
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RCLONE_CONF}" ]; then
+            echo "Missing RCLONE_CONF secret." >&2
+            exit 1
+          fi
+
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+
+          rclone copy "$BACKUP_FILE" gdrive:sadeem-backups/
+          rclone delete gdrive:sadeem-backups/ --min-age 14d
+
+      - name: Cleanup Temporary Files
+        if: always()
+        run: |
+          rm -f sadeem-db-*.gz sadeem-db-*.gz.enc ~/.config/rclone/rclone.conf

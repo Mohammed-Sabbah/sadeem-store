@@ -40,6 +40,7 @@ function form(count = 9) {
 
 test('maps reordered response by typed attributes and retries only the rejected multipart batch', async () => {
   const input = form();
+  input.variants.forEach((row, i) => { row.image = 'blob:' + i; row.imageFile = 'file-' + i; });
   const calls = [];
   const api = {
     postRequest: async (_path, body) => { calls.push(['post', body]); return { success: true, data: { product: { _id: 'product', variants: input.variants.map((v, i) => ({ _id: `id${i}`, attributes: { color: 'Red', size: i + 1 } })).reverse() } } }; },
@@ -54,7 +55,7 @@ test('maps reordered response by typed attributes and retries only the rejected 
   const firstBatch = calls[1][2];
   assert.deepEqual(JSON.parse(firstBatch.get('variants')).map((v) => v.variantId), Array.from({ length: 8 }, (_, i) => `id${i}`));
   assert.equal(firstBatch.getAll('image').length, 8);
-  assert.ok(firstBatch.getAll('image').every((file) => file === 'selected-file'));
+  assert.ok(firstBatch.getAll('image').every((file, i) => file === 'file-' + i));
   assert.equal(JSON.parse(firstBatch.get('variants'))[0].status, 'inActive');
   const second = await service.createProduct(input, session);
   assert.equal(second.success, true);
@@ -136,4 +137,40 @@ test('status replay accepts only the specific no-change response', async () => {
   assert.equal((await service.createProduct(input, session)).success, false);
   message = 'No variant fields changed';
   assert.equal((await service.createProduct(input, session)).success, true);
+});
+
+test('five gallery files serve twenty variants on POST without any image PATCH', async () => {
+  const input = form(20);
+  const colors = ['black', 'green', 'red', 'white', 'blue'];
+  input.images = colors.map(color => 'blob:' + color);
+  input.imageFiles = colors.map(color => new File([color], color + '.webp', { type: 'image/webp' }));
+  input.variants.forEach((row, i) => {
+    row.status = 'active';
+    row.attributes = { Size: 1 + i % 4, Color: colors[Math.floor(i / 4)] };
+    row.image = input.images[Math.floor(i / 4)];
+  });
+  let body;
+  const service = serviceWith({ postRequest: async (_, data) => {
+    body = data;
+    return { success: true, data: { product: { _id: 'p', variants: input.variants.map((v,i) => ({ _id: String(i), attributes: v.attributes })) } } };
+  } });
+  assert.equal((await service.createProduct(input, { completed: 0 })).success, true);
+  assert.deepEqual(body.getAll('images'), input.imageFiles);
+  const variants = JSON.parse(body.get('variants'));
+  assert.equal(variants.length, 20);
+  assert.ok(variants.every((row, i) => row.imageIndex === Math.floor(i / 4)));
+});
+
+test('a standalone file shared across nine variants uploads once', async () => {
+  const input = form();
+  input.variants.forEach((row) => { row.image = 'blob:one'; row.imageFile = 'one'; });
+  const patches = [];
+  const service = serviceWith({
+    postRequest: async () => ({ success: true, data: { product: { _id: 'p', variants: input.variants.map((v,i) => ({ _id: String(i), attributes: v.attributes })) } } }),
+    patchRequest: async (_, data) => { patches.push(data); return { success: true }; },
+  });
+  assert.equal((await service.createProduct(input, { completed: 0 })).success, true);
+  assert.equal(patches.length, 1);
+  assert.deepEqual(patches[0].getAll('image'), ['one']);
+  assert.deepEqual(JSON.parse(patches[0].get('variants')).map(row => row.uploadIndex), Array(9).fill(0));
 });

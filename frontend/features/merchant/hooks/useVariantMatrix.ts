@@ -240,7 +240,8 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       price: number | '',
       stock: number | '',
       image?: string,
-      compareAtPrice: number | '' = ''
+      compareAtPrice: number | '' = '',
+      imageFile?: File
     ) => {
       if (variantsRows.some((row) => sameCombination(row.attributes, attributes))) {
         toast.error('توليفة مكررة', 'هذه التوليفة موجودة بالفعل في الجدول.');
@@ -264,6 +265,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           status: 'active',
           isEnabled: true,
           image,
+          imageFile,
         },
       ]);
       setAppliedOptions((current) => current ?? snapshotOptions(activeOptionKeys, selectedAttributeValues));

@@ -6,6 +6,8 @@ import vm from 'node:vm';
 
 const ts = createRequire(import.meta.url)('typescript');
 const code = ts.transpileModule(readFileSync(new URL('./saveEditedProduct.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const serviceExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../services/merchant.service.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: serviceExports, require: () => ({}) });
 function setup(overrides = {}) {
   const calls = [];
   const service = Object.fromEntries(['updateProductBase', 'batchUpdateVariants', 'batchCreateVariants', 'batchDeleteVariants'].map((name) => [name, async (...args) => {
@@ -17,7 +19,7 @@ function setup(overrides = {}) {
     exports,
     require: (id) => id.includes('attributeUtils') ? { coerceAttributesForSave: (attrs) => attrs } : {
       merchantService: service,
-      MAX_VARIANT_IMAGE_FILES: 8,
+      variantImageBatches: serviceExports.variantImageBatches,
       isDefiniteProductRejection: (status) => status >= 400 && status < 500 && status !== 408,
     },
   });
@@ -31,6 +33,28 @@ test('rejects removing gallery image referenced by even an explicitly deleted va
   payload.images = ['second']; payload.deletedDbIds = ['v']; payload.variantsRows = [];
   await assert.rejects(saveEditedProduct(payload), /صورة مرتبطة/);
   assert.equal(calls.length, 0);
+});
+
+test('simple product can switch to the current cover, then remove the old image after reloading', async () => {
+  const { saveEditedProduct, payload, calls } = setup();
+  payload.variantsRows[0].image = 'second';
+  payload.images = ['second'];
+  await assert.rejects(saveEditedProduct(payload), /صورة مرتبطة/);
+  assert.equal(calls.length, 0);
+
+  payload.images = ['second', 'cover'];
+  await saveEditedProduct(payload);
+  assert.equal(calls[1][0], 'batchUpdateVariants');
+  assert.equal(JSON.stringify(calls[1][2]), JSON.stringify([{ variantId: 'v', imageRef: 'second' }]));
+  assert.equal(calls[1][3], undefined);
+
+  payload.rawDbVariants[0].image = 'second';
+  payload.product.images = ['second', 'cover'];
+  payload.images = ['second'];
+  await saveEditedProduct(payload);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2][0], 'updateProductBase');
+  assert.equal(JSON.stringify(calls[2][2].existingImages), JSON.stringify(['second']));
 });
 
 test('updates only changed supported fields and does not delete omitted variants', async () => {
@@ -76,7 +100,7 @@ test('edits a persisted variant image with a file and batches new custom images 
   await saveEditedProduct(payload);
   assert.equal(calls.length, 5);
   assert.equal(JSON.stringify(calls[0].slice(2)), JSON.stringify([[{ variantId: 'v', stock: 4, expectedStock: 3 }]]));
-  assert.equal(JSON.stringify(calls[1].slice(2)), JSON.stringify([[{ variantId: 'v' }], ['replacement-file']]));
+  assert.equal(JSON.stringify(calls[1].slice(2)), JSON.stringify([[{ variantId: 'v', uploadIndex: 0 }], ['replacement-file']]));
   assert.equal(JSON.stringify(calls[2][2]), JSON.stringify([{ attributes: { size: 10 }, price: 10, stock: 3 }]));
   assert.equal(JSON.stringify(calls[3][3]), JSON.stringify(localImages.slice(0, 8).map((row) => row.imageFile)));
   assert.equal(JSON.stringify(calls[4][3]), JSON.stringify(['file-8']));
@@ -130,4 +154,30 @@ test('never replays an unconfirmed variant create and surfaces a stale stock con
   const b = setup({ batchUpdateVariants: async () => ({ success: false, statusCode: 409, message: 'Stock changed concurrently. Refresh and try again.' }) });
   b.payload.variantsRows[0].stock = 6;
   await assert.rejects(b.saveEditedProduct(b.payload), (error) => error.outcome === 'conflict');
+});
+
+test('reuses uploaded gallery URLs after reordering for both new and persisted rows', async () => {
+  const { saveEditedProduct, payload, calls } = setup({ updateProductBase: () => ({ success: true, data: { product: { images: ['cover','second','saved'] } } }) });
+  payload.images.splice(1, 0, 'blob:new');
+  payload.imageFiles.push('new');
+  payload.variantsRows[0].image = 'blob:new';
+  payload.variantsRows.push({ attributes: { size: 2 }, price: 10, stock: 3, image: 'blob:new' });
+  await saveEditedProduct(payload);
+  assert.equal(calls.length, 4);
+  for (const call of calls.slice(2)) {
+    assert.equal(call[2][0].imageRef, 'saved');
+    assert.equal(call[3], undefined);
+  }
+});
+
+test('one file links persisted and new variants across PATCH and POST', async () => {
+  const { saveEditedProduct, payload, calls } = setup({ batchUpdateVariants: () => ({ success: true, data: { uploadedImages: ['saved'] } }) });
+  const choice = { image: 'blob:file', imageFile: 'file' };
+  Object.assign(payload.variantsRows[0], choice);
+  payload.variantsRows.push({ attributes: { size: 2 }, price: 10, stock: 3, ...choice });
+  await saveEditedProduct(payload);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][3].length, 1);
+  assert.equal(calls[1][2][0].imageRef, 'saved');
+  assert.equal(calls[1][3], undefined);
 });

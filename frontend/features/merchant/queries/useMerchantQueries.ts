@@ -415,6 +415,7 @@ export function useSaveProductStudioMutation() {
                   sku: r.sku || undefined,
                   status: rowActive ? ('active' as const) : ('inActive' as const),
                   image: r.image || undefined,
+                  imageFile: r.imageFile,
                 };
               }),
           images,

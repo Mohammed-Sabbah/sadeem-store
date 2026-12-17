@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from 'react';
 import Image from 'next/image';
+import { compressImage } from '../../utils/imageCompressor';
+import { isProductImageFile } from '../../utils/productMedia';
 import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 
@@ -30,6 +32,7 @@ export function ProductGalleryPickerModal({
 }: ProductGalleryPickerModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const [processing, setProcessing] = React.useState(false);
   const [fileError, setFileError] = React.useState(false);
 
   useEffect(() => {
@@ -69,14 +72,29 @@ export function ProductGalleryPickerModal({
     }>
         <div ref={contentRef} className="space-y-3">
           {onUploadFile && <>
-            <Button type="button" variant="outline" onClick={() => uploadRef.current?.click()}>اختر ملف صورة</Button>
-            <input ref={uploadRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
+            <Button type="button" variant="outline" disabled={processing} onClick={() => uploadRef.current?.click()}>
+              {processing ? 'جارٍ تجهيز الصورة…' : 'اختر ملف صورة'}
+            </Button>
+            <input ref={uploadRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (!file) return;
-              const accepted = onUploadFile(file);
-              setFileError(!accepted);
-              if (accepted) onClose();
+              if (!isProductImageFile(file)) {
+                setFileError(true);
+                return;
+              }
+              setProcessing(true);
+              try {
+                const compressed = await compressImage(file);
+                if (!uploadRef.current?.isConnected) return;
+                const accepted = onUploadFile(compressed);
+                setFileError(!accepted);
+                if (accepted) onClose();
+              } catch {
+                setFileError(true);
+              } finally {
+                setProcessing(false);
+              }
             }} />
             {fileError && <p role="alert" className="text-xs text-brand-rose">اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز ١٠ ميغابايت.</p>}
           </>}

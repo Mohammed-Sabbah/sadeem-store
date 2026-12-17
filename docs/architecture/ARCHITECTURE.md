@@ -53,7 +53,7 @@ For a 401 with a refresh cookie, the proxy sends the original merchant path/quer
 
 ## Validation and uploads
 
-Route-specific validators use `express-validator` and commonly finish through [`backend/schemas/validateRequest.js`](../../backend/schemas/validateRequest.js). Mongoose validation and unique indexes provide additional persistence constraints. Image routes use memory-backed Multer, then validate image bytes/metadata and upload via Cloudinary; route limits and field names are in the [API endpoint matrix](../api/API_ENDPOINTS.md).
+Route-specific validators use `express-validator` and commonly finish through [`backend/schemas/validateRequest.js`](../../backend/schemas/validateRequest.js). Mongoose validation and unique indexes provide additional persistence constraints. Image routes use memory-backed Multer, then check metadata and [prepare merchant images](../../backend/middleware/uploadToCloudinary.js) before uploading to Cloudinary; route limits and field names are in the [API endpoint matrix](../api/API_ENDPOINTS.md).
 
 ## Transactions and errors
 

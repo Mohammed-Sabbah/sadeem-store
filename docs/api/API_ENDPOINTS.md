@@ -145,7 +145,7 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
 | GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary, resolved `deliveryRegionName`/`deliveryCityName`, `statusCounts`, and financial `summary` |
-| POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema |
+| POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema; returned `deliveryFee` is a whole currency unit (half values round up) |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema (supports optional `deliveryRecipientName` snapshot) |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema + payment rate limiter; validates provider paid details before the shared settlement path |

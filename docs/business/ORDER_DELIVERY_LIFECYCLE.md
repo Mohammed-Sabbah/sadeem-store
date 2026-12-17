@@ -38,7 +38,7 @@ Order statuses are persisted lowercase. Each delivery plan leg separately uses `
 
 ## Delivery fee and earnings
 
-Server fee is computed by region from distance to the farthest Store plus a fee for additional Stores in that region; exact calculation in [`delivery.service.js`](../../backend/services/delivery.service.js). `MIN_FEE` and `MAX_FEE` constants exist but are not used in that calculation. Fee is stored on OrderGroup; see [financial rules](FINANCIAL_RULES.md) for allocation to driver tasks.
+Server fee is computed by region from distance to the farthest Store plus a fee for additional Stores in that region; exact calculation in [`delivery.service.js`](../../backend/services/delivery.service.js). The final fee is clamped by `MIN_FEE` / `MAX_FEE` and rounded to the nearest whole currency unit (half values round up). Fee is stored on OrderGroup; see [financial rules](FINANCIAL_RULES.md) for allocation to driver tasks.
 
 ## Cancellation/refund effects
 

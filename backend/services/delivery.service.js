@@ -34,7 +34,7 @@ const resolveUserPoint = async (address) => {
 
     if (hasLatitude || hasLongitude) {
         if (!hasLatitude || !hasLongitude) {
-            throw error("User address coordinates must include latitude and longitude", 400);
+            throw error("يرجى تحديد موقع التوصيل كاملاً على الخريطة.", 400);
         }
 
         return normalizePoint(coordinates, "User address");
@@ -42,7 +42,7 @@ const resolveUserPoint = async (address) => {
 
     const { region, city } = address || {};
     if (!region || !city) {
-        throw error("User address must include a region and city", 400);
+        throw error("يرجى اختيار المنطقة والمدينة لعنوان التوصيل.", 400);
     }
 
     const regionRecord = await Region.findOne({
@@ -54,7 +54,7 @@ const resolveUserPoint = async (address) => {
     const cityRecord = regionRecord?.cities?.find(item => item.id === city);
 
     if (!cityRecord?.center) {
-        throw error("User address city center was not found", 400);
+        throw error("تعذر تحديد موقع المدينة لهذا العنوان. حدّث العنوان أو اختر موقعاً على الخريطة.", 400);
     }
 
     return normalizePoint(cityRecord.center, "User city center");
@@ -63,6 +63,9 @@ const resolveUserPoint = async (address) => {
 const resolveStorePoint = (storeOrder) => {
     return storeOrder?.storePoint || storeOrder?.storeId?.address?.coordinates;
 };
+
+const clampDeliveryFee = (fee) =>
+    Math.round(Math.max(MIN_FEE, Math.min(MAX_FEE, fee)));
 
 const calculateDeliveryFee = async (storesOrders, address) => {
     if (!Array.isArray(storesOrders)) {
@@ -79,7 +82,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
             address.coordinates.lat === null ||
             address.coordinates.lng === undefined ||
             address.coordinates.lng === null) {
-            throw error("Restaurant delivery requires customer coordinates", 400);
+            throw error("يرجى تحديد موقع التوصيل على الخريطة لحساب أجرة توصيل المطعم.", 400);
         }
         const customerPoint = normalizePoint(
             address.coordinates,
@@ -91,10 +94,10 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         }
         const distanceKm = calculateDistance(restaurantPoint, customerPoint);
         if (Number.isFinite(MAX_RESTAURANT_DISTANCE_KM) && distanceKm > MAX_RESTAURANT_DISTANCE_KM) {
-            throw error("Delivery address is outside the restaurant's delivery range", 400);
+            throw error("عنوان التوصيل خارج نطاق التوصيل لهذا المطعم. اختر عنواناً أقرب.", 400);
         }
-        const computed = roundMoney(distanceKm * RESTAURANT_RATE_PER_KM);
-        return Math.max(MIN_FEE, Math.min(MAX_FEE, computed));
+        const computed = distanceKm * RESTAURANT_RATE_PER_KM;
+        return clampDeliveryFee(computed);
     }
 
     // divide store orders by region
@@ -141,7 +144,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         regions.reduce((total, region) => total + region.deliveryFee, 0)
     );
 
-    return Math.max(MIN_FEE, Math.min(MAX_FEE, totalFee));
+    return clampDeliveryFee(totalFee);
 };
 
 const lockDriverPayouts = async (driverId, session) => {
@@ -156,7 +159,7 @@ const lockDriverPayouts = async (driverId, session) => {
         .session(session)
         .lean();
     if (!driver) {
-        throw error("Active driver not found", 404);
+        throw error("السائق غير موجود أو غير نشط.", 404);
     }
 
     // Serialize balance checks for payouts to this driver.
@@ -179,14 +182,14 @@ const lockDriverPayouts = async (driverId, session) => {
         }
     );
     if (result.matchedCount !== 1) {
-        throw error("Driver payout balance changed during processing", 409);
+        throw error("تغير رصيد السائق أثناء معالجة الدفعة. حدّث الرصيد وحاول مجدداً.", 409);
     }
 }
 
 const checkPayoutBalance = async ({ amount, driverId }, session) => {
     const driverBalance = await getDriverBalance(driverId, session)
     if (amount > driverBalance.balance)
-        throw error("The payout amount is bigger than the driver balance")
+        throw error("مبلغ الدفعة أكبر من رصيد السائق المتاح.", 400)
 }
 
 const hasActiveTask = async ({ driverId }) => {
@@ -280,7 +283,7 @@ const createDeliveryDriverPayout = async ({
 }) => {
     const payoutAmount = parsePositiveMoney(amount, "Payout amount");
     if (payoutAmount === 0) {
-        throw error("Payout amount must be greater than zero", 400);
+        throw error("يجب أن يكون مبلغ الدفعة أكبر من صفر.", 400);
     }
 
     return withWalletIdempotency({

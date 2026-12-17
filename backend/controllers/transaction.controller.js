@@ -76,7 +76,7 @@ async function cancelTransaction(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Transaction cancelled successfully',
+            message: 'تم إلغاء المعاملة.',
             transaction,
         });
     } catch (err) {

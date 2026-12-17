@@ -80,7 +80,7 @@ async function createCategory(req, res, next) {
         });
 
         return success(res, 201, {
-            message: 'Category created successfully',
+            message: 'تم إنشاء التصنيف.',
             category,
         });
     } catch (err) {
@@ -177,7 +177,7 @@ async function updateCategory(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Category updated successfully',
+            message: 'تم تحديث التصنيف.',
             category,
         });
     } catch (err) {
@@ -239,7 +239,7 @@ async function deleteCategoryVariantAttribute(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Variant attribute deleted successfully',
+            message: 'تم حذف سمة الخيار.',
             category: updatedCategory,
         });
     } catch (err) {
@@ -310,7 +310,7 @@ async function deleteCategory(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Category deleted successfully',
+            message: 'تم حذف التصنيف.',
         });
     } catch (err) {
         if (deletionLockAcquired) {

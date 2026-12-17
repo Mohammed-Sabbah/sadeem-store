@@ -25,7 +25,6 @@ MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly
 | `otp` | user, purpose, destination, hidden OTP/session/reset hashes, expiry TTL, attempts and verified flag; unique `(userId,purpose)` |
 | `Region` | string id (unique/indexed), name, active flag, optional center and embedded city records; timestamps |
 | `Hub` | name, embedded address, active flag; unique index on `address.region`; timestamps |
-| `PlatformCommissionConfig` | immutable unique key `global`, percentage (schema default 10, range 0–100); timestamps |
 | `DeliveryEarningsConfig` | unique delivery type and embedded stage percentages; timestamps |
 
 The reusable address subdocument stores region/city, detailed address, optional coordinates and default flag. Order item and delivery snapshots are embedded (not live references to their source product/address fields).

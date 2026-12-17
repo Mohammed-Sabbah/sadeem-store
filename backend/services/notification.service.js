@@ -33,7 +33,7 @@ const notificationContent = {
 
 function validateObjectId(value, label) {
     if (!mongoose.Types.ObjectId.isValid(value)) {
-        throw new Error(`A valid ${label} is required`);
+        throw new Error(`معرّف ${label} غير صالح.`);
     }
 }
 
@@ -47,13 +47,13 @@ async function createNotification({
 }) {
     validateObjectId(recipientId, "recipient ID");
     if (!reference || typeof reference !== "object") {
-        throw new Error("A valid notification reference is required");
+        throw new Error('مرجع الإشعار غير صالح.');
     }
     validateObjectId(reference.id, "reference ID");
 
     const content = notificationContent[type];
     if (!content) {
-        throw new Error("Unsupported notification type");
+        throw new Error('نوع الإشعار غير مدعوم.');
     }
     if (
         (type === NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED &&
@@ -62,10 +62,10 @@ async function createNotification({
             (recipientRole !== ROLE.SELLER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
         (type.startsWith("ADMIN_") && recipientRole !== ROLE.ADMIN)
     ) {
-        throw new Error("Notification recipient or reference is incompatible");
+        throw new Error('بيانات مستلم الإشعار أو مرجعه غير متوافقة.');
     }
     if (typeof eventKey !== "string" || eventKey.length < 1 || eventKey.length > 512) {
-        throw new Error("A valid notification event key is required");
+        throw new Error('مفتاح حدث الإشعار غير صالح.');
     }
 
     try {
@@ -122,7 +122,7 @@ function decodeCursor(cursor) {
 
 async function getNotifications({ recipientId, limit = 20, cursor }) {
     if (!mongoose.Types.ObjectId.isValid(recipientId)) {
-        throw new Error("A valid recipient ID is required");
+        throw new Error('معرّف مستلم الإشعار غير صالح.');
     }
     const parsedLimit = Number(limit);
     const pageSize = Number.isInteger(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 20;
@@ -131,7 +131,7 @@ async function getNotifications({ recipientId, limit = 20, cursor }) {
     if (cursor) {
         const decoded = decodeCursor(cursor);
         if (!decoded) {
-            const err = new Error("Invalid notification cursor");
+            const err = new Error('مؤشر الإشعارات غير صالح.');
             err.statusCode = 400;
             throw err;
         }
@@ -160,7 +160,7 @@ async function getNotifications({ recipientId, limit = 20, cursor }) {
 
 async function getUnreadCount({ recipientId }) {
     if (!mongoose.Types.ObjectId.isValid(recipientId)) {
-        throw new Error("A valid recipient ID is required");
+        throw new Error('معرّف مستلم الإشعار غير صالح.');
     }
     return Notification.countDocuments({ recipientId, isRead: false });
 }
@@ -168,7 +168,7 @@ async function getUnreadCount({ recipientId }) {
 async function markNotificationRead({ recipientId, notificationId }) {
     if (!mongoose.Types.ObjectId.isValid(recipientId) ||
         !mongoose.Types.ObjectId.isValid(notificationId)) {
-        const err = new Error("Notification not found");
+        const err = new Error('الإشعار غير موجود.');
         err.statusCode = 404;
         throw err;
     }
@@ -184,7 +184,7 @@ async function markNotificationRead({ recipientId, notificationId }) {
         { _id: notificationId, recipientId }
     ).select("_id type title message reference isRead readAt createdAt").lean();
     if (!existing) {
-        const err = new Error("Notification not found");
+        const err = new Error('الإشعار غير موجود.');
         err.statusCode = 404;
         throw err;
     }

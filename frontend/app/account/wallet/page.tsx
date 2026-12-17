@@ -72,8 +72,7 @@ const TX_TYPE_LABELS: Record<WalletTransactionType, string> = {
 
 const TX_STATUS_LABELS: Record<WalletTransactionStatus, string> = {
   pending: 'قيد المراجعة',
-  approved: 'مكتملة',
-  completed: 'مكتملة',
+  approved: 'معتمدة',
   rejected: 'مرفوضة',
   cancelled: 'ملغاة',
   refunded: 'مستردة',
@@ -592,7 +591,7 @@ function WalletContent() {
                           const isDeposit = tx.type === 'deposit';
                           const isWithdrawal = tx.type === 'withdrawal';
                           const isCredit = isDeposit || tx.type === 'refund' || tx.type === 'driver_earning';
-                          const isApproved = tx.status === 'approved' || tx.status === 'completed' || tx.status === 'refunded';
+                          const isApproved = tx.status === 'approved' || tx.status === 'refunded';
                           const isPending = tx.status === 'pending';
                           const isRejected = tx.status === 'rejected';
 

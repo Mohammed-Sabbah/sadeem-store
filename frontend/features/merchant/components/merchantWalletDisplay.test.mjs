@@ -13,7 +13,7 @@ import {
 
 const tx = (type, amount = 10) => ({ _id: 't1', type, status: 'approved', amount, createdAt: '2026-12-13T10:00:00.000Z' });
 
-test('cancelled amounts are neutral and completed commission is informational', () => {
+test('cancelled amounts are neutral and approved commissions are informational', () => {
   for (const type of ['store_earning', 'store_payout']) {
     const display = walletTransactionPresentation({ ...tx(type), status: 'cancelled' });
     assert.equal(display.sign, '');
@@ -21,8 +21,8 @@ test('cancelled amounts are neutral and completed commission is informational', 
     assert.doesNotMatch(display.amount, /^[+-]/);
     assert.equal(display.status, 'ملغاة');
   }
-  assert.equal(walletTransactionPresentation({ ...tx('platform_commission'), status: 'completed' }).status, 'مكتملة');
-  assert.equal(walletTransactionPresentation({ ...tx('store_earning'), status: 'completed' }).status, 'أُضيف للمتاح');
+  assert.equal(walletTransactionPresentation(tx('platform_commission')).status, 'معتمدة');
+  assert.equal(walletTransactionPresentation(tx('store_earning')).status, 'معتمدة');
 });
 
 test('transaction signs follow money direction', () => {
@@ -42,7 +42,7 @@ test('labels cover every store transaction type used by the ledger', () => {
     assert.ok(transactionTypeLabels[type], type);
   }
   assert.equal(transactionStatusLabels.pending, 'بانتظار التسليم');
-  assert.equal(transactionStatusLabels.completed, 'أُضيف للمتاح');
+  assert.equal(transactionStatusLabels.approved, 'معتمدة');
   assert.equal(transactionStatusLabels.partially_refund, 'استُرد جزء منها');
 });
 

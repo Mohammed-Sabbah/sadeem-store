@@ -1,4 +1,4 @@
-const { error, serverError } = require('../utils/responses');
+const { error, serverError, getArabicErrorMessage } = require('../utils/responses');
 
 function errorHandler(err, req, res, next) {
     console.error(err);
@@ -10,7 +10,7 @@ function errorHandler(err, req, res, next) {
         const keyPattern = err.keyPattern || {};
         let message = 'القيمة المدخلة مكررة وموجودة مسبقاً في النظام.';
         if (keyPattern.phoneNumber) {
-            message = 'Phone number already exists';
+            message = 'رقم الهاتف مسجل مسبقاً.';
         } else if (keyPattern.sku) {
             message = 'رمز الصنف (SKU) مستخدم مسبقاً في متجرك. يرجى اختيار رمز آخر.';
         } else if (keyPattern.attrKey) {
@@ -22,7 +22,11 @@ function errorHandler(err, req, res, next) {
     }
 
     if (err.name === 'MulterError') {
-        return error(res, 400, err.message || 'خطأ في رفع الملف');
+        const statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+        const message = err.code === 'LIMIT_FILE_SIZE'
+            ? 'حجم الملف يتجاوز الحد المسموح.'
+            : 'تعذر رفع الملف. تحقق من نوعه وبياناته.';
+        return error(res, statusCode, message);
     }
 
     if (err.name === 'CastError') {
@@ -30,18 +34,17 @@ function errorHandler(err, req, res, next) {
     }
 
     if (err.name === 'ValidationError') {
-        const messages = Object.values(err.errors || {}).map((e) => e.message);
-        const message = messages.length > 0 ? messages.join('، ') : 'بيانات الإدخال غير صالحة';
-        return error(res, 400, message);
+        return error(res, 400, 'بيانات الإدخال غير صالحة.');
     }
 
-    const statusCode = err.statusCode || 500;
-    const message = statusCode === 500 ? 'Something went wrong' : err.message;
+    const statusCode = [err.statusCode, err.status].find(
+        (candidate) => Number.isInteger(candidate) && candidate >= 400 && candidate <= 599
+    ) || 500;
 
-    if (statusCode === 500) {
-        return serverError(res, message);
+    if (statusCode >= 500) {
+        return serverError(res, statusCode);
     }
-    return error(res, statusCode, message);
+    return error(res, statusCode, getArabicErrorMessage(statusCode, err.message));
 }
 
 module.exports = errorHandler;

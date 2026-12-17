@@ -1,8 +1,7 @@
-const PlatformCommissionConfig = require("../models/PlatformCommissionConfig.model");
 const error = require("../utils/error");
 const { roundMoney } = require("../utils/wallet");
 
-const DEFAULT_COMMISSION_PERCENTAGE = 5;
+const DEFAULT_COMMISSION_PERCENTAGE = 7;
 
 const normalizePercentage = (value) => {
     if (
@@ -16,47 +15,25 @@ const normalizePercentage = (value) => {
     return roundMoney(value);
 };
 
-const getGlobalCommissionPercentage = async (session = null) => {
-    let query = PlatformCommissionConfig.findOneAndUpdate(
-        { key: "global" },
-        {
-            $setOnInsert: {
-                key: "global",
-                commissionPercentage: DEFAULT_COMMISSION_PERCENTAGE,
-            },
-        },
-        {
-            new: true,
-            upsert: true,
-            runValidators: true,
-            setDefaultsOnInsert: true,
-        }
-    );
-    if (session) query = query.session(session);
-    const config = await query;
-    return normalizePercentage(config.commissionPercentage);
-};
+const getPlatformCommissionPercentage = () => {
+    const configuredPercentage = process.env.PLATFORM_COMMISSION_PERCENTAGE;
+    if (configuredPercentage === undefined) {
+        return DEFAULT_COMMISSION_PERCENTAGE;
+    }
 
-const getCommissionConfig = async () => ({
-    commissionPercentage: await getGlobalCommissionPercentage(),
-});
-
-const updateCommissionConfig = async ({ commissionPercentage }) => {
-    const percentage = normalizePercentage(commissionPercentage);
-    const config = await PlatformCommissionConfig.findOneAndUpdate(
-        { key: "global" },
-        {
-            $set: { commissionPercentage: percentage },
-            $setOnInsert: { key: "global" },
-        },
-        {
-            new: true,
-            upsert: true,
-            runValidators: true,
-            setDefaultsOnInsert: true,
-        }
-    );
-    return { commissionPercentage: config.commissionPercentage };
+    const percentage = Number(configuredPercentage);
+    if (
+        configuredPercentage.trim() === "" ||
+        !Number.isFinite(percentage) ||
+        percentage < 0 ||
+        percentage > 100
+    ) {
+        throw error(
+            "PLATFORM_COMMISSION_PERCENTAGE must be a number between 0 and 100",
+            500
+        );
+    }
+    return roundMoney(percentage);
 };
 
 const calculateStoreCommission = ({ grossEligibleAmount, commissionPercentage }) => {
@@ -75,8 +52,6 @@ const calculateStoreCommission = ({ grossEligibleAmount, commissionPercentage })
 
 module.exports = {
     DEFAULT_COMMISSION_PERCENTAGE,
-    getGlobalCommissionPercentage,
-    getCommissionConfig,
-    updateCommissionConfig,
+    getPlatformCommissionPercentage,
     calculateStoreCommission,
 };

@@ -12,7 +12,6 @@ export const transactionTypeLabels: Record<string, string> = {
 
 export const transactionStatusLabels: Record<string, string> = {
   pending: 'بانتظار التسليم',
-  completed: 'أُضيف للمتاح',
   approved: 'معتمدة',
   cancelled: 'ملغاة',
   refunded: 'مستردة',
@@ -41,8 +40,7 @@ export function formatWalletAmount(transaction: StoreTransaction) {
 
 export function walletTransactionPresentation(transaction: StoreTransaction) {
   const sign = transaction.status === 'cancelled' ? '' : walletTransactionSign(transaction.type);
-  const status = transaction.status === 'completed' && transaction.type === 'platform_commission'
-    ? 'مكتملة' : transactionStatusLabels[transaction.status] || transaction.status;
+  const status = transactionStatusLabels[transaction.status] || transaction.status;
   const tone: 'cancelled' | 'negative' | 'positive' | 'neutral' = transaction.status === 'cancelled' ? 'cancelled' : sign === '-' ? 'negative' : sign === '+' ? 'positive' : 'neutral';
   return { sign, status, tone, amount: `${sign}${walletMoney(transaction.amount)}` };
 }

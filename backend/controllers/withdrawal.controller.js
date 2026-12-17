@@ -11,7 +11,7 @@ async function createWithdrawalRequest(req, res, next) {
             idempotencyKey: req.get("Idempotency-Key"),
         });
         return success(res, 201, {
-            message: 'Withdrawal request created successfully',
+            message: 'تم إرسال طلب السحب.',
             transaction,
         });
     } catch (err) {
@@ -42,7 +42,7 @@ async function approveWithdrawalRequest(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Withdrawal approved successfully',
+            message: 'تمت الموافقة على طلب السحب.',
             transaction,
         });
     } catch (err) {
@@ -72,7 +72,7 @@ async function rejectWithdrawalRequest(req, res, next) {
         });
 
         return success(res, 200, {
-            message: 'Withdrawal rejected successfully',
+            message: 'تم رفض طلب السحب.',
             transaction,
         });
     } catch (err) {

@@ -278,7 +278,7 @@ export interface AdminWalletTransactionItem {
     | 'store_order_refund'
     | 'store_payout'
     | 'jawwal_pay_commission';
-  status: 'pending' | 'approved' | 'completed' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
   amount: number;
   requestedAmount?: number;
   balanceType?: 'withdrawable' | 'storeCredit';
@@ -597,9 +597,4 @@ export interface AdminAuditLogItem {
   summary: string;
   metadata?: Record<string, string | number | boolean | null | undefined> | null;
   createdAt: string;
-}
-
-export interface AdminCommissionConfig {
-  commissionPercentage: number;
-  updatedAt?: string;
 }

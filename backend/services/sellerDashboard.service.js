@@ -95,7 +95,7 @@ function getAnalyticsRange(filters = {}, now = new Date()) {
             break;
         case 'custom': {
             if (!filters.startDate || !filters.endDate) {
-                throw createError('Custom period requires startDate and endDate', 400);
+                throw createError('الفترة المخصصة تتطلب تاريخ بداية وتاريخ نهاية.', 400);
             }
             start = /^\d{4}-\d{2}-\d{2}$/.test(filters.startDate)
                 ? getDateOnlyBoundary(filters.startDate)
@@ -104,12 +104,12 @@ function getAnalyticsRange(filters = {}, now = new Date()) {
                 ? getDateOnlyBoundary(filters.endDate, true)
                 : new Date(new Date(filters.endDate).getTime() + 1);
             if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
-                throw createError('Custom period dates are invalid', 400);
+                throw createError('تواريخ الفترة المخصصة غير صالحة.', 400);
             }
             break;
         }
         default:
-            throw createError('Unsupported analytics period', 400);
+            throw createError('فترة التحليل المطلوبة غير مدعومة.', 400);
     }
 
     const duration = end.getTime() - start.getTime();

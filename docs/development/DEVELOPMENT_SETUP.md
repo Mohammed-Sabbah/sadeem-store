@@ -23,6 +23,7 @@ Backend defaults to port 5000 and frontend to Next.js's default port 3000. Front
 ## Configuration
 
 - Backend requires `JWT_SECRET` (minimum 32 characters, non-placeholder). Database URI uses `DB_URL`, then `MONGODB_URI`, then local `mongodb://127.0.0.1:27017/sadeem_db`.
+- `PLATFORM_COMMISSION_PERCENTAGE` sets the platform's order commission percentage (0–100; defaults to 5 when unset). Existing order snapshots retain their original rate for later settlement and refunds.
 - Production CORS requires `FRONTEND_URL` or comma-separated `CORS_ALLOWED_ORIGINS`. Outside production, when both are unset, it allows `http://localhost:3000` and `http://127.0.0.1:3000`. `TRUST_PROXY` may be configured.
 - Cloudinary and SMS variable names are listed in [external services](../integrations/EXTERNAL_SERVICES.md).
 - Jawwal Pay uses `JAWAL_PAY_AUTH_MODE` (`BASIC` or `OAUTH2`) plus the matching credentials/private key variables listed in [external services](../integrations/EXTERNAL_SERVICES.md). `JAWAL_PAY_PAYMENT_GATEWAY_USERNAME` is optional and is the only backend-configured gateway account override.

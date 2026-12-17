@@ -34,7 +34,7 @@ function TransactionDetailContent({
   const isRefund = transaction.type === 'refund';
   const isPending = transaction.status === 'pending';
   const isRejected = transaction.status === 'rejected';
-  const isApproved = transaction.status === 'approved' || transaction.status === 'completed';
+  const isApproved = transaction.status === 'approved';
   const isRefunded = transaction.status === 'refunded' || transaction.status === 'partially_refund';
   const isCancelled = transaction.status === 'cancelled';
 

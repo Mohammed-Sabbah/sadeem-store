@@ -186,7 +186,7 @@ async function getAllTransactions(filters = {}, pagination = {}) {
             approvedStorePayouts += amt;
         } else if (type === TRANSACTION_TYPE.DRIVER_PAYOUT && status === TRANSACTION_STATUS.APPROVED) {
             approvedDriverPayouts += amt;
-        } else if (type === TRANSACTION_TYPE.PLATFORM_COMMISSION && status === TRANSACTION_STATUS.COMPLETED) {
+        } else if (type === TRANSACTION_TYPE.PLATFORM_COMMISSION && status === TRANSACTION_STATUS.APPROVED) {
             completedOrderCommissions += amt;
         } else if (type === TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION && status === TRANSACTION_STATUS.APPROVED) {
             approvedDeliveryCommissions += amt;
@@ -264,7 +264,7 @@ async function getStoreFinancialSummary(storeId) {
                                         $in: [
                                             '$status',
                                             [
-                                                TRANSACTION_STATUS.COMPLETED,
+                                                TRANSACTION_STATUS.APPROVED,
                                                 TRANSACTION_STATUS.PARTIALLY_REFUND,
                                                 TRANSACTION_STATUS.REFUNDED,
                                             ],
@@ -319,7 +319,7 @@ async function getStoreFinancialSummary(storeId) {
                             {
                                 $and: [
                                     { $eq: ['$type', TRANSACTION_TYPE.PLATFORM_COMMISSION] },
-                                    { $eq: ['$status', TRANSACTION_STATUS.COMPLETED] },
+                                    { $eq: ['$status', TRANSACTION_STATUS.APPROVED] },
                                 ],
                             },
                             '$amount',

@@ -77,7 +77,7 @@ app.use((req, res, next) => {
   if (req.headers['sec-fetch-site'] === 'cross-site') {
     return res.status(403).json({
       status: 'fail',
-      msg: 'Origin is not allowed',
+      msg: 'مصدر الطلب غير مسموح به.',
     });
   }
 
@@ -86,7 +86,7 @@ app.use((req, res, next) => {
     if (!allowedOrigins.has(origin.replace(/\/$/, ''))) {
       return res.status(403).json({
         status: 'fail',
-        msg: 'Origin is not allowed',
+        msg: 'مصدر الطلب غير مسموح به.',
       });
     }
     return next();
@@ -99,13 +99,13 @@ app.use((req, res, next) => {
       if (!allowedOrigins.has(refererOrigin)) {
         return res.status(403).json({
           status: 'fail',
-          msg: 'Origin is not allowed',
+          msg: 'مصدر الطلب غير مسموح به.',
         });
       }
     } catch {
       return res.status(403).json({
         status: 'fail',
-        msg: 'Origin is not allowed',
+        msg: 'مصدر الطلب غير مسموح به.',
       });
     }
   }
@@ -129,19 +129,31 @@ const deliveryRoutes = require("./routes/delivery.route")
 const sadeemBinaryBody = require("./middleware/sadeemBinary")
 const gzipJsonResponse = require("./middleware/gzipResponse")
 const hubRoutes = require("./routes/hub.routes")
-const commissionRoutes = require("./routes/commission.route")
+const adminRoutes = require("./routes/admin.route")
 const notificationRoutes = require("./routes/notification.route")
 
 app.get('/health', async (req, res) => {
   const readyState = mongoose.connection.readyState;
   if (readyState !== 1) {
-    return res.status(503).json({ status: 'error', db: 'disconnected' });
+    return res.status(503).json({
+      status: 'error',
+      db: 'disconnected',
+      msg: 'قاعدة البيانات غير متصلة.',
+    });
   }
   try {
     await mongoose.connection.db.admin().ping();
-    return res.status(200).json({ status: 'ok', db: 'connected' });
+    return res.status(200).json({
+      status: 'ok',
+      db: 'connected',
+      msg: 'الخدمة تعمل وقاعدة البيانات متصلة.',
+    });
   } catch {
-    return res.status(503).json({ status: 'error', db: 'unreachable' });
+    return res.status(503).json({
+      status: 'error',
+      db: 'unreachable',
+      msg: 'تعذر الاتصال بقاعدة البيانات.',
+    });
   }
 });
 
@@ -160,7 +172,7 @@ app.use('/api/deposits', depositRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/delivery', sadeemBinaryBody, gzipJsonResponse, deliveryRoutes);
 app.use('/api/hubs', hubRoutes);
-app.use('/api/admin', commissionRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
 app.use('/api/notifications', notificationRoutes);

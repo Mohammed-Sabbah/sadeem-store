@@ -61,7 +61,6 @@ const BALANCE_TYPE = {
 const TRANSACTION_STATUS = {
     PENDING: "pending",
     APPROVED: "approved",
-    COMPLETED: "completed",
     REJECTED: "rejected",
     CANCELLED: "cancelled",
     REFUNDED: "refunded",

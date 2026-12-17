@@ -104,7 +104,7 @@ async function register(req, res, next) {
             return await respondWithPendingVerification(
                 res,
                 409,
-                'Phone number is already registered and awaiting verification. A new verification code has been sent.',
+                'رقم الهاتف مسجل مسبقاً ولم يتم توثيقه. أرسلنا رمز تحقق جديداً.',
                 conflictResult.unverifiedUser
             );
         }
@@ -143,7 +143,7 @@ async function register(req, res, next) {
         );
 
         return success(res, 201, {
-            message: 'User registered successfully. Please verify your phone number with the OTP sent via SMS.',
+            message: 'تم إنشاء الحساب. أدخل رمز التحقق المرسل إلى هاتفك.',
             requiresVerification: true,
             user: sanitizeUser(user),
         });
@@ -161,7 +161,7 @@ async function registerSeller(req, res, next) {
             return await respondWithPendingVerification(
                 res,
                 409,
-                'Phone number is already registered and awaiting verification. A new verification code has been sent.',
+                'رقم الهاتف مسجل مسبقاً ولم يتم توثيقه. أرسلنا رمز تحقق جديداً.',
                 conflictResult.unverifiedUser
             );
         }
@@ -228,7 +228,7 @@ async function registerSeller(req, res, next) {
         );
 
         return success(res, 201, {
-            message: 'Seller registered successfully. Please verify your phone number with the OTP sent via SMS.',
+            message: 'تم إنشاء حساب المتجر. أدخل رمز التحقق المرسل إلى هاتفك.',
             requiresVerification: true,
             user: sanitizeUser(createdUser),
             store: createdStore.toObject ? createdStore.toObject() : createdStore,
@@ -242,7 +242,7 @@ async function verifyPhone(req, res, next) {
     try {
         const sessionToken = req.cookies && req.cookies.phoneVerificationToken;
         if (!sessionToken) {
-            return error(res, 400, 'Phone verification session is required');
+            return error(res, 400, 'يرجى بدء التحقق من رقم الهاتف أولاً.');
         }
 
         const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
@@ -291,14 +291,14 @@ async function verifyPhone(req, res, next) {
 
         if (user.role === ROLE.SELLER) {
             return success(res, 200, {
-                message: 'Phone verified successfully. Your merchant store is pending admin approval.',
+                message: 'تم التحقق من رقم الهاتف. طلب متجرك بانتظار موافقة الإدارة.',
                 user: sanitizeUser(user),
             });
         }
 
         await createSession(user, res);
         return success(res, 200, {
-            message: 'Phone verified and account activated successfully',
+            message: 'تم التحقق من رقم الهاتف وتفعيل الحساب.',
             user: sanitizeUser(user),
         });
     } catch (err) {
@@ -327,7 +327,7 @@ async function resendVerification(req, res, next) {
         );
 
         return success(res, 200, {
-            message: 'If an unverified account exists with that contact, a verification code has been sent.',
+            message: 'إذا كان هناك حساب غير موثق بهذا الرقم، فسيصلك رمز تحقق.',
         });
     } catch (err) {
         return next(err);
@@ -353,7 +353,7 @@ async function login(req, res, next) {
             return await respondWithPendingVerification(
                 res,
                 403,
-                'Phone number is not verified. A verification code has been sent to your phone.',
+                'لم يتم التحقق من رقم الهاتف. أرسلنا رمز تحقق جديداً.',
                 user
             );
         }
@@ -383,7 +383,7 @@ async function login(req, res, next) {
         await createSession(user, res);
 
         return success(res, 200, {
-            message: 'Login successful',
+            message: 'تم تسجيل الدخول بنجاح.',
             user: sanitizeUser(user),
         });
     } catch (err) {
@@ -517,7 +517,7 @@ async function refresh(req, res, next) {
 
         setAuthCookies(res, accessToken, nextRefresh.token);
 
-        return success(res, 200, { message: 'Access token refreshed' });
+        return success(res, 200, { message: 'تم تحديث جلسة الدخول.' });
     } catch (err) {
         return next(err);
     }
@@ -558,7 +558,7 @@ async function logout(req, res, next) {
         }
 
         clearAuthCookies(res);
-        return success(res, 200, { message: 'Logged out successfully' });
+        return success(res, 200, { message: 'تم تسجيل الخروج.' });
     } catch (err) {
         return next(err);
     }
@@ -586,7 +586,7 @@ async function changePassword(req, res, next) {
         await createSession(user, res);
 
         return success(res, 200, {
-            message: 'Password changed successfully',
+            message: 'تم تغيير كلمة المرور.',
             user: sanitizeUser(user),
         });
     } catch (err) {
@@ -610,7 +610,7 @@ async function forgotPassword(req, res, next) {
 
         res.cookie('passwordResetToken', sessionToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
         return success(res, 200, {
-            message: 'If an active account exists with this phone number, a password reset code has been sent.',
+            message: 'إذا كان الرقم مرتبطاً بحساب نشط، فسيصلك رمز لإعادة تعيين كلمة المرور.',
         });
     } catch (err) {
         return next(err);
@@ -677,7 +677,7 @@ async function verifyOtp(req, res, next) {
         }
 
         res.cookie('passwordResetToken', resetToken, getCookieOptions(10 * 60, passwordResetCookieOptions));
-        return success(res, 200, { message: 'OTP verified successfully' });
+        return success(res, 200, { message: 'تم التحقق من الرمز.' });
     } catch (err) {
         return next(err);
     }
@@ -724,7 +724,7 @@ async function resetPassword(req, res, next) {
         await revokeRefreshFamiliesForUser(user._id);
         res.clearCookie('passwordResetToken', passwordResetCookieOptions);
 
-        return success(res, 200, { message: 'Password reset successful' });
+        return success(res, 200, { message: 'تمت إعادة تعيين كلمة المرور.' });
     } catch (err) {
         return next(err);
     }

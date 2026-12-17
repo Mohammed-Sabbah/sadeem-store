@@ -22,7 +22,7 @@ function sadeemBinaryBody(req, res, next) {
         if (err) {
             return res.status(400).json({
                 status: "fail",
-                message: "Invalid binary request payload",
+                message: "بيانات الطلب الثنائية غير صالحة.",
             });
         }
 
@@ -32,7 +32,7 @@ function sadeemBinaryBody(req, res, next) {
         } catch (decodeErr) {
             return res.status(400).json({
                 status: "fail",
-                message: decodeErr.message || "Malformed binary payload",
+                message: "تعذر قراءة بيانات الطلب الثنائية.",
             });
         }
     });

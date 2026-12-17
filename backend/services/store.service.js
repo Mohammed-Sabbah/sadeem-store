@@ -23,13 +23,13 @@ async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
     }
 
     if (Object.keys(storeUpdates).length === 0) {
-        throw createError('Provide at least one store field to update', 400);
+        throw createError('يرجى تحديد حقل واحد على الأقل لتحديث المتجر.', 400);
     }
 
     const effectiveStoreType = getStoreType({ storeType });
     const touchesHours = storeUpdates.openingTime !== undefined || storeUpdates.closingTime !== undefined;
     if (touchesHours && effectiveStoreType !== STORE_TYPE.RESTAURANT) {
-        throw createError('Working hours are only supported for restaurant stores', 400);
+        throw createError('يمكن تعديل ساعات العمل للمطاعم فقط.', 400);
     }
 
     if (touchesHours) {
@@ -38,7 +38,7 @@ async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
             .lean();
         if (!currentStore) return null;
         if (getStoreType(currentStore) !== STORE_TYPE.RESTAURANT) {
-            throw createError('Working hours are only supported for restaurant stores', 400);
+            throw createError('يمكن تعديل ساعات العمل للمطاعم فقط.', 400);
         }
         const nextOpening = storeUpdates.openingTime !== undefined
             ? String(storeUpdates.openingTime).trim()
@@ -47,10 +47,10 @@ async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
             ? String(storeUpdates.closingTime).trim()
             : currentStore.closingTime;
         if (!isValidTimeFormat(nextOpening) || !isValidTimeFormat(nextClosing)) {
-            throw createError('Restaurants must have valid openingTime and closingTime in HH:mm format', 400);
+            throw createError('أدخل وقتَي افتتاح وإغلاق صالحَين بصيغة الساعة والدقيقة.', 400);
         }
         if (nextOpening === nextClosing) {
-            throw createError('Opening time and closing time cannot be identical', 400);
+            throw createError('يجب أن يختلف وقت الافتتاح عن وقت الإغلاق.', 400);
         }
         if (storeUpdates.openingTime !== undefined) storeUpdates.openingTime = nextOpening;
         if (storeUpdates.closingTime !== undefined) storeUpdates.closingTime = nextClosing;

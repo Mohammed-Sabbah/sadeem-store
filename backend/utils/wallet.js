@@ -1,5 +1,16 @@
 const roundMoney = (value) => Number(Number(value).toFixed(2));
 
+const moneyLabels = {
+    Amount: 'المبلغ',
+    'Deposit amount': 'مبلغ الإيداع',
+    'Payout amount': 'مبلغ الدفعة',
+    'Refund amount': 'مبلغ الاسترداد',
+    'Payment amount': 'مبلغ الدفع',
+    'Withdrawal amount': 'مبلغ السحب',
+    'Withdrawable balance': 'الرصيد القابل للسحب',
+    'Store credit': 'رصيد المتجر',
+};
+
 const isMoneyAmount = (value) => {
     if (!Number.isFinite(value)) {
         return false;
@@ -11,6 +22,8 @@ const isMoneyAmount = (value) => {
 };
 
 function parseMoneyWithMin(value, label = 'Amount', min = 0) {
+    const localizedLabel = moneyLabels[label] || label;
+    const qualifier = min > 0 ? 'موجباً' : 'غير سالب';
     if (
         value === '' ||
         value === null ||
@@ -18,7 +31,7 @@ function parseMoneyWithMin(value, label = 'Amount', min = 0) {
         typeof value === 'boolean' ||
         typeof value === 'object'
     ) {
-        const error = new Error(`${label} must be a valid positive amount`);
+        const error = new Error(`${localizedLabel} يجب أن يكون ${qualifier} وصالحاً.`);
         error.statusCode = 400;
         throw error;
     }
@@ -31,7 +44,7 @@ function parseMoneyWithMin(value, label = 'Amount', min = 0) {
         !isMoneyAmount(amount)
     ) {
         const error = new Error(
-            `${label} must be a valid positive amount with at most two decimal places`
+            `${localizedLabel} يجب أن يكون ${qualifier} وصالحاً وبحد أقصى منزلتين عشريتين.`
         );
         error.statusCode = 400;
         throw error;

@@ -24,10 +24,10 @@ Status vocabulary: **Implemented** means directly enforced by current route/serv
 | DELIVERY-04 | Returns | No backend return, exchange, inspection-at-door, or return-fee workflow was found. The `/returns` page contains policy copy only. | Frontend page, no matching backend route | Not implemented |
 | FIN-01 | Wallet balance types | User Wallet stores withdrawable and store-credit balances separately; purchase consumes store credit first, then withdrawable. | Wallet; `walletService.js` | Implemented |
 | FIN-02 | Refund allocation | Refunds are capped by approved purchase/refund history. Partial refunds restore withdrawable allocation first, then store credit; full refund restores the remaining original allocations. | Transaction; `walletService.js` | Implemented |
-| FIN-03 | Store settlement | Gross Order earnings start pending; on delivery, platform commission is deducted and remaining net becomes available. Commission inputs/snapshot are persisted. | Store, Transaction, Order snapshot; `storeBalance.service.js` | Implemented |
+| FIN-03 | Store settlement | Gross Order earnings start pending; on delivery, platform commission is deducted and remaining net becomes available. The order rate comes from `PLATFORM_COMMISSION_PERCENTAGE` and is persisted in its snapshot. | Store, Transaction, Order snapshot; `storeBalance.service.js` | Implemented |
 | FIN-04 | Driver earnings | A configured share of delivery fee is allocated to delivery stages and recorded on successful task-item completion. | DeliveryTask, Transaction; `deliveryTask.earnings.service.js` | Implemented |
 | FIN-05 | Payouts | Store/driver payouts are admin initiated; driver balance is calculated from approved earnings less approved payouts. | Store, Transaction; `storeBalance.service.js`, `delivery.service.js` | Implemented |
-| ADMIN-01 | Administration | Admin routes manage catalog approvals, users/drivers, stores, regions, hubs, commissions, delivery earnings and transaction review. | Route modules in [API reference](../api/API_ENDPOINTS.md) | Implemented |
+| ADMIN-01 | Administration | Admin routes manage catalog approvals, users/drivers, stores, regions, hubs, delivery earnings and transaction review. Platform order commission is configured through the backend environment. | Route modules in [API reference](../api/API_ENDPOINTS.md) | Implemented |
 
 ## Conflicts and unknowns
 

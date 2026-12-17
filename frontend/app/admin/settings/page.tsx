@@ -7,7 +7,6 @@ import { BrandLoader } from '@/components/ui/BrandLoader';
 import { adminService } from '@/features/admin/services/admin.service';
 import {
   ADMIN_QUERY_KEYS,
-  useAdminCommissionQuery,
   useAdminDeliveryEarningsConfigQuery,
 } from '@/features/admin/queries/useAdminQueries';
 
@@ -43,15 +42,9 @@ export default function AdminSettingsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  const { data: commissionData, isLoading: isLoadingCommission } = useAdminCommissionQuery();
   const { data: earningsData, isLoading: isLoadingEarnings } = useAdminDeliveryEarningsConfigQuery();
 
-  const [commissionOverride, setCommissionOverride] = useState<string | null>(null);
   const [stageOverrides, setStageOverrides] = useState<Record<string, Record<string, string>>>({});
-
-  const commissionPct =
-    commissionOverride ??
-    (commissionData?.commissionPercentage !== undefined ? String(commissionData.commissionPercentage) : '5');
 
   const stageDrafts = useMemo(() => {
     const next: Record<string, Record<string, string>> = {};
@@ -67,19 +60,6 @@ export default function AdminSettingsPage() {
     return next;
   }, [earningsData, stageOverrides]);
 
-  const commissionMutation = useMutation({
-    mutationFn: (pct: number) => adminService.updateCommissionSettings(pct),
-    onSuccess: (res) => {
-      if (res.success) {
-        toast.success('تم تحديث نسبة عمولة المنصة بنجاح');
-        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.commission });
-      } else {
-        toast.error(res.message || 'تعذر تحديث نسبة العمولة');
-      }
-    },
-    onError: () => toast.error('حدث خطأ أثناء حفظ العمولة'),
-  });
-
   const earningsMutation = useMutation({
     mutationFn: ({ deliveryType, stagePercentages }: { deliveryType: string; stagePercentages: Record<string, number> }) =>
       adminService.updateDeliveryEarningsConfig(deliveryType, stagePercentages),
@@ -93,16 +73,6 @@ export default function AdminSettingsPage() {
     },
     onError: () => toast.error('حدث خطأ أثناء حفظ نسب التوصيل'),
   });
-
-  const handleSaveCommission = (e: React.FormEvent) => {
-    e.preventDefault();
-    const num = Number(commissionPct);
-    if (!Number.isFinite(num) || num < 0 || num > 100) {
-      toast.error('يرجى إدخال نسبة عمولة صحيحة بين 0 و 100');
-      return;
-    }
-    commissionMutation.mutate(Number(num.toFixed(2)));
-  };
 
   const handleSaveDeliveryMode = (mode: string) => {
     const meta = DELIVERY_MODE_META[mode];
@@ -129,55 +99,20 @@ export default function AdminSettingsPage() {
     earningsMutation.mutate({ deliveryType: mode, stagePercentages: parsed });
   };
 
-  if (isLoadingCommission || isLoadingEarnings) {
-    return <BrandLoader label="جارٍ تحميل إعدادات المنصة..." />;
+  if (isLoadingEarnings) {
+    return <BrandLoader label="جارٍ تحميل إعدادات التوصيل..." />;
   }
 
   return (
     <div className="space-y-6 font-almarai text-right">
       <div>
-        <h1 className="text-xl font-black text-brand-dark">إعدادات المنصة والعمولات</h1>
+        <h1 className="text-xl font-black text-brand-dark">إعدادات التوصيل</h1>
         <p className="text-xs text-brand-muted mt-1">
-          ضبط نسبة عمولة المنصة وتوزيع نسب أرباح مناديب التوصيل لكل مسار.
+          ضبط توزيع نسب أرباح مناديب التوصيل لكل مسار.
         </p>
       </div>
 
-      {/* 1. Platform Commission */}
-      <section className="bg-brand-card rounded-2xl border border-brand-border p-5 shadow-2xs space-y-4">
-        <div>
-          <h2 className="text-sm font-black text-brand-dark">نسبة عمولة المنصة (Platform Commission)</h2>
-          <p className="text-xs text-brand-muted mt-0.5">
-            تُطبق على الطلبات الجديدة لحظة إتمام الشراء (Checkout).
-          </p>
-        </div>
-
-        <form onSubmit={handleSaveCommission} className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 max-w-md">
-          <div className="flex-1 space-y-1.5">
-            <label htmlFor="commission-pct" className="block text-xs font-bold text-brand-dark">
-              النسبة المئوية (%)
-            </label>
-            <input
-              id="commission-pct"
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              value={commissionPct}
-              onChange={(e) => setCommissionOverride(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-brand-border bg-brand-surface text-sm font-bold text-brand-dark focus:outline-none focus:border-brand-primary"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={commissionMutation.isPending}
-            className="h-10 px-5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-black transition-colors disabled:opacity-60 cursor-pointer"
-          >
-            {commissionMutation.isPending ? 'جارٍ الحفظ...' : 'حفظ العمولة'}
-          </button>
-        </form>
-      </section>
-
-      {/* 1b. Fixed Platform Rules Overview */}
+      {/* Fixed platform rules overview */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
           <span className="text-xs font-bold text-brand-muted block">حصة المنصة من التوصيل</span>
@@ -204,7 +139,7 @@ export default function AdminSettingsPage() {
         </div>
       </section>
 
-      {/* 2. Delivery Earnings Config */}
+      {/* Delivery earnings configuration */}
       <section className="space-y-4">
         <div>
           <h2 className="text-sm font-black text-brand-dark">توزيع نسب أرباح السائقين (من حصة التوصيل 70%)</h2>

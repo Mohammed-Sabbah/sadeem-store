@@ -23,7 +23,7 @@ Source: [`routes/authRoutes.js`](../../backend/routes/authRoutes.js), [`controll
 
 ### Session responses and eligibility
 
-`GET /api/auth/me` reads the `accessToken` cookie and returns `200 { user, store? }` (customer responses may also contain `wallet`). `POST /api/auth/login` returns `200 { message: "Login successful", user }` and session cookies. `POST /api/auth/refresh` reads `refreshToken`, rotates the existing token family and cookies, and returns `200 { message: "Access token refreshed" }`. Paths, success bodies and HTTP status/message fields are unchanged.
+`GET /api/auth/me` reads the `accessToken` cookie and returns `200 { user, store? }` (customer responses may also contain `wallet`). `POST /api/auth/login` returns `200 { message: "تم تسجيل الدخول بنجاح.", user }` and session cookies. `POST /api/auth/refresh` reads `refreshToken`, rotates the existing token family and cookies, and returns `200 { message: "تم تحديث جلسة الدخول." }`. Paths, response fields and HTTP statuses are unchanged; user-facing messages are Arabic.
 
 After valid seller credentials and phone verification the [login handler](../../backend/controllers/authController.js) can include `merchantApprovalStatus` (pending or rejected) in a 403 response without issuing a session. The frontend does not classify session denials by message text: a protected /me 401 with a refresh cookie may attempt one browser recovery; 403 receives generic access-denied feedback. The server never refreshes cookies. Only a verified active, nondeleted seller with an active, approved, nondeleted store enters the merchant workspace.
 
@@ -171,8 +171,6 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/delivery/driver/:id/balance` | Admin | `getDriverBalance` | Driver ID |
 | GET | `/api/admin/overview` | Admin | `getAdminOverview` | Delegates to `adminOverview.service.js`; returns `metrics`, `weeklySeries` (7-day `Asia/Hebron`), `pendingStoresList`, `pendingDispatchOrders`, `failedDeliveryTasks`, `pendingAssignTasks`, `pendingWalletItems`, `recentAuditLogs` |
 | GET | `/api/admin/audit-logs` | Admin | `listAuditLogs` | Paginated `AdminAuditLog` query (`page`, `limit`, `action`, `targetModel`) |
-| GET | `/api/admin/settings/commission` | Admin | `getCommission` | — |
-| PATCH | `/api/admin/settings/commission` | Admin | `updateCommission` | commission schema |
 
 ## Payment Accounts
 
@@ -184,7 +182,7 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | PATCH | `/api/payment-accounts/admin/:id` | Admin | `updatePaymentAccount` | Updates payment account + records audit log |
 | PATCH | `/api/payment-accounts/admin/:id/toggle` | Admin | `togglePaymentAccountStatus` | Toggles active status + records audit log |
 
-Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`commission.route.js`](../../backend/routes/commission.route.js), [`controllers/commission.controller.js`](../../backend/controllers/commission.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
+Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`admin.route.js`](../../backend/routes/admin.route.js), [`controllers/admin.controller.js`](../../backend/controllers/admin.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
 
 ## Notifications
 

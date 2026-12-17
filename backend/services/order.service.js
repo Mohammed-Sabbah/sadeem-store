@@ -1113,7 +1113,7 @@ const prepareAndValidateCheckout = async ({
     } else {
         if (!DELIVERY_REGION_ORDER.includes(deliveryAddress.region) ||
             storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))) {
-            throw error("Delivery is not available for one or more selected regions", 409);
+            throw error('التوصيل غير متاح إلى منطقة متجر أو عميل محددة.', 409);
         }
 
         const {
@@ -1141,7 +1141,7 @@ const prepareAndValidateCheckout = async ({
     }
     if (expectedSubtotal !== undefined &&
         (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {
-        throw error("Cart changed. Refresh and confirm your order again.", 409);
+        throw error('تغيرت السلة. حدّثها ثم راجع طلبك وأكّده مجدداً.', 409);
     }
 
     return {
@@ -1426,8 +1426,8 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 ...checkoutResult,
                 jawwalPayment: currentPayment,
                 providerError: providerError.statusCode
-                    ? `Jawwal Pay request failed (${providerError.statusCode})`
-                    : "Jawwal Pay request failed",
+                    ? `تعذر بدء الدفع عبر جوال باي (رمز الحالة ${providerError.statusCode}). حاول مرة أخرى.`
+                    : 'تعذر بدء الدفع عبر جوال باي. حاول مرة أخرى.',
             };
         }
     }

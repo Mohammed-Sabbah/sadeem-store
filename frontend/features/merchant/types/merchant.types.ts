@@ -176,7 +176,6 @@ export type StoreTransactionType =
 
 export type StoreTransactionStatus =
   | 'pending'
-  | 'completed'
   | 'approved'
   | 'cancelled'
   | 'refunded'

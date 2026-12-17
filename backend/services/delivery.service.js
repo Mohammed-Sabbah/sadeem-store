@@ -64,6 +64,9 @@ const resolveStorePoint = (storeOrder) => {
     return storeOrder?.storePoint || storeOrder?.storeId?.address?.coordinates;
 };
 
+const clampDeliveryFee = (fee) =>
+    Math.round(Math.max(MIN_FEE, Math.min(MAX_FEE, fee)));
+
 const calculateDeliveryFee = async (storesOrders, address) => {
     if (!Array.isArray(storesOrders)) {
         throw new TypeError("stores orders must be an array");
@@ -93,8 +96,8 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         if (Number.isFinite(MAX_RESTAURANT_DISTANCE_KM) && distanceKm > MAX_RESTAURANT_DISTANCE_KM) {
             throw error("Delivery address is outside the restaurant's delivery range", 400);
         }
-        const computed = roundMoney(distanceKm * RESTAURANT_RATE_PER_KM);
-        return Math.max(MIN_FEE, Math.min(MAX_FEE, computed));
+        const computed = distanceKm * RESTAURANT_RATE_PER_KM;
+        return clampDeliveryFee(computed);
     }
 
     // divide store orders by region
@@ -141,7 +144,7 @@ const calculateDeliveryFee = async (storesOrders, address) => {
         regions.reduce((total, region) => total + region.deliveryFee, 0)
     );
 
-    return Math.max(MIN_FEE, Math.min(MAX_FEE, totalFee));
+    return clampDeliveryFee(totalFee);
 };
 
 const lockDriverPayouts = async (driverId, session) => {

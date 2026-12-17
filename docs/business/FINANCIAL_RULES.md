@@ -1,6 +1,6 @@
 # Financial Rules and Money Flow
 
-Financial values are stored as JavaScript numbers, validated/rounded through [`utils/wallet.js`](../../backend/utils/wallet.js). Preserve two-decimal monetary precision and transaction/session boundaries. The production accounting/reconciliation process is UNKNOWN.
+Financial values are stored as JavaScript numbers, validated/rounded through [`utils/wallet.js`](../../backend/utils/wallet.js). Preserve two-decimal monetary precision and transaction/session boundaries. Delivery fees are the exception: the final OrderGroup fee is rounded to a whole currency unit before storage; driver earning and commission allocations may still have two-decimal precision. The production accounting/reconciliation process is UNKNOWN.
 
 ## User wallet
 

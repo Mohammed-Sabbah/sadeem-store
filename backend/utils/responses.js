@@ -1,3 +1,5 @@
+const { translateErrorMessage } = require("./errorMessages");
+
 const ERROR_MESSAGES = {
     400: 'البيانات المدخلة غير صالحة.',
     401: 'يرجى تسجيل الدخول للمتابعة.',
@@ -17,6 +19,10 @@ const ERROR_MESSAGES = {
 function getArabicErrorMessage(status, message) {
     if (typeof message === 'string' && /[\u0600-\u06FF]/.test(message)) {
         return message;
+    }
+    const translatedMessage = translateErrorMessage(message);
+    if (translatedMessage) {
+        return translatedMessage;
     }
     return ERROR_MESSAGES[status] || ERROR_MESSAGES[500];
 }

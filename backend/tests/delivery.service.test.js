@@ -39,3 +39,29 @@ for (const [deliveryType, storeType] of [
         });
     }
 }
+
+test("restaurant delivery asks for a map location when coordinates are missing", async () => {
+    await assert.rejects(
+        calculateDeliveryFee(
+            [{ storeType: "restaurant", storePoint: pointAtDistance(1) }],
+            {}
+        ),
+        {
+            message: "يرجى تحديد موقع التوصيل على الخريطة لحساب أجرة توصيل المطعم.",
+            statusCode: 400,
+        }
+    );
+});
+
+test("restaurant delivery explains when an address is outside the delivery range", async () => {
+    await assert.rejects(
+        calculateDeliveryFee(
+            [{ storeType: "restaurant", storePoint: pointAtDistance(30) }],
+            { coordinates: { lat: 0, lng: 0 } }
+        ),
+        {
+            message: "عنوان التوصيل خارج نطاق التوصيل لهذا المطعم. اختر عنواناً أقرب.",
+            statusCode: 400,
+        }
+    );
+});

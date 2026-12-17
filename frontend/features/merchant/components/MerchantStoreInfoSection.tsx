@@ -9,6 +9,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { useUpdateStoreProfileMutation } from '../queries/useMerchantQueries';
 import {
   STORE_LOGO_ACCEPT,
+  STORE_LOGO_MAX_MB,
   isStoreInfoDirty,
   storeInitial,
   validateStoreInfo,
@@ -199,7 +200,7 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
               {formMark}
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-xs font-bold text-brand-muted">صورة المتجر</p>
-                <p className="m-0 mt-0.5 text-[11px] leading-5 text-brand-muted">حتى 1 ميغابايت · <bdi>PNG / JPEG / WebP</bdi></p>
+                <p className="m-0 mt-0.5 text-[11px] leading-5 text-brand-muted">حتى {STORE_LOGO_MAX_MB} ميغابايت · <bdi>PNG / JPEG / WebP</bdi></p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Button type="button" variant="secondary" size="sm" disabled={busy}

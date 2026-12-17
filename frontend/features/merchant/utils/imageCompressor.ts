@@ -1,45 +1,29 @@
-/**
- * ضغط الصورة في المتصفح باستخدام Canvas لتلائم شبكات الاتصال الضعيفة في غزة
- */
-export const compressImage = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image'));
-    reader.onabort = () => reject(new Error('Image read aborted'));
-    reader.onload = (readerEvent) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image'));
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 1200;
-        const MAX_HEIGHT = 1200;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.82));
-        } else {
-          resolve(readerEvent.target?.result as string);
-        }
-      };
-      img.src = readerEvent.target?.result as string;
-    };
-    reader.readAsDataURL(file);
-  });
+const policies = {
+  product: { size: 1600, quality: 0.82 },
+  logo: { size: 512, quality: 0.85 },
 };
+
+export async function compressImage(file: File, kind: keyof typeof policies = 'product'): Promise<File> {
+  const { size, quality } = policies[kind];
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
+    if (scale === 1 && file.type === 'image/webp' && file.size <= 512 * 1024) return file;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return file;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+    // Browsers without a WebP encoder may return PNG. Let Sharp handle the original.
+    if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: blob.type });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

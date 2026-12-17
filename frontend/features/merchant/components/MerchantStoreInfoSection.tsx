@@ -5,6 +5,7 @@ import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { StoreProfile } from '../types/merchant.types';
 import { merchantService } from '../services/merchant.service';
+import { compressImage } from '../utils/imageCompressor';
 import { useUpdateStoreProfileMutation } from '../queries/useMerchantQueries';
 import {
   STORE_LOGO_ACCEPT,
@@ -135,7 +136,7 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
         if (!uploadedLogo) {
           setUploading(true);
           try {
-            const uploaded = await merchantService.uploadStoreLogoOrThrow(logoFile);
+            const uploaded = await merchantService.uploadStoreLogoOrThrow(await compressImage(logoFile, 'logo'));
             setUploadedLogo(uploaded);
             logo = uploaded;
           } finally {

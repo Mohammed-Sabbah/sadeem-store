@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -581,7 +582,7 @@ function TrackingContent() {
                       <div className="flex items-center gap-2.5 min-w-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={item.image || '/placeholder_product.svg'}
+                          src={productImageUrl(item.image || '/placeholder_product.svg', 'thumbnail')}
                           alt={item.title}
                           className={`w-11 h-11 rounded-lg object-contain bg-white border border-[var(--brand-border)] p-0.5 shrink-0 ${
                             isItemCancelled ? 'grayscale' : ''

@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -564,7 +565,7 @@ function OrderSuccessContent() {
                     <div className="flex items-start gap-3 min-w-0">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={item.image}
+                        src={productImageUrl(item.image, 'thumbnail')}
                         alt={item.title}
                         className="w-13 h-13 rounded-xl object-contain bg-[var(--brand-bg)] border border-[var(--brand-border)] p-1 shrink-0"
                       />

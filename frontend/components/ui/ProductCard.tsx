@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import type { Product } from '@/types';
@@ -195,7 +196,7 @@ export function ProductCard({
             {!imgFailed ? (
               <img
                 className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.05]"
-                src={displayImage}
+                src={productImageUrl(displayImage, 'card')}
                 alt={product.title}
                 width={400}
                 height={400}

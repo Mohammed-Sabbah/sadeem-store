@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -1101,7 +1102,7 @@ export default function CheckoutPage() {
                     <div className="w-12 h-12 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-bg)] shrink-0 overflow-hidden">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={(item.product.image && item.product.image.trim()) || '/placeholder_product.svg'}
+                        src={productImageUrl((item.product.image && item.product.image.trim()) || '/placeholder_product.svg', 'cart')}
                         alt={item.product.title}
                         className="w-full h-full object-contain p-0.5"
                       />

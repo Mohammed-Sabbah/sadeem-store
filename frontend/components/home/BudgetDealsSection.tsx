@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -274,7 +275,7 @@ export function BudgetDealsSection({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={imgSrc}
+                      src={productImageUrl(imgSrc, 'card')}
                       alt={product.title}
                       loading="lazy"
                       onError={() =>

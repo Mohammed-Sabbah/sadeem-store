@@ -1,4 +1,5 @@
 'use client';
+import { productImageUrl } from '@/shared/lib/productImages';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -329,7 +330,7 @@ function InventoryContent() {
           <td role="cell" data-label="المنتج" className={`${cellBase} max-[900px]:col-span-2`}>
           <Link className="group flex min-h-12 min-w-0 items-center gap-3 text-inherit no-underline after:absolute after:inset-0 after:content-['']" href={editorLink(product._id)} onClick={() => queryClient.setQueryData(merchantKeys.productDetail(product._id), merchantService.mapProductItem(product))}>
           <div className="grid h-12 w-12 flex-none place-items-center overflow-hidden rounded-[8px] bg-brand-bg">
-          {(product.images?.[0] || product.image) ? <Image src={product.images?.[0] || product.image} alt="" width={48} height={48} unoptimized className="h-full w-full object-cover"/> : 'س'}
+          {(product.images?.[0] || product.image) ? <Image src={productImageUrl(product.images?.[0] || product.image, 'thumbnail')} alt="" width={48} height={48} unoptimized className="h-full w-full object-cover"/> : 'س'}
           </div>
           <div className="min-w-0 leading-[1.6]">
           <strong className="[overflow-wrap:anywhere] group-hover:text-brand-primary-hover group-hover:underline">{product.title}</strong> <Pencil size={14} aria-hidden="true" className="ms-1 inline align-middle text-brand-muted"/>

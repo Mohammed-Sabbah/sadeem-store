@@ -10,6 +10,27 @@ const { getProductsWithVariants } = require("../utils/product")
 const { escapeRegex } = require("../utils")
 const { APPROVE_STATUS, STATUS } = require("../constants/enums")
 const { LOW_STOCK_THRESHOLD } = require("../constants/sellerDashboard")
+const createError = require("../utils/error")
+
+const imageConflict = "تغيّرت بيانات المنتج أثناء تعديل الصور. حدّث الصفحة وحاول مجدداً."
+
+// Gallery saves and variant image writes must agree on the same product snapshot.
+const imageWriteFilter = (product) => ({
+    _id: product._id,
+    isDeleted: false,
+    updatedAt: product.updatedAt ?? { $exists: false },
+})
+
+const nextImageTimestamp = (product) => new Date(Math.max(Date.now(), (product.updatedAt?.getTime() || 0) + 1))
+
+const lockProductImages = async (product, session) => {
+    const result = await Product.updateOne(
+        imageWriteFilter(product),
+        { $set: { updatedAt: nextImageTimestamp(product) } },
+        { session, timestamps: false }
+    )
+    if (result.matchedCount !== 1) throw createError(imageConflict, 409)
+}
 
 const findProduct = async (req, { populateCategory = false } = {}) => {
     const filter = { _id: req.params.id, storeId: req.store._id, isDeleted: false };
@@ -402,6 +423,15 @@ const updateProduct = async (product, updates) => {
     }
 
     const { totalImages, deletedImages } = result
+    if (deletedImages.length && await Variant.exists({
+        productId: product._id,
+        isDeleted: { $ne: true },
+        image: { $in: deletedImages },
+    })) {
+        const err = new Error("غيّر صورة الخيارات المرتبطة بهذه الصورة قبل حذفها.");
+        err.statusCode = 409;
+        throw err;
+    }
 
     if (title !== undefined) product.title = title;
     if (description !== undefined) product.description = description;
@@ -411,7 +441,18 @@ const updateProduct = async (product, updates) => {
         product.images = totalImages;
     }
 
-    await product.save();
+    if (product.isModified("images")) {
+        product.$where = imageWriteFilter(product)
+        product.updatedAt = nextImageTimestamp(product)
+        try {
+            await product.save({ timestamps: false })
+        } catch (err) {
+            if (err instanceof mongoose.Error.DocumentNotFoundError) throw createError(imageConflict, 409)
+            throw err
+        }
+    } else {
+        await product.save();
+    }
 
     try {
         await deleteImages(deletedImages || []);
@@ -466,6 +507,7 @@ const deleteProductWithVariants = async (productId, storeId) => {
 }
 
 module.exports = {
+    lockProductImages,
     createProductWithVariants,
     deleteProductWithVariants,
     updateProduct,

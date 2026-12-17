@@ -8,13 +8,12 @@ const {
 } = require('./attributes');
 const createError = require('./error');
 
-const getDefaultVariant = (price, stock, image, compareAtPrice = null) => {
+const getDefaultVariant = (price, stock, compareAtPrice = null) => {
     return {
         attributes: {},
         price,
         compareAtPrice: compareAtPrice ?? null,
-        stock,
-        image
+        stock
     }
 }
 
@@ -104,7 +103,7 @@ async function hasActiveVariants(productId) {
     });
 }
 
-const prepareProductVariants = (variants, category, requireAttribute, defaultImage, { storeType = STORE_TYPE.GENERAL } = {}) => {
+const prepareProductVariants = (variants, category, requireAttribute, images, { storeType = STORE_TYPE.GENERAL } = {}) => {
     const variantsToCreate = []
     const isRestaurant = storeType === STORE_TYPE.RESTAURANT;
     const categoryAttributes = category?.variantAttributes || [];
@@ -136,7 +135,7 @@ const prepareProductVariants = (variants, category, requireAttribute, defaultIma
             return { variantsToCreate: [], err: { code: 400, msg: 'أدخل سمات الخيارات المطلوبة لهذا التصنيف.' } };
         }
 
-        const variantImage = submittedVariant.image || defaultImage;
+        const variantImage = images[submittedVariant.imageIndex ?? 0];
         if (!variantImage) {
             return { variantsToCreate: [], err: { code: 400, msg: 'أضف صورة واحدة على الأقل للمنتج أو الخيار.' } };
         }

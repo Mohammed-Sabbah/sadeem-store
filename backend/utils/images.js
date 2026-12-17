@@ -1,3 +1,31 @@
+const createError = require('./error');
+
+const hasImageMapping = (variants) => variants.some(({ imageRef, uploadIndex }) =>
+    imageRef !== undefined || uploadIndex !== undefined
+);
+
+function resolveVariantImages(variants, uploads = [], productImages, existingVariants) {
+    // Older clients send files in row order without explicit indexes.
+    if (!hasImageMapping(variants)) {
+        let index = 0;
+        return variants.map(({ image }) => image === undefined ? uploads[index++] : undefined);
+    }
+
+    const allowedImages = new Set([...productImages, ...existingVariants.map((variant) => variant.image)]);
+    return variants.map(({ imageRef, uploadIndex }) => {
+        if (imageRef !== undefined) {
+            if (!allowedImages.has(imageRef)) {
+                throw createError('اختر صورة من صور هذا المنتج أو خياراته.', 400);
+            }
+            return imageRef;
+        }
+        if (uploadIndex !== undefined) {
+            if (!uploads[uploadIndex]) throw createError('تعذر العثور على الصورة المرفوعة.', 400);
+            return uploads[uploadIndex];
+        }
+    });
+}
+
 const validateNewProductImages = (product, updates) => {
     const previousImages = Array.isArray(product.images)
         ? product.images
@@ -40,5 +68,7 @@ const validateNewProductImages = (product, updates) => {
 }
 
 module.exports = {
+    hasImageMapping,
+    resolveVariantImages,
     validateNewProductImages
 }

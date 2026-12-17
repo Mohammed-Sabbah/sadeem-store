@@ -230,7 +230,6 @@ async function createProduct(req, res, next) {
         const { title, description, price, compareAtPrice, stock, variants, categoryId } = req.body || {}
         const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
         if (isRestaurant && categoryId !== undefined && categoryId !== null && String(categoryId).trim() !== '') {
-            await cleanupUploadedProductImages(req);
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
@@ -239,7 +238,6 @@ async function createProduct(req, res, next) {
             const effectiveCategoryId = req.store?.categoryId || categoryId;
             category = await productService.reserveActiveCategory(effectiveCategoryId);
             if (!category) {
-                await cleanupUploadedProductImages(req);
                 return error(res, 400, 'Select an active category');
             }
         }
@@ -256,17 +254,16 @@ async function createProduct(req, res, next) {
 
             const submittedVariants = hasCustomizedVariants
                 ? variants
-                : [getDefaultVariant(price, stock, images[0], compareAtPrice)];
+                : [getDefaultVariant(price, stock, compareAtPrice)];
 
             const { variantsToCreate, err } = prepareProductVariants(
                 submittedVariants,
                 category,
                 hasCustomizedVariants,
-                images[0],
+                images,
                 { storeType: req.store.storeType }
             );
             if (err) {
-                await cleanupUploadedProductImages(req);
                 return error(res, err.code, err.msg);
             }
 
@@ -289,8 +286,9 @@ async function createProduct(req, res, next) {
             }
         }
     } catch (err) {
-        if (!productCreated) await cleanupUploadedProductImages(req);
         return next(err);
+    } finally {
+        if (!productCreated) await cleanupUploadedProductImages(req);
     }
 }
 
@@ -318,7 +316,6 @@ async function updateProduct(req, res, next) {
 
         const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
         if (isRestaurant && req.body.categoryId !== undefined && req.body.categoryId !== null && String(req.body.categoryId).trim() !== '') {
-            await cleanupUploadedProductImages(req);
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
@@ -326,7 +323,6 @@ async function updateProduct(req, res, next) {
         if (!isRestaurant && req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
             targetCategory = await productService.reserveActiveCategory(req.body.categoryId);
             if (!targetCategory) {
-                await cleanupUploadedProductImages(req);
                 return error(res, 400, 'Select an active category');
             }
         }
@@ -341,7 +337,6 @@ async function updateProduct(req, res, next) {
                     targetCategory.variantAttributes
                 );
                 if (compatibilityError) {
-                    await cleanupUploadedProductImages(req);
                     return error(
                         res,
                         409,
@@ -363,8 +358,9 @@ async function updateProduct(req, res, next) {
             }
         }
     } catch (err) {
-        if (!productUpdated) await cleanupUploadedProductImages(req);
         return next(err);
+    } finally {
+        if (!productUpdated) await cleanupUploadedProductImages(req);
     }
 }
 

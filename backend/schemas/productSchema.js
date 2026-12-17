@@ -148,7 +148,7 @@ const validateCreateProduct = [
                 throw new Error('Each variant must be an object');
             }
             const unsupportedFields = Object.keys(value)
-                .filter((field) => !['attributes', 'price', 'compareAtPrice', 'stock', 'image'].includes(field));
+                .filter((field) => !['attributes', 'price', 'compareAtPrice', 'stock', 'image', 'imageIndex'].includes(field));
             if (unsupportedFields.length) {
                 throw new Error(`Variant contains unsupported fields: ${unsupportedFields.join(', ')}`);
             }
@@ -157,6 +157,10 @@ const validateCreateProduct = [
             }
             return true;
         }),
+    body('variants.*.imageIndex')
+        .optional()
+        .custom((index, { req }) => Number.isInteger(index) && index >= 0 && index < (req.files?.length || 0))
+        .withMessage('اختر صورة من صور المنتج المرفوعة.'),
     body('variants.*.image')
         .optional()
         .custom(() => {

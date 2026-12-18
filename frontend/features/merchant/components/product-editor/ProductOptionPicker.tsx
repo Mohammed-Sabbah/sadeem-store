@@ -5,7 +5,8 @@ import { Check, ChevronDown, X } from 'lucide-react';
 import { Autocomplete, Button as AriaButton, Input, Label, ListBox, ListBoxItem, Popover, SearchField, Select, SelectValue, useFilter } from 'react-aria-components';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import { getAttributeDisplayName, getAttributeKey, normalizeAttributeType } from '@/shared/lib/attributeUtils';
+import { ColorSwatch } from '@/components/ui/ColorSwatch';
+import { getAttributeDisplayName, getAttributeKey, isColorAttribute, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import type { useVariantMatrix } from '../../hooks/useVariantMatrix';
@@ -56,6 +57,7 @@ function AttributePicker({ attribute, selected, onChange }: {
   const [custom, setCustom] = useState('');
   const { contains } = useFilter({ sensitivity: 'base' });
   const name = getAttributeDisplayName(attribute);
+  const isColor = isColorAttribute(getAttributeKey(attribute)) || isColorAttribute(name);
   const values = Array.from(new Set([...(attribute.values || []), ...selected]));
   const attributeType = normalizeAttributeType(attribute.type);
   const draft = validateCustomValue(custom, attributeType);
@@ -96,13 +98,20 @@ function AttributePicker({ attribute, selected, onChange }: {
             </SearchField>
             <ListBox aria-label={`قيم ${name}`} items={values.map((value) => ({ id: value, name: value }))} renderEmptyState={() => <span className="block px-2 py-3 text-xs text-brand-muted">لا توجد قيم مطابقة.</span>} className="my-2 max-h-44 overflow-y-auto outline-none">
               {(item) => <ListBoxItem id={item.id} textValue={item.name} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-brand-dark outline-none data-[focused]:bg-brand-surface data-[selected]:font-bold">
-                {({ isSelected }) => <><span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white'}`}>{isSelected && <Check size={14} />}</span><span className="min-w-0 break-words">{item.name}</span></>}
+                {({ isSelected }) => (
+                  <>
+                    <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white'}`}>{isSelected && <Check size={14} />}</span>
+                    {isColor && <ColorSwatch value={item.name} />}
+                    <span className="min-w-0 break-words">{item.name}</span>
+                  </>
+                )}
               </ListBoxItem>}
             </ListBox>
           </Autocomplete>
 
           <div className="mt-1 space-y-1.5 border-t border-brand-border/60 pt-3">
             <div className="flex items-center gap-2">
+              {isColor && custom.trim() && <ColorSwatch value={custom} />}
               <input
                 type="text"
                 inputMode={attributeType === 'number' ? 'decimal' : 'text'}
@@ -133,6 +142,7 @@ function AttributePicker({ attribute, selected, onChange }: {
         <ul className="flex flex-wrap items-center gap-1.5" aria-label={`القيم المختارة لـ ${name}`}>
           {selected.map((value) => (
             <li key={value} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary-soft px-2 py-1 text-xs font-bold text-brand-dark">
+              {isColor && <ColorSwatch value={value} />}
               <span className="min-w-0 break-words">{value}</span>
               <button
                 type="button"

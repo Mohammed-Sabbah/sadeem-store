@@ -7,7 +7,8 @@ import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 import type { CategoryVariantAttribute } from '@/features/store/services/taxonomy.service';
 import type { VariantRowState } from '../../types/product-studio.types';
-import { getAttributeKey, getAttributeDisplayName, normalizeAttributeType } from '@/shared/lib/attributeUtils';
+import { ColorSwatch } from '@/components/ui/ColorSwatch';
+import { getAttributeKey, getAttributeDisplayName, isColorAttribute, normalizeAttributeType } from '@/shared/lib/attributeUtils';
 
 interface ProductVariantModalProps {
   isOpen: boolean;
@@ -35,12 +36,13 @@ interface ProductVariantModalProps {
  * option picker: searchable popover and a custom-value field
  * inside the popover (no separate custom-input mode step).
  */
-function AttributeSingleSelect({ id, name, index, values, value, isNumberType, onChange, validateValue }: {
+function AttributeSingleSelect({ id, name, index, values, value, isColor, isNumberType, onChange, validateValue }: {
   id: string;
   name: string;
   index: number;
   values: string[];
   value: string;
+  isColor: boolean;
   isNumberType: boolean;
   onChange: (value: string) => void;
   validateValue: (raw: string) => string | null;
@@ -92,6 +94,7 @@ function AttributeSingleSelect({ id, name, index, values, value, isNumberType, o
             <span className="text-brand-muted">اختر {name}</span>
           ) : (
             <span className="flex min-w-0 items-center gap-2">
+              {isColor && <ColorSwatch value={value} />}
               <span className="min-w-0 break-words">{value}</span>
             </span>
           ))}
@@ -105,13 +108,20 @@ function AttributeSingleSelect({ id, name, index, values, value, isNumberType, o
           </SearchField>
           <ListBox aria-label={`قيم ${name}`} items={values.map((item) => ({ id: item, name: item }))} renderEmptyState={() => <span className="block px-2 py-3 text-xs text-brand-muted">لا توجد قيم مطابقة.</span>} className="my-2 max-h-44 overflow-y-auto outline-none">
             {(item) => <ListBoxItem id={item.id} textValue={item.name} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-brand-dark outline-none data-[focused]:bg-brand-surface data-[selected]:font-bold">
-              {({ isSelected }) => <><span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${isSelected ? 'border-brand-primary bg-brand-primary' : 'border-brand-border bg-white'}`}>{isSelected && <span className="size-2 rounded-full bg-white" />}</span><span className="min-w-0 break-words">{item.name}</span></>}
+              {({ isSelected }) => (
+                <>
+                  <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${isSelected ? 'border-brand-primary bg-brand-primary' : 'border-brand-border bg-white'}`}>{isSelected && <span className="size-2 rounded-full bg-white" />}</span>
+                  {isColor && <ColorSwatch value={item.name} />}
+                  <span className="min-w-0 break-words">{item.name}</span>
+                </>
+              )}
             </ListBoxItem>}
           </ListBox>
         </Autocomplete>
 
         <div className="mt-1 space-y-1.5 border-t border-brand-border/60 pt-3">
           <div className="flex items-center gap-2">
+            {isColor && custom.trim() && <ColorSwatch value={custom} />}
             <input
               type="text"
               inputMode={isNumberType ? 'decimal' : 'text'}
@@ -287,6 +297,7 @@ export function ProductVariantModal({
                     index={keyIndex}
                     values={allKnownValues}
                     value={currentVal}
+                    isColor={isColorAttribute(key) || isColorAttribute(catDef?.name || '')}
                     isNumberType={isNumberType}
                     onChange={(val) => setAttributes((prev) => ({ ...prev, [key]: val }))}
                     validateValue={(raw) => getAttributeValueError(key, raw)}

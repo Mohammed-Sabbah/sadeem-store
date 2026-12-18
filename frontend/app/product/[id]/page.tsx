@@ -44,7 +44,7 @@ import {
   isColorAttribute,
   isSizeAttribute,
 } from '@/shared/lib/attributeUtils';
-import { resolveColorSwatch } from '@/shared/lib/colorSwatches';
+import { ColorSwatch } from '@/components/ui/ColorSwatch';
 
 interface VariantDefLike {
   key?: string;
@@ -1015,7 +1015,6 @@ function ProductDetailInner({ id }: { id: string }) {
                       ? step.options.map((opt) => {
                           const isActive =
                             step.activeValue.toLowerCase() === opt.value.toLowerCase();
-                          const swatch = resolveColorSwatch(opt.value);
                           return (
                             <button
                               key={opt.value}
@@ -1030,24 +1029,7 @@ function ProductDetailInner({ id }: { id: string }) {
                                   : 'bg-white border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] text-[var(--brand-muted)]'
                               } ${!opt.inStock ? 'opacity-55' : ''}`}
                             >
-                              <span
-                                aria-hidden="true"
-                                className={`block size-7 shrink-0 rounded-full border-2 transition-transform ${
-                                  swatch.kind === 'unknown'
-                                    ? 'border-dashed border-slate-400'
-                                    : 'border-white shadow-[inset_0_0_0_1px_#00000018]'
-                                } ${
-                                  isActive
-                                    ? 'ring-2 ring-[var(--brand-primary)] scale-105'
-                                    : ''
-                                }`}
-                                style={swatch.kind === 'solid' ? { backgroundColor: swatch.color }
-                                  : swatch.kind === 'transparent' ? {
-                                    background: 'repeating-conic-gradient(#cbd5e1 0 25%, white 0 50%) 0 0 / 8px 8px',
-                                  } : swatch.kind === 'multicolor' ? {
-                                    background: 'conic-gradient(#ef4444, #facc15, #22c55e, #06b6d4, #6366f1, #ec4899, #ef4444)',
-                                  } : undefined}
-                              />
+                              <ColorSwatch value={opt.value} size="lg" active={isActive} />
                               <small dir="auto" className="text-[11px] leading-tight text-center [overflow-wrap:anywhere] max-w-full">
                                 {opt.value}
                               </small>

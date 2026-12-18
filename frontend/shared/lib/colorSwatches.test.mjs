@@ -25,12 +25,14 @@ test('Arabic spelling, diacritics and legacy English values match whole names', 
     ['أسود', 'black'], ['أحمر', 'Red'], ['أبيض', 'WHITE'], ['بني', 'brown'],
     ['أزرق', 'blue'], ['أوف وايت', 'off-white'], ['كحلي', ' Navy_Blue '],
     ['أصفر', 'اَصْفَـر'], ['أخضر زيتي ملكي', 'زيتي'], ['جملي', 'camel'],
+    ['كحلي داكن', 'dark navy'], ['هافان', 'havana brown'], ['برتقالي شمسي', 'solar orange'],
   ]) {
     assert.equal(resolve(name).kind, 'solid');
     assert.deepEqual(resolve(name), resolve(alias));
   }
   assert.equal(resolve('multi-color').kind, 'multicolor');
   assert.equal(resolve('transparent').kind, 'transparent');
+  assert.notDeepEqual(resolve('كحلي داكن'), resolve('كحلي'));
 });
 
 test('unknown names, shade numbers and partial matches never get a guessed color', () => {

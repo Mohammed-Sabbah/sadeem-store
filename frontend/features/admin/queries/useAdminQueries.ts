@@ -449,7 +449,7 @@ export function useAdminCategoryMutations() {
   const createMutation = useMutation({
     mutationFn: (data: {
       title: string;
-      image?: string;
+      image?: File | '';
       variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
     }) => adminService.createCategory(data),
     onSuccess: (res) => {
@@ -473,7 +473,7 @@ export function useAdminCategoryMutations() {
       id: string;
       data: {
         title?: string;
-        image?: string;
+        image?: File | '';
         variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
         isActive?: boolean;
       };

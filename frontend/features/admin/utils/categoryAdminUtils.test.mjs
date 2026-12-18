@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanAttributeKey, validateCategoryDraft } from './categoryAdminUtils.ts';
+import { categoryPayload, cleanAttributeKey, validateCategoryDraft } from './categoryAdminUtils.ts';
+
+test('category form sends a single compressed file alongside JSON attributes', async () => {
+  const image = new File(['source'], 'test.png', { type: 'image/png' });
+  const variantAttributes = [{ key: 'color', name: 'اللون', values: ['وردي'] }];
+  const form = await categoryPayload({ title: 'ملابس', image, variantAttributes }, async (file, kind) => {
+    assert.equal(file, image);
+    assert.equal(kind, 'logo');
+    return new File(['compressed'], 'test.webp', { type: 'image/webp' });
+  });
+  assert.equal(form.get('title'), 'ملابس');
+  assert.deepEqual(JSON.parse(form.get('variantAttributes')), variantAttributes);
+  assert.equal(form.getAll('image').length, 1);
+  assert.equal(form.get('image').name, 'test.webp');
+});
+
+test('ordinary edits omit image and explicit removal keeps the empty string', async () => {
+  const unchanged = await categoryPayload({ title: 'ملابس', image: undefined }, assert.fail);
+  assert.deepEqual(JSON.parse(JSON.stringify(unchanged)), { title: 'ملابس' });
+  assert.deepEqual(await categoryPayload({ image: '' }, assert.fail), { image: '' });
+});
 
 test('cleanAttributeKey cleans raw strings into valid keys', () => {
   assert.equal(cleanAttributeKey('Color Size'), 'color_size');

@@ -1,6 +1,10 @@
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const cloudinary = require('../config/cloudinary');
+const Category = require('../models/Category');
+const Store = require('../models/Store');
+const Order = require('../models/order.model');
+const Transaction = require('../models/Transaction.model');
 
 const getPublicId = (imageUrl) => {
     try {
@@ -37,6 +41,27 @@ const deleteImage = async (publicId) => {
         throw new Error(`Cloudinary failed to delete image ${publicId}: ${result.result}`);
     }
     return result;
+}
+
+// Only category uploads made by this server carry a trusted public ID.
+async function cleanupCategoryImage(imageUrl, publicId) {
+    if (!publicId || !/^categories\/[\w-]+$/.test(publicId)) return;
+    try {
+        if (getPublicId(imageUrl) !== publicId) return;
+        // Match the asset even if a saved URL has a different transformation or extension.
+        const asset = new RegExp('/' + publicId + '(?:\\.[a-zA-Z0-9]+)?(?:[?#]|$)');
+        const references = await Promise.all([
+            Category.exists({ $or: [{ imagePublicId: publicId }, { image: asset }] }),
+            Product.exists({ images: asset }),
+            Variant.exists({ image: asset }),
+            Store.exists({ logo: asset }),
+            Order.exists({ 'items.image': asset }),
+            Transaction.exists({ proofImage: asset }),
+        ]);
+        if (!references.some(Boolean)) await deleteImage(publicId);
+    } catch (err) {
+        console.error('Category image cleanup failed:', publicId, err.message);
+    }
 }
 
 const deleteImages = async (imageUrls) => {
@@ -76,6 +101,7 @@ const deleteProductWithVariantsImages = async (product, variants) => {
 }
 
 module.exports = {
+    cleanupCategoryImage,
     deleteProductWithVariantsImages,
     deleteImages,
 }

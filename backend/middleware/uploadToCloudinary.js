@@ -11,6 +11,7 @@ const imageOptions = {
     products: productImage,
     variants: productImage,
     "store-logos": { size: 512, quality: 85 },
+    categories: { size: 512, quality: 85 },
 };
 
 const prepareImage = async (buffer, options) => {

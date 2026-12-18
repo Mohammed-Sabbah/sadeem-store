@@ -91,17 +91,20 @@ export default function AdminCategoriesPage() {
 
   const handleModalSubmit = (data: {
     title: string;
-    image?: string;
-    variantAttributes: Array<{ name: string; key: string; type: string; values: string[] }>;
+    image?: File | '';
+    variantAttributes?: Array<{ name: string; key: string; type: string; values: string[] }>;
   }) => {
     if (editingCategory) {
       updateCategory(
         {
           id: editingCategory._id,
-          data,
+          data: data.image !== undefined && data.title === editingCategory.title
+            ? { image: data.image, variantAttributes: data.variantAttributes }
+            : data,
         },
         {
-          onSettled: () => {
+          onSuccess: (res) => {
+            if (!res.success) return;
             setIsModalOpen(false);
             setEditingCategory(null);
           },
@@ -109,7 +112,8 @@ export default function AdminCategoriesPage() {
       );
     } else {
       createCategory(data, {
-        onSettled: () => {
+        onSuccess: (res) => {
+          if (!res.success) return;
           setIsModalOpen(false);
         },
       });

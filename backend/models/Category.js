@@ -45,6 +45,10 @@ const categorySchema = new mongoose.Schema(
             trim: true,
             default: '',
         },
+        imagePublicId: {
+            type: String,
+            select: false,
+        },
         variantAttributes: {
             type: [variantAttributeSchema],
             default: [],

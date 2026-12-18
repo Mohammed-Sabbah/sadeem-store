@@ -37,10 +37,10 @@ const photo = () => sharp({
     create: { width: 2400, height: 1200, channels: 4, background: '#abcd' },
 }).png().toBuffer();
 
-test('gallery, variant and logo uploads preserve transparency and proportions', async t => {
+test('gallery, variant, category and logo uploads preserve transparency and proportions', async t => {
     const buffers = mockUploads(t);
     const original = await photo();
-    for (const [folder, width] of [['products', 1600], ['variants', 1600], ['store-logos', 512]]) {
+    for (const [folder, width] of [['products', 1600], ['variants', 1600], ['store-logos', 512], ['categories', 512]]) {
         await upload(folder, original);
         const metadata = await sharp(buffers.at(-1)).metadata();
         assert.equal(metadata.format, 'webp');

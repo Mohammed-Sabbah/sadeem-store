@@ -10,7 +10,7 @@ for (const reference of ['store', 'product', 'none', 'lookup error']) {
     test('category deletion with ' + reference, async t => {
         t.mock.method(Category, 'findOneAndUpdate', async () => ({ _id: id }));
         const unlock = t.mock.method(Category, 'updateOne', async () => ({ matchedCount: 1 }));
-        const remove = t.mock.method(Category, 'findOneAndDelete', async () => ({ _id: id }));
+        const remove = t.mock.method(Category, 'findOneAndDelete', () => ({ select: async () => ({ _id: id }) }));
         t.mock.method(Product, 'exists', async () => reference === 'product');
         t.mock.method(Store, 'exists', async filter => {
             assert.deepEqual(filter, { categoryId: id });

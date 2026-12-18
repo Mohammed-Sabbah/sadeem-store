@@ -1,3 +1,5 @@
+import { categoryPayload } from '../utils/categoryAdminUtils';
+import { compressImage } from '@/features/merchant/utils/imageCompressor';
 import { getRequest, postRequest, patchRequest, deleteRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
   AdminAuditLogItem,
@@ -723,11 +725,11 @@ export const adminService = {
    */
   async createCategory(data: {
     title: string;
-    image?: string;
+    image?: File | '';
     variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
   }): Promise<{ success: boolean; message?: string; data?: AdminCategoryItem }> {
     try {
-      const res = await postRequest<{ category: AdminCategoryItem }>('/api/categories', data);
+      const res = await postRequest<{ category: AdminCategoryItem }>('/api/categories', await categoryPayload(data, compressImage));
       return { success: res.success, message: res.message, data: res.data?.category };
     } catch (err: unknown) {
       return { success: false, message: getErrorMessage(err, 'تعذر إضافة الفئة') };
@@ -741,13 +743,13 @@ export const adminService = {
     id: string,
     data: {
       title?: string;
-      image?: string;
+      image?: File | '';
       variantAttributes?: Array<{ name: string; key: string; type: string; values?: string[] }>;
       isActive?: boolean;
     }
   ): Promise<{ success: boolean; message?: string; data?: AdminCategoryItem }> {
     try {
-      const res = await patchRequest<{ category: AdminCategoryItem }>(`/api/categories/${id}`, data);
+      const res = await patchRequest<{ category: AdminCategoryItem }>(`/api/categories/${id}`, await categoryPayload(data, compressImage));
       return { success: res.success, message: res.message, data: res.data?.category };
     } catch (err: unknown) {
       return { success: false, message: getErrorMessage(err, 'تعذر تحديث الفئة') };

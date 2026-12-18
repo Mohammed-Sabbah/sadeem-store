@@ -4,7 +4,7 @@ const { slugify } = require('../utils/category');
 const { ATTRIBUTE_VALUE_TYPE, ATTRIBUTE_VALUE_TYPE_VALUES } = require('../constants/enums');
 
 const validateCategory = (partial = false) => [
-    body().custom((value) => {
+    body().custom((value, { req }) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Category data must be an object');
         }
@@ -13,7 +13,10 @@ const validateCategory = (partial = false) => [
         if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
             throw new Error('Category contains unsupported fields');
         }
-        if (partial && !Object.keys(value).length) {
+        if (req.file && value.image !== undefined) {
+            throw new Error('اختر صورة واحدة فقط للتصنيف.');
+        }
+        if (partial && !Object.keys(value).length && !req.file) {
             throw new Error('Provide at least one category field to update');
         }
         return true;
@@ -33,13 +36,23 @@ const validateCategory = (partial = false) => [
         .withMessage('Category title must produce a non-empty slug'),
 
     body('image')
-        .optional({ values: 'falsy' })
+        .optional()
         .isString()
         .withMessage('Category image must be a string URL or path')
         .bail()
         .trim()
         .isLength({ max: 500 })
-        .withMessage('Category image path must be at most 500 characters'),
+        .withMessage('Category image path must be at most 500 characters')
+        .custom(value => {
+            if (!value || /^\/(?!\/)/.test(value) && !value.includes('\\')) return true;
+            try {
+                const url = new URL(value);
+                return url.protocol === 'https:' && !url.username && !url.password;
+            } catch {
+                return false;
+            }
+        })
+        .withMessage('رابط صورة التصنيف غير صالح.'),
 
     body('isActive')
         .if((_, { req }) => partial && req.body && req.body.isActive !== undefined)
@@ -50,6 +63,10 @@ const validateCategory = (partial = false) => [
 
     body('variantAttributes')
         .if((_, { req }) => !partial || (req.body && req.body.variantAttributes !== undefined))
+        .customSanitizer((value, { req }) => {
+            if (typeof value !== 'string' || !req.is('multipart/form-data')) return value;
+            try { return JSON.parse(value); } catch { return value; }
+        })
         .default([])
         .isArray({ max: 20 })
         .withMessage('Variant attributes must be an array with at most 20 items')

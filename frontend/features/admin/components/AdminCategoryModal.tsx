@@ -1,5 +1,6 @@
 'use client';
 
+import { CategoryImageField } from './CategoryImageField';
 import React, { useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
@@ -18,8 +19,8 @@ interface AdminCategoryModalProps {
   onClose: () => void;
   onSubmit: (data: {
     title: string;
-    image?: string;
-    variantAttributes: Array<{ name: string; key: string; type: string; values: string[] }>;
+    image?: File | '';
+    variantAttributes?: Array<{ name: string; key: string; type: string; values: string[] }>;
   }) => void;
   initialCategory?: AdminCategoryItem | null;
   isSubmitting?: boolean;
@@ -54,7 +55,7 @@ const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'
   const queryClient = useQueryClient();
   const toast = useToast();
   const [title, setTitle] = useState(() => initialCategory?.title || '');
-  const [image, setImage] = useState(() => initialCategory?.image || '');
+  const [image, setImage] = useState<File | ''>();
   const [attributes, setAttributes] = useState<CategoryAttributeDraft[]>(() =>
     (initialCategory?.variantAttributes || []).map((a: AdminCategoryAttribute) => ({
       name: a.name || '',
@@ -63,6 +64,7 @@ const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'
       values: Array.isArray(a.values) ? a.values : [],
     }))
   );
+  const originalAttributes = React.useRef(attributes);
   const [valueInputs, setValueInputs] = useState<Record<number, string>>({});
   const [error, setError] = useState('');
 
@@ -161,6 +163,7 @@ const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const validation = validateCategoryDraft(title, attributes);
     if (!validation.isValid) {
       setError(validation.error || 'يرجى مراجعة بيانات الفئة');
@@ -177,8 +180,8 @@ const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'
 
     onSubmit({
       title: title.trim(),
-      image: image.trim(),
-      variantAttributes: cleanedAttributes,
+      image,
+      variantAttributes: isEdit && attributes === originalAttributes.current ? undefined : cleanedAttributes,
     });
   };
 
@@ -207,6 +210,7 @@ const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             className="w-7 h-7 rounded-lg text-brand-muted hover:text-brand-dark hover:bg-brand-surface flex items-center justify-center transition-colors cursor-pointer"
           >
             ✕
@@ -231,55 +235,7 @@ const AdminCategoryModalContent: React.FC<Omit<AdminCategoryModalProps, 'isOpen'
             />
           </div>
 
-          {/* Category Image URL & Preset Picker */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-brand-dark block">
-              صورة التصنيف (اختياري — رابط أو اختيار سريع)
-            </label>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl border border-brand-border bg-brand-surface overflow-hidden shrink-0 flex items-center justify-center text-[11px] text-brand-muted">
-                {image.trim() ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={image.trim()} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  'تلقائي'
-                )}
-              </div>
-              <input
-                type="text"
-                dir="ltr"
-                value={image}
-                onChange={(e) => setImage(e.target.value)}
-                placeholder="/images/seed/olive-oil.png أو https://..."
-                className="flex-1 h-10 px-3 text-xs font-medium rounded-xl border border-brand-border bg-brand-surface text-brand-dark placeholder:text-brand-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all text-left"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {[
-                { label: 'طاقة', src: '/images/seed/power-station.png' },
-                { label: 'مؤونة', src: '/images/seed/olive-oil.png' },
-                { label: 'أزياء', src: '/images/seed/hoodie-olive.png' },
-                { label: 'منزل', src: '/images/seed/lantern.webp' },
-                { label: 'خزف', src: '/images/seed/platter.webp' },
-                { label: 'شبكات', src: '/canaan_router_4g_1788788459540.jpg' },
-              ].map((preset) => (
-                <button
-                  key={preset.src}
-                  type="button"
-                  onClick={() => setImage(preset.src)}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
-                    image === preset.src
-                      ? 'bg-brand-primary-soft border-brand-primary text-brand-primary'
-                      : 'bg-brand-surface border-brand-border text-brand-muted hover:text-brand-dark'
-                  }`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={preset.src} alt="" className="w-4 h-4 rounded object-cover" />
-                  <span>{preset.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <CategoryImageField original={initialCategory?.image} value={image} onChange={setImage} disabled={isSubmitting} />
 
           {/* Variant Attributes Builder */}
           <div className="space-y-2 pt-2 border-t border-brand-border/60">

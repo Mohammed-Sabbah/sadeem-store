@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
+import { CategoryImage } from '@/components/ui/CategoryImage';
 import Link from 'next/link';
 import { IconShoppingBag } from '@/components/ui/icons';
 import { SectionHeader } from '@/components/home/SectionHeader';
@@ -14,53 +15,6 @@ interface CategoryStripProps {
   tone?: 'light' | 'dark';
 }
 
-const DEFAULT_CATEGORY_FALLBACK_IMAGE = '/images/carousel/medium-photo.png';
-
-export function resolveCategoryImage(title: string, slug?: string, explicitImage?: string): string {
-  if (explicitImage && explicitImage.trim()) {
-    return explicitImage.trim();
-  }
-
-  const text = `${title} ${slug || ''}`.toLowerCase();
-
-  if (text.includes('طاقة') || text.includes('شمس') || text.includes('بطار') || text.includes('solar') || text.includes('energy')) {
-    return '/images/seed/power-station.png';
-  }
-  if (text.includes('شاحن') || text.includes('الكترون') || text.includes('إلكترون') || text.includes('تقن') || text.includes('باور')) {
-    return '/images/seed/powerbank.webp';
-  }
-  if (
-    text.includes('وجبات') ||
-    text.includes('مطاعم') ||
-    text.includes('مطعم') ||
-    text.includes('سريع') ||
-    text.includes('restaurant') ||
-    text.includes('meal')
-  ) {
-    return '/images/meals/shawarma.jpg';
-  }
-  if (text.includes('مؤونة') || text.includes('زيت') || text.includes('غذاء') || text.includes('طعام') || text.includes('بلدي') || text.includes('تمور') || text.includes('food')) {
-    return '/images/seed/olive-oil.png';
-  }
-  if (text.includes('راوتر') || text.includes('شبك') || text.includes('نت') || text.includes('انترنت') || text.includes('network') || text.includes('wifi')) {
-    return '/canaan_router_4g_1788788459540.jpg';
-  }
-  if (text.includes('منزل') || text.includes('تجهيز') || text.includes('بيت') || text.includes('إنارة') || text.includes('home')) {
-    return '/images/seed/lantern.webp';
-  }
-  if (text.includes('عناية') || text.includes('نظافة') || text.includes('تجميل') || text.includes('عطر') || text.includes('زعتر') || text.includes('care') || text.includes('beauty')) {
-    return '/canaan_zaatar_heritage_1788788500386.jpg';
-  }
-  if (text.includes('حرف') || text.includes('فخار') || text.includes('يدوي') || text.includes('خزف') || text.includes('أواني') || text.includes('craft')) {
-    return '/images/seed/platter.webp';
-  }
-  if (text.includes('أزياء') || text.includes('ملابس') || text.includes('قماش') || text.includes('fashion') || text.includes('clothes')) {
-    return '/images/seed/hoodie-olive.png';
-  }
-
-  return DEFAULT_CATEGORY_FALLBACK_IMAGE;
-}
-
 export function CategoryStrip({
   categories = [],
   isLoading = false,
@@ -68,7 +22,6 @@ export function CategoryStrip({
   onSelect,
   tone = 'light',
 }: CategoryStripProps) {
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const isDark = tone === 'dark';
 
   if (!isLoading && categories.length === 0) {
@@ -145,9 +98,6 @@ export function CategoryStrip({
 
           {categories.map((cat) => {
             const isSelected = selectedCategoryId === cat._id;
-            const imgSrc = failedImages[cat._id]
-              ? DEFAULT_CATEGORY_FALLBACK_IMAGE
-              : resolveCategoryImage(cat.title, cat.slug, cat.image);
 
             const inner = (
               <>
@@ -158,16 +108,7 @@ export function CategoryStrip({
                       : 'border border-[var(--brand-border)] group-hover:border-[var(--brand-primary)] group-hover:-translate-y-0.5'
                   }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imgSrc}
-                    alt={cat.title}
-                    loading="lazy"
-                    onError={() =>
-                      setFailedImages((prev) => ({ ...prev, [cat._id]: true }))
-                    }
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
+                  <CategoryImage src={cat.image} />
                 </span>
                 <span
                   className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${

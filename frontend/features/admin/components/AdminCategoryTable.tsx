@@ -1,5 +1,6 @@
 'use client';
 
+import { CategoryImage } from '@/components/ui/CategoryImage';
 import React from 'react';
 import Link from 'next/link';
 import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
@@ -56,12 +57,15 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                 <tr key={cat._id} className="hover:bg-brand-surface/60 transition-colors group">
                   {/* Title & Slug */}
                   <td className="py-3.5 px-5">
-                    <div className="space-y-0.5">
-                      <div className="font-black text-brand-dark text-sm">
-                        {cat.title}
-                      </div>
-                      <div className="text-[11px] font-mono text-brand-muted/80 dir-ltr text-right">
-                        /{cat.slug}
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 shrink-0 overflow-hidden rounded-xl border border-brand-border"><CategoryImage src={cat.image} /></div>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-black text-brand-dark text-sm">
+                          {cat.title}
+                        </div>
+                        <div className="text-[11px] font-mono text-brand-muted/80 dir-ltr text-right">
+                          /{cat.slug}
+                        </div>
                       </div>
                     </div>
                   </td>

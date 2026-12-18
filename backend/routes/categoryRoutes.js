@@ -3,6 +3,8 @@ const { ROLE } = require('../constants/enums');
 
 // Middlewares
 const { authenticate, authorize, optionalAuthenticate } = require('../middleware/auth');
+const upload = require('../middleware/upload');
+const uploadCategoryImage = require('../middleware/uploadToCloudinary')('categories');
 
 // Controllers
 const {
@@ -32,7 +34,8 @@ router.get('/', optionalAuthenticate, getAllCategories);
 router.get('/:slug', validateCategorySlug, getCategoryBySlug);
 
 // Create Category - Admin
-router.post('/', authenticate, authorize(ROLE.ADMIN), validateCategory(), createCategory);
+router.post('/', authenticate, authorize(ROLE.ADMIN), upload.single('image'),
+    validateCategory(), uploadCategoryImage, createCategory);
 
 // Update Category - Admin
 router.patch(
@@ -40,7 +43,9 @@ router.patch(
     authenticate,
     authorize(ROLE.ADMIN),
     validateCategoryId,
+    upload.single('image'),
     validateCategory(true),
+    uploadCategoryImage,
     updateCategory
 );
 

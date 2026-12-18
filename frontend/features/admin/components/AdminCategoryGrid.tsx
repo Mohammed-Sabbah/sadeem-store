@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { resolveCategoryImage } from '@/components/home/CategoryStrip';
+import { CategoryImage } from '@/components/ui/CategoryImage';
 import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
 
 interface AdminCategoryGridProps {
@@ -61,12 +61,7 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 rounded-xl border border-brand-border bg-brand-surface overflow-hidden shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={resolveCategoryImage(cat.title, cat.slug, cat.image)}
-                      alt={cat.title}
-                      className="w-full h-full object-cover"
-                    />
+                    <CategoryImage src={cat.image} />
                   </div>
                   <div className="space-y-0.5 min-w-0">
                     <h3 className="text-base font-black text-brand-dark truncate m-0">

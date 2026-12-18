@@ -8,6 +8,14 @@
 | Jawwal Pay | Direct checkout payment lifecycle, OTP confirmation, paid-status verification, cancellation, reconciliation and paid-but-unsettled recovery | `JAWAL_PAY_BASE_URL`, `JAWAL_PAY_AUTH_MODE`, `JAWAL_PAY_USERNAME`, `JAWAL_PAY_PASSWORD`, `JAWAL_PAY_PRIVATE_KEY`, and `JAWAL_PAY_REQUEST_TIMEOUT`. Legacy `JAWWAL_PAY_*` and `JAWALPAY_*` base-variable aliases remain recognized in provider code. No provider refund endpoint is used. |
 | Management phone (`tel:`) | Optional `tel:` contact links in frontend footer, policy/returns, wallet, order-success, store drawer, and merchant approval screens | Configured via `NEXT_PUBLIC_ADMIN_PHONE` (`NEXT_PUBLIC_SUPPORT_PHONE` fallback) in `frontend/shared/config/contact.ts`. Customer WhatsApp links are removed/not used. |
 
+## Category images
+
+The [admin service](../../frontend/features/admin/services/admin.service.ts) reuses the logo compressor. The [server](../../backend/middleware/uploadToCloudinary.js) fits images inside 512 × 512 without enlarging and uses WebP quality 85 or an eligible existing WebP. The [shared preview](../../frontend/components/ui/CategoryImage.tsx) uses a square crop and a neutral icon for absent or broken images. No title-based inference is used.
+
+On replacement, clearing, deletion or a failed save, [cleanup](../../backend/services/cloudinary.service.js) only attempts deletion for a server-recorded ID under `categories/` matching the configured Cloudinary account. It checks categories, products, variants, store logos, order item snapshots and transaction proofs including soft-deleted records. Unmanaged URLs and referenced assets are retained. Cleanup is best effort and outside the database write. Failures are logged and there is no retry worker. Provider availability and production limits are unverified.
+
+Run `node --test backend/tests/categoryImages.test.js` for validation and cleanup checks. Set `TEST_CATEGORY_IMAGES=1` for the [HTTP test](../../backend/tests/categoryImages.test.js) with mocked authentication and Cloudinary. It creates and removes a dedicated random database on 127.0.0.1:27017.
+
 ## Merchant image processing
 
 The [merchant compressor](../../frontend/features/merchant/utils/imageCompressor.ts) attempts WebP before sending files. When browser encoding cannot reduce the upload, the [server](../../backend/middleware/uploadToCloudinary.js) handles the original. Products and variants fit inside 1600 × 1600 at quality 82 and logos inside 512 × 512 at 85, without enlarging. In-bounds WebP files up to 512 KiB can pass through without re-encoding if free of EXIF, XMP and IPTC. Larger in-bounds WebP files keep the smaller result. Deposit proof bytes bypass these transformations.

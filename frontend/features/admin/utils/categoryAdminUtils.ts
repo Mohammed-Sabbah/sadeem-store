@@ -5,6 +5,21 @@ export interface CategoryAttributeDraft {
   values: string[];
 }
 
+// JSON preserves the distinction between an omitted image and an explicit removal.
+export async function categoryPayload(
+  data: { image?: File | ''; title?: string; variantAttributes?: unknown[]; isActive?: boolean },
+  compress: (file: File, kind: 'logo') => Promise<File>,
+) {
+  if (!data.image) return data;
+  const form = new FormData();
+  const { image, ...fields } = data;
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) form.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  form.append('image', await compress(image, 'logo'));
+  return form;
+}
+
 export function cleanAttributeKey(raw: string): string {
   return raw
     .trim()

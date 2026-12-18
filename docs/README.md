@@ -17,6 +17,7 @@ This documentation is a source-linked description of the current implementation,
 | Route registration and authorization | [API endpoints](api/API_ENDPOINTS.md) |
 | API conventions and limits | [API overview](api/API_OVERVIEW.md) |
 | Providers and storage | [External services](integrations/EXTERNAL_SERVICES.md) |
+| Product image implementation and rollout | [Product images](development/PRODUCT_IMAGES.md) |
 | Local setup and configuration | [Development setup](development/DEVELOPMENT_SETUP.md) |
 | Tests and deployment evidence | [Testing and deployment](development/TESTING_DEPLOYMENT.md) |
 | Evidence-backed decisions/observations | [Architectural decisions](decisions/ARCHITECTURAL_DECISIONS.md) |

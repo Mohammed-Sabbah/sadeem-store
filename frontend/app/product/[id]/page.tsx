@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl, productDetailImage } from '@/shared/lib/productImages';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -1012,7 +1013,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img} alt="" className="w-full h-full object-contain" />
+                    <img src={productImageUrl(img, 'thumbnail')} alt="" className="w-full h-full object-contain" />
                   </button>
                 );
               })}
@@ -1049,7 +1050,7 @@ function ProductDetailInner({ id }: { id: string }) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={activePhoto}
+                {...productDetailImage(activePhoto)}
                 alt={product.title}
                 className="w-full h-full object-contain"
               />
@@ -1382,7 +1383,7 @@ function ProductDetailInner({ id }: { id: string }) {
             <div className="w-full h-[58vh] sm:h-[68vh] rounded-[14px] bg-white p-3 sm:p-5 flex items-center justify-center overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={activePhoto}
+                src={productImageUrl(activePhoto, 'zoom')}
                 alt={product.title}
                 className="w-full h-full object-contain"
               />
@@ -1402,7 +1403,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img} alt="" className="w-full h-full object-contain" />
+                    <img src={productImageUrl(img, 'thumbnail')} alt="" className="w-full h-full object-contain" />
                   </button>
                 ))}
               </div>

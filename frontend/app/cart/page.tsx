@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
@@ -209,7 +210,7 @@ export default function CartPage() {
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={(product.image && product.image.trim()) || '/placeholder_product.svg'}
+                          src={productImageUrl((product.image && product.image.trim()) || '/placeholder_product.svg', 'cart')}
                           alt={product.title}
                           width={84}
                           height={84}

@@ -92,10 +92,10 @@ test('catalog validation requires active region and member city', () => {
   assert.equal(validateAddressAgainstCatalog(manual, catalog), null); // manual correction remains valid
 });
 
-test('logo file validation enforces demo type and 1MB limits', () => {
-  assert.equal(STORE_LOGO_MAX_BYTES, 1024 * 1024);
+test('logo file validation accepts supported images up to 10 MB', () => {
+  assert.equal(STORE_LOGO_MAX_BYTES, 10 * 1024 * 1024);
   assert.equal(validateStoreLogoFile({ type: 'image/png', size: 1200 }), null);
   assert.equal(validateStoreLogoFile({ type: 'image/webp', size: STORE_LOGO_MAX_BYTES }), null);
   assert.match(validateStoreLogoFile({ type: 'image/gif', size: 10 }), /PNG أو JPEG أو WebP/);
-  assert.match(validateStoreLogoFile({ type: 'image/jpeg', size: STORE_LOGO_MAX_BYTES + 1 }), /1 ميغابايت/);
+  assert.match(validateStoreLogoFile({ type: 'image/jpeg', size: STORE_LOGO_MAX_BYTES + 1 }), /10 ميغابايت/);
 });

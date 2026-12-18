@@ -26,14 +26,14 @@ export const storeCityLabel = (cityId: string) => cityLabels[cityId] || cityId |
 
 export const storeInitial = (name: string) => name.trim().charAt(0) || 'م';
 
-export const STORE_LOGO_MAX_BYTES = 1024 * 1024;
+export const STORE_LOGO_MAX_MB = 10;
+export const STORE_LOGO_MAX_BYTES = STORE_LOGO_MAX_MB * 1024 * 1024;
 export const STORE_LOGO_ACCEPT = 'image/png,image/jpeg,image/webp';
 const storeLogoTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
-/** Client-side logo checks mirroring the demo spec; the server enforces its own image limits too. */
 export function validateStoreLogoFile(file: { type: string; size: number }) {
   if (!storeLogoTypes.has(file.type)) return 'الصورة يجب أن تكون PNG أو JPEG أو WebP.';
-  if (file.size > STORE_LOGO_MAX_BYTES) return 'حجم الصورة أكبر من 1 ميغابايت.';
+  if (file.size > STORE_LOGO_MAX_BYTES) return `حجم الصورة أكبر من ${STORE_LOGO_MAX_MB} ميغابايت.`;
   return null;
 }
 

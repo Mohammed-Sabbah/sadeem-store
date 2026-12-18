@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
@@ -221,7 +222,7 @@ export function CartQuickDrawer() {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={imgSrc}
+                    src={productImageUrl(imgSrc, 'cart')}
                     alt={item.product.title}
                     className="w-full h-full object-contain"
                   />

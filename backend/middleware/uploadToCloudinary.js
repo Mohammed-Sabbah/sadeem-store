@@ -1,11 +1,40 @@
 const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
 const sharp = require("sharp");
+const createError = require("../utils/error");
 
 const SUPPORTED_FORMATS = new Set(["jpg", "jpeg", "png", "webp"]);
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const WEBP_PASSTHROUGH_SIZE = 512 * 1024;
+const productImage = { size: 1600, quality: 82 };
+const imageOptions = {
+    products: productImage,
+    variants: productImage,
+    "store-logos": { size: 512, quality: 85 },
+};
 
-const uploadBuffer = (file, folder) => {
+const prepareImage = async (buffer, options) => {
+    const image = sharp(buffer);
+    const metadata = await image.metadata();
+    if (!SUPPORTED_FORMATS.has(metadata.format)) {
+        throw createError("Unsupported image format", 400);
+    }
+    if (!options) return buffer;
+
+    const { size, quality } = options;
+    const fits = metadata.format === "webp" && metadata.width <= size && metadata.height <= size &&
+        !metadata.exif && !metadata.xmp && !metadata.iptc;
+    if (fits && buffer.length <= WEBP_PASSTHROUGH_SIZE) return buffer;
+
+    const optimized = await image
+        .rotate()
+        .resize(size, size, { fit: "inside", withoutEnlargement: true })
+        .webp({ quality })
+        .toBuffer();
+    return fits && buffer.length <= optimized.length ? buffer : optimized;
+};
+
+const uploadBuffer = (buffer, folder) => {
     return new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
             {
@@ -17,7 +46,7 @@ const uploadBuffer = (file, folder) => {
             }
         );
 
-        streamifier.createReadStream(file.buffer).pipe(stream);
+        streamifier.createReadStream(buffer).pipe(stream);
     });
 };
 
@@ -37,31 +66,23 @@ const uploadImages = (folder) => {
                 return next();
             }
 
+            const buffers = [];
             for (const file of files) {
                 if (file.size > MAX_IMAGE_SIZE) {
-                    const err = new Error("Image size must not exceed 10 MB");
-                    err.statusCode = 400;
-                    throw err;
+                    throw createError("Image size must not exceed 10 MB", 400);
                 }
-                let metadata;
                 try {
-                    metadata = await sharp(file.buffer).metadata();
-                } catch {
-                    const err = new Error("Invalid or corrupted image file");
-                    err.statusCode = 400;
-                    throw err;
-                }
-                if (!metadata.format || !SUPPORTED_FORMATS.has(metadata.format)) {
-                    const err = new Error("Unsupported image format");
-                    err.statusCode = 400;
-                    throw err;
+                    buffers.push(await prepareImage(file.buffer, imageOptions[folder]));
+                } catch (err) {
+                    if (err.statusCode === 400) throw err;
+                    throw createError("Invalid or corrupted image file", 400);
                 }
             }
 
             const uploads = [];
             try {
-                for (const file of files) {
-                    uploads.push(await uploadBuffer(file, folder));
+                for (const buffer of buffers) {
+                    uploads.push(await uploadBuffer(buffer, folder));
                 }
             } catch (error) {
                 await Promise.allSettled(

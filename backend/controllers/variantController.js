@@ -3,6 +3,7 @@ const Variant = require('../models/Variant');
 const { APPROVE_STATUS, STATUS, STORE_TYPE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { getProductResponse } = require('../utils/product');
+const { resolveVariantImages } = require('../utils/images');
 const {
     findDuplicateVariant,
     hasVariantAttributes,
@@ -14,21 +15,13 @@ const {
     getVariantKey
 } = require('../utils/variant');
 const { deactivateProductWithNoActiveVariants } = require("../utils/product")
-const { findProduct } = require("../services/product.service")
+const { findProduct, lockProductImages } = require("../services/product.service")
 const { withMongoTransaction } = require("../config/db")
 const { deleteImages } = require("../services/cloudinary.service")
 const createError = require("../utils/error")
 const { recordAuditLog } = require("../services/auditLog.service")
 
 const stockConflictMessage = 'تغير المخزون أثناء التعديل. حدّث الصفحة وحاول مجدداً.';
-
-function getUploadedImage(req, variants, index) {
-    const uploadIndex = variants
-        .slice(0, index)
-        .filter((variant) => variant.image === undefined)
-        .length;
-    return req.uploadedImages?.[uploadIndex];
-}
 
 async function cleanupUploadedVariantImages(req) {
     if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
@@ -57,6 +50,7 @@ async function createVariants(req, res, next) {
             productId: product._id,
             isDeleted: { $ne: true },
         });
+        const images = resolveVariantImages(submittedVariants, req.uploadedImages, product.images, existingVariants);
         const variantsToCreate = [];
         for (const [index, submitted] of submittedVariants.entries()) {
             const attributes = normalizeAttributes(
@@ -72,7 +66,7 @@ async function createVariants(req, res, next) {
                 return error(res, 409, 'A variant with these attributes already exists');
             }
 
-            const image = getUploadedImage(req, submittedVariants, index) ?? product.images[0];
+            const image = images[index] ?? product.images[0];
             if (!image) {
                 return error(res, 400, 'A variant must have an image or the product must have at least one image');
             }
@@ -91,6 +85,7 @@ async function createVariants(req, res, next) {
 
         await validateDocuments(variantsToCreate);
         const createdVariants = await withMongoTransaction(async (session) => {
+            await lockProductImages(product, session);
             const options = session ? { session } : {};
             return Variant.insertMany(variantsToCreate, options);
         });
@@ -99,7 +94,8 @@ async function createVariants(req, res, next) {
         return success(res, 201, {
             message: 'تمت إضافة الخيارات وإرسالها للمراجعة.',
             variants: createdVariants,
-            product: await getProductResponse(product, {}, req.store.storeType),
+            uploadedImages: req.uploadedImages || [],
+            product: await getProductResponse(product),
         });
     } catch (err) {
         return next(err);
@@ -137,9 +133,10 @@ async function updateVariants(req, res, next) {
         }
 
         const updateById = new Map(updates.map((update) => [String(getVariantId(update)), update]));
+        const images = resolveVariantImages(updates, req.uploadedImages, product.images, activeVariants);
         const replacedImageUrls = [];
-        for (const variant of targetVariants) {
-            const update = updateById.get(String(variant._id));
+        for (const [index, variant] of targetVariants.entries()) {
+            const update = updates[index];
             if (update.image !== undefined && update.image !== variant.image) {
                 return error(res, 400, 'Variant images must be uploaded as image files');
             }
@@ -161,7 +158,7 @@ async function updateVariants(req, res, next) {
                 variant.stock = update.stock;
             }
             if (update.status !== undefined) variant.status = update.status;
-            const image = getUploadedImage(req, updates, updates.indexOf(update));
+            const image = images[index];
             if (image !== undefined && image !== variant.image) {
                 replacedImageUrls.push(variant.image);
                 variant.image = image;
@@ -184,6 +181,9 @@ async function updateVariants(req, res, next) {
 
         await validateDocuments(targetVariants);
         await withMongoTransaction(async (session) => {
+            if (targetVariants.some((variant) => variant.isModified('image'))) {
+                await lockProductImages(product, session);
+            }
             const options = session ? { session } : {};
             for (const variant of targetVariants) {
                 const variantId = String(variant._id);
@@ -259,7 +259,8 @@ async function updateVariants(req, res, next) {
         return success(res, 200, {
             message: 'تم تحديث الخيارات.',
             variants: targetVariants,
-            product: await getProductResponse(product, {}, req.store.storeType),
+            uploadedImages: req.uploadedImages || [],
+            product: await getProductResponse(product),
         });
     } catch (err) {
         return next(err);
@@ -353,6 +354,7 @@ async function deleteVariants(req, res, next) {
         }
         await validateDocuments(variantsToDelete);
         await withMongoTransaction(async (session) => {
+            if (variantsToDelete.length) await lockProductImages(product, session);
             await Promise.all(variantsToDelete.map((variant) => variant.save({ session })));
         });
         if (variantsToDelete.length > 0) {

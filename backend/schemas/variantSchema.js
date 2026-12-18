@@ -2,6 +2,7 @@ const { body, param } = require('express-validator');
 const validateRequest = require('./validateRequest');
 const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES, STORE_TYPE } = require('../constants/enums');
 const { isMoneyAmount } = require('../utils/wallet');
+const { hasImageMapping } = require('../utils/images');
 
 function validateVariantFields({
     partial = false,
@@ -121,17 +122,39 @@ const validateVariantBatchIds = [
     validateRequest,
 ];
 
+function validateVariantImages(variants, files = []) {
+    if (files.length > variants.length) {
+        throw new Error('Provide no more than one uploaded image per variant');
+    }
+    if (!hasImageMapping(variants)) return;
+
+    const usedFiles = new Set();
+    for (const { image, imageRef, uploadIndex } of variants) {
+        if (image !== undefined || (imageRef !== undefined && uploadIndex !== undefined)) {
+            throw new Error('اختر مصدراً واحداً لصورة الخيار.');
+        }
+        if (imageRef !== undefined && (typeof imageRef !== 'string' || !imageRef.trim() || imageRef.length > 2048)) {
+            throw new Error('مرجع صورة الخيار غير صالح.');
+        }
+        if (uploadIndex === undefined) continue;
+        if (!Number.isInteger(uploadIndex) || uploadIndex < 0 || uploadIndex >= files.length) {
+            throw new Error('رقم الصورة المرفوعة غير صالح.');
+        }
+        usedFiles.add(uploadIndex);
+    }
+    if (usedFiles.size !== files.length) {
+        throw new Error('اربط كل صورة مرفوعة بخيار واحد على الأقل.');
+    }
+}
+
 const validateCreateVariant = [
     body().custom((variants, { req }) => {
         validateArrayOfObjects(variants, 'Variants must be a non-empty array');
-        const allowedFields = ['price', 'compareAtPrice', 'stock', 'attributes', 'image'];
+        const allowedFields = ['price', 'compareAtPrice', 'stock', 'attributes', 'image', 'imageRef', 'uploadIndex'];
         if (variants.some((variant) => Object.keys(variant).some((field) => !allowedFields.includes(field)))) {
             throw new Error('Variant contains unsupported fields');
         }
-        const files = Array.isArray(req.files) ? req.files : [];
-        if (files.length > variants.length) {
-            throw new Error('Provide no more than one uploaded image per variant');
-        }
+        validateVariantImages(variants, req.files);
         return true;
     }),
     ...validateVariantFields({
@@ -146,11 +169,8 @@ const validateCreateVariant = [
 const validateVariantPatch = [
     body().custom((updates, { req }) => {
         validateArrayOfObjects(updates, 'Variant updates must be a non-empty array');
-        const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'expectedStock', 'attributes', 'status', 'image'];
-        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
-        if (req.files?.length > updates.length) {
-            throw new Error('Provide no more than one uploaded image per variant');
-        }
+        const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'expectedStock', 'attributes', 'status', 'image', 'imageRef', 'uploadIndex'];
+        validateVariantImages(updates, req.files);
 
         for (const variant of updates) {
             if (typeof variant.variantId !== 'string' || !/^[a-f\d]{24}$/i.test(variant.variantId)) {
@@ -159,10 +179,8 @@ const validateVariantPatch = [
             if (Object.keys(variant).some((field) => !allowedFields.includes(field))) {
                 throw new Error('Variant update contains unsupported fields');
             }
-            const editableFields = isRestaurant
-                ? ['price', 'compareAtPrice', 'attributes', 'status', 'image']
-                : ['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image'];
-            if (!req.files?.length && !editableFields.some((field) => variant[field] !== undefined)) {
+            if (!req.files?.length &&
+                !['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image', 'imageRef'].some((field) => variant[field] !== undefined)) {
                 throw new Error('Provide price, compare-at price, stock, attributes, status, or an uploaded image to update');
             }
             if (variant.price !== undefined && (

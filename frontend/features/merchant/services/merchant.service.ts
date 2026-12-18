@@ -25,11 +25,30 @@ export interface CreateProductSession {
   product?: ProductItem;
   uncertain?: boolean;
   planError?: string;
-  batches?: Array<{ updates: Array<{ variantId: string; status?: 'inActive' }>; files?: File[] }>;
+  batches?: Array<{ updates: Array<{ variantId: string; uploadIndex?: number; status?: 'inActive' }>; files?: File[] }>;
   completed: number;
 }
 
 export const MAX_VARIANT_IMAGE_FILES = 8;
+
+// Limit the number of files, not the number of variants sharing each one.
+export function variantImageBatches<T>(entries: Array<{ row: T; file: File }>) {
+  const groups = new Map<File, T[]>();
+  for (const { row, file } of entries) {
+    if (!groups.has(file)) groups.set(file, []);
+    groups.get(file)!.push(row);
+  }
+  const unique = [...groups.keys()];
+  const batches = [];
+  for (let i = 0; i < unique.length; i += MAX_VARIANT_IMAGE_FILES) {
+    const files = unique.slice(i, i + MAX_VARIANT_IMAGE_FILES);
+    const rows = files.flatMap((file, uploadIndex) =>
+      groups.get(file)!.map((row) => ({ ...row, uploadIndex }))
+    );
+    batches.push({ rows, files });
+  }
+  return batches;
+}
 
 export function isDefiniteProductRejection(statusCode?: number): boolean {
   return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 408;
@@ -57,7 +76,7 @@ type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description'
   isRestaurantStore?: boolean;
   simplePrice?: number;
   simpleStock?: number;
-  variants?: Array<{ attributes: Record<string, string | number | boolean>; price: number; stock?: number; compareAtPrice?: number | null; status?: 'active' | 'inActive'; isActive?: boolean; image?: string }>;
+  variants?: Array<{ attributes: Record<string, string | number | boolean>; price: number; stock: number; compareAtPrice?: number | null; status?: 'active' | 'inActive'; isActive?: boolean; image?: string; imageFile?: File }>;
 };
 interface CreatedProductResponse {
   _id: string;
@@ -340,11 +359,11 @@ export const merchantService = {
       const title = (formData.name || formData.title || '').trim();
       const description = formData.description?.trim() || '';
 
-      // Clean variants projection conforming to backend create schema: ['attributes', 'price', 'compareAtPrice', 'stock']
       const cleanVariants = !formData.isSimple && Array.isArray(formData.variants)
         ? formData.variants.map((v) => {
             const item: Record<string, unknown> = {
               attributes: v.attributes || {},
+              ...(v.image && !v.imageFile ? { imageIndex: formData.images.indexOf(v.image) } : {}),
               price: Number(v.price) || 0,
             };
             if (managesStock) item.stock = Math.max(0, Math.floor(Number(v.stock) || 0));
@@ -385,7 +404,7 @@ export const merchantService = {
           return { success: false, message: 'تعذر مطابقة صور المنتج مع ملفاتها. أعد اختيار الصور ثم حاول مجدداً.' };
         }
         for (const variant of formData.variants || []) {
-          if (variant.image && !formData.images.includes(variant.image)) {
+          if (variant.image && !variant.imageFile && !formData.images.includes(variant.image)) {
             return { success: false, message: 'صورة إحدى التوليفات لم تعد في معرض المنتج. اختر صورة أخرى.' };
           }
         }
@@ -403,7 +422,7 @@ export const merchantService = {
         session.productId = String(p._id);
         onCreated?.(session.productId);
         session.product = this.mapProductItem(p);
-        const imageUpdates: Array<{ variantId: string; file: File; inactive: boolean }> = [];
+        const imageUpdates: Array<{ row: { variantId: string; status?: 'inActive' }; file: File }> = [];
         const statusUpdates: Array<{ variantId: string; status: 'inActive' }> = [];
         const dbVariants = Array.isArray(p.variants) ? p.variants : [];
         const byKey = new Map<string, NonNullable<CreatedProductResponse['variants']>[number]>();
@@ -419,20 +438,16 @@ export const merchantService = {
             continue;
           }
           const inactive = variant.status === 'inActive' || variant.isActive === false;
-          const index = variant.image ? formData.images.indexOf(variant.image) : 0;
-          if (index > 0) {
-            const file = formData.imageFiles?.[index];
-            if (!file) { session.planError = 'تعذر تحديد ملف صورة التوليفة؛ راجع المنتج من القائمة.'; continue; }
-            imageUpdates.push({ variantId: String(dbVariant._id), file, inactive });
+          if (variant.imageFile) {
+            imageUpdates.push({
+              row: { variantId: String(dbVariant._id), ...(inactive ? { status: 'inActive' as const } : {}) },
+              file: variant.imageFile,
+            });
           } else if (inactive) {
             statusUpdates.push({ variantId: String(dbVariant._id), status: 'inActive' });
           }
         }
-        session.batches = [];
-        for (let i = 0; i < imageUpdates.length; i += MAX_VARIANT_IMAGE_FILES) {
-          const batch = imageUpdates.slice(i, i + MAX_VARIANT_IMAGE_FILES);
-          session.batches.push({ updates: batch.map(({ variantId, inactive }) => ({ variantId, ...(inactive ? { status: 'inActive' as const } : {}) })), files: batch.map(({ file }) => file) });
-        }
+        session.batches = variantImageBatches(imageUpdates).map(({ rows, files }) => ({ updates: rows, files }));
         if (statusUpdates.length) session.batches.push({ updates: statusUpdates });
       }
       if (session.planError) return { success: false, message: session.planError };
@@ -654,6 +669,8 @@ export const merchantService = {
       compareAtPrice?: number | null;
       stock?: number;
       image?: string;
+      uploadIndex?: number;
+      imageRef?: string;
     }>,
     files: File[] = []
   ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
@@ -674,6 +691,8 @@ export const merchantService = {
       status?: 'active' | 'inActive';
       attributes?: Record<string, string | number | boolean>;
       image?: string;
+      uploadIndex?: number;
+      imageRef?: string;
     }>,
     files: File[] = []
   ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { compressImage } from '../utils/imageCompressor';
-import { MAX_PRODUCT_IMAGES } from '../utils/productMedia';
+import { isProductImageFile, MAX_PRODUCT_IMAGES } from '../utils/productMedia';
 
 interface MediaSlot {
   id: string;
@@ -23,6 +23,25 @@ export function useProductMedia(initialImages: string[] = []) {
   const countRef = useRef(initialImages.length);
   const generationRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const previews = useRef(new Set<string>());
+
+  useEffect(() => {
+    for (const url of previews.current) {
+      if (!slots.some((slot) => slot.url === url)) {
+        URL.revokeObjectURL(url);
+        previews.current.delete(url);
+      }
+    }
+  }, [slots]);
+
+  useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      generationRef.current += 1;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   // تحديث الخانات عند تحميل صور جديدة من قاعدة البيانات
   const setImages = useCallback((urls: string[]) => {
@@ -53,7 +72,7 @@ export function useProductMedia(initialImages: string[] = []) {
         setMediaMessage('انتظر حتى ينتهي تجهيز الصور ثم حاول مجدداً.');
         return;
       }
-      const valid = fileList.filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size <= 10 * 1024 * 1024);
+      const valid = fileList.filter(isProductImageFile);
       const available = Math.max(0, MAX_PRODUCT_IMAGES - countRef.current);
       const accepted = valid.slice(0, available);
       const rejected = fileList.length - accepted.length;
@@ -65,19 +84,22 @@ export function useProductMedia(initialImages: string[] = []) {
       const generation = generationRef.current;
       setIsUploadingImages(true);
       try {
-        const results = await Promise.allSettled(accepted.map((file) => compressImage(file)));
-        const newSlots: MediaSlot[] = [];
-        results.forEach((result, idx) => {
-          if (result.status === 'fulfilled') newSlots.push({
-            id: `new-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-            url: result.value,
-            file: accepted[idx],
-          });
-        });
+        // Decode one photo at a time to limit memory use on phones.
+        const files: File[] = [];
+        for (const file of accepted) {
+          if (generation !== generationRef.current) break;
+          const compressed = await compressImage(file).catch(() => null);
+          if (compressed) files.push(compressed);
+        }
         if (generation !== generationRef.current) {
           setMediaMessage('تغيرت صور المنتج أثناء التجهيز. يرجى اختيار الصور مجدداً.');
           return;
         }
+        const newSlots = files.map((file) => {
+          const url = URL.createObjectURL(file);
+          previews.current.add(url);
+          return { id: url, url, file };
+        });
         countRef.current += newSlots.length;
         setSlots((prev) => [...prev, ...newSlots]);
         const discarded = rejected + accepted.length - newSlots.length;

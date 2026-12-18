@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
@@ -755,7 +756,7 @@ export default function OrdersPage() {
                           <li key={idx}>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={img}
+                              src={productImageUrl(img, 'thumbnail')}
                               alt="صورة المنتج"
                               className="w-12 h-12 rounded-xl object-contain border border-[var(--brand-border)] bg-[var(--brand-surface-alt)] p-0.5 block"
                             />

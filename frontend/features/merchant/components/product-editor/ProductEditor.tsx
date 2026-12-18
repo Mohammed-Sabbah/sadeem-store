@@ -28,8 +28,15 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
   const pickerRow = pickerIndex === null ? undefined : editor.matrix.variantsRows[pickerIndex];
   const originalVariant = editor.product?.variants?.find((variant) => String(variant._id) === pickerRow?.dbId);
   const originalImage = originalVariant?.images?.[0] || originalVariant?.image;
-  const newVariantImages = mode === 'edit' ? editor.images.filter((url, index) => index === 0 || url.startsWith('data:')) : editor.images;
-  const galleryChoices = mode === 'edit' && pickerRow?.dbId ? editor.images.filter((url) => url.startsWith('data:')) : newVariantImages;
+  const independentFiles = new Map<string, File>();
+  for (const row of editor.matrix.variantsRows) {
+    if (row.image && row.imageFile) independentFiles.set(row.image, row.imageFile);
+  }
+  const galleryChoices = [...new Set([
+    ...editor.images,
+    ...(editor.product?.variants || []).flatMap((variant) => variant.images?.[0] || variant.image || []),
+    ...independentFiles.keys(),
+  ])];
   const formLocked = editor.isSubmitting || Boolean(editor.editRecovery);
   const save = (event?: React.FormEvent) => {
     if ((mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions) {
@@ -190,18 +197,18 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         canClear={Boolean(pickerRow?.imageFile || pickerRow?.image !== originalImage)}
         clearLabel={pickerRow?.dbId ? 'استعادة الصورة المحفوظة' : 'استخدام الغلاف'}
         onSelectImage={(imgUrl) => {
-          if (pickerIndex !== null) editor.matrix.handleUpdateVariantRow(pickerIndex, { image: imgUrl, imageFile: undefined });
+          if (pickerIndex !== null) editor.matrix.handleUpdateVariantRow(pickerIndex, { image: imgUrl, imageFile: independentFiles.get(imgUrl) });
         }}
         onClearImage={() => {
           if (pickerIndex !== null) editor.matrix.handleUpdateVariantRow(pickerIndex, { image: originalImage, imageFile: undefined });
         }}
-        onUploadFile={mode === 'edit' ? (file) => {
-          if (pickerIndex === null || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024 || file.size === 0) return false;
+        onUploadFile={(file) => {
+          if (pickerIndex === null) return false;
           const image = URL.createObjectURL(file);
           variantPreviews.current.push(image);
           editor.matrix.handleUpdateVariantRow(pickerIndex, { image, imageFile: file });
           return true;
-        } : undefined}
+        }}
       />
 
       {/* Add Single Variant Modal */}
@@ -212,12 +219,13 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         categoryAttributes={editor.categoryAttributes}
         selectedAttributeValues={editor.matrix.selectedAttributeValues}
         existingRows={editor.matrix.variantsRows}
-        images={newVariantImages}
+        images={galleryChoices}
         defaultPrice={editor.basePrice}
         defaultCompareAtPrice={editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}
-        isRestaurantStore={editor.isRestaurantStore}
-        onAddVariant={editor.matrix.handleAddSingleCustomVariant}
+        onAddVariant={(attributes, price, stock, image, compareAtPrice) =>
+          editor.matrix.handleAddSingleCustomVariant(attributes, price, stock, image, compareAtPrice, image ? independentFiles.get(image) : undefined)
+        }
       />}
     </div>
   );

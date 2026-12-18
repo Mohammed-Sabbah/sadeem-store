@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { UtensilsCrossed } from 'lucide-react';
@@ -80,7 +81,7 @@ export function MealsStrip({
                 <div className="relative aspect-[16/10] bg-[#0D1230] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={imgSrc}
+                    src={productImageUrl(imgSrc, 'card')}
                     alt={meal.title}
                     loading="lazy"
                     onError={() =>

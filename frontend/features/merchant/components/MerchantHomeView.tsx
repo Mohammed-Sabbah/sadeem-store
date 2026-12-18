@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -218,7 +219,7 @@ export default function MerchantHomeView({
                     {product.image ? (
                       // Backend product images are hosted remotely; next/image has no remote pattern configured.
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={product.image} alt="" className="h-10 w-10 flex-none rounded-[8px] border border-[var(--border)] object-cover" loading="lazy" />
+                      <img src={productImageUrl(product.image, 'thumbnail')} alt="" className="h-10 w-10 flex-none rounded-[8px] border border-[var(--border)] object-cover" loading="lazy" />
                     ) : (
                       <span className="grid h-10 w-10 flex-none place-items-center rounded-[8px] border border-[var(--palette-border)] bg-[var(--soft)] text-sm font-extrabold text-[var(--hover)]" aria-hidden="true">
                         {product.title.trim().slice(0, 1) || '؟'}

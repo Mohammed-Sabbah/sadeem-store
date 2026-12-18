@@ -1,5 +1,6 @@
 'use client';
 
+import { productImageUrl } from '@/shared/lib/productImages';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -267,7 +268,7 @@ function HeaderSearchInput({
                         <div className="w-12 h-12 rounded-[12px] bg-[var(--brand-bg)] p-1 overflow-hidden shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={(product.image && product.image.trim()) || '/placeholder_product.svg'}
+                            src={productImageUrl((product.image && product.image.trim()) || '/placeholder_product.svg', 'thumbnail')}
                             alt={product.title}
                             className="w-full h-full object-contain"
                           />

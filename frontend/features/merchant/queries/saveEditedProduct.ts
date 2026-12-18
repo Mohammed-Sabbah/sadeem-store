@@ -1,5 +1,5 @@
 import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
-import { isDefiniteProductRejection, MAX_VARIANT_IMAGE_FILES, merchantService } from '../services/merchant.service';
+import { isDefiniteProductRejection, variantImageBatches, merchantService } from '../services/merchant.service';
 import type { SaveProductStudioPayload } from './useMerchantQueries';
 
 export class EditSaveUncertainError extends Error {
@@ -25,37 +25,36 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
   }
   const updates: Parameters<typeof merchantService.batchUpdateVariants>[1] = [];
   const creates: Parameters<typeof merchantService.batchCreateVariants>[1] = [];
-  const imageUpdates: Array<{ variantId: string; file: File }> = [];
-  const imageCreates: Array<{ variant: (typeof creates)[number]; file: File }> = [];
+  const imageUpdates: Array<{ row: { variantId: string }; file: File }> = [];
+  const imageCreates: Array<{ row: (typeof creates)[number]; file: File }> = [];
   const kept = images.filter((url) => !url.startsWith('blob:') && !url.startsWith('data:'));
   const localImages = images.filter((url) => !kept.includes(url));
   if (localImages.length !== imageFiles.length) throw new Error('تعذر مطابقة صور المنتج مع ملفاتها.');
-  const galleryFiles = new Map(localImages.map((url, index) => [url, imageFiles[index]]));
+  const savedImages = new Set(rawDbVariants.map((variant) => variant.images?.[0] || variant.image).filter(Boolean));
+  const galleryUrls = new Map<string, string>();
+  const resolveImage = <T extends { imageRef?: string }>(row: T) =>
+    row.imageRef ? { ...row, imageRef: galleryUrls.get(row.imageRef) ?? row.imageRef } : row;
   for (const row of variantsRows) {
     const original = row.dbId ? rawDbVariants.find((v) => String(v._id) === String(row.dbId)) : undefined;
     const originalImage = original?.images?.[0] || original?.image;
     const nextImage = row.image || undefined;
     const imageChanged = nextImage !== (originalImage || undefined);
-    const file = row.imageFile ?? (nextImage ? galleryFiles.get(nextImage) : undefined);
-    const usesCover = !original && nextImage === images[0] && !row.imageFile;
-    if (imageChanged && !file && (original || (nextImage && !usesCover))) {
+    const file = row.imageFile;
+    const imageRef = imageChanged && !file && (original || nextImage !== images[0]) ? nextImage : undefined;
+    if (imageChanged && !file && (!nextImage || (!images.includes(nextImage) && !savedImages.has(nextImage)))) {
       throw new Error('اختر ملف صورة للتوليفة أو أعد تعيين صورتها السابقة.');
     }
     if (!row.dbId) {
       if (row.status === 'inActive' || row.isEnabled === false) throw new Error('يجب أن تكون التوليفة الجديدة نشطة عند إضافتها. يمكنك تغيير حالتها بعد حفظها.');
-      const variant = {
-        attributes: coerceAttributesForSave(row.attributes, attributeTypes),
-        price: Number(row.price),
-        ...(!payload.isRestaurantStore ? { stock: Number(row.stock) } : {}),
-        ...(row.compareAtPrice !== '' && row.compareAtPrice != null ? { compareAtPrice: Number(row.compareAtPrice) } : {}),
-      };
-      if (file && !usesCover) imageCreates.push({ variant, file });
-      else creates.push(variant);
+      const variant = { attributes: coerceAttributesForSave(row.attributes, attributeTypes), price: Number(row.price), stock: Number(row.stock), ...(row.compareAtPrice !== '' && row.compareAtPrice != null ? { compareAtPrice: Number(row.compareAtPrice) } : {}) };
+      if (file) imageCreates.push({ row: variant, file });
+      else creates.push(imageRef ? { ...variant, imageRef } : variant);
       continue;
     }
     if (!original) continue;
-    if (file && (imageChanged || row.imageFile)) imageUpdates.push({ variantId: String(row.dbId), file });
+    if (file) imageUpdates.push({ row: { variantId: String(row.dbId) }, file });
     const update: (typeof updates)[number] = { variantId: String(row.dbId) };
+    if (imageRef) update.imageRef = imageRef;
     if (Number(row.price) !== Number(original.price)) update.price = Number(row.price);
     if (!payload.isRestaurantStore && Number(row.stock) !== Number(original.stock)) {
       update.stock = Number(row.stock);
@@ -85,8 +84,7 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
   }
   const initialCategory = typeof product.categoryId === 'object' && product.categoryId ? product.categoryId._id : product.categoryId;
   const initialImages = product.images || [];
-  const referencedImages = rawDbVariants.map((variant) => variant.images?.[0] || variant.image).filter(Boolean);
-  if (initialImages.some((url) => referencedImages.includes(url) && !images.includes(url))) {
+  if (initialImages.some((url) => savedImages.has(url) && !images.includes(url))) {
     throw new Error('لا يمكن حذف صورة مرتبطة بتوليفة محفوظة؛ أضف صوراً أو غيّر ترتيبها فقط.');
   }
   const imagesChanged = imageFiles.length > 0 || images.length !== initialImages.length || images.some((url, index) => url !== initialImages[index]);
@@ -109,21 +107,44 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
           returnedImages.some((url, index) => typeof url !== 'string' || !url || (index < kept.length && url !== kept[index]))) {
         throw new EditSaveUncertainError('تعذر تأكيد ترتيب الصور المحفوظة', 'unknown');
       }
-      let uploadIndex = kept.length;
-      const ordered = images.map((image) => kept.includes(image) ? image : returnedImages![uploadIndex++]);
+      localImages.forEach((image, index) => galleryUrls.set(image, returnedImages![kept.length + index]));
+      const ordered = images.map((image) => galleryUrls.get(image) ?? image);
       if (ordered.every((image, index) => image === returnedImages![index])) return { success: true };
       return merchantService.updateProductBase(productId, { existingImages: ordered });
     });
   }
-  if (updates.length) steps.push(() => merchantService.batchUpdateVariants(productId, updates));
-  for (let index = 0; index < imageUpdates.length; index += MAX_VARIANT_IMAGE_FILES) {
-    const batch = imageUpdates.slice(index, index + MAX_VARIANT_IMAGE_FILES);
-    steps.push(() => merchantService.batchUpdateVariants(productId, batch.map(({ variantId }) => ({ variantId })), batch.map(({ file }) => file)));
+  // Link existing variant-only images before replacing their last reference.
+  const sharedCreates = creates.filter((row) => row.imageRef && !images.includes(row.imageRef) && savedImages.has(row.imageRef));
+  const otherCreates = creates.filter((row) => !sharedCreates.includes(row));
+  if (sharedCreates.length) steps.push(() => merchantService.batchCreateVariants(productId, sharedCreates));
+  if (updates.length) steps.push(() => merchantService.batchUpdateVariants(productId, updates.map(resolveImage)));
+
+  const uploaded = new Map<File, string>();
+  const updatedFiles = new Set(imageUpdates.map(({ file }) => file));
+  const sharedUploads = imageCreates.filter(({ file }) => updatedFiles.has(file));
+  for (const { files, rows } of variantImageBatches(imageUpdates)) {
+    steps.push(async () => {
+      const result = await merchantService.batchUpdateVariants(productId, rows, files);
+      if (result.success) {
+        const urls = (result.data as { uploadedImages?: string[] } | undefined)?.uploadedImages;
+        files.forEach((file, index) => {
+          if (urls?.[index]) uploaded.set(file, urls[index]);
+        });
+      }
+      return result;
+    });
   }
-  if (creates.length) steps.push(() => merchantService.batchCreateVariants(productId, creates));
-  for (let index = 0; index < imageCreates.length; index += MAX_VARIANT_IMAGE_FILES) {
-    const batch = imageCreates.slice(index, index + MAX_VARIANT_IMAGE_FILES);
-    steps.push(() => merchantService.batchCreateVariants(productId, batch.map(({ variant }) => variant), batch.map(({ file }) => file)));
+  if (otherCreates.length || sharedUploads.length) steps.push(() => {
+    const rows = otherCreates.map(resolveImage);
+    for (const { row, file } of sharedUploads) {
+      const imageRef = uploaded.get(file);
+      if (!imageRef) throw new EditSaveUncertainError('تعذر تأكيد رابط صورة التوليفة المحفوظة.', 'unknown');
+      rows.push({ ...row, imageRef });
+    }
+    return merchantService.batchCreateVariants(productId, rows);
+  });
+  for (const { files, rows } of variantImageBatches(imageCreates.filter(({ file }) => !updatedFiles.has(file)))) {
+    steps.push(() => merchantService.batchCreateVariants(productId, rows, files));
   }
   if (deleted.length) steps.push(() => merchantService.batchDeleteVariants(productId, deleted));
   return steps;

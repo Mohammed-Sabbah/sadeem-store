@@ -52,47 +52,6 @@ interface VariantDefLike {
   values: string[];
 }
 
-const CLOTHING_KEYWORDS = [
-  'ملابس',
-  'أزياء',
-  'ازياء',
-  'لباس',
-  'بلايز',
-  'بلوز',
-  'تيشيرت',
-  'قميص',
-  'بنطلون',
-  'جينز',
-  'جاكيت',
-  'معطف',
-  'هودي',
-  'كنزة',
-  'سويت',
-  'فستان',
-  'عباية',
-  'بيجاما',
-  'جلباب',
-  'clothing',
-  'apparel',
-  'fashion',
-  'shirt',
-  'hoodie',
-  'jacket',
-  'pants',
-  'dress',
-];
-
-function isClothingProduct(product: CatalogProduct | Product | null): boolean {
-  if (!product) return false;
-  if (isRestaurantStore(product.vendor)) return false;
-  const catText = `${product.category || ''} ${
-    'categoryTitle' in product ? product.categoryTitle || '' : ''
-  }`.toLowerCase();
-  const titleText = (product.title || '').toLowerCase();
-  const combined = `${catText} ${titleText}`;
-  return CLOTHING_KEYWORDS.some((kw) => combined.includes(kw));
-}
-
 function getAttrLabel(def: Pick<VariantDefLike, 'key' | 'name'>): string {
   return (def.name || def.key || '').trim();
 }
@@ -173,7 +132,6 @@ function ProductDetailInner({ id }: { id: string }) {
   const [isAdding, setIsAdding] = useState(false);
 
   // Modals & Bottom Sheets
-  const [sizeDrawerOpen, setSizeDrawerOpen] = useState(false);
   const [specsDrawerOpen, setSpecsDrawerOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
 
@@ -356,7 +314,6 @@ function ProductDetailInner({ id }: { id: string }) {
         attrKey: def.key || def.name,
         displayName,
         isColor: isColorAttribute(def.key || '') || isColorAttribute(displayName),
-        isSize: isSizeAttribute(def.key || '') || isSizeAttribute(displayName),
         activeValue,
         options: optionStates,
       };
@@ -999,15 +956,6 @@ function ProductDetailInner({ id }: { id: string }) {
                         </span>
                       )}
                     </div>
-                    {step.isSize && isClothingProduct(product) && (
-                      <button
-                        type="button"
-                        onClick={() => setSizeDrawerOpen(true)}
-                        className="min-h-[28px] mt-0.5 p-0 border-0 bg-transparent text-xs font-bold text-[var(--brand-primary-hover)] underline underline-offset-3 cursor-pointer block"
-                      >
-                        دليل المقاسات
-                      </button>
-                    )}
                   </div>
 
                   <div className="flex items-stretch flex-wrap gap-2">
@@ -1322,69 +1270,6 @@ function ProductDetailInner({ id }: { id: string }) {
             )}
           </div>
         </div>
-      )}
-
-      {/* SIZE GUIDE DRAWER / MODAL (Clothing products only) */}
-      {isClothingProduct(product) && (
-        <BottomSheet
-          isOpen={sizeDrawerOpen}
-          onClose={() => setSizeDrawerOpen(false)}
-          title="دليل المقاسات ومطابقة القياس"
-        >
-        <p className="text-xs text-[var(--brand-muted)] mb-4">
-          جدول المقاسات الاسترشادي للقطع اليومية والشتوية:
-        </p>
-        <div className="overflow-x-auto mb-4 border border-[var(--brand-border)] rounded-[10px]">
-          <table className="w-full text-center text-xs">
-            <thead>
-              <tr className="bg-[var(--brand-surface-alt)] border-b border-[var(--brand-border)]">
-                <th className="p-2.5 font-bold text-[var(--brand-dark)]">المقاس</th>
-                <th className="p-2.5 font-bold text-[var(--brand-dark)]">الوزن التقريبي</th>
-                <th className="p-2.5 font-bold text-[var(--brand-dark)]">محيط الصدر</th>
-                <th className="p-2.5 font-bold text-[var(--brand-dark)]">الطول</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--brand-border)]">
-              <tr>
-                <td className="p-2 font-bold">S</td>
-                <td className="p-2 text-[var(--brand-muted)]">50 - 65 كجم</td>
-                <td className="p-2 text-[var(--brand-muted)]">102 سم</td>
-                <td className="p-2 text-[var(--brand-muted)]">68 سم</td>
-              </tr>
-              <tr>
-                <td className="p-2 font-bold">M</td>
-                <td className="p-2 text-[var(--brand-muted)]">65 - 75 كجم</td>
-                <td className="p-2 text-[var(--brand-muted)]">108 سم</td>
-                <td className="p-2 text-[var(--brand-muted)]">70 سم</td>
-              </tr>
-              <tr>
-                <td className="p-2 font-bold">L</td>
-                <td className="p-2 text-[var(--brand-muted)]">75 - 85 كجم</td>
-                <td className="p-2 text-[var(--brand-muted)]">114 سم</td>
-                <td className="p-2 text-[var(--brand-muted)]">72 سم</td>
-              </tr>
-              <tr>
-                <td className="p-2 font-bold">XL</td>
-                <td className="p-2 text-[var(--brand-muted)]">85 - 95 كجم</td>
-                <td className="p-2 text-[var(--brand-muted)]">120 سم</td>
-                <td className="p-2 text-[var(--brand-muted)]">74 سم</td>
-              </tr>
-              <tr>
-                <td className="p-2 font-bold">XXL</td>
-                <td className="p-2 text-[var(--brand-muted)]">95 - 110 كجم</td>
-                <td className="p-2 text-[var(--brand-muted)]">126 سم</td>
-                <td className="p-2 text-[var(--brand-muted)]">76 سم</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] rounded-[10px] p-3.5 text-xs text-[var(--brand-dark)] leading-relaxed">
-          <strong className="text-[var(--brand-trust-deep)] block mb-1">
-            ✓ ميزة تجربة القياس عند الباب:
-          </strong>
-          يحق لك فحص وتجربة المقاس عند الاستلام بحضور المندوب، مع إمكانية الاستبدال المجاني خلال 3 أيام.
-        </div>
-        </BottomSheet>
       )}
 
       {/* SPECS & INSPECTION CHARTER DRAWER */}

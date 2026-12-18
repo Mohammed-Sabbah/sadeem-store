@@ -72,12 +72,29 @@ type RawProduct = Partial<Omit<ProductItem, 'variants' | 'storeId' | 'categoryId
   image?: string;
   rejectionReason?: string;
 };
-type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & {
-  isRestaurantStore?: boolean;
-  simplePrice?: number;
-  simpleStock?: number;
-  variants?: Array<{ attributes: Record<string, string | number | boolean>; price: number; stock: number; compareAtPrice?: number | null; status?: 'active' | 'inActive'; isActive?: boolean; image?: string; imageFile?: File }>;
+type CreateProductVariantInput = {
+  attributes: Record<string, string | number | boolean>;
+  price: number;
+  compareAtPrice?: number | null;
+  status?: 'active' | 'inActive';
+  isActive?: boolean;
+  image?: string;
+  imageFile?: File;
 };
+type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & (
+  | {
+      isRestaurantStore: true;
+      simplePrice?: number;
+      simpleStock?: number;
+      variants?: Array<CreateProductVariantInput & { stock?: number }>;
+    }
+  | {
+      isRestaurantStore?: false;
+      simplePrice?: number;
+      simpleStock?: number;
+      variants?: Array<CreateProductVariantInput & { stock: number }>;
+    }
+);
 interface CreatedProductResponse {
   _id: string;
   variants?: Array<{ _id: string; attributes: Record<string, string | number | boolean> }>;

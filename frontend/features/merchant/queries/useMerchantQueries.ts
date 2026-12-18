@@ -378,6 +378,21 @@ export function useSaveProductStudioMutation() {
 
       if (mode === 'create') {
         const isSimple = variantsRows.length === 0;
+        const createVariants = variantsRows.map((r) => {
+          const rowActive = r.status ? r.status === 'active' : r.isEnabled !== false;
+          return {
+            attributes: coerceAttributesForSave(r.attributes, attributeTypes),
+            price: Number(r.price),
+            compareAtPrice:
+              r.compareAtPrice !== '' && r.compareAtPrice !== undefined
+                ? Number(r.compareAtPrice)
+                : undefined,
+            sku: r.sku || undefined,
+            status: rowActive ? ('active' as const) : ('inActive' as const),
+            image: r.image || undefined,
+            imageFile: r.imageFile,
+          };
+        });
 
         const hasActiveVariant = variantsRows.some(
           (r) => (r.status ? r.status === 'active' : r.isEnabled !== false)
@@ -385,46 +400,43 @@ export function useSaveProductStudioMutation() {
         const targetProductActive =
           variantsRows.length > 0 ? hasActiveVariant && isProductActive : isProductActive;
 
-        const createPayload = {
+        const createPayloadBase = {
           name: cleanTitle,
           title: cleanTitle,
           description: description.trim(),
           categoryId: categoryId!,
-          isRestaurantStore: payload.isRestaurantStore,
           isSimple,
           simplePrice: isSimple ? (Number(basePrice) || 0) : undefined,
           simpleCompareAtPrice:
             isSimple && baseCompareAtPrice !== '' ? Number(baseCompareAtPrice) : null,
-          simpleStock: !payload.isRestaurantStore && isSimple ? (Number(baseStock) || 0) : undefined,
           price: isSimple
             ? (Number(basePrice) || 0)
             : (variantsRows[0]?.price !== '' ? Number(variantsRows[0].price) : 0),
           totalStock: payload.isRestaurantStore ? undefined : isSimple
             ? (Number(baseStock) || 0)
             : variantsRows.reduce((sum, r) => sum + (Number(r.stock) || 0), 0),
-          variants: isSimple
-            ? undefined
-            : variantsRows.map((r) => {
-                const rowActive = r.status ? r.status === 'active' : r.isEnabled !== false;
-                return {
-                  attributes: coerceAttributesForSave(r.attributes, attributeTypes),
-                  price: Number(r.price),
-                  compareAtPrice:
-                    r.compareAtPrice !== '' && r.compareAtPrice !== undefined
-                      ? Number(r.compareAtPrice)
-                      : undefined,
-                  ...(!payload.isRestaurantStore ? { stock: Number(r.stock) || 0 } : {}),
-                  sku: r.sku || undefined,
-                  status: rowActive ? ('active' as const) : ('inActive' as const),
-                  image: r.image || undefined,
-                  imageFile: r.imageFile,
-                };
-              }),
           images,
           existingImages: existingKeptUrls,
           imageFiles: imageFiles.length > 0 ? imageFiles : undefined,
           status: targetProductActive ? 'active' : 'inActive',
         };
+        const createPayload = payload.isRestaurantStore
+          ? {
+              ...createPayloadBase,
+              isRestaurantStore: true as const,
+              variants: isSimple ? undefined : createVariants,
+            }
+          : {
+              ...createPayloadBase,
+              isRestaurantStore: false as const,
+              simpleStock: isSimple ? Number(baseStock) || 0 : undefined,
+              variants: isSimple
+                ? undefined
+                : createVariants.map((variant, index) => ({
+                    ...variant,
+                    stock: Number(variantsRows[index].stock) || 0,
+                  })),
+            };
         const createRes = await merchantService.createProduct(createPayload, payload.createSession, payload.onCreated);
         if (!createRes.success || !createRes.data) {
           throw new Error(createRes.message || 'فشل إنشاء الصنف');

@@ -26,6 +26,7 @@ const {
 } = require('../utils/token');
 const { generateOtp, sendOtpSms } = require('../utils/sms');
 const { success, error } = require('../utils/responses');
+const createError = require('../utils/error');
 const { sanitizeUser } = require('../utils/user');
 const { withMongoTransaction } = require('../config/db');
 const { createUserWithWallet, findRegistrationConflict } = require('../services/user.service');
@@ -189,6 +190,17 @@ async function registerSeller(req, res, next) {
                 ? STORE_TYPE.RESTAURANT
                 : STORE_TYPE.GENERAL;
             const resolvedCategoryId = storeType === STORE_TYPE.GENERAL ? (storeInput.categoryId || null) : null;
+            if (resolvedCategoryId) {
+                // Write inside registration so a concurrent deletion cannot pass a stale reference check.
+                const result = await Category.updateOne(
+                    { _id: resolvedCategoryId, isDeleting: { $ne: true } },
+                    { $currentDate: { updatedAt: true } },
+                    { session, timestamps: false }
+                );
+                if (!result.matchedCount) {
+                    throw createError('تصنيف المتجر غير متاح. اختر تصنيفاً آخر.', 409);
+                }
+            }
             const [store] = await Store.create(
                 [
                     {

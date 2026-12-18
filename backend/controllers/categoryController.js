@@ -1,5 +1,6 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
+const Store = require('../models/Store');
 const Variant = require('../models/Variant');
 const { ROLE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
@@ -286,6 +287,11 @@ async function deleteCategory(req, res, next) {
         if (hasProducts) {
             await releaseDeletionLock(id);
             return error(res, 409, 'Category cannot be deleted while it has products');
+        }
+
+        if (await Store.exists({ categoryId: id })) {
+            await releaseDeletionLock(id);
+            return error(res, 409, 'لا يمكن حذف التصنيف لارتباطه بمتجر. غيّر تصنيف المتجر أولاً.');
         }
 
         const deletedCategory = await Category.findOneAndDelete({

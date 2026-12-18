@@ -57,7 +57,7 @@ export const AdminCategoryDeleteModal: React.FC<AdminCategoryDeleteModalProps> =
               <span>قاعدة حماية الكتالوج (HTTP 409):</span>
             </span>
             <p className="text-[11px] text-amber-800/90 leading-normal">
-              يحظر نظام سَدِيم حذف أي فئة تحتوي على منتجات تابعة حفاظاً على سلامة البيانات. إذا كانت الفئة مستخدمة، يمكنك تعطيلها وتجميدها بدلاً من الحذف.
+              لا يمكن حذف فئة مرتبطة بمنتجات أو متاجر، حتى لو كانت غير نشطة.
             </p>
           </div>
         </div>

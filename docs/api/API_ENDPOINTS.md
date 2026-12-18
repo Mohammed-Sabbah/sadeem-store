@@ -8,7 +8,7 @@ Derived from route modules mounted in [`backend/app.js`](../../backend/app.js). 
 |---|---|---|---|---|
 | GET | `/api/auth/me` | Authenticated | `getMe` | `authenticate` |
 | POST | `/api/auth/register` | Public | `register` | `registerLimiter`, `validateRegisterUser`; phone-only registration, sets `isPhoneVerified: false` & OTP cookie, or `409` `requiresVerification` + fresh SMS OTP if phone belongs to an unverified account |
-| POST | `/api/auth/register/seller` | Public | `registerSeller` | `registerLimiter`, seller + store validators; phone-only registration, sets `isPhoneVerified: false` & OTP cookie, or `409` `requiresVerification` + fresh SMS OTP if phone belongs to an unverified account |
+| POST | `/api/auth/register/seller` | Public | `registerSeller` | `registerLimiter`, seller + store validators; phone-only registration, sets `isPhoneVerified: false` & OTP cookie, or `409` `requiresVerification` + fresh SMS OTP if phone belongs to an unverified account. When a general store supplies a category, registration updates its timestamp in the same transaction to serialize with deletion. Missing or deleting categories return 409 and roll back registration. |
 | POST | `/api/auth/verify-phone` | Public | `verifyPhone` | OTP validator, OTP limiter |
 | POST | `/api/auth/resend-verification` | Public | `resendVerification` | `validateResendVerification` (Palestinian `phoneNumber`), OTP limiter; SMS-only |
 | POST | `/api/auth/login` | Public | `login` | auth + login-account limiters, login validator; unverified `inActive` accounts receive `403` `requiresVerification` + fresh SMS OTP |
@@ -54,7 +54,7 @@ For non-restaurant `POST /api/products`, the submitted category takes precedence
 | POST | `/api/categories/` | Admin | `createCategory` | `validateCategory()` |
 | PATCH | `/api/categories/:id` | Admin | `updateCategory` | ID + `validateCategory(true)` |
 | DELETE | `/api/categories/:id/variant-attributes/:attributeKey` | Admin | `deleteCategoryVariantAttribute` | `validateCategoryVariantAttribute` |
-| DELETE | `/api/categories/:id` | Admin | `deleteCategory` | `validateCategoryId` |
+| DELETE | `/api/categories/:id` | Admin | `deleteCategory` | `validateCategoryId`. Returns 409 for existing product or store references, including soft-deleted records. |
 | GET | `/api/products/` | Public | `getPublicProducts` | `validatePublicProductQuery` |
 | GET | `/api/products/seller` | Approved active seller | `getSellerProducts` | auth, seller role/store, `validateSellerProductQuery` |
 | GET | `/api/products/admin` | Admin | `getAdminProducts` | auth, admin |

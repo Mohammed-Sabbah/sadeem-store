@@ -9,6 +9,7 @@ interface AdminProductTableProps {
   products: AdminProductItem[];
   onOpenRejectModal: (product: AdminProductItem) => void;
   onActivateProduct: (productId: string) => void;
+  onDeactivateRestaurantProduct: (product: AdminProductItem) => void;
   isBusy?: boolean;
 }
 
@@ -33,6 +34,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
   products,
   onOpenRejectModal,
   onActivateProduct,
+  onDeactivateRestaurantProduct,
   isBusy = false,
 }) => {
   if (products.length === 0) {
@@ -73,6 +75,9 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
               const categoryTitle = typeof p.categoryId === 'object' ? p.categoryId?.title || 'صنف عام' : 'صنف عام';
               const priceLabel = getProductPrice(p);
               const isRejected = p.approveStatus === 'rejected';
+              const isRestaurantProduct =
+                typeof p.storeId === 'object' && p.storeId?.storeType === 'restaurant';
+              const isMenuAvailable = p.status === 'active';
               const totalStock = getProductTotalStock(p);
               const hasStock = p.inStock !== false && totalStock > 0;
 
@@ -100,6 +105,11 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                       <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-brand-surface text-brand-primary border border-brand-border">
                         {storeName}
                       </span>
+                      {isRestaurantProduct && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200">
+                          مطعم
+                        </span>
+                      )}
                     </div>
                     <Link
                       href={`/admin/products/${p._id}`}
@@ -125,16 +135,20 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
 
                   {/* Stock */}
                   <td className="py-3.5 px-4">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
-                        hasStock
-                          ? 'bg-brand-surface text-brand-dark border border-brand-border'
-                          : 'bg-red-50 text-red-700 border border-red-200'
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${hasStock ? 'bg-brand-trust' : 'bg-red-500'}`} />
-                      <span>{totalStock} ق</span>
-                    </span>
+                    {isRestaurantProduct ? (
+                      <span className="text-xs text-brand-muted">—</span>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                          hasStock
+                            ? 'bg-brand-surface text-brand-dark border border-brand-border'
+                            : 'bg-red-50 text-red-700 border border-red-200'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${hasStock ? 'bg-brand-trust' : 'bg-red-500'}`} />
+                        <span>{totalStock} ق</span>
+                      </span>
+                    )}
                   </td>
 
                   {/* Governance Status */}
@@ -155,6 +169,15 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-brand-trust-soft text-brand-trust border border-brand-trust/30">
                         <span className="w-1.5 h-1.5 rounded-full bg-brand-trust" />
                         <span>معتمد ومقبول</span>
+                      </span>
+                    )}
+                    {isRestaurantProduct && (
+                      <span className={`mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                        isMenuAvailable
+                          ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/30'
+                          : 'bg-stone-100 text-stone-600 border-stone-200'
+                      }`}>
+                        <span>{isMenuAvailable ? 'متاح بالقائمة' : 'غير متاح بالقائمة'}</span>
                       </span>
                     )}
                   </td>
@@ -181,6 +204,16 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                           إيقاف الصنف
                         </button>
                       )}
+                      {isRestaurantProduct && isMenuAvailable && (
+                        <button
+                          type="button"
+                          onClick={() => onDeactivateRestaurantProduct(p)}
+                          disabled={isBusy}
+                          className="px-3 py-1.5 rounded-lg border border-orange-200 text-orange-800 hover:bg-orange-50 text-[11px] font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-40"
+                        >
+                          جعل غير متاح
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -197,6 +230,9 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
           const categoryTitle = typeof p.categoryId === 'object' ? p.categoryId?.title || 'صنف عام' : 'صنف عام';
           const priceLabel = getProductPrice(p);
           const isRejected = p.approveStatus === 'rejected';
+          const isRestaurantProduct =
+            typeof p.storeId === 'object' && p.storeId?.storeType === 'restaurant';
+          const isMenuAvailable = p.status === 'active';
           const totalStock = getProductTotalStock(p);
           const hasStock = p.inStock !== false && totalStock > 0;
 
@@ -221,6 +257,11 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                     <span className="text-[10px] font-bold text-brand-primary block">
                       {storeName} &bull; {categoryTitle}
                     </span>
+                    {isRestaurantProduct && (
+                      <span className="inline-flex rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-800">
+                        مطعم · {isMenuAvailable ? 'متاح بالقائمة' : 'غير متاح بالقائمة'}
+                      </span>
+                    )}
                     <Link href={`/admin/products/${p._id}`} className="block">
                       <h4 className="text-sm font-black text-brand-dark truncate block hover:text-brand-primary transition-colors">
                         {p.title || p.name}
@@ -230,9 +271,11 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                       <span className="text-xs font-black text-brand-dark">
                         {priceLabel}
                       </span>
-                      <span className="text-[10px] font-bold text-brand-muted">
-                        ({totalStock} ق)
-                      </span>
+                      {!isRestaurantProduct && (
+                        <span className="text-[10px] font-bold text-brand-muted">
+                          ({totalStock} ق)
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -258,7 +301,9 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                   </span>
                 ) : (
                   <span className="text-[10px] text-brand-muted">
-                    حالة المخزون: {hasStock ? 'متوفر' : 'نافد'}
+                    {isRestaurantProduct
+                      ? `حالة القائمة: ${isMenuAvailable ? 'متاح' : 'غير متاح'}`
+                      : `حالة المخزون: ${hasStock ? 'متوفر' : 'نافد'}`}
                   </span>
                 )}
 
@@ -280,6 +325,16 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                       className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-bold active:scale-95 disabled:opacity-40"
                     >
                       إيقاف الصنف
+                    </button>
+                  )}
+                  {isRestaurantProduct && isMenuAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => onDeactivateRestaurantProduct(p)}
+                      disabled={isBusy}
+                      className="px-3 py-1.5 rounded-lg border border-orange-200 text-orange-800 text-xs font-bold active:scale-95 disabled:opacity-40"
+                    >
+                      جعل غير متاح
                     </button>
                   )}
                 </div>

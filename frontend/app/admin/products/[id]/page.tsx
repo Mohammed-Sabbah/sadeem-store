@@ -40,7 +40,12 @@ export default function AdminProductDetailsPage() {
   const productId = String(params?.id || '');
 
   const { data: product, isLoading, isError, error } = useAdminProductQuery(productId);
-  const { updateApproval, isUpdating } = useAdminProductMutations();
+  const {
+    updateApproval,
+    isUpdating,
+    deactivateRestaurantProduct,
+    isDeactivating,
+  } = useAdminProductMutations();
   const variantApprovalMutation = useAdminVariantApprovalMutation(productId);
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -79,6 +84,8 @@ export default function AdminProductDetailsPage() {
   const totalStock = getProductTotalStock(product);
   const priceDisplay = getProductPrice(product);
   const store = product.storeId && typeof product.storeId === 'object' ? product.storeId : null;
+  const isRestaurantProduct = store?.storeType === 'restaurant';
+  const isMenuAvailable = product.status === 'active';
   const category = product.categoryId && typeof product.categoryId === 'object' ? product.categoryId : null;
 
   const images = (product.images && product.images.length > 0)
@@ -93,6 +100,13 @@ export default function AdminProductDetailsPage() {
         approveStatus: 'approved',
       });
     }
+  };
+
+  const handleDeactivateRestaurantProduct = () => {
+    if (!window.confirm(`هل تريد جعل «${product.title || product.name || 'صنف المطعم'}» غير متاح في القائمة؟`)) {
+      return;
+    }
+    deactivateRestaurantProduct(product._id);
   };
 
   const handleConfirmReject = (reason: string) => {
@@ -193,6 +207,15 @@ export default function AdminProductDetailsPage() {
                 <h1 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight leading-snug">
                   {product.title}
                 </h1>
+                {isRestaurantProduct && (
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+                    isMenuAvailable
+                      ? 'border-brand-trust-border bg-brand-trust-soft text-brand-trust'
+                      : 'border-stone-200 bg-stone-100 text-stone-600'
+                  }`}>
+                    {isMenuAvailable ? 'متاح بالقائمة' : 'غير متاح بالقائمة'}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
@@ -212,14 +235,15 @@ export default function AdminProductDetailsPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="p-3 rounded-xl bg-brand-surface border border-brand-border">
-                <span className="text-[10px] font-bold text-brand-muted block">إجمالي المخزون المتاح</span>
-                <span className="text-base font-black text-brand-dark block mt-0.5">
-                  {totalStock} قطعة
-                </span>
-              </div>
-
+            <div className={`grid ${isRestaurantProduct ? 'grid-cols-1' : 'grid-cols-2'} gap-3 pt-2`}>
+              {!isRestaurantProduct && (
+                <div className="p-3 rounded-xl bg-brand-surface border border-brand-border">
+                  <span className="text-[10px] font-bold text-brand-muted block">إجمالي المخزون المتاح</span>
+                  <span className="text-base font-black text-brand-dark block mt-0.5">
+                    {totalStock} قطعة
+                  </span>
+                </div>
+              )}
               <div className="p-3 rounded-xl bg-brand-surface border border-brand-border">
                 <span className="text-[10px] font-bold text-brand-muted block">عدد الخيارات والبدائل</span>
                 <span className="text-base font-black text-brand-dark block mt-0.5">
@@ -234,10 +258,12 @@ export default function AdminProductDetailsPage() {
             <div className="flex items-center justify-between border-b border-brand-border/60 pb-3">
               <div>
                 <h3 className="text-sm font-black text-brand-dark">
-                  جدول المتغيرات والأسعار والمخزون
+                  {isRestaurantProduct ? 'جدول الخيارات والأسعار' : 'جدول المتغيرات والأسعار والمخزون'}
                 </h3>
                 <p className="text-[11px] text-brand-muted m-0 mt-0.5">
-                  تفصيل كل مقاس ولون وسعره وكميته المسجلة لدى التاجر
+                  {isRestaurantProduct
+                    ? 'تفصيل الخيارات وأسعارها وحالتها في قائمة المطعم'
+                    : 'تفصيل كل مقاس ولون وسعره وكميته المسجلة لدى التاجر'}
                 </p>
               </div>
 
@@ -259,7 +285,7 @@ export default function AdminProductDetailsPage() {
                       <th className="py-2.5 px-3">المواصفات والسمات</th>
                       <th className="py-2.5 px-3 w-32 font-mono">رمز SKU</th>
                       <th className="py-2.5 px-3 w-28">السعر</th>
-                      <th className="py-2.5 px-3 w-28">المخزون</th>
+                      {!isRestaurantProduct && <th className="py-2.5 px-3 w-28">المخزون</th>}
                       <th className="py-2.5 px-3 w-24">الحالة</th>
                       <th className="py-2.5 px-3 w-28">الاعتماد</th>
                     </tr>
@@ -312,7 +338,7 @@ export default function AdminProductDetailsPage() {
                             )}
                           </td>
 
-                          <td className="py-3 px-3">
+                          {!isRestaurantProduct && <td className="py-3 px-3">
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold ${
                                 hasStock
@@ -323,7 +349,7 @@ export default function AdminProductDetailsPage() {
                               <span className={`w-1.5 h-1.5 rounded-full ${hasStock ? 'bg-brand-trust' : 'bg-red-500'}`} />
                               <span>{hasStock ? `${vStock} قطعة` : 'نافد'}</span>
                             </span>
-                          </td>
+                          </td>}
 
                           <td className="py-3 px-3">
                             {v.status === 'inActive' || v.isDeleted ? (
@@ -395,6 +421,19 @@ export default function AdminProductDetailsPage() {
                 )}
               </div>
 
+              {isRestaurantProduct && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-brand-muted">حالة القائمة:</span>
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-black ${
+                    isMenuAvailable
+                      ? 'border-brand-trust-border bg-brand-trust-soft text-brand-trust'
+                      : 'border-stone-200 bg-stone-100 text-stone-600'
+                  }`}>
+                    {isMenuAvailable ? 'متاح' : 'غير متاح'}
+                  </span>
+                </div>
+              )}
+
               {isRejected && product.rejectReason && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs space-y-1">
                   <span className="font-black text-red-800 block text-[11px]">سبب الإيقاف الميداني:</span>
@@ -406,6 +445,16 @@ export default function AdminProductDetailsPage() {
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-2 border-t border-brand-border/60">
+                {isRestaurantProduct && isMenuAvailable && (
+                  <button
+                    type="button"
+                    onClick={handleDeactivateRestaurantProduct}
+                    disabled={isDeactivating}
+                    className="w-full h-10 rounded-xl border border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100 text-xs font-black transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {isDeactivating ? 'جارٍ جعل الصنف غير متاح...' : 'جعل الصنف غير متاح'}
+                  </button>
+                )}
                 {isRejected ? (
                   <button
                     type="button"

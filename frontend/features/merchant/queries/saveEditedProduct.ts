@@ -43,7 +43,12 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
     }
     if (!row.dbId) {
       if (row.status === 'inActive' || row.isEnabled === false) throw new Error('يجب أن تكون التوليفة الجديدة نشطة عند إضافتها. يمكنك تغيير حالتها بعد حفظها.');
-      const variant = { attributes: coerceAttributesForSave(row.attributes, attributeTypes), price: Number(row.price), stock: Number(row.stock), ...(row.compareAtPrice !== '' && row.compareAtPrice != null ? { compareAtPrice: Number(row.compareAtPrice) } : {}) };
+      const variant = {
+        attributes: coerceAttributesForSave(row.attributes, attributeTypes),
+        price: Number(row.price),
+        ...(!payload.isRestaurantStore ? { stock: Number(row.stock) } : {}),
+        ...(row.compareAtPrice !== '' && row.compareAtPrice != null ? { compareAtPrice: Number(row.compareAtPrice) } : {}),
+      };
       if (file && !usesCover) imageCreates.push({ variant, file });
       else creates.push(variant);
       continue;
@@ -52,7 +57,7 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
     if (file && (imageChanged || row.imageFile)) imageUpdates.push({ variantId: String(row.dbId), file });
     const update: (typeof updates)[number] = { variantId: String(row.dbId) };
     if (Number(row.price) !== Number(original.price)) update.price = Number(row.price);
-    if (Number(row.stock) !== Number(original.stock)) {
+    if (!payload.isRestaurantStore && Number(row.stock) !== Number(original.stock)) {
       update.stock = Number(row.stock);
       update.expectedStock = Number(original.stock);
     }
@@ -70,7 +75,7 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
     const original = rawDbVariants[0];
     const update: (typeof updates)[number] = { variantId: String(original._id) };
     if (Number(payload.basePrice) !== Number(original.price)) update.price = Number(payload.basePrice);
-    if (Number(payload.baseStock) !== Number(original.stock)) {
+    if (!payload.isRestaurantStore && Number(payload.baseStock) !== Number(original.stock)) {
       update.stock = Number(payload.baseStock);
       update.expectedStock = Number(original.stock);
     }

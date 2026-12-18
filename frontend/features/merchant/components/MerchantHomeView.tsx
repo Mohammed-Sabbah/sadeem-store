@@ -32,6 +32,7 @@ interface MerchantHomePeriodProps {
 
 interface MerchantHomeViewProps {
   overview: MerchantDashboardOverview;
+  isRestaurantStore: boolean;
   queue: CollectingQueueOrder[];
   isQueueLoading: boolean;
   isQueueError: boolean;
@@ -102,6 +103,7 @@ export function MerchantHomePeriodHeader({ period, onPeriodChange }: MerchantHom
 
 export default function MerchantHomeView({
   overview,
+  isRestaurantStore,
   queue,
   isQueueLoading,
   isQueueError,
@@ -117,7 +119,7 @@ export default function MerchantHomeView({
   const pendingOrdersCount = orders.newOrders;
   const fullyOutOfStockCount = Math.max(0, inventory.activeProducts - inventory.inStockProducts);
   const outOfStockVariantsCount = inventory.outOfStockVariants;
-  const hasStockAlert = fullyOutOfStockCount > 0 || outOfStockVariantsCount > 0;
+  const hasStockAlert = !isRestaurantStore && (fullyOutOfStockCount > 0 || outOfStockVariantsCount > 0);
 
   return (
     <section aria-label="ملخص المتجر">

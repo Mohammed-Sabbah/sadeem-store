@@ -547,7 +547,7 @@ export interface AdminProductItem {
         _id?: string;
         name?: string;
         logo?: string;
-        storeType?: string;
+        storeType?: 'general' | 'restaurant' | string;
         status?: string;
         address?: { city?: string; region?: string };
       }

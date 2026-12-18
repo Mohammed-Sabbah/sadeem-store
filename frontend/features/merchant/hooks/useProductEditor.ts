@@ -268,7 +268,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         matrixHook.variantsRows.length > 0 ||
         basePrice !== '' ||
         baseCompareAtPrice !== '' ||
-        baseStock !== 10
+        (!isRestaurantStore && baseStock !== 10)
       );
     }
 
@@ -308,11 +308,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         const v = rawDbVariants[0];
         if (Number(basePrice) !== Number(v.price)) return true;
         if (Number(baseCompareAtPrice || 0) !== Number(v.compareAtPrice || 0)) return true;
-        if (Number(baseStock) !== Number(v.stock)) return true;
+        if (!isRestaurantStore && Number(baseStock) !== Number(v.stock)) return true;
       } else {
         const fallbackPrice = product.price ?? product.minPrice ?? 0;
         if (Number(basePrice) !== Number(fallbackPrice)) return true;
-        if (Number(baseStock) !== Number(product.totalStock || 0)) return true;
+        if (!isRestaurantStore && Number(baseStock) !== Number(product.totalStock || 0)) return true;
       }
       return false;
     }
@@ -326,7 +326,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
       if (Number(row.price) !== Number(originalVar.price)) return true;
       if (Number(row.compareAtPrice || 0) !== Number(originalVar.compareAtPrice || 0)) return true;
-      if (Number(row.stock) !== Number(originalVar.stock)) return true;
+      if (!isRestaurantStore && Number(row.stock) !== Number(originalVar.stock)) return true;
 
       const rowStatus = row.status === 'inActive' ? 'inActive' : 'active';
       const origStatus =
@@ -353,6 +353,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     basePrice,
     baseCompareAtPrice,
     baseStock,
+    isRestaurantStore,
     deletedDbIds,
     matrixHook.activeOptionKeys,
     matrixHook.hasPendingOptions,
@@ -428,7 +429,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         toast.error('السعر غير صالح', 'يجب أن يكون سعر البيع أكبر من صفر شيكل.');
         return;
       }
-      if (baseStock === '' || Number(baseStock) < 0) {
+      if (!isRestaurantStore && (baseStock === '' || Number(baseStock) < 0)) {
         setErrorMessage('يرجى إدخال كمية مخزون صحيحة (0 أو أكثر).');
         toast.error('المخزون غير صالح', 'حدد كمية المخزون المتوفرة.');
         return;
@@ -460,7 +461,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
           toast.error('خطأ في السعر قبل الخصم', msg);
           return;
         }
-        if (row.stock === '' || Number(row.stock) < 0) {
+        if (!isRestaurantStore && (row.stock === '' || Number(row.stock) < 0)) {
           const label = Object.entries(row.attributes)
             .map(([k, v]) => `${getAttributeDisplayName(k)}: ${v}`)
             .join(' / ');
@@ -505,6 +506,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         basePrice,
         baseCompareAtPrice,
         baseStock,
+        isRestaurantStore,
         isProductActive,
         images: mediaHook.images,
         imageFiles: mediaHook.imageFiles,

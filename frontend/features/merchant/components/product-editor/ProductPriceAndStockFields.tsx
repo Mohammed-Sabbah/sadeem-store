@@ -11,16 +11,17 @@ interface Props {
   setBaseStock: (value: number | '') => void;
   baseCompareAtPrice: number | '';
   setBaseCompareAtPrice: (value: number | '') => void;
+  isRestaurantStore?: boolean;
 }
 
 export function ProductPriceAndStockFields({
   mode, basePrice, setBasePrice, baseStock, setBaseStock,
-  baseCompareAtPrice, setBaseCompareAtPrice,
+  baseCompareAtPrice, setBaseCompareAtPrice, isRestaurantStore = false,
 }: Props) {
   const [showComparePrice, setShowComparePrice] = useState(false);
   const compareInvalid = baseCompareAtPrice !== '' && basePrice !== '' && Number(baseCompareAtPrice) <= Number(basePrice);
   return (
-        <div className={`grid ${mode === 'create' ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'} gap-4 animate-in fade-in`}>
+        <div className={`grid ${isRestaurantStore ? 'grid-cols-1 sm:grid-cols-2' : mode === 'create' ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'} gap-4 animate-in fade-in`}>
           <div className="min-w-0">
             <label htmlFor="product-price" className="text-xs font-bold text-brand-dark block mb-1.5">
               {mode === 'create' ? 'السعر بالشيكل' : 'سعر البيع (₪)'} <span className="text-red-500">*</span>
@@ -40,7 +41,7 @@ export function ProductPriceAndStockFields({
             />
           </div>
 
-          <div className="min-w-0">
+          {!isRestaurantStore && <div className="min-w-0">
             <label htmlFor="product-stock" className="text-xs font-bold text-brand-dark block mb-1.5">
               {mode === 'create' ? 'الكمية المتوفرة' : 'الكمية المتوفرة في المخزن'} <span className="text-red-500">*</span>
             </label>
@@ -55,11 +56,11 @@ export function ProductPriceAndStockFields({
               placeholder={mode === 'edit' ? 'مثال: 10' : undefined}
               className="w-full h-11 px-3.5 text-xs font-black rounded-xl border border-brand-border bg-brand-surface-alt text-brand-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all"
             />
-          </div>
+          </div>}
 
           {mode === 'create' && !showComparePrice && baseCompareAtPrice === '' ? (
-            <button type="button" onClick={() => setShowComparePrice(true)} className="col-span-2 text-start text-xs font-bold text-brand-primary min-h-11">+ إضافة سعر قبل الخصم</button>
-          ) : <div className={mode === 'create' ? 'col-span-2' : undefined}>
+            <button type="button" onClick={() => setShowComparePrice(true)} className={mode === 'create' ? 'col-span-2 text-start text-xs font-bold text-brand-primary min-h-11' : 'text-start text-xs font-bold text-brand-primary min-h-11'}>+ إضافة سعر قبل الخصم</button>
+          ) : <div className={mode === 'create' && !isRestaurantStore ? 'col-span-2' : undefined}>
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <label htmlFor="product-compare-price" className="text-xs font-bold text-brand-dark">
                 السعر قبل الخصم (₪) <span className="text-brand-muted font-normal">(اختياري)</span>

@@ -403,9 +403,40 @@ export function useAdminProductApprovalMutation() {
     },
   });
 
+  const availabilityMutation = useMutation({
+    mutationFn: (productId: string) => adminService.deactivateRestaurantProduct(productId),
+    onSuccess: (res, productId) => {
+      if (res.success) {
+        const markUnavailable = <T extends { _id?: string; status?: string }>(product: T): T =>
+          product._id === productId ? { ...product, status: 'inActive' } : product;
+        queryClient.setQueriesData<unknown>({ queryKey: ADMIN_QUERY_KEYS.products }, (previous: unknown) => {
+          if (Array.isArray(previous)) return previous.map((item) => markUnavailable(item));
+          if (!previous || typeof previous !== 'object') return previous;
+          const response = previous as { data?: unknown };
+          if (!Array.isArray(response.data)) return previous;
+          return { ...response, data: response.data.map((item) => markUnavailable(item)) };
+        });
+        queryClient.setQueryData<{ status?: string } | undefined>(
+          ADMIN_QUERY_KEYS.product(productId),
+          (previous) => previous ? { ...previous, status: 'inActive' } : previous
+        );
+        toast.success('تم جعل صنف المطعم غير متاح');
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.products });
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.product(productId) });
+      } else {
+        toast.error(res.message || 'تعذر إيقاف صنف المطعم');
+      }
+    },
+    onError: () => {
+      toast.error('حدث خطأ أثناء إيقاف صنف المطعم');
+    },
+  });
+
   return {
     updateApproval: approvalMutation.mutate,
-    isUpdating: approvalMutation.isPending,
+    isUpdating: approvalMutation.isPending || availabilityMutation.isPending,
+    deactivateRestaurantProduct: availabilityMutation.mutate,
+    isDeactivating: availabilityMutation.isPending,
   };
 }
 

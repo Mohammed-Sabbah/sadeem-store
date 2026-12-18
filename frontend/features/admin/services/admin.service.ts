@@ -694,6 +694,15 @@ export const adminService = {
     }
   },
 
+  async deactivateRestaurantProduct(productId: string): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/products/admin/${productId}/availability`, {});
+      return { success: res.success, message: res.message };
+    } catch (err: unknown) {
+      return { success: false, message: getErrorMessage(err, 'تعذر إيقاف صنف المطعم') };
+    }
+  },
+
   /**
    * جلب كافة الفئات من النظام
    */

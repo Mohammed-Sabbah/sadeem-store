@@ -14,7 +14,7 @@ import { merchantInventoryService } from '../services/merchantInventory.service'
 import { MERCHANT_INVENTORY_PAGE_SIZE } from '../services/inventory.constants';
 import type { SellerProduct, SellerVariant } from '../services/product.service';
 import { useMerchantKeys } from '../queries/useMerchantKeys';
-import { shouldRetryMerchantQuery, useMerchantDashboardQuery } from '../queries/useMerchantQueries';
+import { shouldRetryMerchantQuery, useMerchantDashboardQuery, useMerchantProfileQuery } from '../queries/useMerchantQueries';
 import { merchantService } from '../services/merchant.service';
 
 const stockLabels: Record<string, string> = { in_stock: 'متوفر', low_stock: 'مخزون منخفض', out_of_stock: 'نافد' };
@@ -232,7 +232,9 @@ function InventoryContent() {
     const router = useRouter();
     const current = params.toString();
     const f = filters(new URLSearchParams(current));
-    const unsupported = params.get('stock') === 'alert-variants';
+    const profileQuery = useMerchantProfileQuery();
+    const isRestaurantStore = profileQuery.data?.storeType === 'restaurant';
+    const unsupported = !isRestaurantStore && params.get('stock') === 'alert-variants';
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const searchInput = useRef<HTMLInputElement>(null);
     const [selected, setSelected] = useState<SellerProduct | null>(null);
@@ -240,11 +242,14 @@ function InventoryContent() {
     const queryClient = useQueryClient();
     const trigger = useRef<HTMLButtonElement | null>(null);
     const heading = useRef<HTMLHeadingElement>(null);
-    const query = listQuery(f);
+    const effectiveFilters = isRestaurantStore
+        ? { ...f, stockStatus: '', sortBy: f.sortBy === 'stock' ? 'createdAt' : f.sortBy }
+        : f;
+    const query = listQuery(effectiveFilters);
     const result = useQuery({ queryKey: merchantKeys.productList(query), queryFn: () => merchantInventoryService.list(query), enabled: Boolean(owner?.storeId) && !unsupported });
     const dashboard = useMerchantDashboardQuery();
     const outQuery = 'stockStatus=out_of_stock&limit=1';
-    const outCount = useQuery({ queryKey: merchantKeys.productList(outQuery), queryFn: () => merchantInventoryService.list(outQuery), enabled: Boolean(owner?.storeId), staleTime: 30_000, retry: shouldRetryMerchantQuery });
+    const outCount = useQuery({ queryKey: merchantKeys.productList(outQuery), queryFn: () => merchantInventoryService.list(outQuery), enabled: Boolean(owner?.storeId) && !isRestaurantStore, staleTime: 30_000, retry: shouldRetryMerchantQuery });
     function summaryValue(value: number | undefined, loading: boolean, error: boolean) {
         if (loading) return <span role="status" className="text-xs font-normal text-brand-muted">جارٍ التحميل…</span>;
         if (error || value === undefined) return <span role="status" className="text-xs font-normal text-brand-muted">تعذر التحميل</span>;
@@ -271,23 +276,27 @@ function InventoryContent() {
         trigger.current.focus();
     else
         heading.current?.focus(); }); }
-    const hasFilters = Boolean(f.search || f.status || f.approveStatus || f.stockStatus || unsupported);
+    const hasFilters = Boolean(f.search || f.status || f.approveStatus || (!isRestaurantStore && f.stockStatus) || unsupported);
     const hasChanges = hasFilters || f.sortBy !== 'createdAt' || f.sortOrder !== 'desc';
     const advancedActive = Boolean(f.approveStatus || f.status === 'active' || f.stockStatus === 'low_stock' || f.sortBy !== 'createdAt' || f.sortOrder !== 'desc');
-    const quickFilter = f.approveStatus ? '' : f.status === 'inActive' && !f.stockStatus ? 'hidden' : !f.status && f.stockStatus === 'in_stock' ? 'in' : !f.status && f.stockStatus === 'out_of_stock' ? 'out' : !f.status && !f.stockStatus && !advancedActive ? 'all' : '';
+    const quickFilter = isRestaurantStore
+        ? f.status === 'active' ? 'active' : f.status === 'inActive' ? 'inactive' : ''
+        : f.approveStatus ? '' : f.status === 'inActive' && !f.stockStatus ? 'hidden' : !f.status && f.stockStatus === 'in_stock' ? 'in' : !f.status && f.stockStatus === 'out_of_stock' ? 'out' : !f.status && !f.stockStatus && !advancedActive ? 'all' : '';
     const returnQuery = new URLSearchParams({ returnQuery: current }).toString();
     const editorLink = (id: string) => `/merchant/products/${id}${current ? `?${returnQuery}` : ''}`;
     return <div className="mx-auto max-w-[1500px] text-brand-dark" dir="rtl">
           <header className="mb-5 flex items-center justify-between gap-5 max-[700px]:mb-3 max-[700px]:gap-2">
           <div>
-          <h1 ref={heading} tabIndex={-1} className="m-0 text-[1.75rem] max-[700px]:text-[1.25rem]">المنتجات والمخزون</h1>
+          <h1 ref={heading} tabIndex={-1} className="m-0 text-[1.75rem] max-[700px]:text-[1.25rem]">{isRestaurantStore ? 'قائمة الطعام' : 'المنتجات والمخزون'}</h1>
           </div>
           <Link className={primaryAction} href={editorLink('new')}>+ إضافة منتج</Link>
           </header>
-    <dl className="m-0 mb-5 grid grid-cols-3 rounded-xl border border-brand-border bg-brand-surface [&>div+div]:border-s [&>div+div]:border-brand-border max-[700px]:mb-3" aria-label="ملخص المنتجات والمخزون">
+    <dl className={`m-0 mb-5 grid ${isRestaurantStore ? 'grid-cols-1' : 'grid-cols-3'} rounded-xl border border-brand-border bg-brand-surface [&>div+div]:border-s [&>div+div]:border-brand-border max-[700px]:mb-3`} aria-label={isRestaurantStore ? 'ملخص قائمة الطعام' : 'ملخص المنتجات والمخزون'}>
       <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">إجمالي المنتجات</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(dashboard.data?.products.inventory.totalProducts, dashboard.isLoading, dashboard.isError)}</dd></div>
-      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">منتجات نافدة بالكامل</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(outCount.data?.count, outCount.isLoading, outCount.isError)}</dd></div>
-      <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">قطع بالمخزون</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(dashboard.data?.products.inventory.totalPhysicalStockUnits, dashboard.isLoading, dashboard.isError)}</dd></div>
+      {!isRestaurantStore && <>
+        <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">منتجات نافدة بالكامل</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(outCount.data?.count, outCount.isLoading, outCount.isError)}</dd></div>
+        <div className="min-w-0 px-[18px] py-3.5 max-[700px]:p-2"><dt className="text-xs text-brand-muted">قطع بالمخزون</dt><dd className="mt-[5px] text-xl font-bold max-[700px]:mt-0.5">{summaryValue(dashboard.data?.products.inventory.totalPhysicalStockUnits, dashboard.isLoading, dashboard.isError)}</dd></div>
+      </>}
     </dl>
     {unsupported ? <section className={boxedState}>
           <h2 className={stateHeading}>تنبيه المتغيرات غير متاح هنا بعد</h2>
@@ -303,11 +312,13 @@ function InventoryContent() {
           onSearchChange={value => { if (searchTimer.current)
             clearTimeout(searchTimer.current); searchTimer.current = setTimeout(() => change({ search: value.trim().slice(0, 100) }), 350); }}
           filterLabel="تصفية المنتجات"
-          filters={([['all', 'الكل', '', ''], ['in', 'متوفر', '', 'in_stock'], ['out', 'نافد', '', 'out_of_stock'], ['hidden', 'مخفي', 'inActive', '']] as const).map(([key, label, status, stockStatus]) => ({ key, label, pressed: quickFilter === key, onClick: () => change({ status, stockStatus, stock: '' }) }))}
+          filters={isRestaurantStore
+            ? ([['all', 'الكل', '', ''], ['active', 'متاح', 'active', ''], ['inactive', 'غير متاح', 'inActive', '']] as const).map(([key, label, status]) => ({ key, label, pressed: quickFilter === key, onClick: () => change({ status, stockStatus: '', stock: '' }) }))
+            : ([['all', 'الكل', '', ''], ['in', 'متوفر', '', 'in_stock'], ['out', 'نافد', '', 'out_of_stock'], ['hidden', 'مخفي', 'inActive', '']] as const).map(([key, label, status, stockStatus]) => ({ key, label, pressed: quickFilter === key, onClick: () => change({ status, stockStatus, stock: '' }) }))}
       />
       {hasChanges && <div className="flex items-center justify-end gap-2 px-[18px]"><button type="button" className="min-h-11 cursor-pointer border-0 bg-transparent text-xs font-bold text-brand-primary-hover" onClick={() => { if (searchTimer.current) clearTimeout(searchTimer.current); router.replace('/merchant/products'); }}>مسح الفلاتر والترتيب</button></div>}
       {saved && <p role="status" className="m-0 flex items-center gap-1.5 px-[18px] pb-3.5 text-[13px] font-bold text-brand-trust">تم حفظ التغييرات.</p>}
-      {f.stockStatus && <p className="m-0 px-[18px] pb-3.5 text-xs text-brand-muted">فلتر المخزون يشمل المنتجات النشطة والمعتمدة ومتغيراتها الصالحة للبيع فقط.</p>}
+      {!isRestaurantStore && f.stockStatus && <p className="m-0 px-[18px] pb-3.5 text-xs text-brand-muted">فلتر المخزون يشمل المنتجات النشطة والمعتمدة ومتغيراتها الصالحة للبيع فقط.</p>}
       {result.isLoading ? <div className={panelState} role="status">جارٍ تحميل المنتجات…</div> : result.isError ? <div className={panelState} role="alert">
           <h2 className={stateHeading}>تعذر تحميل المنتجات</h2>
           <p>
@@ -320,11 +331,11 @@ function InventoryContent() {
           <Button variant="secondary" size="sm" onClick={() => { if (searchTimer.current)
                 clearTimeout(searchTimer.current); router.replace('/merchant/products'); }}>مسح الفلاتر</Button>
           </div> : <>
-          <MerchantTable columns={['المنتج', 'السعر', 'المخزون', 'الظهور', 'الإجراءات']}>
+          <MerchantTable columns={isRestaurantStore ? ['المنتج', 'السعر', 'التوفر', 'الإجراءات'] : ['المنتج', 'السعر', 'المخزون', 'الظهور', 'الإجراءات']}>
           {result.data.products.map(product => {
                     const variants = product.variants || [];
                     const prices = variants.map(v => v.price);
-                    const stock = stockSummary(variants);
+                    const stock = isRestaurantStore ? null : stockSummary(variants);
                     return <tr role="row" key={product._id} className={rowBase}>
           <td role="cell" data-label="المنتج" className={`${cellBase} max-[900px]:col-span-2`}>
           <Link className="group flex min-h-12 min-w-0 items-center gap-3 text-inherit no-underline after:absolute after:inset-0 after:content-['']" href={editorLink(product._id)} onClick={() => queryClient.setQueryData(merchantKeys.productDetail(product._id), merchantService.mapProductItem(product))}>
@@ -333,7 +344,7 @@ function InventoryContent() {
           </div>
           <div className="min-w-0 leading-[1.6]">
           <strong className="[overflow-wrap:anywhere] group-hover:text-brand-primary-hover group-hover:underline">{product.title}</strong> <Pencil size={14} aria-hidden="true" className="ms-1 inline align-middle text-brand-muted"/>
-          <span className="hidden max-[900px]:mt-0.5 max-[900px]:inline-flex"><Badge>{product.status === 'active' ? 'ظاهر' : 'مخفي'}</Badge></span>
+          <span className="hidden max-[900px]:mt-0.5 max-[900px]:inline-flex"><Badge>{isRestaurantStore ? product.status === 'active' ? 'متاح' : 'غير متاح' : product.status === 'active' ? 'ظاهر' : 'مخفي'}</Badge></span>
           <span className="sr-only">، تعديل المنتج</span>
           </div>
           </Link>
@@ -341,17 +352,18 @@ function InventoryContent() {
           <td role="cell" data-label="السعر" className={`${cellBase} ${cellLabel}`}>
           <bdi className="tabular-nums">{prices.length ? `${Math.min(...prices)}${Math.min(...prices) !== Math.max(...prices) ? ` – ${Math.max(...prices)}` : ''} ₪` : '—'}</bdi>
           </td>
-          <td role="cell" data-label="المخزون" className={`${cellBase} ${cellLabel}`}>
+          {stock && <td role="cell" data-label="المخزون" className={`${cellBase} ${cellLabel}`}>
           <div className="[&>small]:block"><span>{stock.label}</span>{stock.detail && <small className="mt-1 block text-xs text-brand-muted [overflow-wrap:anywhere]">{stock.detail}</small>}</div>
-          </td>
-          <td role="cell" data-label="الظهور" className={`${cellBase} max-[900px]:hidden`}>
-          <Badge>{product.status === 'active' ? 'ظاهر' : 'مخفي'}</Badge>
+          </td>}
+          <td role="cell" data-label={isRestaurantStore ? 'التوفر' : 'الظهور'} className={`${cellBase} ${isRestaurantStore ? '' : 'max-[900px]:hidden'}`}>
+          <Badge>{isRestaurantStore ? product.status === 'active' ? 'متاح' : 'غير متاح' : product.status === 'active' ? 'ظاهر' : 'مخفي'}</Badge>
           </td>
           <td role="cell" data-label="الإجراءات" className={`${cellBase} relative z-[1] max-[900px]:col-span-2`}>
           <div className="flex flex-wrap gap-1.5">
+          {isRestaurantStore ? <Link className="inline-flex min-h-11 items-center gap-2 rounded-[9px] border border-brand-primary bg-brand-primary px-3.5 py-2 text-[13px] font-bold text-white no-underline" href={editorLink(product._id)}><Pencil size={16} aria-hidden="true"/>إدارة الصنف</Link> :
           <Button variant="hoverPrimary" size="sm" aria-haspopup="dialog" onClick={e => { trigger.current = e.currentTarget; setSaved(false); setSelected(product); }}><Settings2 size={16} aria-hidden="true" className="shrink-0"/>تعديل المخزون<span className="sr-only"> {product.title}
           </span>
-          </Button>
+          </Button>}
           </div>
           </td>
           </tr>;
@@ -364,7 +376,7 @@ function InventoryContent() {
           <Button variant="secondary" size="sm" disabled={!result.data.pagination.hasNextPage} onClick={() => change({ page: String(f.page + 1) }, false)}>التالي</Button>
           </nav>
           </>}
-    </section>}{selected && <InventoryDialog key={selected._id} product={selected} editorHref={editorLink(selected._id)} onClose={closeDialog} onSaved={() => setSaved(true)} onEdit={() => { router.push(editorLink(selected._id)); setSelected(null); }}/>}
+    </section>}{selected && !isRestaurantStore && <InventoryDialog key={selected._id} product={selected} editorHref={editorLink(selected._id)} onClose={closeDialog} onSaved={() => setSaved(true)} onEdit={() => { router.push(editorLink(selected._id)); setSelected(null); }}/> }
           </div>;
 }
 export default function MerchantInventory() { return <Suspense fallback={<div role="status">جارٍ تحميل المنتجات…</div>}>

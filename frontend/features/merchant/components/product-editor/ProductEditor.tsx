@@ -145,6 +145,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           setBaseCompareAtPrice={editor.setBaseCompareAtPrice}
           baseStock={editor.baseStock}
           setBaseStock={editor.setBaseStock}
+          isRestaurantStore={editor.isRestaurantStore}
           categorySupportsVariants={editor.categorySupportsVariants}
           categoryAttributes={editor.categoryAttributes}
           matrix={editor.matrix}
@@ -215,6 +216,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         defaultPrice={editor.basePrice}
         defaultCompareAtPrice={editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}
+        isRestaurantStore={editor.isRestaurantStore}
         onAddVariant={editor.matrix.handleAddSingleCustomVariant}
       />}
     </div>

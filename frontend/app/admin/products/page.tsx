@@ -32,7 +32,12 @@ function AdminProductsContent() {
   const pagination = productsPage?.pagination || { page: 1, limit: 50, total: products.length, totalPages: 1 };
   const { data: stores = [] } = useAdminStoresQuery();
   const { data: categories = [] } = useAdminCategoriesQuery();
-  const { updateApproval, isUpdating } = useAdminProductMutations();
+  const {
+    updateApproval,
+    isUpdating,
+    deactivateRestaurantProduct,
+    isDeactivating,
+  } = useAdminProductMutations();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<AdminProductTab>('all');
@@ -76,6 +81,13 @@ function AdminProductsContent() {
       productId,
       approveStatus: 'approved',
     });
+  };
+
+  const handleDeactivateRestaurantProduct = (product: AdminProductItem) => {
+    if (!window.confirm(`هل تريد جعل «${product.title || product.name || 'صنف المطعم'}» غير متاح في القائمة؟`)) {
+      return;
+    }
+    deactivateRestaurantProduct(product._id);
   };
 
   return (
@@ -164,7 +176,8 @@ function AdminProductsContent() {
             products={filteredProducts}
             onOpenRejectModal={(product) => setProductToReject(product)}
             onActivateProduct={handleActivateProduct}
-            isBusy={isUpdating}
+            onDeactivateRestaurantProduct={handleDeactivateRestaurantProduct}
+            isBusy={isUpdating || isDeactivating}
           />
         )}
         <AdminPaginationBar

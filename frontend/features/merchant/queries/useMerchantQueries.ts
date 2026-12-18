@@ -335,6 +335,7 @@ export interface SaveProductStudioPayload {
   basePrice: number | '';
   baseCompareAtPrice: number | '';
   baseStock: number | '';
+  isRestaurantStore: boolean;
   isProductActive: boolean;
   images: string[];
   imageFiles: File[];
@@ -389,15 +390,16 @@ export function useSaveProductStudioMutation() {
           title: cleanTitle,
           description: description.trim(),
           categoryId: categoryId!,
+          isRestaurantStore: payload.isRestaurantStore,
           isSimple,
           simplePrice: isSimple ? (Number(basePrice) || 0) : undefined,
           simpleCompareAtPrice:
             isSimple && baseCompareAtPrice !== '' ? Number(baseCompareAtPrice) : null,
-          simpleStock: isSimple ? (Number(baseStock) || 0) : undefined,
+          simpleStock: !payload.isRestaurantStore && isSimple ? (Number(baseStock) || 0) : undefined,
           price: isSimple
             ? (Number(basePrice) || 0)
             : (variantsRows[0]?.price !== '' ? Number(variantsRows[0].price) : 0),
-          totalStock: isSimple
+          totalStock: payload.isRestaurantStore ? undefined : isSimple
             ? (Number(baseStock) || 0)
             : variantsRows.reduce((sum, r) => sum + (Number(r.stock) || 0), 0),
           variants: isSimple
@@ -411,7 +413,7 @@ export function useSaveProductStudioMutation() {
                     r.compareAtPrice !== '' && r.compareAtPrice !== undefined
                       ? Number(r.compareAtPrice)
                       : undefined,
-                  stock: Number(r.stock) || 0,
+                  ...(!payload.isRestaurantStore ? { stock: Number(r.stock) || 0 } : {}),
                   sku: r.sku || undefined,
                   status: rowActive ? ('active' as const) : ('inActive' as const),
                   image: r.image || undefined,
@@ -422,7 +424,6 @@ export function useSaveProductStudioMutation() {
           imageFiles: imageFiles.length > 0 ? imageFiles : undefined,
           status: targetProductActive ? 'active' : 'inActive',
         };
-
         const createRes = await merchantService.createProduct(createPayload, payload.createSession, payload.onCreated);
         if (!createRes.success || !createRes.data) {
           throw new Error(createRes.message || 'فشل إنشاء الصنف');

@@ -30,6 +30,7 @@ interface ProductPricingAndOptionsCardProps {
   onOpenGalleryPicker: (rowIndex: number) => void;
   onOpenAddSingleModal: () => void;
   coverImage?: string;
+  isRestaurantStore?: boolean;
 }
 
 export function ProductPricingAndOptionsCard({
@@ -51,6 +52,7 @@ export function ProductPricingAndOptionsCard({
   onOpenGalleryPicker,
   onOpenAddSingleModal,
   coverImage,
+  isRestaurantStore = false,
 }: ProductPricingAndOptionsCardProps) {
   const { activeOptionKeys, variantsRows, handleUpdateVariantRow } = matrix;
   const simpleRow = mode === 'edit' && variantsRows.length === 1 && Object.keys(variantsRows[0].attributes).length === 0 ? variantsRows[0] : undefined;
@@ -60,7 +62,7 @@ export function ProductPricingAndOptionsCard({
   return (
     <section className="space-y-5 rounded-2xl border border-brand-border/70 bg-white p-5 shadow-xs sm:p-7">
       <div className="border-b border-brand-border/40 pb-3">
-        <h2 className="text-sm font-black text-brand-dark">السعر والمخزون</h2>
+        <h2 className="text-sm font-black text-brand-dark">{isRestaurantStore ? 'السعر' : 'السعر والمخزون'}</h2>
       </div>
       {mode === 'create' && categorySupportsVariants && (
         <label className="flex items-start gap-3 rounded-xl border border-brand-border/70 p-4 text-xs font-bold text-brand-dark">
@@ -76,6 +78,7 @@ export function ProductPricingAndOptionsCard({
         basePrice={simpleRow?.price ?? basePrice} setBasePrice={simpleRow ? (value) => { setBasePrice(value); handleUpdateVariantRow(0, { price: value }); } : setBasePrice}
         baseStock={simpleRow?.stock ?? baseStock} setBaseStock={simpleRow ? (value) => handleUpdateVariantRow(0, { stock: value }) : setBaseStock}
         baseCompareAtPrice={simpleRow?.compareAtPrice ?? baseCompareAtPrice} setBaseCompareAtPrice={simpleRow ? (value) => handleUpdateVariantRow(0, { compareAtPrice: value }) : setBaseCompareAtPrice}
+        isRestaurantStore={isRestaurantStore}
         />}
       {simpleRow?.dbId && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-border/70 bg-brand-bg/60 px-3.5 py-2.5">
@@ -114,7 +117,7 @@ export function ProductPricingAndOptionsCard({
         {variantsRows.length > 0 && !simpleRow && <ProductCreateVariants rows={variantsRows} onUpdate={handleUpdateVariantRow}
           onRemove={onRemoveVariantRow} onPickImage={onOpenGalleryPicker} onAdd={categorySupportsVariants ? onOpenAddSingleModal : undefined}
           attributes={categoryAttributes} setRows={matrix.setVariantsRows} coverImage={coverImage} mode={mode}
-          onToggleStatus={matrix.handleToggleVariantStatus} />}
+          onToggleStatus={matrix.handleToggleVariantStatus} isRestaurantStore={isRestaurantStore} />}
       </>}
     </section>
   );

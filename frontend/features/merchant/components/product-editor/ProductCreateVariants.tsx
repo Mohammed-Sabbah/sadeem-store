@@ -23,11 +23,13 @@ interface Props {
   coverImage?: string;
   mode?: 'create' | 'edit';
   onToggleStatus?: (index: number) => void;
+  isRestaurantStore?: boolean;
 }
 
 export function ProductCreateVariants({
   rows, onUpdate, onRemove, onPickImage, onAdd,
   attributes, setRows, coverImage, mode = 'create', onToggleStatus,
+  isRestaurantStore = false,
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -37,10 +39,10 @@ export function ProductCreateVariants({
   const [attempted, setAttempted] = useState(false);
   const toast = useToast();
   const names = Object.fromEntries(attributes.map((attribute) => [getAttributeKey(attribute), getAttributeDisplayName(attribute)]));
-  const result = prepareBulk(rows, bulkPrice, bulkStock, bulkCompare);
+  const result = prepareBulk(rows, bulkPrice, bulkStock, bulkCompare, !isRestaurantStore);
   const applyBulk = () => {
     setAttempted(true);
-    const next = prepareBulk(rows, bulkPrice, bulkStock, bulkCompare);
+    const next = prepareBulk(rows, bulkPrice, bulkStock, bulkCompare, !isRestaurantStore);
     if (next.error) return;
     setRows(next.rows);
     setBulkPrice('');
@@ -54,7 +56,7 @@ export function ProductCreateVariants({
   const inputClass = 'h-11 w-full min-w-0 rounded-lg border border-brand-border bg-white px-3 text-start text-sm font-bold tabular-nums text-brand-dark focus:outline-none focus-visible:outline-2 focus-visible:outline-brand-primary';
   const ready = rows.filter((row) => (
     row.price !== '' && Number(row.price) > 0 &&
-    row.stock !== '' && Number(row.stock) >= 0 &&
+    (isRestaurantStore || (row.stock !== '' && Number(row.stock) >= 0)) &&
     (row.compareAtPrice === '' || row.compareAtPrice === undefined || Number(row.compareAtPrice) > Number(row.price))
   )).length;
 
@@ -73,33 +75,33 @@ export function ProductCreateVariants({
           <h3 className="text-sm font-black text-brand-dark">التوليفات</h3>
           <Badge variant="neutral" size="sm">{ready} من {rows.length} جاهزة</Badge>
         </div>
-        <Button type="button" variant="soft" size="sm" aria-expanded={bulkOpen} aria-controls="create-variant-bulk" onClick={() => setBulkOpen(!bulkOpen)}>تعديل السعر والكمية</Button>
+        <Button type="button" variant="soft" size="sm" aria-expanded={bulkOpen} aria-controls="create-variant-bulk" onClick={() => setBulkOpen(!bulkOpen)}>{isRestaurantStore ? 'تعديل الأسعار' : 'تعديل السعر والكمية'}</Button>
       </div>
 
       {bulkOpen && (
         <section id="create-variant-bulk" className="rounded-xl border border-brand-primary-border bg-brand-primary-soft p-4" aria-label="تعديل جماعي للتوليفات">
-          <h4 className="text-sm font-black text-brand-dark">تعديل جماعي للتوليفات</h4>
+          <h4 className="text-sm font-black text-brand-dark">{isRestaurantStore ? 'تعديل جماعي للأسعار' : 'تعديل جماعي للتوليفات'}</h4>
           <p className="mt-1 text-xs leading-relaxed text-brand-muted">اترك الحقول فارغة للإبقاء على قيمها الحالية.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className={`mt-3 grid gap-3 ${isRestaurantStore ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
             <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">السعر (₪)</span><input className={inputClass} type="number" min="0.01" step="0.01" value={bulkPrice} onChange={(event) => setBulkPrice(event.target.value)} /></label>
-            <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">الكمية</span><input className={inputClass} type="number" min="0" step="1" value={bulkStock} onChange={(event) => setBulkStock(event.target.value)} /></label>
+            {!isRestaurantStore && <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">الكمية</span><input className={inputClass} type="number" min="0" step="1" value={bulkStock} onChange={(event) => setBulkStock(event.target.value)} /></label>}
             <label className="space-y-1 text-xs font-bold text-brand-dark"><span className="block">السعر قبل الخصم (اختياري)</span><input className={inputClass} type="number" min="0.01" step="0.01" value={bulkCompare} onChange={(event) => setBulkCompare(event.target.value)} /></label>
           </div>
           {attempted && result.error && <p role="alert" className="mt-3 text-xs font-bold text-brand-rose">{'row' in result ? `${result.error === 'missingPrice' ? 'أدخل السعر أولاً أو مع السعر قبل الخصم في' : 'يجب أن يكون السعر قبل الخصم أعلى من السعر في'} ${Object.entries(result.row.attributes).map(([key, value]) => `${names[key] || key}: ${value}`).join('، ') || 'التوليفة'}.` : result.error === 'money' ? 'أدخل سعراً أكبر من صفر وبحد أقصى منزلتين عشريتين.' : 'أدخل كمية صحيحة غير سالبة.'}</p>}
-          <Button className="mt-3" type="button" size="sm" disabled={!bulkPrice && !bulkStock && !bulkCompare} onClick={applyBulk}>تطبيق على التوليفات</Button>
+          <Button className="mt-3" type="button" size="sm" disabled={!bulkPrice && (isRestaurantStore || !bulkStock) && !bulkCompare} onClick={applyBulk}>تطبيق على التوليفات</Button>
         </section>
       )}
 
       <div className="overflow-hidden rounded-xl border border-brand-border/70">
-        <div aria-hidden="true" className="hidden grid-cols-[2.5rem_minmax(0,1fr)_7rem_7rem_1.25rem] gap-3 border-b border-brand-border/60 bg-brand-surface px-4 py-2 text-xs font-bold text-brand-muted sm:grid">
-          <span /><span>التوليفة</span><span>السعر</span><span>المخزون</span><span />
+        <div aria-hidden="true" className={`hidden gap-3 border-b border-brand-border/60 bg-brand-surface px-4 py-2 text-xs font-bold text-brand-muted sm:grid ${isRestaurantStore ? 'grid-cols-[2.5rem_minmax(0,1fr)_7rem_1.25rem]' : 'grid-cols-[2.5rem_minmax(0,1fr)_7rem_7rem_1.25rem]'}`}>
+          <span /><span>التوليفة</span><span>السعر</span>{!isRestaurantStore && <span>المخزون</span>}<span />
         </div>
         <div className="divide-y divide-brand-border/60">
           {rows.map((row, index) => {
             const pairs = Object.entries(row.attributes);
             const open = openId === row.id;
             const panelId = `create-variant-panel-${row.id}`;
-            const outOfStock = row.stock !== '' && Number(row.stock) === 0;
+            const outOfStock = !isRestaurantStore && row.stock !== '' && Number(row.stock) === 0;
             const thumb = row.image || coverImage;
             const compareInvalid = row.compareAtPrice !== '' && row.compareAtPrice !== undefined && row.price !== '' && Number(row.compareAtPrice) <= Number(row.price);
             const compareErrorId = `${panelId}-compare-error`;
@@ -111,7 +113,7 @@ export function ProductCreateVariants({
                   aria-expanded={open}
                   aria-controls={open ? panelId : undefined}
                   onClick={() => setOpenId(open ? null : row.id)}
-                  className="grid w-full grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-3 gap-y-1 px-3 py-3 text-right transition-colors hover:bg-brand-surface focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary sm:min-h-14 sm:grid-cols-[2.5rem_minmax(0,1fr)_7rem_7rem_1.25rem] sm:px-4"
+                  className={`grid w-full grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-3 gap-y-1 px-3 py-3 text-right transition-colors hover:bg-brand-surface focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary sm:min-h-14 sm:px-4 ${isRestaurantStore ? 'sm:grid-cols-[2.5rem_minmax(0,1fr)_7rem_1.25rem]' : 'sm:grid-cols-[2.5rem_minmax(0,1fr)_7rem_7rem_1.25rem]'}`}
                 >
                   <span className="hidden size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-brand-border/60 bg-brand-surface sm:flex">
                     {thumb && <Image src={thumb} alt="" width={40} height={40} unoptimized className="size-10 object-cover" />}
@@ -134,30 +136,30 @@ export function ProductCreateVariants({
                     )}
                   </span>
 
-                  <span className="col-start-2 row-start-1 flex min-w-0 flex-col items-end gap-x-3 gap-y-0.5 text-xs sm:col-span-2 sm:col-start-3 sm:grid sm:grid-cols-[7rem_7rem] sm:items-center">
+                  <span className={`col-start-2 row-start-1 flex min-w-0 flex-col items-end gap-x-3 gap-y-0.5 text-xs sm:col-start-3 sm:grid sm:items-center ${isRestaurantStore ? 'sm:grid-cols-1' : 'sm:col-span-2 sm:grid-cols-[7rem_7rem]'}`}>
                     <b className="font-bold tabular-nums text-brand-dark">{row.price === '' ? '—' : <bdi>{row.price} ₪</bdi>}</b>
-                    <span className="min-w-0 truncate">
+                    {!isRestaurantStore && <span className="min-w-0 truncate">
                       {row.stock === '' ? <span className="text-brand-muted">—</span>
                         : outOfStock ? <b className="font-bold text-brand-rose">نفدت</b>
                         : <><b className="font-bold tabular-nums text-brand-dark">{row.stock}</b><span className="text-brand-muted sm:hidden"> بالمخزون</span></>}
-                    </span>
+                    </span>}
                   </span>
 
-                  <ChevronDown aria-hidden="true" size={18} className={`col-start-3 row-start-1 shrink-0 justify-self-end text-brand-muted transition-transform sm:col-start-5 sm:row-start-1 ${open ? 'rotate-180' : ''}`} />
+                  <ChevronDown aria-hidden="true" size={18} className={`col-start-3 row-start-1 shrink-0 justify-self-end text-brand-muted transition-transform ${isRestaurantStore ? 'sm:col-start-4' : 'sm:col-start-5'} sm:row-start-1 ${open ? 'rotate-180' : ''}`} />
                 </button>
 
                 {open && (
                   <div id={panelId} className="border-t border-brand-border/50 bg-brand-surface/40 px-3 pb-3 pt-3 sm:px-4">
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(3,minmax(0,11rem))] sm:justify-start">
+                    <div className={`grid ${isRestaurantStore ? 'grid-cols-1 sm:grid-cols-[repeat(2,minmax(0,11rem))]' : 'grid-cols-2 sm:grid-cols-[repeat(3,minmax(0,11rem))]'} gap-3 sm:justify-start`}>
                       <label className="text-[11px] font-bold text-brand-dark">
                         <span className="block pb-1">السعر (₪)</span>
                         <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.price} aria-invalid={compareInvalid || undefined} aria-describedby={compareInvalid ? compareErrorId : undefined} onChange={(e) => onUpdate(index, { price: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
                       </label>
-                      <label className="text-[11px] font-bold text-brand-dark">
+                      {!isRestaurantStore && <label className="text-[11px] font-bold text-brand-dark">
                         <span className="block pb-1">الكمية</span>
                         <input className={inputClass} type="number" inputMode="numeric" min="0" step="1" value={row.stock} onChange={(e) => onUpdate(index, { stock: e.target.value === '' ? '' : parseInt(e.target.value, 10) })} />
-                      </label>
-                      <label className="col-span-2 text-[11px] font-bold text-brand-dark sm:col-span-1">
+                      </label>}
+                      <label className={!isRestaurantStore ? 'col-span-2 text-[11px] font-bold text-brand-dark sm:col-span-1' : 'text-[11px] font-bold text-brand-dark'}>
                         <span className="block pb-1">السعر قبل الخصم (اختياري)</span>
                         <input className={inputClass} type="number" inputMode="decimal" min="0.01" step="0.01" value={row.compareAtPrice ?? ''} aria-invalid={compareInvalid || undefined} aria-describedby={compareInvalid ? compareErrorId : undefined} onChange={(e) => onUpdate(index, { compareAtPrice: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
                       </label>

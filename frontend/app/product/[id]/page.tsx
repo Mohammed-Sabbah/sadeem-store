@@ -270,7 +270,10 @@ function ProductDetailInner({ id }: { id: string }) {
         let initialVariant = null;
         if (item.variants && item.variants.length > 0) {
           initialVariant =
-            item.variants.find((v) => (v.stock ?? 1) > 0) || item.variants[0];
+            (isRestaurantStore(item.vendor)
+              ? item.variants[0]
+              : item.variants.find((v) => (Number(v.stock) || 0) > 0)) ||
+            item.variants[0];
           const rawDefs =
             'variantDefinitions' in item && Array.isArray(item.variantDefinitions)
               ? item.variantDefinitions
@@ -353,6 +356,7 @@ function ProductDetailInner({ id }: { id: string }) {
     (product && 'isSimple' in product && product.isSimple) ||
       orderedDefinitions.length === 0
   );
+  const hasStockLimit = !isRestaurantStore(product?.vendor);
 
   const cascadingSteps = useMemo(() => {
     if (orderedDefinitions.length === 0) return [];
@@ -410,6 +414,7 @@ function ProductDetailInner({ id }: { id: string }) {
           return vVal?.toLowerCase() === val.toLowerCase();
         });
         const inStock =
+          !hasStockLimit ||
           runningVariants.length === 0 ||
           matchingForOption.some((v) => (Number(v.stock) || 0) > 0);
         return {
@@ -435,13 +440,15 @@ function ProductDetailInner({ id }: { id: string }) {
         options: optionStates,
       };
     });
-  }, [orderedDefinitions, productVariants, selectedAttributes]);
+  }, [hasStockLimit, orderedDefinitions, productVariants, selectedAttributes]);
 
   const selectedVariant = useMemo(() => {
     if (productVariants.length === 0) return null;
     if (cascadingSteps.length === 0) {
       return (
-        productVariants.find((v) => (Number(v.stock) || 0) > 0) ||
+        (hasStockLimit
+          ? productVariants.find((v) => (Number(v.stock) || 0) > 0)
+          : productVariants[0]) ||
         productVariants[0]
       );
     }
@@ -455,7 +462,9 @@ function ProductDetailInner({ id }: { id: string }) {
     );
 
     if (matching.length > 0) {
-      return matching.find((v) => (Number(v.stock) || 0) > 0) || matching[0];
+      return (hasStockLimit
+        ? matching.find((v) => (Number(v.stock) || 0) > 0)
+        : matching[0]) || matching[0];
     }
 
     // Fallback to matching at least the primary attribute if variant matrix is sparse
@@ -469,7 +478,7 @@ function ProductDetailInner({ id }: { id: string }) {
     }
 
     return productVariants[0];
-  }, [productVariants, cascadingSteps]);
+  }, [hasStockLimit, productVariants, cascadingSteps]);
 
   const currentPrice = selectedVariant?.price ?? product?.price ?? 0;
   const currentOriginalPrice =
@@ -487,7 +496,7 @@ function ProductDetailInner({ id }: { id: string }) {
   const currentStock =
     selectedVariant?.stock ??
     (product && 'stock' in product ? product.stock : product?.inStock ? 10 : 0);
-  const isOutOfStock = currentStock <= 0;
+  const isOutOfStock = hasStockLimit && currentStock <= 0;
 
   const gallery = useMemo(() => {
     if (!product) return ['/placeholder_product.svg'];
@@ -577,31 +586,32 @@ function ProductDetailInner({ id }: { id: string }) {
         }
 
         const prevVal = getAttrValueFromMap(selectedAttributes, def);
-        const prevMatchingInStock = prevVal
+        const prevMatchingInStock = !hasStockLimit || (prevVal
           ? runningVariants.some(
               (v) =>
                 getAttrValueFromMap(v.attributes, def)?.toLowerCase() ===
                   prevVal.toLowerCase() && (Number(v.stock) || 0) > 0
             )
-          : false;
+          : false);
 
         if (
           prevVal &&
           candidates.some((c) => c.toLowerCase() === prevVal.toLowerCase()) &&
-          (prevMatchingInStock ||
+          (!hasStockLimit ||
+            prevMatchingInStock ||
             !runningVariants.some((v) => (Number(v.stock) || 0) > 0))
         ) {
           chosenVal =
             candidates.find((c) => c.toLowerCase() === prevVal.toLowerCase()) ||
             prevVal;
         } else {
-          const inStockCandidate = candidates.find((c) =>
+          const inStockCandidate = hasStockLimit ? candidates.find((c) =>
             runningVariants.some(
               (v) =>
                 getAttrValueFromMap(v.attributes, def)?.toLowerCase() ===
                   c.toLowerCase() && (Number(v.stock) || 0) > 0
             )
-          );
+          ) : candidates[0];
           chosenVal = inStockCandidate || candidates[0] || '';
         }
       }
@@ -620,9 +630,10 @@ function ProductDetailInner({ id }: { id: string }) {
     setSelectedAttributes(nextAttrs);
 
     const resolvedVariant =
-      runningVariants.find((v) => (Number(v.stock) || 0) > 0) ||
-      runningVariants[0];
-    if (resolvedVariant && (Number(resolvedVariant.stock) || 0) > 0) {
+      (hasStockLimit
+        ? runningVariants.find((v) => (Number(v.stock) || 0) > 0)
+        : runningVariants[0]) || runningVariants[0];
+    if (hasStockLimit && resolvedVariant && (Number(resolvedVariant.stock) || 0) > 0) {
       setQuantity((q) => Math.min(q, Number(resolvedVariant.stock)));
     }
 
@@ -658,7 +669,9 @@ function ProductDetailInner({ id }: { id: string }) {
           (v.image && v.image === img) || (v.images && v.images.includes(img))
       );
       const match =
-        matchingVariants.find((v) => (Number(v.stock) || 0) > 0) ||
+        (hasStockLimit
+          ? matchingVariants.find((v) => (Number(v.stock) || 0) > 0)
+          : matchingVariants[0]) ||
         matchingVariants[0];
       if (match?.attributes) {
         setSelectedAttributes(
@@ -687,8 +700,8 @@ function ProductDetailInner({ id }: { id: string }) {
     setQuantity((prev) => {
       const next = prev + delta;
       if (next < 1) return 1;
-      if (currentStock > 0 && next > currentStock) return currentStock;
-      return next;
+      if (hasStockLimit && currentStock > 0 && next > currentStock) return currentStock;
+      return hasStockLimit ? next : Math.min(next, 1000);
     });
   };
 
@@ -1180,7 +1193,7 @@ function ProductDetailInner({ id }: { id: string }) {
                   <button
                     type="button"
                     aria-label="زيادة الكمية"
-                    disabled={currentStock > 0 && quantity >= currentStock}
+                    disabled={(!hasStockLimit && quantity >= 1000) || (hasStockLimit && currentStock > 0 && quantity >= currentStock)}
                     onClick={() => handleQuantity(1)}
                     className="min-h-[48px] border-0 rounded-full bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
                   >
@@ -1493,7 +1506,11 @@ function ProductDetailInner({ id }: { id: string }) {
                   : 'text-[var(--brand-trust-deep)]'
               }
             >
-              {!isOutOfStock ? `متوفر (${currentStock} قطعة)` : 'غير متوفر حالياً'}
+              {!isOutOfStock
+                ? isRestaurantStore(product.vendor)
+                  ? 'متوفر للطلب'
+                  : `متوفر (${currentStock} قطعة)`
+                : 'غير متوفر حالياً'}
             </strong>
           </div>
         </div>

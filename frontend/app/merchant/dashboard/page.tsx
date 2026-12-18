@@ -72,6 +72,7 @@ export default function MerchantDashboardPage() {
       {dashboardQuery.data ? (
         <MerchantHomeView
           overview={dashboardQuery.data}
+          isRestaurantStore={store.storeType === 'restaurant'}
           queue={queueQuery.data ?? []}
           isQueueLoading={queueQuery.isLoading}
           isQueueError={queueQuery.isError}

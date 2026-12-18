@@ -17,6 +17,7 @@ import {
 import { adminService } from '@/features/admin/services/admin.service';
 import { ADMIN_QUERY_KEYS } from '@/features/admin/queries/useAdminQueries';
 import type { BackendOrder } from '@/features/orders/types/order.types';
+import { orderService } from '@/features/orders/services/order.service';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useToast } from '@/components/ui/toast';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
@@ -296,6 +297,36 @@ export default function AdminOrdersPage() {
       } else {
         toast.error(res.message || 'تعذر إلغاء الطلب');
       }
+    },
+  });
+
+  const restaurantOrderMutation = useMutation({
+    mutationFn: async ({
+      orderId,
+      action,
+    }: {
+      orderId: string;
+      action: 'accept' | 'ready';
+    }) => {
+      const result =
+        action === 'accept'
+          ? await orderService.acceptRestaurantOrder(orderId)
+          : await orderService.markRestaurantOrderReady(orderId);
+      if (!result.success) {
+        throw new Error(result.message || 'تعذر تحديث حالة طلب المطعم');
+      }
+      return { action };
+    },
+    onSuccess: ({ action }) => {
+      toast.success(
+        action === 'accept'
+          ? 'تم قبول الطلب وبدء التحضير'
+          : 'تم تحديد الطلب كجاهز'
+      );
+      invalidateOrderData();
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : 'تعذر تحديث حالة طلب المطعم');
     },
   });
 
@@ -737,8 +768,17 @@ export default function AdminOrdersPage() {
       <AdminOrderDetailsDrawer
         group={activeSelectedGroup}
         isCancelling={cancelOrderMutation.isPending}
+        isUpdatingRestaurantOrder={restaurantOrderMutation.isPending}
+        updatingRestaurantOrderAction={restaurantOrderMutation.variables?.action}
+        updatingRestaurantOrderId={restaurantOrderMutation.variables?.orderId}
         onClose={() => setSelectedGroupId(null)}
         onCancelGroup={(groupId) => cancelOrderMutation.mutate(groupId)}
+        onAcceptRestaurantOrder={(orderId) =>
+          restaurantOrderMutation.mutate({ orderId, action: 'accept' })
+        }
+        onMarkRestaurantOrderReady={(orderId) =>
+          restaurantOrderMutation.mutate({ orderId, action: 'ready' })
+        }
       />
     </div>
   );

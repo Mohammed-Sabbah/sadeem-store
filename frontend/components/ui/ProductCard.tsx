@@ -61,8 +61,11 @@ export function ProductCard({
   const [activeColor, setActiveColor] = useState<string | null>(null);
 
   const catalogProduct = isCatalogProduct(product) ? product : null;
+  const isRestaurantProduct = isRestaurantStore(product.vendor);
   const availableVariants = catalogProduct
-    ? catalogProduct.variants.filter((v) => (Number(v.stock) || 0) > 0)
+    ? catalogProduct.variants.filter(
+        (v) => isRestaurantProduct || (Number(v.stock) || 0) > 0
+      )
     : [];
   const hasOptions = catalogProduct
     ? !catalogProduct.isSimple && catalogProduct.variants.length > 0
@@ -111,7 +114,7 @@ export function ProductCard({
     (product.reviewsCount ?? 0) > 0;
 
   const totalStock = catalogProduct?.stock ?? (product.inStock ? 99 : 0);
-  const isLowStock = product.inStock && totalStock > 0 && totalStock <= 5;
+  const isLowStock = !isRestaurantProduct && product.inStock && totalStock > 0 && totalStock <= 5;
 
   const colorEntries = catalogProduct
     ? Object.entries(catalogProduct.colorImageMap || {})

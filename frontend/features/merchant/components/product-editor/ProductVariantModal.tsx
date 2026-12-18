@@ -20,6 +20,7 @@ interface ProductVariantModalProps {
   defaultPrice: number | '';
   defaultCompareAtPrice?: number | '';
   defaultStock: number | '';
+  isRestaurantStore?: boolean;
   onAddVariant: (
     attributes: Record<string, string>,
     price: number | '',
@@ -146,6 +147,7 @@ export function ProductVariantModal({
   defaultPrice,
   defaultCompareAtPrice = '',
   defaultStock,
+  isRestaurantStore = false,
   onAddVariant,
 }: ProductVariantModalProps) {
   const formId = useId();
@@ -233,15 +235,14 @@ export function ProductVariantModal({
     price !== '' &&
     Number(price) > 0 &&
     !hasInvalidCompareAt &&
-    stock !== '' &&
-    Number(stock) >= 0 &&
+    (isRestaurantStore || (stock !== '' && Number(stock) >= 0)) &&
     !isDuplicate;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
 
-    const success = onAddVariant(attributes, price, stock, image, compareAtPrice);
+    const success = onAddVariant(attributes, price, isRestaurantStore ? '' : stock, image, compareAtPrice);
     if (success) {
       onClose();
     }
@@ -296,7 +297,7 @@ export function ProductVariantModal({
           </div>
 
           {/* Price, CompareAtPrice & Stock */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className={`grid grid-cols-1 ${isRestaurantStore ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3 pt-1`}>
             <div className="space-y-1.5">
               <label htmlFor={`${formId}-price`} className="text-xs font-bold text-brand-dark">السعر (₪) *</label>
               <div className="relative">
@@ -339,7 +340,7 @@ export function ProductVariantModal({
               )}
             </div>
 
-            <div className="space-y-1.5">
+            {!isRestaurantStore && <div className="space-y-1.5">
               <label htmlFor={`${formId}-stock`} className="text-xs font-bold text-brand-dark">المخزون *</label>
               <input id={`${formId}-stock`}
                 type="number"
@@ -351,7 +352,7 @@ export function ProductVariantModal({
                 className="w-full min-h-11 px-3 text-xs font-bold rounded-xl border border-brand-border/80 bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 required
               />
-            </div>
+            </div>}
           </div>
 
           {/* Optional Image Picker */}

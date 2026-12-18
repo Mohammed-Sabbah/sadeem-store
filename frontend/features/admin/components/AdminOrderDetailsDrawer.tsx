@@ -35,8 +35,13 @@ export interface AdminOrderGroupView {
 interface AdminOrderDetailsDrawerProps {
   group: AdminOrderGroupView | null;
   isCancelling: boolean;
+  isUpdatingRestaurantOrder: boolean;
+  updatingRestaurantOrderAction?: 'accept' | 'ready';
+  updatingRestaurantOrderId?: string;
   onClose: () => void;
   onCancelGroup: (orderGroupId: string) => void;
+  onAcceptRestaurantOrder: (orderId: string) => void;
+  onMarkRestaurantOrderReady: (orderId: string) => void;
 }
 
 const ORDER_STATUS_META: Record<BackendOrder['status'], { label: string; cls: string }> = {
@@ -93,8 +98,13 @@ function formatMoney(n: number): string {
 export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = ({
   group,
   isCancelling,
+  isUpdatingRestaurantOrder,
+  updatingRestaurantOrderAction,
+  updatingRestaurantOrderId,
   onClose,
   onCancelGroup,
+  onAcceptRestaurantOrder,
+  onMarkRestaurantOrderReady,
 }) => {
   const [confirmCancel, setConfirmCancel] = useState(false);
 
@@ -110,6 +120,11 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
   if (!group) return null;
 
   const statusMeta = ORDER_STATUS_META[group.status] || ORDER_STATUS_META.pending;
+  const restaurantOrders = group.orders.filter(
+    (order) =>
+      order.storeType === 'restaurant' ||
+      order.storeId?.storeType === 'restaurant'
+  );
 
   return (
     <div
@@ -249,6 +264,11 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                       <span className="font-extrabold text-brand-dark truncate">
                         {ord.storeId?.name || 'متجر'}
                       </span>
+                      {(ord.storeType === 'restaurant' || ord.storeId?.storeType === 'restaurant') && (
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          مطعم
+                        </span>
+                      )}
                       <span className="font-mono text-[11px] font-bold text-brand-muted" dir="ltr">
                         {ord.orderNumber || `#${ord._id.slice(-5).toUpperCase()}`}
                       </span>
@@ -373,6 +393,40 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
 
         {/* Sticky Footer */}
         <div className="p-4 border-t border-brand-border bg-brand-bg/60 flex flex-wrap items-center gap-2">
+          {restaurantOrders
+            .filter((order) => order.status === 'pending' && order.paymentStatus === 'paid')
+            .map((order) => {
+              const isUpdating = updatingRestaurantOrderId === order._id;
+              return (
+                <button
+                  key={`${order._id}-accept`}
+                  type="button"
+                  disabled={isUpdatingRestaurantOrder}
+                  onClick={() => onAcceptRestaurantOrder(order._id)}
+                  className="flex-1 min-h-[42px] px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {isUpdating && updatingRestaurantOrderAction === 'accept' ? 'جارٍ قبول الطلب...' : `قبول الطلب ${order.orderNumber || ''}`}
+                </button>
+              );
+            })}
+
+          {restaurantOrders
+            .filter((order) => order.status === 'preparing' && order.paymentStatus === 'paid')
+            .map((order) => {
+              const isUpdating = updatingRestaurantOrderId === order._id;
+              return (
+                <button
+                  key={`${order._id}-ready`}
+                  type="button"
+                  disabled={isUpdatingRestaurantOrder}
+                  onClick={() => onMarkRestaurantOrderReady(order._id)}
+                  className="flex-1 min-h-[42px] px-4 rounded-xl bg-brand-trust hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {isUpdating && updatingRestaurantOrderAction === 'ready' ? 'جارٍ تحديث الجاهزية...' : `تحديد كجاهز ${order.orderNumber || ''}`}
+                </button>
+              );
+            })}
+
           {(group.pendingOrderIds.length > 0 || group.canAssignFinal) && (
             <Link
               href="/admin/delivery"

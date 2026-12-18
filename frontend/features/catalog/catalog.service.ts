@@ -23,7 +23,7 @@ export interface ApiVariant {
   attributes: Record<string, string>;
   price: number;
   compareAtPrice?: number | null;
-  stock: number;
+  stock?: number;
   status?: 'active' | 'inActive';
   approveStatus?: 'pending' | 'approved' | 'rejected';
   isDeleted?: boolean;
@@ -132,6 +132,8 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   if (!product || !product._id) return null;
 
   const rawVariants = Array.isArray(product.variants) ? product.variants : [];
+  const store = typeof product.storeId === 'object' ? product.storeId : null;
+  const isRestaurantProduct = store?.storeType === 'restaurant';
   const validVariants = rawVariants.filter(
     (v) =>
       !v.isDeleted &&
@@ -155,7 +157,9 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   };
 
   const variants = hasValidVariants ? validVariants : [fallbackVariant];
-  const available = variants.find((v) => (Number(v.stock) || 0) > 0) || variants[0];
+  const available = isRestaurantProduct
+    ? variants[0]
+    : variants.find((v) => (Number(v.stock) || 0) > 0) || variants[0];
 
   // 1. Build complete Gallery
   const gallerySet = new Set<string>();
@@ -271,11 +275,9 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   }
 
   const isSimple = definitions.length === 0;
-  const store = typeof product.storeId === 'object' ? product.storeId : null;
-
   const cheapestAvailable =
     variants
-      .filter((v) => (Number(v.stock) || 0) > 0 && Number(v.price) > 0)
+      .filter((v) => (isRestaurantProduct || (Number(v.stock) || 0) > 0) && Number(v.price) > 0)
       .sort((a, b) => Number(a.price) - Number(b.price))[0] || available;
   const price = Number(cheapestAvailable.price || product.minPrice || 0);
   const compareAtPrice =
@@ -307,7 +309,9 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     category: category?.title || '',
     categoryId: category?._id || (typeof product.categoryId === 'string' ? product.categoryId : ''),
     categoryTitle: category?.title || '',
-    inStock: hasValidVariants && (totalStock > 0 || variants.some((v) => (Number(v.stock) || 0) > 0)),
+    inStock: isRestaurantProduct
+      ? product.status !== 'inActive' && product.approveStatus !== 'rejected'
+      : hasValidVariants && (totalStock > 0 || variants.some((v) => (Number(v.stock) || 0) > 0)),
     stock: totalStock,
     description: product.description || '',
     variantId: hasValidVariants ? available._id : undefined,

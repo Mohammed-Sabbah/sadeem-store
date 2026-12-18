@@ -25,6 +25,10 @@ export function getProductTotalStock(p: AdminProductItem): number {
   return Number(p?.totalStock ?? p?.stock ?? 0);
 }
 
+function isRestaurantProduct(product: AdminProductItem): boolean {
+  return typeof product.storeId === 'object' && product.storeId?.storeType === 'restaurant';
+}
+
 export function computeAdminProductMetrics(products: AdminProductItem[]): AdminProductMetrics {
   let approved = 0;
   let rejected = 0;
@@ -39,7 +43,7 @@ export function computeAdminProductMetrics(products: AdminProductItem[]): AdminP
 
     const stock = getProductTotalStock(p);
     const inStock = p.inStock !== false && stock > 0;
-    if (!inStock) {
+    if (!isRestaurantProduct(p) && !inStock) {
       outOfStock += 1;
     }
   }
@@ -66,6 +70,7 @@ export function filterAdminProducts(
     if (tab === 'approved' && p.approveStatus === 'rejected') return false;
     if (tab === 'rejected' && p.approveStatus !== 'rejected') return false;
     if (tab === 'out_of_stock') {
+      if (isRestaurantProduct(p)) return false;
       const stock = getProductTotalStock(p);
       const inStock = p.inStock !== false && stock > 0;
       if (inStock) return false;

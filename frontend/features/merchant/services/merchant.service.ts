@@ -54,9 +54,10 @@ type RawProduct = Partial<Omit<ProductItem, 'variants' | 'storeId' | 'categoryId
   rejectionReason?: string;
 };
 type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & {
+  isRestaurantStore?: boolean;
   simplePrice?: number;
   simpleStock?: number;
-  variants?: Array<{ attributes: Record<string, string | number | boolean>; price: number; stock: number; compareAtPrice?: number | null; status?: 'active' | 'inActive'; isActive?: boolean; image?: string }>;
+  variants?: Array<{ attributes: Record<string, string | number | boolean>; price: number; stock?: number; compareAtPrice?: number | null; status?: 'active' | 'inActive'; isActive?: boolean; image?: string }>;
 };
 interface CreatedProductResponse {
   _id: string;
@@ -323,8 +324,11 @@ export const merchantService = {
     let awaitingCreate = false;
     let awaitingBatch = false;
     try {
+      const managesStock = !formData.isRestaurantStore;
       const initialPrice = formData.isSimple ? (Number(formData.simplePrice) || 0) : (Number(formData.variants?.[0]?.price) || 0);
-      const initialStock = formData.isSimple
+      const initialStock = !managesStock
+        ? undefined
+        : formData.isSimple
         ? Math.max(0, Math.floor(Number(formData.simpleStock) || 0))
         : Math.max(0, Math.floor(Number(formData.variants?.[0]?.stock) || 0));
 
@@ -342,8 +346,8 @@ export const merchantService = {
             const item: Record<string, unknown> = {
               attributes: v.attributes || {},
               price: Number(v.price) || 0,
-              stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
             };
+            if (managesStock) item.stock = Math.max(0, Math.floor(Number(v.stock) || 0));
             if (
               v.compareAtPrice !== null &&
               v.compareAtPrice !== undefined &&
@@ -362,7 +366,7 @@ export const merchantService = {
 
       if (formData.isSimple) {
         fd.append('price', String(initialPrice));
-        fd.append('stock', String(initialStock));
+        if (initialStock !== undefined) fd.append('stock', String(initialStock));
         if (formData.simpleCompareAtPrice && Number(formData.simpleCompareAtPrice) > 0) {
           fd.append('compareAtPrice', String(Number(formData.simpleCompareAtPrice)));
         }
@@ -648,7 +652,7 @@ export const merchantService = {
       attributes: Record<string, string | number | boolean>;
       price: number;
       compareAtPrice?: number | null;
-      stock: number;
+      stock?: number;
       image?: string;
     }>,
     files: File[] = []

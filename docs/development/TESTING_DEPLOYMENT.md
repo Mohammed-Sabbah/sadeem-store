@@ -1,5 +1,15 @@
 # Testing and Deployment Evidence
 
+## Local category migration
+
+Run from the repository root. The [manual script](../../backend/scripts/migrateCategories.js) reads the loopback database in `backend/.env` and the [14 category definitions](../../scripts/categories.draft.json). It does not run at application startup. It uses the [category validators](../../backend/schemas/categorySchema.js) and writes directly through MongoDB, so API audit events are not generated.
+
+- `node backend/scripts/migrateCategories.js --dry-run` lists existing categories, [product](../../backend/models/Product.js) and [store](../../backend/models/Store.js) reference counts including soft-deleted records, additions, removal candidates and conflicts. This is the default mode.
+- Only three explicit legacy IDs with matching titles and slugs are candidates for removal. Unknown categories remain, even if their names are similar. No product, store or variant is remapped. A referenced, busy or changed legacy category or conflicting target definition blocks the batch with exit code 2.
+- For a local apply, pause writes to the catalog and stores, review the preview and run `node backend/scripts/migrateCategories.js --apply <local-database-name> --writes-paused` against a transaction-capable MongoDB instance. The flag acknowledges the pause, it does not enforce it. Changes commit together. The script saves a pre-change BSON dump of the categories collection under `.scratch/categories-*/categories.bson` before writing. This covers only category documents, excludes indexes and is not a full database backup. Do not restore over live assignments.
+- Re-run the preview to verify the 14 matching definitions with no pending changes. Existing unrelated categories still appear. Local results do not establish production state.
+- Run `node --test backend/tests/categoryMigration.test.js` for [isolated checks](../../backend/tests/categoryMigration.test.js). Set `TEST_CATEGORY_MIGRATION=1` to include the integration test, which creates and drops its own uniquely named database on the local replica set.
+
 ## Tests and checks found
 
 - Use `npm test` in `backend/` only with an authorized isolated test database. [Atomic flow tests](../../backend/tests/e2eAtomicFlows.test.js) drop the target database. Isolated unit suites (including [`productionReadiness.test.js`](../../backend/tests/productionReadiness.test.js)) can be run explicitly with `node --test` and a test-only JWT secret. The variant PATCH tests cover stock comparison and compare-at price changes with an isolated controller and schema harness. See the [variant PATCH tests](../../backend/tests/variant-patch.test.js).

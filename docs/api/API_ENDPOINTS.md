@@ -45,6 +45,8 @@ Source: [`routes/user.route.js`](../../backend/routes/user.route.js), [`controll
 
 ## Catalog, categories and variants
 
+For non-restaurant `POST /api/products`, the submitted category takes precedence over the store default. The [validator](../../backend/schemas/productSchema.js) and [creation handler](../../backend/controllers/productController.js) use the store category only when the selection is empty or omitted. An unavailable selection fails without falling back. The reserved category determines both the accepted variant keys and the saved product category. Restaurants continue to reject category selection. See [regression tests](../../backend/tests/productCategorySelection.test.js).
+
 | Method | Path | Access | Handler | Validation / middleware |
 |---|---|---|---|---|
 | GET | `/api/categories/` | Public | `getAllCategories` | — |

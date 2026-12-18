@@ -273,7 +273,7 @@ async function createProduct(req, res, next) {
 
         let category = null;
         if (!isRestaurant) {
-            const effectiveCategoryId = req.store?.categoryId || categoryId;
+            const effectiveCategoryId = categoryId || req.store?.categoryId;
             category = await productService.reserveActiveCategory(effectiveCategoryId);
             if (!category) {
                 return error(res, 400, 'Select an active category');

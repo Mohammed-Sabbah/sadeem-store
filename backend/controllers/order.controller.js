@@ -97,8 +97,9 @@ const acceptOrder = async (req, res, next) => {
     try {
         const order = await orderService.updateRestaurantOrderStatus({
             orderId: req.params.id,
-            storeId: req.store._id,
+            storeId: req.store?._id,
             nextStatus: ORDER_STATUS.PREPARING,
+            actor: req.user,
         })
         return success(res, 200, { order })
     } catch (err) {
@@ -110,8 +111,9 @@ const markOrderReady = async (req, res, next) => {
     try {
         const order = await orderService.updateRestaurantOrderStatus({
             orderId: req.params.id,
-            storeId: req.store._id,
+            storeId: req.store?._id,
             nextStatus: ORDER_STATUS.READY,
+            actor: req.user,
         })
         return success(res, 200, { order })
     } catch (err) {

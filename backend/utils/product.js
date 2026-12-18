@@ -1,11 +1,12 @@
 const Variant = require('../models/Variant');
-const { STATUS } = require('../constants/enums');
+const { STATUS, STORE_TYPE } = require('../constants/enums');
 const { getAttributeEntries } = require('./attributes');
 
-function toProductResponse(product, variants = product.variants || []) {
+function toProductResponse(product, variants = product.variants || [], storeType) {
     const result = product.toObject
         ? product.toObject({ flattenMaps: true })
         : product;
+    const isRestaurant = (storeType || product.storeId?.storeType) === STORE_TYPE.RESTAURANT;
     return {
         ...result,
         variants: variants
@@ -16,8 +17,14 @@ function toProductResponse(product, variants = product.variants || []) {
             .map((variant) => {
                 const result = { ...variant };
                 delete result.productId;
-                const reservedStock = Number(result.reservedStock || 0);
-                result.availableStock = Math.max(0, Number(result.stock || 0) - reservedStock);
+                if (isRestaurant) {
+                    delete result.stock;
+                    delete result.reservedStock;
+                    delete result.availableStock;
+                } else if (result.stock !== undefined) {
+                    const reservedStock = Number(result.reservedStock || 0);
+                    result.availableStock = Math.max(0, Number(result.stock || 0) - reservedStock);
+                }
                 return {
                     ...result,
                     attributes: Object.fromEntries(getAttributeEntries(result.attributes)),
@@ -26,12 +33,12 @@ function toProductResponse(product, variants = product.variants || []) {
     };
 }
 
-async function getProductResponse(product, variantFilter = {}) {
+async function getProductResponse(product, variantFilter = {}, storeType) {
     const variants = await Variant.find({ productId: product._id, ...variantFilter });
-    return toProductResponse(product, variants);
+    return toProductResponse(product, variants, storeType);
 }
 
-async function getProductsWithVariants(products, variantFilter = {}) {
+async function getProductsWithVariants(products, variantFilter = {}, storeType) {
     if (products.length === 0) return [];
 
     const productsIdsThatHaveVariants =
@@ -50,7 +57,7 @@ async function getProductsWithVariants(products, variantFilter = {}) {
         variantsByProduct.set(productId, productVariants);
     }
     return products.map((product) =>
-        toProductResponse(product, variantsByProduct.get(String(product._id)) || [])
+        toProductResponse(product, variantsByProduct.get(String(product._id)) || [], storeType)
     );
 }
 

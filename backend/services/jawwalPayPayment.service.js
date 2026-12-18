@@ -132,13 +132,30 @@ const createJawwalPayment = async ({
     return payment;
 };
 
-const convertJawwalReservation = async ({ paymentId, orderItems, session }) => {
+const convertJawwalReservation = async ({
+    paymentId,
+    orderItems,
+    skipInventory = false,
+    session,
+}) => {
     const payment = await JawwalPayment.findOne({ _id: paymentId }).session(session);
     if (!payment) throw error("Jawwal Pay payment not found", 404);
     if (payment.reservationConvertedAt) return payment;
 
     const alreadyReleased = Boolean(payment.reservationReleasedAt);
-    for (const item of orderItems) {
+    if (skipInventory && !alreadyReleased) {
+        for (const item of payment.reservationItems || []) {
+            await Variant.findOneAndUpdate(
+                {
+                    _id: item.variantId,
+                    reservedStock: { $gte: item.quantity },
+                },
+                { $inc: { reservedStock: -item.quantity } },
+                { session }
+            );
+        }
+    }
+    for (const item of skipInventory ? [] : orderItems) {
         const filter = alreadyReleased
             ? {
                 _id: item.variantId,

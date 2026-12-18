@@ -33,8 +33,21 @@ const publicVariantFilter = {
     isDeleted: false,
     status: STATUS.ACTIVE,
     approveStatus: APPROVE_STATUS.APPROVED,
-    stock: { $gt: 0 },
 };
+
+function getPublicVariantFilter(restaurantProductIds = []) {
+    return {
+        ...publicVariantFilter,
+        ...(restaurantProductIds.length
+            ? {
+                $or: [
+                    { stock: { $gt: 0 } },
+                    { productId: { $in: restaurantProductIds } },
+                ],
+            }
+            : { stock: { $gt: 0 } }),
+    };
+}
 
 async function cleanupUploadedProductImages(req) {
     if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
@@ -71,11 +84,24 @@ async function getPublicProducts(req, res, next) {
         const limit = Number.isSafeInteger(Number(req.query.limit)) && Number(req.query.limit) > 0
             ? Math.min(Number(req.query.limit), 100)
             : 20;
-        const [activeProductIds, activeStoreIds, activeCategoryIds] = await Promise.all([
-            Variant.distinct('productId', publicVariantFilter),
+        const [activeStoreIds, activeCategoryIds] = await Promise.all([
             getEligiblePublicStoreIds(req.query.storeId),
             Category.find({ isActive: true }).distinct('_id'),
         ]);
+        const restaurantStoreIds = await Store.distinct('_id', {
+            _id: { $in: activeStoreIds },
+            storeType: STORE_TYPE.RESTAURANT,
+        });
+        const restaurantProductIds = restaurantStoreIds.length
+            ? await Product.distinct('_id', {
+                storeId: { $in: restaurantStoreIds },
+                ...publicProductFilter,
+            })
+            : [];
+        const activeProductIds = await Variant.distinct(
+            'productId',
+            getPublicVariantFilter(restaurantProductIds)
+        );
 
         const filter = {
             ...publicProductFilter,
@@ -104,7 +130,10 @@ async function getPublicProducts(req, res, next) {
             Product.countDocuments(filter),
         ]);
         return success(res, 200, {
-            products: await getProductsWithVariants(products, publicVariantFilter),
+            products: await getProductsWithVariants(
+                products,
+                getPublicVariantFilter(restaurantProductIds)
+            ),
             count: total,
             pagination: {
                 page,
@@ -122,11 +151,7 @@ async function getPublicProducts(req, res, next) {
 
 async function getPublicProduct(req, res, next) {
     try {
-        const hasPublicVariant = await Variant.exists({
-            productId: req.params.id,
-            ...publicVariantFilter,
-        });
-        const product = hasPublicVariant && await Product.findOne({
+        const product = await Product.findOne({
             _id: req.params.id,
             ...publicProductFilter,
         })
@@ -146,6 +171,15 @@ async function getPublicProduct(req, res, next) {
             return error(res, 404, 'Product not found');
         }
 
+        const variantFilter = getPublicVariantFilter(isRestaurant ? [product._id] : []);
+        const hasPublicVariant = await Variant.exists({
+            productId: req.params.id,
+            ...variantFilter,
+        });
+        if (!hasPublicVariant) {
+            return error(res, 404, 'Product not found');
+        }
+
         const activeOwner = await User.exists({
             _id: product.storeId.ownerId,
             role: ROLE.SELLER,
@@ -156,7 +190,7 @@ async function getPublicProduct(req, res, next) {
             return error(res, 404, 'Product not found');
         }
 
-        const publicProduct = await getProductResponse(product, publicVariantFilter);
+        const publicProduct = await getProductResponse(product, variantFilter);
 
         return success(res, 200, { product: publicProduct });
     } catch (err) {
@@ -166,7 +200,11 @@ async function getPublicProduct(req, res, next) {
 
 async function getSellerProducts(req, res, next) {
     try {
-        const result = await productService.listSellerProducts(req.store._id, req.query);
+        const result = await productService.listSellerProducts(
+            req.store._id,
+            req.query,
+            req.store.storeType
+        );
         return success(res, 200, result);
     } catch (err) {
         return next(err);
@@ -181,7 +219,7 @@ async function getAdminProducts(req, res, next) {
         const [products, total] = await Promise.all([
             Product.find({ isDeleted: false })
                 .populate('categoryId', 'title slug variantAttributes')
-                .populate({ path: 'storeId', select: 'name' })
+                .populate({ path: 'storeId', select: 'name storeType' })
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit),
@@ -207,7 +245,7 @@ async function getAdminProductById(req, res, next) {
     try {
         const product = await Product.findOne({ _id: req.params.id, isDeleted: false })
             .populate('categoryId', 'title slug variantAttributes')
-            .populate({ path: 'storeId', select: 'name logo address status approveStatus balance' });
+            .populate({ path: 'storeId', select: 'name logo storeType address status approveStatus balance' });
 
         if (!product) {
             return error(res, 404, 'Product not found');
@@ -281,7 +319,7 @@ async function createProduct(req, res, next) {
 
             return success(res, 201, {
                 message: 'تم إنشاء المنتج.',
-                product: await getProductResponse(product),
+                product: await getProductResponse(product, {}, req.store.storeType),
             });
         } finally {
             if (category?._id) {
@@ -312,10 +350,6 @@ async function updateProduct(req, res, next) {
         ) {
             return error(res, 409, 'Add at least one variant before activating this product');
         }
-        if (req.body.status !== undefined) {
-            product.status = req.body.status;
-        }
-
         const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
         if (isRestaurant && req.body.categoryId !== undefined && req.body.categoryId !== null && String(req.body.categoryId).trim() !== '') {
             await cleanupUploadedProductImages(req);
@@ -355,7 +389,7 @@ async function updateProduct(req, res, next) {
 
             return success(res, 200, {
                 message: 'تم تحديث المنتج.',
-                product: await getProductResponse(updatedProduct),
+                product: await getProductResponse(updatedProduct, {}, req.store.storeType),
             });
         } finally {
             if (targetCategory) {
@@ -390,7 +424,7 @@ async function updateProductApproval(req, res, next) {
             { new: true, runValidators: true }
         )
             .populate('categoryId', 'title slug variantAttributes')
-            .populate({ path: 'storeId', select: 'name' });
+            .populate({ path: 'storeId', select: 'name storeType' });
         if (!product) {
             return error(res, 404, 'Product not found');
         }
@@ -405,6 +439,37 @@ async function updateProductApproval(req, res, next) {
             metadata: { reason: req.body.reason || null },
         });
         return success(res, 200, { product: await getProductResponse(product) });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function deactivateAdminRestaurantProduct(req, res, next) {
+    try {
+        const product = await Product.findOne({
+            _id: req.params.id,
+            isDeleted: false,
+        }).populate({ path: 'storeId', select: 'name storeType' });
+        if (!product || !product.storeId) {
+            return error(res, 404, 'Product not found');
+        }
+        if (product.storeId.storeType !== STORE_TYPE.RESTAURANT) {
+            return error(res, 409, 'This action is only supported for restaurant products');
+        }
+
+        const updatedProduct = await productService.updateProduct(product, {
+            status: STATUS.IN_ACTIVE,
+        });
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: 'restaurant_menu_item_deactivated',
+            targetModel: 'Product',
+            targetId: updatedProduct._id,
+            summary: `إيقاف منتج مطعم "${updatedProduct.title}"`,
+        });
+        return success(res, 200, {
+            product: await getProductResponse(updatedProduct, {}, STORE_TYPE.RESTAURANT),
+        });
     } catch (err) {
         return next(err);
     }
@@ -435,4 +500,5 @@ module.exports = {
     updateProduct,
     deleteProduct,
     updateProductApproval,
+    deactivateAdminRestaurantProduct,
 };

@@ -166,6 +166,7 @@ const validateCreateProduct = [
         path: 'variants.*',
         defaultAttributes: false,
         includeRequestValidation: false,
+        stockWhen: (req) => req.store?.storeType !== STORE_TYPE.RESTAURANT,
     }),
     body('price')
         .if((_, { req }) => !Array.isArray(req.body.variants) || req.body.variants.length === 0)
@@ -181,7 +182,10 @@ const validateCreateProduct = [
         .withMessage('Compare-at price must be greater than zero')
         .toFloat(),
     body('stock')
-        .if((_, { req }) => !Array.isArray(req.body.variants) || req.body.variants.length === 0)
+        .if((_, { req }) =>
+            req.store?.storeType !== STORE_TYPE.RESTAURANT &&
+            (!Array.isArray(req.body.variants) || req.body.variants.length === 0)
+        )
         .isInt({ min: 0 })
         .withMessage('Stock must be a non-negative whole number')
         .toInt(),

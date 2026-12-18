@@ -21,14 +21,11 @@ const variantSchema = new mongoose.Schema(
         },
         stock: {
             type: Number,
-            required: true,
             min: 0,
             validate: Number.isInteger,
         },
         reservedStock: {
             type: Number,
-            required: true,
-            default: 0,
             min: 0,
             validate: Number.isInteger,
         },

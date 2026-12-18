@@ -10,7 +10,7 @@ MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly
 | `Store` | unique `ownerId → User`, name/logo/description, `storeType`, optional `categoryId → Category`, embedded address, [private](../../backend/models/Store.js) `payoutAccounts` and `payoutAccountsRevision` excluded by default, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
 | `Category` | title, unique indexed `slug`, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |
 | `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; timestamps and listing indexes |
-| `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, optional compare-at price, nonnegative integer `stock` and `reservedStock`, required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
+| `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, optional compare-at price, optional nonnegative integer `stock` and `reservedStock` (used for general marketplace products; restaurant variants omit inventory), required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
 | `Cart` | unique `userId` (service treats as customer account), `revision`, embedded items `(variantId, quantity 1..1000, cached price/knownPrice/title)`; timestamps |
 | `Wishlist` | unique `userId` (service treats as customer account), `revision`, embedded items `(productId, cached title)`; timestamps |
 | `OrderGroup` | `userId → User`, `orders[] → Order`, embedded delivery address/phone, subtotal/fee/total, payment method/status, `walletTransactionId` declared as ref `WalletTransaction`, status/cancellation fields; timestamps and list indexes |
@@ -55,7 +55,7 @@ Hub's `address.region` is a string field rather than a declared Mongoose referen
 ## Integrity invariants to preserve
 
 - Cart revisions use compare-and-set writes; checkout verifies the submitted revision and expected subtotal before consuming it.
-- Checkout rechecks approved/active product, variant, store, seller and category state; stock decrement is conditional on sufficient stock and shares the order transaction.
+- Checkout rechecks approved/active product, variant, store, seller and category state. General marketplace variants require sufficient stock and are conditionally decremented in the order transaction; restaurant variants have no stock or reservation requirement.
 - A Store is unique per owner. Public/checkout visibility requires active and approved Store plus an active owner.
 - Product and Variant soft-delete/status/approval are separate; public availability requires each necessary entity to pass its filters.
 - A multi-store checkout has one OrderGroup and one Order per store, and delivery fees/payment belong to the group.

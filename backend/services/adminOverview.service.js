@@ -129,7 +129,36 @@ async function buildAdminOverview() {
                 },
             },
         ]),
-        Variant.distinct('productId', { isDeleted: false, stock: { $gt: 0 } }),
+        Variant.aggregate([
+            { $match: { isDeleted: false } },
+            {
+                $lookup: {
+                    from: Product.collection.name,
+                    localField: 'productId',
+                    foreignField: '_id',
+                    as: 'product',
+                },
+            },
+            { $unwind: '$product' },
+            {
+                $lookup: {
+                    from: Store.collection.name,
+                    localField: 'product.storeId',
+                    foreignField: '_id',
+                    as: 'store',
+                },
+            },
+            { $unwind: '$store' },
+            {
+                $match: {
+                    $or: [
+                        { stock: { $gt: 0 } },
+                        { 'store.storeType': STORE_TYPE.RESTAURANT },
+                    ],
+                },
+            },
+            { $group: { _id: '$productId' } },
+        ]),
         Category.aggregate([
             {
                 $group: {

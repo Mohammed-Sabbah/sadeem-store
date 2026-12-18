@@ -1,6 +1,6 @@
 const { body, param } = require('express-validator');
 const validateRequest = require('./validateRequest');
-const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES } = require('../constants/enums');
+const { APPROVE_STATUS, APPROVE_STATUS_VALUES, STATUS_VALUES, STORE_TYPE } = require('../constants/enums');
 const { isMoneyAmount } = require('../utils/wallet');
 
 function validateVariantFields({
@@ -8,6 +8,7 @@ function validateVariantFields({
     path = '',
     defaultAttributes = true,
     includeRequestValidation = true,
+    stockWhen = () => true,
     when,
 } = {}) {
     const field = (name) => {
@@ -35,7 +36,10 @@ function validateVariantFields({
             .withMessage('Compare-at price must be greater than zero')
             .toFloat(),
         field('stock')
-            .if((_, { req }) => !partial || (req.body && req.body.stock !== undefined))
+            .if((_, { req }) =>
+                stockWhen(req) &&
+                (!partial || (req.body && req.body.stock !== undefined))
+            )
             .isInt({ min: 0 })
             .withMessage('Stock must be a non-negative whole number')
             .toInt(),
@@ -133,6 +137,7 @@ const validateCreateVariant = [
     ...validateVariantFields({
         path: '*',
         includeRequestValidation: false,
+        stockWhen: (req) => req.store?.storeType !== STORE_TYPE.RESTAURANT,
         when: (req) => Array.isArray(req.body),
     }),
     validateRequest,
@@ -142,6 +147,7 @@ const validateVariantPatch = [
     body().custom((updates, { req }) => {
         validateArrayOfObjects(updates, 'Variant updates must be a non-empty array');
         const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'expectedStock', 'attributes', 'status', 'image'];
+        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
         if (req.files?.length > updates.length) {
             throw new Error('Provide no more than one uploaded image per variant');
         }
@@ -153,8 +159,10 @@ const validateVariantPatch = [
             if (Object.keys(variant).some((field) => !allowedFields.includes(field))) {
                 throw new Error('Variant update contains unsupported fields');
             }
-            if (!req.files?.length &&
-                !['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image'].some((field) => variant[field] !== undefined)) {
+            const editableFields = isRestaurant
+                ? ['price', 'compareAtPrice', 'attributes', 'status', 'image']
+                : ['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image'];
+            if (!req.files?.length && !editableFields.some((field) => variant[field] !== undefined)) {
                 throw new Error('Provide price, compare-at price, stock, attributes, status, or an uploaded image to update');
             }
             if (variant.price !== undefined && (
@@ -169,10 +177,10 @@ const validateVariantPatch = [
             if (variant.compareAtPrice !== undefined && variant.compareAtPrice !== null && (!Number.isFinite(Number(variant.compareAtPrice)) || Number(variant.compareAtPrice) < 0.01)) {
                 throw new Error('Compare-at price must be greater than zero');
             }
-            if (variant.stock !== undefined && (!Number.isInteger(Number(variant.stock)) || Number(variant.stock) < 0)) {
+            if (!isRestaurant && variant.stock !== undefined && (!Number.isInteger(Number(variant.stock)) || Number(variant.stock) < 0)) {
                 throw new Error('Stock must be a non-negative whole number');
             }
-            if (variant.expectedStock !== undefined && (
+            if (!isRestaurant && variant.expectedStock !== undefined && (
                 variant.stock === undefined ||
                 !Number.isSafeInteger(variant.expectedStock) ||
                 variant.expectedStock < 0

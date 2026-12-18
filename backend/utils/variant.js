@@ -145,10 +145,10 @@ const prepareProductVariants = (variants, category, requireAttribute, defaultIma
             attributes: normalized.attributes,
             price: submittedVariant.price,
             compareAtPrice: submittedVariant.compareAtPrice ?? null,
-            stock: submittedVariant.stock,
             image: variantImage,
             isDeleted: false,
         };
+        if (!isRestaurant) variant.stock = submittedVariant.stock;
 
         if (variantsToCreate.length > 0) {
             const firstKeys = Object.keys(variantsToCreate[0].attributes).sort().join(',');

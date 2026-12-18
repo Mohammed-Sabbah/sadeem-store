@@ -2,13 +2,14 @@ const mongoose = require("mongoose")
 const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Category = require("../models/Category")
+const Store = require("../models/Store")
 const { withMongoTransaction } = require("../config/db")
 const { deleteProductWithVariantsImages, deleteImages } = require("./cloudinary.service")
 const { validateNewProductImages } = require("../utils/images")
 const { getVariantKey } = require("../utils/variant")
 const { getProductsWithVariants } = require("../utils/product")
 const { escapeRegex } = require("../utils")
-const { APPROVE_STATUS, STATUS } = require("../constants/enums")
+const { APPROVE_STATUS, STATUS, STORE_TYPE } = require("../constants/enums")
 const { LOW_STOCK_THRESHOLD } = require("../constants/sellerDashboard")
 
 const findProduct = async (req, { populateCategory = false } = {}) => {
@@ -98,7 +99,7 @@ function getSellerProductInventoryLookup() {
                             unapprovedVariants: 0,
                         },
                         in: {
-                            totalStock: { $add: ['$$value.totalStock', '$$this.stock'] },
+                            totalStock: { $add: ['$$value.totalStock', { $ifNull: ['$$this.stock', 0] }] },
                             sellableStock: {
                                 $add: [
                                     '$$value.sellableStock',
@@ -179,7 +180,7 @@ function getSellerProductInventoryLookup() {
     ];
 }
 
-async function listSellerProducts(storeId, filters = {}) {
+async function listSellerProducts(storeId, filters = {}, storeType = STORE_TYPE.GENERAL) {
     const page = Number(filters.page || 1);
     const limit = Number(filters.limit || 20);
     const sortBy = filters.sortBy || 'createdAt';
@@ -189,12 +190,12 @@ async function listSellerProducts(storeId, filters = {}) {
         title: 'title',
         price: 'minimumPrice',
         stock: 'inventory.totalStock',
-    }[sortBy] || 'createdAt';
+    }[storeType === STORE_TYPE.RESTAURANT && sortBy === 'stock' ? 'createdAt' : sortBy] || 'createdAt';
     const sellableProductFilter = {
         status: STATUS.ACTIVE,
         approveStatus: APPROVE_STATUS.APPROVED,
     };
-    const stockFilter = {
+    const stockFilter = storeType === STORE_TYPE.RESTAURANT ? null : {
         in_stock: { ...sellableProductFilter, 'inventory.inStockVariants': { $gt: 0 } },
         low_stock: { ...sellableProductFilter, 'inventory.lowStockVariants': { $gt: 0 } },
         out_of_stock: {
@@ -203,7 +204,8 @@ async function listSellerProducts(storeId, filters = {}) {
             'inventory.inStockVariants': 0,
         },
     }[filters.stockStatus];
-    const needsInventoryLookup = Boolean(stockFilter) || ['price', 'stock'].includes(sortBy);
+    const needsInventoryLookup = Boolean(stockFilter) || sortBy === 'price' ||
+        (storeType !== STORE_TYPE.RESTAURANT && sortBy === 'stock');
 
     const pipeline = [
         { $match: getSellerProductFilters(storeId, filters) },
@@ -233,7 +235,7 @@ async function listSellerProducts(storeId, filters = {}) {
     const orderedProducts = ids.map((id) => productsById.get(String(id))).filter(Boolean);
 
     return {
-        products: await getProductsWithVariants(orderedProducts),
+        products: await getProductsWithVariants(orderedProducts, {}, storeType),
         count: totalCount,
         pagination: {
             page,
@@ -247,6 +249,73 @@ async function listSellerProducts(storeId, filters = {}) {
 }
 
 async function getSellerInventoryOverview(storeId) {
+    const store = await Store.findById(storeId).select('storeType').lean();
+    if (store?.storeType === STORE_TYPE.RESTAURANT) {
+        const [productStats, variantStats] = await Promise.all([
+            Product.aggregate([
+                { $match: { storeId: new mongoose.Types.ObjectId(storeId), isDeleted: false } },
+                {
+                    $group: {
+                        _id: null,
+                        totalProducts: { $sum: 1 },
+                        activeProducts: { $sum: { $cond: [{ $eq: ['$status', STATUS.ACTIVE] }, 1, 0] } },
+                        inactiveProducts: { $sum: { $cond: [{ $eq: ['$status', STATUS.IN_ACTIVE] }, 1, 0] } },
+                        pendingProducts: { $sum: { $cond: [{ $eq: ['$approveStatus', APPROVE_STATUS.PENDING] }, 1, 0] } },
+                        unapprovedProducts: {
+                            $sum: { $cond: [{ $ne: ['$approveStatus', APPROVE_STATUS.APPROVED] }, 1, 0] },
+                        },
+                    },
+                },
+            ]),
+            Variant.aggregate([
+                { $match: { isDeleted: { $ne: true } } },
+                {
+                    $lookup: {
+                        from: Product.collection.name,
+                        localField: 'productId',
+                        foreignField: '_id',
+                        as: 'product',
+                    },
+                },
+                { $unwind: '$product' },
+                {
+                    $match: {
+                        'product.storeId': new mongoose.Types.ObjectId(storeId),
+                        'product.isDeleted': false,
+                    },
+                },
+                {
+                    $group: {
+                        _id: null,
+                        totalVariants: { $sum: 1 },
+                        inactiveVariants: { $sum: { $cond: [{ $eq: ['$status', STATUS.IN_ACTIVE] }, 1, 0] } },
+                        unapprovedVariants: {
+                            $sum: { $cond: [{ $ne: ['$approveStatus', APPROVE_STATUS.APPROVED] }, 1, 0] },
+                        },
+                    },
+                },
+            ]),
+        ]);
+        return {
+            totalProducts: productStats[0]?.totalProducts || 0,
+            activeProducts: productStats[0]?.activeProducts || 0,
+            inactiveProducts: productStats[0]?.inactiveProducts || 0,
+            pendingProducts: productStats[0]?.pendingProducts || 0,
+            totalVariants: variantStats[0]?.totalVariants || 0,
+            totalPhysicalStockUnits: 0,
+            sellableStockUnits: 0,
+            inactiveVariants: variantStats[0]?.inactiveVariants || 0,
+            unapprovedVariants: variantStats[0]?.unapprovedVariants || 0,
+            unapprovedProducts: productStats[0]?.unapprovedProducts || 0,
+            inStockProducts: 0,
+            lowStockVariants: 0,
+            outOfStockVariants: 0,
+            productsWithLowStock: 0,
+            productsWithOutOfStockVariants: 0,
+            lowStockThreshold: LOW_STOCK_THRESHOLD,
+        };
+    }
+
     const [summary] = await Product.aggregate([
         {
             $match: {
@@ -391,7 +460,7 @@ const createProductWithVariants = async (productData, variantsData) => {
 }
 
 const updateProduct = async (product, updates) => {
-    const { title, description, categoryId } = updates
+    const { title, description, categoryId, status } = updates
 
     const result = validateNewProductImages(product, updates)
 
@@ -406,6 +475,7 @@ const updateProduct = async (product, updates) => {
     if (title !== undefined) product.title = title;
     if (description !== undefined) product.description = description;
     if (categoryId !== undefined) product.categoryId = categoryId;
+    if (status !== undefined) product.status = status;
 
     if (Array.isArray(totalImages)) {
         product.images = totalImages;

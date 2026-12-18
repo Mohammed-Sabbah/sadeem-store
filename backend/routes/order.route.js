@@ -23,6 +23,13 @@ const {
 const { authenticate, authorize, verifyActiveStore } = require("../middleware/auth")
 router.use(authenticate)
 
+function verifySellerStoreForRestaurantAction(req, res, next) {
+    if (req.user?.role === ROLE.SELLER) {
+        return verifyActiveStore(req, res, next);
+    }
+    return next();
+}
+
 // Schema
 const {
     validateOrderId,
@@ -101,14 +108,14 @@ router.patch("/store/:id/cancel",
     cancelStoreOrder
 )
 router.patch("/:id/accept",
-    authorize(ROLE.SELLER),
-    verifyActiveStore,
+    authorize(ROLE.SELLER, ROLE.ADMIN),
+    verifySellerStoreForRestaurantAction,
     validateOrderId,
     acceptOrder
 )
 router.patch("/:id/ready",
-    authorize(ROLE.SELLER),
-    verifyActiveStore,
+    authorize(ROLE.SELLER, ROLE.ADMIN),
+    verifySellerStoreForRestaurantAction,
     validateOrderId,
     markOrderReady
 )

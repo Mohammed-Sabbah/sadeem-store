@@ -19,6 +19,7 @@ const {
     updateProduct,
     deleteProduct,
     updateProductApproval,
+    deactivateAdminRestaurantProduct,
 } = require('../controllers/productController');
 
 // Validators
@@ -45,6 +46,12 @@ router.get('/seller', ...sellerOnly, validateSellerProductQuery, getSellerProduc
 // Get All Products For Admin
 router.get('/admin', ...adminOnly, getAdminProducts);
 router.get('/admin/:id', ...adminOnly, validateProductId, getAdminProductById);
+router.patch(
+    '/admin/:id/availability',
+    ...adminOnly,
+    validateProductId,
+    deactivateAdminRestaurantProduct
+);
 
 
 

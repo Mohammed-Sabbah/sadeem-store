@@ -109,7 +109,10 @@ async function presentWishlist(wishlist) {
         const category = categories.find((record) => String(record._id) === String(product?.categoryId));
         const productVariants = variants.filter((record) => String(record.productId) === String(item.productId));
         const validVariants = productVariants.filter((v) => isAvailable(v));
-        const inStockVariants = validVariants.filter((v) => Number(v.stock) > 0);
+        const isRestaurant = store?.storeType === STORE_TYPE.RESTAURANT;
+        const inStockVariants = isRestaurant
+            ? validVariants
+            : validVariants.filter((v) => Number(v.stock) > 0);
         const preferredVariant =
             [...inStockVariants].sort((a, b) => Number(a.price) - Number(b.price))[0] ||
             validVariants[0] ||
@@ -119,7 +122,7 @@ async function presentWishlist(wishlist) {
         if (!isAvailable(product)) unavailableReason = 'المنتج غير متاح حالياً';
         else if (!isAvailable(store) || !activeSellerIdSet.has(String(store.ownerId))) unavailableReason = 'المتجر غير متاح حالياً';
         else if (store?.storeType !== STORE_TYPE.RESTAURANT && !category) unavailableReason = 'التصنيف غير متاح حالياً';
-        else if (inStockVariants.length === 0) unavailableReason = 'نفدت الكمية';
+        else if (!isRestaurant && inStockVariants.length === 0) unavailableReason = 'نفدت الكمية';
 
         const price = Number(preferredVariant?.price || 0);
         const compareAtPrice = preferredVariant?.compareAtPrice;

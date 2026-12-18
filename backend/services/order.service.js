@@ -171,10 +171,17 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
     const mergedItemsMap = new Map();
     for (const item of items) {
         const key = String(item.variantId);
-        const qty = Number(item.quantity || 0);
+        const qty = item?.quantity;
+        if (!Number.isSafeInteger(qty) || qty < 1 || qty > 1000) {
+            throw error("Order item quantity must be a positive whole number", 400);
+        }
+        const mergedQuantity = (mergedItemsMap.get(key)?.quantity || 0) + qty;
+        if (mergedQuantity > 1000) {
+            throw error("Order item quantity must be a positive whole number", 400);
+        }
         mergedItemsMap.set(key, {
             variantId: item.variantId,
-            quantity: (mergedItemsMap.get(key)?.quantity || 0) + qty,
+            quantity: mergedQuantity,
         });
     }
     const normalizedItems = Array.from(mergedItemsMap.values());
@@ -208,7 +215,16 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
                 throw error("Invalid Order Items");
             }
 
-            if (product.categoryId) {
+            const store = await Store.findById(product.storeId)
+                .select("storeType")
+                .session(session)
+                .lean();
+            if (!store) {
+                throw error("Invalid Order Items");
+            }
+            const isRestaurant = getStoreType(store) === STORE_TYPE.RESTAURANT;
+
+            if (!isRestaurant && product.categoryId) {
                 const category = await Category.findOne({
                     _id: product.categoryId,
                     isActive: true,
@@ -216,24 +232,19 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
                 if (!category) {
                     throw error("Invalid Order Items");
                 }
-            } else {
-                const isRestaurantStore = await Store.exists({
-                    _id: product.storeId,
-                    storeType: STORE_TYPE.RESTAURANT,
-                }).session(session);
-                if (!isRestaurantStore) {
-                    throw error("Invalid Order Items");
-                }
+            } else if (!isRestaurant) {
+                throw error("Invalid Order Items");
             }
 
-            // 4. Validate available stock (excluding other active Jawwal reservations)
-            const ownReservedQuantity = reservedQuantitiesByVariantId
-                ? (reservedQuantitiesByVariantId.get(String(variant._id)) || 0)
-                : 0;
-            const otherReservedStock = Math.max(0, (variant.reservedStock || 0) - ownReservedQuantity);
-            const availableStock = variant.stock - otherReservedStock;
-            if (variant.stock < quantity || availableStock < quantity) {
-                throw error("Insufficient Stock");
+            if (!isRestaurant) {
+                const ownReservedQuantity = reservedQuantitiesByVariantId
+                    ? (reservedQuantitiesByVariantId.get(String(variant._id)) || 0)
+                    : 0;
+                const otherReservedStock = Math.max(0, (variant.reservedStock || 0) - ownReservedQuantity);
+                const availableStock = variant.stock - otherReservedStock;
+                if (variant.stock < quantity || availableStock < quantity) {
+                    throw error("Insufficient Stock");
+                }
             }
 
             if (!isMoneyAmount(variant.price)) {
@@ -1240,9 +1251,10 @@ const persistOrderGroupAndOrders = async ({
         await jawwalPayPaymentService.convertJawwalReservation({
             paymentId: reservationPaymentId,
             orderItems,
+            skipInventory: isRestaurantOrder,
             session,
         });
-    } else {
+    } else if (!isRestaurantOrder) {
         await decreaseVariantsStock(orderItems, session);
     }
     await consumeCart(userId, orderItems, cartRevision, session, {
@@ -1341,7 +1353,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 amount: prepared.totalAmount,
                 mobile: jawwalMobile || deliveryPhone,
                 idempotencyKey: key,
-                reservationItems: prepared.orderItems,
+                reservationItems: prepared.isRestaurantOrder ? [] : prepared.orderItems,
                 checkoutPayload: {
                     ownerId,
                     cartRevision,
@@ -1577,8 +1589,9 @@ const cancelOrderItem = async ({
             if (leg) leg.status = releasedLeg.status;
         }
 
-        // update the item stock
-        await increaseVariantsStock([orderItem], session)
+        if (order.storeType !== STORE_TYPE.RESTAURANT) {
+            await increaseVariantsStock([orderItem], session)
+        }
 
         // check if all items are cancelled, then cancel the order
         const wasOrderPaid = order.paymentStatus === PAYMENT_STATUS.PAID;
@@ -1744,7 +1757,12 @@ const cancelOrderItem = async ({
     return sellerInitiated ? stripCustomerContact(result) : result;
 }
 
-const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => {
+const updateRestaurantOrderStatus = async ({
+    orderId,
+    storeId,
+    nextStatus,
+    actor = { role: ROLE.SELLER },
+}) => {
     const allowedTransitions = {
         [ORDER_STATUS.PREPARING]: ORDER_STATUS.PENDING,
         [ORDER_STATUS.READY]: ORDER_STATUS.PREPARING,
@@ -1753,12 +1771,21 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
     if (!expectedStatus) {
         throw error("Unsupported restaurant order status transition", 400);
     }
-    if (!storeId) {
-        throw error("Store authentication is required", 401);
-    }
-
     await withMongoTransaction(async (session) => {
-        const store = await Store.findOne({ _id: storeId, isDeleted: false })
+        const orderFilter = {
+            _id: orderId,
+            storeType: STORE_TYPE.RESTAURANT,
+            ...(storeId ? { storeId } : {}),
+        };
+        const existingOrder = await Order.findOne(orderFilter)
+            .select("_id storeId storeType status paymentStatus")
+            .session(session)
+            .lean();
+        if (!existingOrder) {
+            throw error("Order Not Found", 404);
+        }
+
+        const store = await Store.findOne({ _id: existingOrder.storeId, isDeleted: false })
             .select("storeType")
             .session(session)
             .lean();
@@ -1771,9 +1798,7 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
 
         const updatedOrder = await Order.findOneAndUpdate(
             {
-                _id: orderId,
-                storeId,
-                storeType: STORE_TYPE.RESTAURANT,
+                ...orderFilter,
                 status: expectedStatus,
                 paymentStatus: PAYMENT_STATUS.PAID,
             },
@@ -1786,7 +1811,7 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
                 .select("storeId storeType status paymentStatus")
                 .session(session)
                 .lean();
-            if (!existing || existing.storeId.toString() !== storeId.toString()) {
+            if (!existing || (storeId && existing.storeId.toString() !== storeId.toString())) {
                 throw error("Order Not Found", 404);
             }
             if (existing.storeType !== STORE_TYPE.RESTAURANT) {
@@ -1804,7 +1829,7 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
         if (nextStatus === ORDER_STATUS.READY) {
             await createRestaurantDeliveryTaskForReadyOrder({
                 orderId: updatedOrder._id,
-                storeId,
+                storeId: updatedOrder.storeId,
                 session,
             });
         }
@@ -1814,7 +1839,7 @@ const updateRestaurantOrderStatus = async ({ orderId, storeId, nextStatus }) => 
 
     return listOrder({
         orderId,
-        actor: { role: ROLE.SELLER },
+        actor,
         storeId,
     });
 };
@@ -2009,9 +2034,11 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             }
         }
 
-        // update variants stock
-        const allItems = subOrders.flatMap(order => order.items).filter(item => item.status === STATUS.ACTIVE)
-        await increaseVariantsStock(allItems, session)
+        const generalStoreItems = subOrders
+            .filter((order) => order.storeType !== STORE_TYPE.RESTAURANT)
+            .flatMap((order) => order.items)
+            .filter((item) => item.status === STATUS.ACTIVE);
+        await increaseVariantsStock(generalStoreItems, session)
 
         // cancel orders 
         for (const subOrder of subOrders) {

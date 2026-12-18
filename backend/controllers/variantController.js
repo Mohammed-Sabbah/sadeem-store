@@ -76,14 +76,15 @@ async function createVariants(req, res, next) {
             if (!image) {
                 return error(res, 400, 'A variant must have an image or the product must have at least one image');
             }
-            const variant = new Variant({
+            const variantData = {
                 productId: product._id,
                 attributes: new Map(Object.entries(attributes.attributes)),
                 price: submitted.price,
                 compareAtPrice: submitted.compareAtPrice ?? null,
-                stock: submitted.stock,
                 image,
-            });
+            };
+            if (!isRestaurant) variantData.stock = submitted.stock;
+            const variant = new Variant(variantData);
             variant.variantKey = getVariantKey(attributes.attributes);
             variantsToCreate.push(variant);
         }
@@ -98,7 +99,7 @@ async function createVariants(req, res, next) {
         return success(res, 201, {
             message: 'تمت إضافة الخيارات وإرسالها للمراجعة.',
             variants: createdVariants,
-            product: await getProductResponse(product),
+            product: await getProductResponse(product, {}, req.store.storeType),
         });
     } catch (err) {
         return next(err);
@@ -150,7 +151,7 @@ async function updateVariants(req, res, next) {
             }
             if (update.price !== undefined) variant.price = update.price;
             if (update.compareAtPrice !== undefined) variant.compareAtPrice = update.compareAtPrice;
-            if (update.stock !== undefined) {
+            if (!isRestaurant && update.stock !== undefined) {
                 if (update.expectedStock !== undefined && update.expectedStock !== variant.stock) {
                     return error(res, 409, stockConflictMessage);
                 }
@@ -186,7 +187,9 @@ async function updateVariants(req, res, next) {
             const options = session ? { session } : {};
             for (const variant of targetVariants) {
                 const variantId = String(variant._id);
-                const expectedStock = updateById.get(variantId).expectedStock;
+                const expectedStock = isRestaurant
+                    ? undefined
+                    : updateById.get(variantId).expectedStock;
                 const setFields = {};
                 if (variant.isModified('price')) setFields.price = variant.price;
                 if (variant.isModified('compareAtPrice')) setFields.compareAtPrice = variant.compareAtPrice;
@@ -256,7 +259,7 @@ async function updateVariants(req, res, next) {
         return success(res, 200, {
             message: 'تم تحديث الخيارات.',
             variants: targetVariants,
-            product: await getProductResponse(product),
+            product: await getProductResponse(product, {}, req.store.storeType),
         });
     } catch (err) {
         return next(err);
@@ -306,7 +309,7 @@ async function updateVariantsApproval(req, res, next) {
         await Promise.all(variants.map((variant) => variant.save()));
 
         await product.populate('categoryId', 'title slug variantAttributes');
-        await product.populate({ path: 'storeId', select: 'name' });
+        await product.populate({ path: 'storeId', select: 'name storeType' });
         await recordAuditLog({
             actorId: req.user?._id,
             action: 'variants_approval_updated',
@@ -365,7 +368,7 @@ async function deleteVariants(req, res, next) {
             message: variantsToDelete.length === 1
                 ? 'تم حذف الخيار.'
                 : 'تم حذف الخيارات.',
-            product: await getProductResponse(product),
+            product: await getProductResponse(product, {}, req.store.storeType),
         });
     } catch (err) {
         return next(err);

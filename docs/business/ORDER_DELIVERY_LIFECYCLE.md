@@ -4,10 +4,10 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 
 ## Checkout
 
-1. Validate active destination Region; load every submitted Variant, Product and active Category; require active/approved/not-deleted Product and Variant and sufficient stock. Prices and item snapshots come from server data.
+1. Validate active destination Region; load every submitted Variant, Product and applicable active Category; require active/approved/not-deleted Product and Variant. General marketplace variants also require sufficient stock; restaurant variants do not use inventory. Prices and item snapshots come from server data.
 2. Group items by Store and require each Store and seller active/approved/not deleted. Calculate the backend fee.
 3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Final collection prefers an active Hub in the customer region; if none exists, the checkout service falls back to the nearest active Hub on the regional route. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.
-4. Wallet checkout creates the OrderGroup and child Orders, pending Store earnings, stock decrement and cart consumption in one MongoDB transaction. Jawwal Pay checkout creates only the payment attempt and reserves `reservedStock`, outside a temporary OrderGroup/Order. Provider requests occur after the internal attempt/reservation transaction. Verified `paid` status invokes `finalizeJawwalPaidOrder` inside `settlePaidPayment`, which excludes the payment's own unconverted/unreleased `reservationItems` from `reservedStock`, verifies `prepared.totalAmount` matches `payment.amount`, converts reservations to stock deductions (or decrements stock directly if already released on expiry), creates OrderGroup/Orders, and consumes purchased cart items ignoring cart revision drift. `backend/index.js` schedules periodic `recoverPaidPendingPayments` and `releaseExpiredJawwalReservations` runs.
+4. Wallet checkout creates the OrderGroup and child Orders, pending Store earnings, inventory deduction for general marketplace products, and cart consumption in one MongoDB transaction. Jawwal Pay reserves `reservedStock` only for general marketplace products; verified `paid` status invokes `finalizeJawwalPaidOrder` inside `settlePaidPayment`, verifies `prepared.totalAmount` matches `payment.amount`, and converts general-product reservations to stock deductions (or decrements stock directly if already released on expiry). Restaurant checkout creates no inventory reservation or deduction. Both flows preserve customer-selected item quantities in order snapshots and consume purchased cart items. `backend/index.js` schedules periodic `recoverPaidPendingPayments` and `releaseExpiredJawwalReservations` runs.
 5. For each child Order, create a `STORE_NEW_ORDER` notification addressed to that Store's active seller owner in the same checkout transaction. The notification key is `STORE_NEW_ORDER:<Order ID>`, so rollback or retry cannot leave a partial notification set.
 
 ```mermaid
@@ -42,10 +42,12 @@ Server fee is computed by region from distance to the farthest Store plus a fee 
 
 ## Cancellation/refund effects
 
-Item/group cancellation may change OrderGroup subtotal, delivery fee, total and status; restore item stock; alter pending or processed Store earnings; refund the customer wallet; cancel or update associated task items; and recalculate driver earning allocations. Keep these operations in their existing transaction scope.
+Item/group cancellation may change OrderGroup subtotal, delivery fee, total and status; restore stock for general marketplace items only; alter pending or processed Store earnings; refund the customer wallet; cancel or update associated task items; and recalculate driver earning allocations. Keep these operations in their existing transaction scope.
 
 After item cancellation, delivery fees are recalculated only for remaining active Store orders. Checkout store points and persisted populated Store addresses are both accepted, so a restaurant or general Store's address format does not change cancellation behavior.
 
 ## Nonexistent workflows / unknowns
 
 No backend return/exchange state machine was found. No third-party carrier integration, ETA tracking service or background retry worker was found. The frontend tracking page contains display data, not proof of live tracking integration.
+
+Restaurant Orders use the existing seller lifecycle endpoints and shared `updateRestaurantOrderStatus` service: `PENDING → PREPARING` on accept, then `PREPARING → READY`. READY creates the existing restaurant direct-delivery task in the same transaction. Admins may invoke these same transitions; the service still requires a paid restaurant Order and valid prior status. The admin order list is `/api/orders/admin`; it includes restaurant/customer references, order-item snapshots, OrderGroup totals, delivery data, and status counts.

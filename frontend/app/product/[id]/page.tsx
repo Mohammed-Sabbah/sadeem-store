@@ -44,87 +44,7 @@ import {
   isColorAttribute,
   isSizeAttribute,
 } from '@/shared/lib/attributeUtils';
-
-// Comprehensive palette color mapper for swatch colors
-const COLOR_HEX_MAP: Record<string, string> = {
-  // Whites & Neutrals
-  أبيض: '#FAF7F2',
-  'أبيض عاجي': '#FAF7F2',
-  'أبيض لؤلؤي': '#F8F9FA',
-  'أوف وايت': '#F4EFEB',
-  بيج: '#D9CEBC',
-  'بيج الفخار العاجي': '#D9CEBC',
-  كريمي: '#FFFDD0',
-  سكري: '#FDFBF7',
-
-  // Grays & Blacks
-  أسود: '#17172A',
-  'أسود فاحم': '#17172A',
-  'أسود منجنيزي فاخر': '#2B2420',
-  فحمي: '#333333',
-  رمادي: '#6B6D80',
-  'رمادي فاتح': '#D1D5DB',
-  'رمادي غامق': '#4B5563',
-  رصاصي: '#6B7280',
-  فضي: '#C0C0C0',
-
-  // Earth, Clay & Wood
-  صلصال: '#A85A3C',
-  طيني: '#A85A3C',
-  'تراب الصلصال الدافئ': '#A85A3C',
-  بني: '#6E473B',
-  'بني محروق': '#3E2723',
-  شوكولاتة: '#4E3629',
-  خردلي: '#D99B26',
-  عسلي: '#B8621B',
-  ذهبي: '#B08D57',
-
-  // Greens
-  أخضر: '#107A50',
-  'أخضر زيتي ملكي': '#5E6B4A',
-  'أخضر زيتي': '#5E6B4A',
-  زيتي: '#5E6B4A',
-  زيتوني: '#5E6B4A',
-  'أخضر صنوبري': '#2D5A42',
-  'أخضر زمردي': '#10B981',
-  'أخضر فاتح': '#86EFAC',
-  فستقي: '#A3E635',
-  مينت: '#6EE7B7',
-
-  // Blues
-  أزرق: '#2563EB',
-  'أزرق ملكي': '#1D4ED8',
-  كحلي: '#0B1120',
-  'أزرق داكن': '#1E293B',
-  سماوي: '#38BDF8',
-  نيلي: '#312E81',
-  فيروزي: '#06B6D4',
-  تيفاني: '#2DD4BF',
-
-  // Reds, Pinks & Purples
-  أحمر: '#C63855',
-  'أحمر قاني': '#B91C1C',
-  ياقوتي: '#7C1E2D',
-  عنابي: '#800020',
-  خمري: '#722F37',
-  برتقالي: '#EA580C',
-  مشمشي: '#FB923C',
-  وردي: '#F472B6',
-  زهري: '#EC4899',
-  بنفسجي: '#7253E8',
-  ليلكي: '#C084FC',
-  لافندر: '#E9D5FF',
-};
-
-function resolveColorHex(val: string): string {
-  const trimmed = (val || '').trim();
-  if (trimmed.startsWith('#') || trimmed.startsWith('rgb')) return trimmed;
-  if (COLOR_HEX_MAP[trimmed]) return COLOR_HEX_MAP[trimmed];
-  const found = Object.entries(COLOR_HEX_MAP).find(
-    ([k]) => trimmed.includes(k) || k.includes(trimmed)
-  );
-  return found ? found[1] : '#4B3BE0';
-}
+import { resolveColorSwatch } from '@/shared/lib/colorSwatches';
 
 interface VariantDefLike {
   key?: string;
@@ -1095,7 +1015,7 @@ function ProductDetailInner({ id }: { id: string }) {
                       ? step.options.map((opt) => {
                           const isActive =
                             step.activeValue.toLowerCase() === opt.value.toLowerCase();
-                          const hex = resolveColorHex(opt.value);
+                          const swatch = resolveColorSwatch(opt.value);
                           return (
                             <button
                               key={opt.value}
@@ -1104,21 +1024,31 @@ function ProductDetailInner({ id }: { id: string }) {
                               onClick={() =>
                                 handleSelectAttributeAtStep(stepIdx, opt.value)
                               }
-                              className={`relative grid place-content-center justify-items-center gap-1 w-[60px] min-h-[56px] p-1.5 rounded-[14px] border cursor-pointer transition-all ${
+                              className={`relative flex flex-col items-center gap-1 min-w-[60px] max-w-[110px] min-h-[56px] p-1.5 rounded-[14px] border cursor-pointer transition-all ${
                                 isActive
                                   ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] font-extrabold text-[#0D1230]'
                                   : 'bg-white border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] text-[var(--brand-muted)]'
                               } ${!opt.inStock ? 'opacity-55' : ''}`}
                             >
                               <span
-                                className={`block w-[28px] h-[28px] rounded-full border-2 border-white shadow-xs transition-transform ${
+                                aria-hidden="true"
+                                className={`block size-7 shrink-0 rounded-full border-2 transition-transform ${
+                                  swatch.kind === 'unknown'
+                                    ? 'border-dashed border-slate-400'
+                                    : 'border-white shadow-[inset_0_0_0_1px_#00000018]'
+                                } ${
                                   isActive
                                     ? 'ring-2 ring-[var(--brand-primary)] scale-105'
-                                    : 'ring-1 ring-[var(--brand-border)]'
+                                    : ''
                                 }`}
-                                style={{ backgroundColor: hex }}
+                                style={swatch.kind === 'solid' ? { backgroundColor: swatch.color }
+                                  : swatch.kind === 'transparent' ? {
+                                    background: 'repeating-conic-gradient(#cbd5e1 0 25%, white 0 50%) 0 0 / 8px 8px',
+                                  } : swatch.kind === 'multicolor' ? {
+                                    background: 'conic-gradient(#ef4444, #facc15, #22c55e, #06b6d4, #6366f1, #ec4899, #ef4444)',
+                                  } : undefined}
                               />
-                              <small className="text-[10.5px] leading-tight truncate max-w-full">
+                              <small dir="auto" className="text-[11px] leading-tight text-center [overflow-wrap:anywhere] max-w-full">
                                 {opt.value}
                               </small>
                             </button>

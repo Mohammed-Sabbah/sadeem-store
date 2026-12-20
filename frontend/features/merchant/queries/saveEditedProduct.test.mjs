@@ -68,6 +68,21 @@ test('updates only changed supported fields and does not delete omitted variants
   assert.equal(JSON.stringify(calls[0][2]), JSON.stringify([{ variantId: 'v', price: 12 }]));
 });
 
+for (const isRestaurantStore of [true, false]) {
+  test(`editing a ${isRestaurantStore ? 'restaurant' : 'general store'} product sends the correct inventory fields for new and existing variants`, async () => {
+    const { saveEditedProduct, payload, calls } = setup();
+    payload.isRestaurantStore = isRestaurantStore;
+    Object.assign(payload.variantsRows[0], { price: 12, stock: 5 });
+    payload.variantsRows.push({ attributes: { size: 2 }, price: 15, stock: 7, image: 'second' });
+    await saveEditedProduct(payload);
+
+    const [updated] = calls.find(([name]) => name === 'batchUpdateVariants')[2];
+    const [created] = calls.find(([name]) => name === 'batchCreateVariants')[2];
+    assert.deepEqual({ ...updated }, { variantId: 'v', price: 12, ...(!isRestaurantStore && { stock: 5, expectedStock: 3 }) });
+    assert.deepEqual({ ...created }, { attributes: { size: 2 }, price: 15, imageRef: 'second', ...(!isRestaurantStore && { stock: 7 }) });
+  });
+}
+
 test('sends changed stock and compare-at price, including clear, and skips unchanged', async () => {
   const a = setup();
   await a.saveEditedProduct(a.payload);

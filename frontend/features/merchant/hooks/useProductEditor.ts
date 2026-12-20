@@ -59,7 +59,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const router = useRouter();
   const returnQuery = useSearchParams().get('returnQuery');
   const listHref = productListHref(returnQuery);
-  const { store, isLoading: isAuthLoading } = useMerchantContext();
+  const { store, isLoading: isAuthLoading, isError: storeError, refreshData } = useMerchantContext();
   const isRestaurantStore = store?.storeType === 'restaurant';
   const recoveryKey = store?._id ? `${CREATE_RECOVERY_KEY}:${store._id}` : null;
   const toast = useToast();
@@ -97,9 +97,9 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   }, [mode, recoveryKey]);
 
   // Sub-hooks
-  const categoriesHook = useProductCategories(undefined, mode === 'create' && !isRestaurantStore);
+  const categoriesHook = useProductCategories(store?.storeType, mode === 'create');
   const mediaHook = useProductMedia();
-  const matrixHook = useVariantMatrix();
+  const matrixHook = useVariantMatrix({ isRestaurantStore });
   const { setCategoryId } = categoriesHook;
   const { setImages } = mediaHook;
   const { setActiveOptionKeys, setSelectedAttributeValues, setVariantsRows, seedAppliedOptions } = matrixHook;
@@ -109,7 +109,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const saveMutation = useSaveProductStudioMutation();
   const deleteMutation = useDeleteProductMutation();
 
-  const isLoadingProduct = mode === 'edit' && !product && (isAuthLoading || !productDetailQuery.isError);
+  const isLoadingProduct = !store ? !storeError : mode === 'edit' && !product && !productDetailQuery.isError;
   const isSubmitting = saveMutation.isPending;
   const isDeleting = deleteMutation.isPending;
 
@@ -323,6 +323,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
       const originalVar = rawDbVariants.find((v) => String(v._id) === String(row.dbId));
       if (!originalVar) return true;
+      if (isRestaurantStore && Object.keys(row.attributes).length !== Object.keys(originalVar.attributes ?? {}).length) return true;
 
       if (Number(row.price) !== Number(originalVar.price)) return true;
       if (Number(row.compareAtPrice || 0) !== Number(originalVar.compareAtPrice || 0)) return true;
@@ -364,11 +365,9 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
   // Keys required when adding a single variant manually
   const singleVariantRequiredKeys = useMemo(() => {
-    if (matrixHook.activeOptionKeys.length > 0) {
-      return matrixHook.activeOptionKeys;
-    }
+    if (matrixHook.manualKeys.length) return matrixHook.manualKeys;
     return categoriesHook.categoryAttributes.map((a) => getAttributeKey(a));
-  }, [matrixHook.activeOptionKeys, categoriesHook.categoryAttributes]);
+  }, [matrixHook.manualKeys, categoriesHook.categoryAttributes]);
 
   // Master Save Handler using TanStack Query useSaveProductStudioMutation
   const handleSave = async (e?: React.FormEvent) => {
@@ -609,6 +608,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     mode,
     productId,
     isLoadingProduct,
+    storeUnavailable: !store?.storeType,
+    retryStore: refreshData,
     productLoadError: product ? null : productDetailQuery.error,
     retryProduct: productDetailQuery.refetch,
     product,

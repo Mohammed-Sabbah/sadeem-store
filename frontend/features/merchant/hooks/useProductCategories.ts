@@ -4,24 +4,30 @@ import { useState, useMemo, useContext } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { taxonomyService, type CategoryItem } from '@/features/store/services/taxonomy.service';
 import { withNormalizedAttributeType } from '@/shared/lib/attributeUtils';
+import { RESTAURANT_FOOD_SLUG } from '@/shared/lib/restaurantCategory';
 import { merchantKeys } from '../queries/merchant.keys';
 import { MerchantPublicQueryClientContext } from '../queries/merchantPublicClient';
 
 const EMPTY_CATEGORIES: CategoryItem[] = [];
 
-export function useProductCategories(initialCategoryId?: string, autoSelect = true) {
+export function useProductCategories(storeType: 'restaurant' | 'general' | undefined, autoSelect: boolean) {
   const publicClient = useContext(MerchantPublicQueryClientContext);
+  const restaurant = storeType === 'restaurant';
+  const key = merchantKeys.productCategories();
   const query = useQuery({
-    queryKey: merchantKeys.productCategories(),
-    queryFn: taxonomyService.fetchCategoriesStrict,
+    queryKey: restaurant ? [...key, RESTAURANT_FOOD_SLUG] : key,
+    queryFn: restaurant ? taxonomyService.fetchRestaurantCategory : taxonomyService.fetchCategoriesStrict,
+    enabled: Boolean(storeType),
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, publicClient);
-  const categories = query.data ?? EMPTY_CATEGORIES;
-  const [chosenCategoryId, setCategoryId] = useState<string | undefined>(initialCategoryId);
-  const categoryId = chosenCategoryId ?? (autoSelect ? categories[0]?._id ?? '' : '');
-  if (chosenCategoryId === undefined && categoryId) setCategoryId(categoryId);
+  const categories = storeType ? query.data ?? EMPTY_CATEGORIES : EMPTY_CATEGORIES;
+  const [chosenCategoryId, setCategoryId] = useState<string>();
+  // Only new meals inherit the protected category. Existing meals must actually reference it.
+  const defaultId = autoSelect ? categories[0]?._id ?? '' : '';
+  const categoryId = restaurant && autoSelect ? defaultId : chosenCategoryId ?? defaultId;
+  if (!restaurant && chosenCategoryId === undefined && categoryId) setCategoryId(categoryId);
 
   const activeCategory = useMemo(() => {
     return categories.find((c) => c._id === categoryId);

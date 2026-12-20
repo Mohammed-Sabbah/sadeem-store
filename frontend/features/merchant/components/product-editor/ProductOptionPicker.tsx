@@ -256,10 +256,11 @@ export function ProductOptionPicker({ mode, attributes, matrix, basePrice, baseC
 
       <p className="text-xs leading-relaxed text-brand-muted" role="status">
         {mode === 'edit' && matrix.hasPendingOptions
-          ? editPlan?.valid ? `التغييرات المعلقة: إضافة ${editPlan.additions.length}، استعادة ${editPlan.restored.length}، إزالة ${editPlan.removals.length}.` : 'اختر قيمة لخيار واحد على الأقل لتحديث التوليفات، أو تراجع عن التغييرات.'
+          ? editPlan?.incompatible ? 'اختر القيم الخاصة بالتوليفات الحالية أو تراجع عن التغييرات.' : editPlan?.valid ? `التغييرات المعلقة: إضافة ${editPlan.additions.length}، استعادة ${editPlan.restored.length}، إزالة ${editPlan.removals.length}.` : 'اختر قيمة لخيار واحد على الأقل لتحديث التوليفات، أو تراجع عن التغييرات.'
           : <>{mode === 'create' && matrix.hasPendingOptions ? 'تغيّرت الخيارات. حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل إضافة المنتج. ' : ''}{status}</>}
       </p>
       {mode === 'edit' && matrix.hasPendingOptions && editPlan?.valid && <div className="space-y-1 text-xs leading-6 text-brand-dark">
+        {editPlan.converted.length > 0 && preview('ستتحول التوليفات الحالية إلى', editPlan.converted.map(row => row.attributes))}
         {editPlan.additions.length > 0 && preview('ستُضاف', editPlan.additions)}
         {editPlan.restored.length > 0 && preview('ستُستعاد', editPlan.restored.map((row) => row.attributes))}
         {editPlan.removals.length > 0 && preview('ستُزال', editPlan.removals.map((row) => row.attributes))}

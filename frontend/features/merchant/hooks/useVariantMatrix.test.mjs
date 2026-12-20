@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as editOptionPlan from './editOptionPlan.ts';
 
-function createMatrix() {
+function createMatrix(options) {
   const state = [];
   let index = 0;
   const react = {
@@ -30,8 +30,36 @@ function createMatrix() {
       throw new Error(name);
     },
   });
-  return () => { index = 0; return exports.useVariantMatrix(); };
+  return () => { index = 0; return exports.useVariantMatrix(options); };
 }
+
+test('giving a simple meal sizes preserves its saved row and image as the first option', () => {
+  const initial = { dbId: 'meal', attributes: {}, price: 18, image: 'meal.png', status: 'active' };
+  const render = createMatrix({ isRestaurantStore: true, initialRows: [initial] });
+  const matrix = render();
+  matrix.seedAppliedOptions([], {});
+  matrix.setActiveOptionKeys(['size']);
+  matrix.setSelectedAttributeValues({ size: ['small', 'large'] });
+  render().applyEditOptions(22, '', 10);
+  const rows = render().variantsRows;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].dbId, 'meal');
+  assert.equal(rows[0].image, initial.image);
+  assert.equal(rows[0].price, 18);
+  assert.equal(rows[0].attributes.size, 'small');
+  assert.equal(rows[1].attributes.size, 'large');
+  assert.equal(rows[1].dbId, undefined);
+});
+
+test('adding a first manual flavor converts the simple meal without leaving an empty row', () => {
+  const render = createMatrix({ isRestaurantStore: true, initialRows: [{ dbId: 'meal', attributes: {}, image: 'original' }] });
+  render().handleAddSingleCustomVariant({ flavor: 'hot' }, 12, '');
+  const rows = render().variantsRows;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dbId, 'meal');
+  assert.equal(rows[0].image, 'original');
+  assert.equal(rows[0].attributes.flavor, 'hot');
+});
 
 test('applied selections detect pending changes and revert without restoring deleted rows', () => {
   const render = createMatrix();
@@ -102,6 +130,51 @@ test('updates keep manual rows and details, including when selections are emptie
   assert.equal(matrix.hasPendingOptions, false);
   assert.equal(matrix.variantsRows.length, 1);
   assert.equal(matrix.variantsRows[0].attributes.color, 'custom');
+});
+
+test('a second manual meal option asks only for the keys of the first one', () => {
+  const render = createMatrix({ isRestaurantStore: true });
+  render().handleAddSingleCustomVariant({ size: 'small' }, 12, '');
+  assert.deepEqual([...render().manualKeys], ['size']);
+  render().handleAddSingleCustomVariant({ size: 'large' }, 22, '');
+  assert.deepEqual([...render().manualKeys], ['size']);
+  assert.equal(render().variantsRows.length, 2);
+});
+
+test('adding flavors to two saved sizes preserves both IDs and leaves no size-only meals', () => {
+  const initialRows = ['small', 'large'].map((size, i) => ({
+    id: size, dbId: size, attributes: { size }, price: i + 12, image: size + '.png',
+  }));
+  const render = createMatrix({ isRestaurantStore: true, initialRows });
+  const matrix = render();
+  matrix.seedAppliedOptions(['size'], { size: ['small', 'large'] });
+  matrix.setActiveOptionKeys(['size', 'flavor']);
+  matrix.setSelectedAttributeValues({ size: ['small', 'large'], flavor: ['hot', 'mild'] });
+  assert.equal(render().editPlan.converted.length, 2);
+  assert.equal(render().applyEditOptions(15, '', '').removed.length, 0);
+  const rows = render().variantsRows;
+  assert.equal(rows.length, 4);
+  assert.equal(new Set(rows.map(row => row.attributes.size + row.attributes.flavor)).size, 4);
+  assert.ok(rows.every(row => row.attributes.size && row.attributes.flavor));
+  for (const old of initialRows) {
+    const updated = rows.find(row => row.dbId === old.dbId);
+    assert.equal(updated.price, old.price);
+    assert.equal(updated.image, old.image);
+    assert.equal(updated.attributes.size, old.attributes.size);
+    assert.equal(updated.attributes.flavor, 'hot');
+  }
+});
+
+test('manual meal sizes are expanded before combining with generated flavors', () => {
+  const render = createMatrix({ isRestaurantStore: true });
+  render().handleAddSingleCustomVariant({ size: 'small' }, 12, '');
+  render().setActiveOptionKeys(['size', 'flavor']);
+  render().setSelectedAttributeValues({ size: ['small'], flavor: ['hot', 'mild'] });
+  render().handleGenerateCartesian(20, '', '');
+  const rows = render().variantsRows;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].price, 12);
+  assert.ok(rows.every(row => row.attributes.flavor));
 });
 
 test('manual-only creation establishes an empty applied selection', () => {

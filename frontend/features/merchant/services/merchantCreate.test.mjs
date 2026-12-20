@@ -118,6 +118,22 @@ test('removed gallery image is rejected before creating a product', async () => 
   assert.equal(posts, 0);
 });
 
+test('restaurant POST leaves category selection to the server and omits inventory for meals with options', async () => {
+  const input = form(1);
+  input.isRestaurantStore = true;
+  input.variants[0].status = 'active';
+  input.variants[0].attributes = { size: 'small', flavor: 'hot' };
+  let sent;
+  const service = serviceWith({ postRequest: async (_path, body) => {
+    sent = body;
+    return { success: true, data: { product: { _id: 'meal', variants: [{ _id: 'v', attributes: input.variants[0].attributes }] } } };
+  } });
+  assert.equal((await service.createProduct(input)).success, true);
+  assert.equal(sent.get('categoryId'), undefined);
+  assert.equal(sent.get('stock'), undefined);
+  assert.deepEqual(JSON.parse(sent.get('variants')), [{ attributes: input.variants[0].attributes, price: 10, imageIndex: 1 }]);
+});
+
 test('cover image needs no upload and inactive status is sent as JSON', async () => {
   const input = form(1);
   input.variants[0].image = 'cover-preview';

@@ -1,4 +1,5 @@
 import { formatCity } from '@/shared/lib/formatters';
+import { RESTAURANT_FOOD_SLUG } from '@/shared/lib/restaurantCategory';
 import { getRequest } from '@/shared/lib/coreApi';
 import { getStoreType, isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 import type { Product, Store } from '@/types';
@@ -200,8 +201,9 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
   // 3. Derive variant definitions
   let definitions: { key?: string; name: string; values: string[] }[] = [];
 
-  const category = typeof product.categoryId === 'object' ? product.categoryId : null;
-  const catVariantAttrs = category?.variantAttributes;
+  const sourceCategory = typeof product.categoryId === 'object' ? product.categoryId : null;
+  const catVariantAttrs = sourceCategory?.variantAttributes;
+  const category = sourceCategory?.slug === RESTAURANT_FOOD_SLUG ? null : sourceCategory;
 
   const catAttrMap = new Map<string, { key: string; name: string }>();
   if (Array.isArray(catVariantAttrs)) {
@@ -280,8 +282,9 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
       .filter((v) => (isRestaurantProduct || (Number(v.stock) || 0) > 0) && Number(v.price) > 0)
       .sort((a, b) => Number(a.price) - Number(b.price))[0] || available;
   const price = Number(cheapestAvailable.price || product.minPrice || 0);
-  const compareAtPrice =
-    cheapestAvailable.compareAtPrice ?? available.compareAtPrice ?? product.compareAtPrice ?? null;
+  const compareAtPrice = isRestaurantProduct && hasValidVariants
+    ? cheapestAvailable.compareAtPrice
+    : cheapestAvailable.compareAtPrice ?? available.compareAtPrice ?? product.compareAtPrice ?? null;
 
   const originalPrice = compareAtPrice && compareAtPrice > price ? compareAtPrice : undefined;
   const discountAmount = originalPrice ? Math.round(originalPrice - price) : undefined;
@@ -427,6 +430,6 @@ export const catalogService = {
 
   async getCategories() {
     const data = await requestData<{ categories: ApiCategory[] }>('/api/categories');
-    return data.categories;
+    return data.categories.filter(category => category.slug !== RESTAURANT_FOOD_SLUG);
   },
 };

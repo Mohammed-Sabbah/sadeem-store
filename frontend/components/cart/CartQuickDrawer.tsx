@@ -4,6 +4,8 @@ import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
+import { cartOptions } from '@/features/cart/cart.types';
+import { formatVariantOptions } from '@/shared/lib/variantDisplay';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { Drawer } from '@/components/ui/drawer';
@@ -22,6 +24,7 @@ export function CartQuickDrawer() {
     items,
     totalItems,
     subtotal,
+    canCheckout,
     isQuickCartOpen,
     closeQuickCart,
     updateQuantity,
@@ -152,9 +155,13 @@ export function CartQuickDrawer() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Link
-                href={checkoutHref}
-                onClick={closeQuickCart}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline"
+                href={canCheckout ? checkoutHref : '#'}
+                aria-disabled={!canCheckout}
+                onClick={(event) => {
+                  if (!canCheckout) return event.preventDefault();
+                  closeQuickCart();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline aria-disabled:pointer-events-none aria-disabled:opacity-50"
               >
                 <span>إتمام الطلب</span>
                 <IconChevronLeft size={15} aria-hidden="true" />
@@ -203,6 +210,7 @@ export function CartQuickDrawer() {
         <ul className="m-0 p-0 list-none divide-y divide-[var(--brand-border)]">
           {items.map((item) => {
             const vId = item.selectedVariantId || item.product.variantId;
+            const options = cartOptions(item);
             const itemKey = `${item.product.id}-${vId || ''}-${item.selectedColor || ''}-${item.selectedSize || ''}`;
             const isBusy = busyKey === itemKey;
             const imgSrc =
@@ -257,9 +265,14 @@ export function CartQuickDrawer() {
                     </Button>
                   </div>
 
-                  {(item.selectedColor || item.selectedSize) && (
+                  {item.unavailableReason && (
+                    <p className="text-xs font-bold text-[var(--brand-rose)] m-0">
+                      {item.unavailableReason}
+                    </p>
+                  )}
+                  {options.length > 0 && (
                     <p className="text-[11px] text-[var(--brand-muted)] m-0">
-                      {[item.selectedColor, item.selectedSize].filter(Boolean).join(' · ')}
+                      {formatVariantOptions(options, item.product.vendor?.storeType)}
                     </p>
                   )}
 

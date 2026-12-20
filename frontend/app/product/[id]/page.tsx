@@ -359,12 +359,14 @@ function ProductDetailInner({ id }: { id: string }) {
   }, [hasStockLimit, productVariants, cascadingSteps]);
 
   const currentPrice = selectedVariant?.price ?? product?.price ?? 0;
-  const currentOriginalPrice =
-    selectedVariant?.compareAtPrice ?? product?.originalPrice;
+  const selectedMeal = !hasStockLimit && selectedVariant;
+  const currentOriginalPrice = selectedMeal
+    ? selectedMeal.compareAtPrice ?? undefined
+    : selectedVariant?.compareAtPrice ?? product?.originalPrice;
   const currentDiscount =
     currentOriginalPrice && currentOriginalPrice > currentPrice
       ? Math.round(currentOriginalPrice - currentPrice)
-      : product?.discountAmount;
+      : selectedMeal ? undefined : product?.discountAmount;
   const currentDiscountPercent =
     currentOriginalPrice && currentOriginalPrice > currentPrice
       ? Math.round(
@@ -619,6 +621,7 @@ function ProductDetailInner({ id }: { id: string }) {
           image: activeImage,
           price: currentPrice,
           originalPrice: currentOriginalPrice,
+          discountAmount: currentDiscount,
           variantId: selectedVariant?._id,
           variantAttributes: canonicalVariantAttrs,
         },

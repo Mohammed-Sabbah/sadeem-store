@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { orderService } from '@/features/orders/services/order.service';
@@ -141,7 +142,7 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <strong className={`block break-words text-sm ${item.status === 'inActive' ? 'text-brand-muted line-through' : 'text-brand-dark'}`}>{item.productTitle}</strong>
-                  {item.variantDetails && <p className="m-0 mt-0.5 break-words text-xs leading-5 text-brand-muted">{item.variantDetails}</p>}
+                  {item.variantDetails && <p className="m-0 mt-0.5 break-words text-xs leading-5 text-brand-muted empty:hidden">{formatOrderVariant(item.variantDetails, order.storeType ?? profile.data?.storeType)}</p>}
                   <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-brand-muted">
                     <span className="tabular-nums">{item.quantity} × {orderMoney(item.unitPrice)}</span>
                     {item.status === 'inActive' && <span className="font-bold text-brand-rose">تم الاعتذار</span>}

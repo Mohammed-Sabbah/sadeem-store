@@ -53,6 +53,22 @@ function harness(options = {}) {
   return { storage, locks, cart, service, setAuth: next => { auth = next; }, render, value: () => value, async flush() { for (let i = 0; i < 30; i++) { if (changed || i === 0) render(); await new Promise(resolve => setImmediate(resolve)); } } };
 }
 
+test('a paused store blocks checkout until a refresh confirms reopening without removing the item', async () => {
+  const h = harness();
+  const reason = 'المتجر متوقف مؤقتاً عن استقبال الطلبات.';
+  h.cart.items = [{ variantId: product.variantId, quantity: 2, product: { ...product, inStock: false }, unavailableReason: reason }];
+  h.setAuth({ user: { id: 'A', role: 'customer' }, isLoading: false });
+  await h.flush();
+  assert.equal(h.value().canCheckout, false);
+  assert.equal(h.value().items[0].unavailableReason, reason);
+  h.cart.items = [{ variantId: product.variantId, quantity: 2, product }];
+  await h.value().refreshCart();
+  await h.flush();
+  assert.equal(h.value().canCheckout, true);
+  assert.equal(h.value().items[0].quantity, 2);
+  assert.equal(h.value().items[0].unavailableReason, undefined);
+});
+
 test('account loading must succeed before guest selections can be removed', async () => {
  const h=harness();const raw=JSON.stringify([{product,quantity:2}]);h.storage.setItem('sadeem_cart_guest',raw);
  h.service.get=async()=>({success:false,message:'offline'});let imports=0;h.service.import=async()=>{imports++;return {success:true};};

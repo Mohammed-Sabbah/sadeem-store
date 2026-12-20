@@ -1,6 +1,7 @@
 'use client';
 
 import { productImageUrl } from '@/shared/lib/productImages';
+import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
@@ -377,7 +378,7 @@ export default function OrdersPage() {
           price: it.price,
           quantity: it.quantity,
           image: it.image,
-          variant: it.variantDetails,
+          variant: formatOrderVariant(it.variantDetails, store.storeType),
           variantId: it.variantId,
           status: it.status,
           cancellationReason: it.cancellationReason ?? null,

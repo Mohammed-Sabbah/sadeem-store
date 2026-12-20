@@ -60,7 +60,7 @@ async function createRegion(req, res, next) {
             id: req.body.id,
             name: req.body.name,
             center: req.body.center,
-            isActive: req.body.isActive,
+            isActive: req.body.isActive ?? GAZA_REGIONS.some(region => region.id === req.body.id && region.isActive),
         });
         await recordAuditLog({
             actorId: req.user?._id,

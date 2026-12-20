@@ -123,7 +123,6 @@ export default function AdminLogisticsPage() {
         id: newRegionId.trim().toLowerCase(),
         name: newRegionName.trim(),
         center: { lat: Number(newRegionLat), lng: Number(newRegionLng) },
-        isActive: true,
       }),
     onSuccess: (res) => {
       if (res.success) {

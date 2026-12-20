@@ -118,7 +118,7 @@ The [profile service](../../backend/services/store.service.js) checks the curren
 
 | Method | Path | Access | Handler | Validation |
 |---|---|---|---|---|
-| POST | `/api/regions/` | Admin | `createRegion` | create-region schema |
+| POST | `/api/regions/` | Admin | `createRegion` | [Creation](../../backend/controllers/regionController.js) uses the explicit `isActive` value when supplied. The [admin form](../../frontend/app/admin/logistics/page.tsx) omits it to inherit [initial defaults](../../backend/constants/gaza-regions.js), currently active only for `central`. Existing rows are unchanged. |
 | POST | `/api/regions/:id/cities` | Admin | `addCity` | create-city schema |
 | GET | `/api/regions/` | Public or optional cookie auth | `getAllRegions` | region-scope schema |
 | GET | `/api/regions/:id` | Public or optional cookie auth | `getRegionById` | Region ID |

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validationResult } = require('express-validator');
+const { STORE_TYPE, STATUS } = require('../constants/enums');
 const { validateCreateProduct } = require('../schemas/productSchema');
 const { validateCreateVariant, validateVariantPatch } = require('../schemas/variantSchema');
 const { prepareProductVariants, parseVariantPayload, getRequestVariants } = require('../utils/variant');
@@ -16,8 +17,8 @@ const id = 'a'.repeat(24);
 const gallery = ['cover', 'red'];
 const row = { price: 10, stock: 3, attributes: {} };
 
-async function validate(schema, body, fileCount) {
-    const req = { body, files: Array.from({ length: fileCount }, () => ({})) };
+async function validate(schema, body, fileCount, store) {
+    const req = { body, store, files: Array.from({ length: fileCount }, () => ({})) };
     for (const validator of schema.slice(0, -1)) await validator.run(req);
     return validationResult(req).array();
 }
@@ -46,6 +47,33 @@ test('variant create and edit can share a file, but reject ambiguous or missing 
             { imageRef: 'red', uploadIndex: 0 }, { image: 'red', uploadIndex: 0 }]) {
             assert.ok((await check([invalid], 1)).length);
         }
+    }
+});
+
+test('restaurant PATCH accepts edits without inventory and rejects stock-only changes', async () => {
+    const store = { storeType: STORE_TYPE.RESTAURANT };
+    const check = fields => validate(validateVariantPatch, [{ variantId: id, ...fields }], 0, store);
+    for (const fields of [{ price: 12 }, { compareAtPrice: null }, { status: STATUS.IN_ACTIVE },
+        { attributes: {} }, { imageRef: 'red' }]) {
+        assert.deepEqual(await check(fields), []);
+    }
+    assert.match((await check({ stock: 5 }))[0].msg, /Provide price/);
+    assert.deepEqual(await validate(validateVariantPatch, [
+        { variantId: id, uploadIndex: 0 },
+        { variantId: 'b'.repeat(24), uploadIndex: 0 },
+    ], 1, store), []);
+});
+
+test('general PATCH validates stock and requires stock alongside expectedStock', async () => {
+    const check = fields => validate(validateVariantPatch, [{ variantId: id, ...fields }], 0,
+        { storeType: STORE_TYPE.GENERAL });
+    assert.deepEqual(await check({ stock: 3, expectedStock: 0 }), []);
+    assert.deepEqual(await check({ stock: 0 }), []);
+    assert.deepEqual(await check({ price: 12 }), []);
+    assert.match((await check({ stock: -1 }))[0].msg, /Stock must/);
+    assert.match((await check({ price: 12, expectedStock: 1 }))[0].msg, /Expected stock/);
+    for (const expectedStock of [-1, 0.5, '1', Number.MAX_SAFE_INTEGER + 1]) {
+        assert.match((await check({ stock: 3, expectedStock }))[0].msg, /Expected stock/);
     }
 });
 

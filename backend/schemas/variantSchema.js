@@ -169,7 +169,10 @@ const validateCreateVariant = [
 const validateVariantPatch = [
     body().custom((updates, { req }) => {
         validateArrayOfObjects(updates, 'Variant updates must be a non-empty array');
-        const allowedFields = ['variantId', 'price', 'compareAtPrice', 'stock', 'expectedStock', 'attributes', 'status', 'image', 'imageRef', 'uploadIndex'];
+        const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
+        const sharedFields = ['price', 'compareAtPrice', 'attributes', 'status', 'image', 'imageRef', 'uploadIndex'];
+        const allowedFields = ['variantId', 'stock', 'expectedStock', ...sharedFields];
+        const editableFields = isRestaurant ? sharedFields : [...sharedFields, 'stock'];
         validateVariantImages(updates, req.files);
 
         for (const variant of updates) {
@@ -179,8 +182,7 @@ const validateVariantPatch = [
             if (Object.keys(variant).some((field) => !allowedFields.includes(field))) {
                 throw new Error('Variant update contains unsupported fields');
             }
-            if (!req.files?.length &&
-                !['price', 'compareAtPrice', 'stock', 'attributes', 'status', 'image', 'imageRef'].some((field) => variant[field] !== undefined)) {
+            if (!req.files?.length && !editableFields.some((field) => variant[field] !== undefined)) {
                 throw new Error('Provide price, compare-at price, stock, attributes, status, or an uploaded image to update');
             }
             if (variant.price !== undefined && (
@@ -195,8 +197,13 @@ const validateVariantPatch = [
             if (variant.compareAtPrice !== undefined && variant.compareAtPrice !== null && (!Number.isFinite(Number(variant.compareAtPrice)) || Number(variant.compareAtPrice) < 0.01)) {
                 throw new Error('Compare-at price must be greater than zero');
             }
-            if (!isRestaurant && variant.stock !== undefined && (!Number.isInteger(Number(variant.stock)) || Number(variant.stock) < 0)) {
-                throw new Error('Stock must be a non-negative whole number');
+            if (!isRestaurant && variant.stock !== undefined) {
+                const stock = typeof variant.stock === 'string' && variant.stock.trim()
+                    ? Number(variant.stock)
+                    : variant.stock;
+                if (!Number.isSafeInteger(stock) || stock < 0) {
+                    throw new Error('Stock must be a non-negative whole number');
+                }
             }
             if (!isRestaurant && variant.expectedStock !== undefined && (
                 variant.stock === undefined ||

@@ -2,6 +2,7 @@ import { getRequest, postRequest, patchRequest, deleteRequest, getOrThrow, postO
 import { taxonomyService } from '@/features/store/services/taxonomy.service';
 import { getAttributeKey } from '@/shared/lib/attributeUtils';
 import { MERCHANT_INVENTORY_PAGE_SIZE } from './inventory.constants';
+import type { ServiceResult } from '@/shared/types/api.types';
 import {
   StoreProfileResponseSchema,
   MerchantDashboardResponseSchema,
@@ -52,6 +53,19 @@ export function variantImageBatches<T>(entries: Array<{ row: T; file: File }>) {
 
 export function isDefiniteProductRejection(statusCode?: number): boolean {
   return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 408;
+}
+
+export function variantStockConflict(status: number | undefined, code: unknown, message: string) {
+  if (status !== 409) return;
+  if (code === 'VARIANT_STOCK_CHANGED') return 'changed';
+  if (code === 'VARIANT_STOCK_RESERVED') return 'reserved';
+
+  // Older servers omit the code, so ApiError supplies HTTP_409.
+  if (code && code !== 'HTTP_409') return;
+  if (message === 'تغير المخزون أثناء التعديل. حدّث الصفحة وحاول مجدداً.' ||
+      message === 'Stock changed concurrently. Refresh and try again.') return 'changed';
+  if (message === 'لا يمكن أن تكون الكمية أقل من الكمية المحجوزة للطلبات.' ||
+      message === 'Variant stock cannot be lower than reserved stock') return 'reserved';
 }
 
 function variantMutationBody(variants: unknown[], files: File[]) {
@@ -712,7 +726,7 @@ export const merchantService = {
       imageRef?: string;
     }>,
     files: File[] = []
-  ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
+  ): Promise<ServiceResult<unknown>> {
     return patchRequest(`/api/products/${productId}/variants`, variantMutationBody(updates, files), files.length ? { timeoutMs: 60000 } : undefined);
   },
 

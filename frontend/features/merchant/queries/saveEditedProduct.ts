@@ -1,5 +1,6 @@
 import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
-import { isDefiniteProductRejection, variantImageBatches, merchantService } from '../services/merchant.service';
+import type { ServiceResult } from '@/shared/types/api.types';
+import { isDefiniteProductRejection, variantImageBatches, variantStockConflict, merchantService } from '../services/merchant.service';
 import type { SaveProductStudioPayload } from './useMerchantQueries';
 
 export class EditSaveUncertainError extends Error {
@@ -8,7 +9,7 @@ export class EditSaveUncertainError extends Error {
   }
 }
 
-type SaveStep = () => Promise<{ success: boolean; message?: string; statusCode?: number }>;
+type SaveStep = () => Promise<ServiceResult<unknown>>;
 
 export interface EditProductSession {
   steps?: SaveStep[];
@@ -170,7 +171,7 @@ export async function saveEditedProduct(payload: SaveProductStudioPayload) {
         session.blocked = new EditSaveUncertainError(message, 'unknown');
         throw session.blocked;
       }
-      if (result.statusCode === 409 && message === 'Stock changed concurrently. Refresh and try again.') {
+      if (variantStockConflict(result.statusCode, result.details?.code, message) === 'changed') {
         session.blocked = new EditSaveUncertainError('تغير المخزون منذ فتح المنتج. أعد فتحه لتحميل الكمية الحالية.', 'conflict');
         throw session.blocked;
       }

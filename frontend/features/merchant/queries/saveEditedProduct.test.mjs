@@ -20,7 +20,8 @@ function setup(overrides = {}) {
     require: (id) => id.includes('attributeUtils') ? { coerceAttributesForSave: (attrs) => attrs } : {
       merchantService: service,
       variantImageBatches: serviceExports.variantImageBatches,
-      isDefiniteProductRejection: (status) => status >= 400 && status < 500 && status !== 408,
+      isDefiniteProductRejection: serviceExports.isDefiniteProductRejection,
+      variantStockConflict: serviceExports.variantStockConflict,
     },
   });
   const original = { _id: 'v', price: 10, stock: 3, compareAtPrice: null, status: 'active', attributes: {}, image: 'cover' };
@@ -154,6 +155,34 @@ test('never replays an unconfirmed variant create and surfaces a stale stock con
   const b = setup({ batchUpdateVariants: async () => ({ success: false, statusCode: 409, message: 'Stock changed concurrently. Refresh and try again.' }) });
   b.payload.variantsRows[0].stock = 6;
   await assert.rejects(b.saveEditedProduct(b.payload), (error) => error.outcome === 'conflict');
+});
+
+test('stale stock blocks replay after a confirmed product edit with coded and legacy Arabic responses', async () => {
+  for (const response of [
+    { details: { code: 'VARIANT_STOCK_CHANGED' }, message: 'Conflict' },
+    { message: 'تغير المخزون أثناء التعديل. حدّث الصفحة وحاول مجدداً.' },
+  ]) {
+    const { payload, calls, saveEditedProduct } = setup({
+      batchUpdateVariants: async () => ({ success: false, statusCode: 409, ...response }),
+    });
+    payload.editSession = { completed: 0 };
+    payload.cleanTitle = 'new';
+    payload.variantsRows[0].stock = 6;
+    await assert.rejects(saveEditedProduct(payload), (e) => e.outcome === 'conflict');
+    await assert.rejects(saveEditedProduct(payload), (e) => e.outcome === 'conflict');
+    assert.deepEqual(calls.map(([name]) => name), ['updateProductBase', 'batchUpdateVariants']);
+  }
+});
+
+test('inventory recognizes stock errors by code and legacy messages only for 409', () => {
+  const classify = serviceExports.variantStockConflict;
+  const stale = 'تغير المخزون أثناء التعديل. حدّث الصفحة وحاول مجدداً.';
+  assert.equal(classify(409, 'VARIANT_STOCK_RESERVED', stale), 'reserved');
+  assert.equal(classify(409, 'HTTP_409', stale), 'changed');
+  assert.equal(classify(409, 'HTTP_409', 'لا يمكن أن تكون الكمية أقل من الكمية المحجوزة للطلبات.'), 'reserved');
+  assert.equal(classify(409, undefined, 'Variant stock cannot be lower than reserved stock'), 'reserved');
+  assert.equal(classify(409, 'OTHER_CONFLICT', stale), undefined);
+  assert.equal(classify(400, 'VARIANT_STOCK_CHANGED', stale), undefined);
 });
 
 test('reuses uploaded gallery URLs after reordering for both new and persisted rows', async () => {

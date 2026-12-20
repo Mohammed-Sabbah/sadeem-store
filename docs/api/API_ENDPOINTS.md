@@ -45,6 +45,17 @@ Source: [`routes/user.route.js`](../../backend/routes/user.route.js), [`controll
 
 ## Catalog, categories and variants
 
+For general stores, [variant PATCH validation](../../backend/schemas/variantSchema.js) accepts a nonnegative safe integer for `stock`, including compatible numeric strings. The optional `expectedStock` must be a nonnegative safe integer supplied as a JSON number alongside `stock`. Restaurants can edit variants without inventory. Inventory fields alone do not count as a restaurant edit.
+
+The [variant controller](../../backend/controllers/variantController.js) preserves HTTP 409, `status` and the Arabic `msg` for inventory conflicts. The additional `code` distinguishes two cases.
+
+| Code | Meaning | Merchant recovery |
+|---|---|---|
+| `VARIANT_STOCK_CHANGED` | The baseline differs from the stored quantity or the conditional stock write no longer matches. | [Reopen the editor](../../frontend/features/merchant/queries/saveEditedProduct.ts) to review current stock, even after earlier steps succeeded. The [inventory dialog](../../frontend/features/merchant/components/MerchantInventory.tsx) refreshes the list and retains the draft. |
+| `VARIANT_STOCK_RESERVED` | The submitted quantity is below the reserved units observed before writing. | The inventory dialog prompts the seller to increase the quantity. |
+
+Other 409 responses can indicate unrelated conflicts, including duplicate attributes or a concurrent gallery edit.
+
 Admin category [POST and PATCH](../../backend/routes/categoryRoutes.js) accept JSON or multipart form data. In multipart requests use one optional file named `image` (JPEG, PNG or WebP, up to 10 MiB) and encode `variantAttributes` as a JSON array string. Do not send a file and a text image field together. The [validator](../../backend/schemas/categorySchema.js) also accepts an HTTPS URL or a root-relative path for existing API clients. The [admin form](../../frontend/features/admin/components/CategoryImageField.tsx) offers file uploads only. Omit `image` to preserve the previous image or send an empty string to clear it. An image-only PATCH is valid. Concurrent replacements detected during the database update return 409. The [handler](../../backend/controllers/categoryController.js) returns the public image string and keeps the provider ID private.
 
 For non-restaurant `POST /api/products`, the submitted category takes precedence over the store default. The [validator](../../backend/schemas/productSchema.js) and [creation handler](../../backend/controllers/productController.js) use the store category only when the selection is empty or omitted. An unavailable selection fails without falling back. The reserved category determines both the accepted variant keys and the saved product category. Restaurants continue to reject category selection. See [regression tests](../../backend/tests/productCategorySelection.test.js).

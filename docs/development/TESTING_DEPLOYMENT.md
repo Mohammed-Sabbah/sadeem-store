@@ -1,5 +1,16 @@
 # Testing and Deployment Evidence
 
+## Restaurant meals
+
+The [restaurant migration](../../backend/scripts/migrateRestaurantFood.js) uses the loopback-only client in [migrateCategories.js](../../backend/scripts/migrateCategories.js). It is manual and separate from the general category draft. Run from the repository root. Writes require a local replica set. The reserved slug is `restaurant-food`. The initial title is وجبات المطاعم, with optional string attributes `size`, `flavor` and `weight` and optional numeric `piece_count`. Subsequent runs preserve administrator changes.
+
+1. Run `node backend/scripts/migrateRestaurantFood.js --dry-run`. Check the database, eligible IDs and conflicts. Exit code 2 reports conflicts. Deleted products are listed separately. A different category, invalid variants or incompatible attributes require review. No existing category is reassigned.
+2. To initialize only the category, run `node backend/scripts/migrateRestaurantFood.js --init-only <local-db-name>`. This does not link products. It allows new meals to work while legacy conflicts are reviewed.
+3. For eligible legacy meals, pause catalog and store writes, resolve conflicts and rerun the preview. Run `node backend/scripts/migrateRestaurantFood.js --apply <local-db-name> --writes-paused`. Any conflict blocks the batch. Only the product category reference changes. The script preserves variant IDs, prices, images, statuses and order history.
+4. Keep the printed BSON snapshot under `.scratch/` private. For reversal, pause writes and run `node backend/scripts/migrateRestaurantFood.js --rollback <local-db-name> <snapshot-file> --writes-paused`. The migration checks the category and affected records before restoring them. New references prevent removal of a newly created category. Reverse separate runs in reverse order.
+
+Before rollout, provision the reserved category in the target environment and confirm lookup by slug succeeds before enabling meal creation. Recheck restaurant products in that environment independently. The local script does not provision hosted databases. An admin cannot create a reserved slug through the normal category form. The [migration tests](../../backend/tests/restaurantFoodMigration.test.js) cover conflicts and rollback. With a local rs0 replica set, set `TEST_RESTAURANT_FOOD=1` and run `node --test backend/tests/restaurantFoodIntegration.test.js` to exercise an isolated temporary database and multipart creation with stubbed authentication and image uploads.
+
 ## Local category migration
 
 Run from the repository root. The [manual script](../../backend/scripts/migrateCategories.js) reads the loopback database in `backend/.env` and the [14 category definitions](../../scripts/categories.draft.json). It does not run at application startup. It uses the [category validators](../../backend/schemas/categorySchema.js) and writes directly through MongoDB, so API audit events are not generated.
@@ -27,3 +38,13 @@ Documentation-only changes do not need an application build. Validate internal l
 ## Background and scheduled work
 
 No job runner, scheduler, queue consumer, or background worker entry point was found. OTP expiry uses MongoDB TTL fields; this is database-managed expiry rather than a project scheduler.
+
+## Hosted restaurant category initialization
+
+The hosted initializer (`backend/scripts/initRestaurantFood.js`) is manual and separate from migration. It only creates the reserved category when absent; it does not alter existing categories or link meals. Do not run it automatically at startup or deployment.
+
+Test in staging first and verify a restorable backup. Pause category, store, and product writes during preview and apply: the checks and insert are not a transaction. Supply `RESTAURANT_FOOD_URI` from the deployment secret environment, with the intended database in the URI. Do not put credentials in commands, logs, or version control. The `--db` name must exactly match the URI database and cannot be admin, local, config, or test.
+
+From the repository root, run `node backend/scripts/initRestaurantFood.js --db <deployment-db> --dry-run`. Inspect the target and report. Exit code 2 means conflicts; resolve them separately and rerun the preview. Checks include the unique slug index, reserved title, existing category configuration, unlinked meals, and unrelated references. Do not bypass conflicts.
+
+Only after a clean preview and authorization for the production change, run `node backend/scripts/initRestaurantFood.js --db <deployment-db> --apply restaurant-food` in the same controlled window. The report should say `created` or `unchanged`; rerun the dry-run and verify the category before resuming writes. A clean `unchanged` result preserves the existing category. Legacy meals require a separate reviewed migration.

@@ -9,7 +9,7 @@ const { validateNewProductImages } = require("../utils/images")
 const { getVariantKey } = require("../utils/variant")
 const { getProductsWithVariants } = require("../utils/product")
 const { escapeRegex } = require("../utils")
-const { APPROVE_STATUS, STATUS, STORE_TYPE } = require("../constants/enums")
+const { APPROVE_STATUS, STATUS, STORE_TYPE, RESTAURANT_FOOD_SLUG } = require("../constants/enums")
 const { LOW_STOCK_THRESHOLD } = require("../constants/sellerDashboard")
 const createError = require("../utils/error")
 
@@ -40,10 +40,13 @@ const findProduct = async (req, { populateCategory = false } = {}) => {
     return query;
 }
 
-const reserveActiveCategory = async (categoryId) => {
+const reserveActiveCategory = async (categoryId, storeType = STORE_TYPE.GENERAL) => {
+    const filter = storeType === STORE_TYPE.RESTAURANT
+        ? { slug: RESTAURANT_FOOD_SLUG }
+        : { _id: categoryId, slug: { $ne: RESTAURANT_FOOD_SLUG } };
     return Category.findOneAndUpdate(
         {
-            _id: categoryId,
+            ...filter,
             isActive: true,
             isDeleting: { $ne: true },
         },

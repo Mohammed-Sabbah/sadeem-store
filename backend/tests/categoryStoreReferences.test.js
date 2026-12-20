@@ -37,7 +37,7 @@ test('seller registration checks the category in its transaction before saving t
     const create = t.mock.method(Store, 'create', async () => { throw new Error('unexpected store'); });
     t.mock.method(Category, 'updateOne', async (filter, update, options) => {
         assert.equal(options.session, session);
-        assert.deepEqual(filter, { _id: id, isDeleting: { $ne: true } });
+        assert.deepEqual(filter, { _id: id, slug: { $ne: 'restaurant-food' }, isDeleting: { $ne: true } });
         assert.deepEqual(update, { $currentDate: { updatedAt: true } });
         return { matchedCount: 0 };
     });

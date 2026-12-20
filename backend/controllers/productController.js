@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Variant = require('../models/Variant');
 const { APPROVE_STATUS, ROLE, STATUS, STORE_TYPE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
+const { isStoreOpenNow } = require('../utils/storeHours');
 const { deleteImages } = require('../services/cloudinary.service');
 
 const {
@@ -76,6 +77,16 @@ async function getEligiblePublicStoreIds(requestedStoreId) {
     return Store.find(storeQuery).distinct('_id');
 }
 
+function withRestaurantAvailability(product) {
+    if (!product.storeId) return product;
+    const store = { ...product.storeId };
+    if (store.storeType === STORE_TYPE.RESTAURANT) {
+        store.isOpen = isStoreOpenNow(store);
+    }
+    delete store.isTemporarilyPaused;
+    return { ...product, storeId: store };
+}
+
 async function getPublicProducts(req, res, next) {
     try {
         const page = Number.isSafeInteger(Number(req.query.page)) && Number(req.query.page) > 0
@@ -121,7 +132,7 @@ async function getPublicProducts(req, res, next) {
                 })
                 .populate({
                     path: 'storeId',
-                    select: 'name logo storeType openingTime closingTime address status approveStatus isDeleted',
+                    select: 'name logo storeType openingTime closingTime isTemporarilyPaused address status approveStatus isDeleted',
                     match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
                 })
                 .sort({ createdAt: -1, _id: -1 })
@@ -129,11 +140,9 @@ async function getPublicProducts(req, res, next) {
                 .limit(limit),
             Product.countDocuments(filter),
         ]);
+        const publicProducts = await getProductsWithVariants(products, getPublicVariantFilter(restaurantProductIds));
         return success(res, 200, {
-            products: await getProductsWithVariants(
-                products,
-                getPublicVariantFilter(restaurantProductIds)
-            ),
+            products: publicProducts.map(withRestaurantAvailability),
             count: total,
             pagination: {
                 page,
@@ -162,7 +171,7 @@ async function getPublicProduct(req, res, next) {
             })
             .populate({
                 path: 'storeId',
-                select: 'name logo storeType openingTime closingTime address status approveStatus isDeleted ownerId',
+                select: 'name logo storeType openingTime closingTime isTemporarilyPaused address status approveStatus isDeleted ownerId',
                 match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
             });
 
@@ -192,7 +201,7 @@ async function getPublicProduct(req, res, next) {
 
         const publicProduct = await getProductResponse(product, variantFilter);
 
-        return success(res, 200, { product: publicProduct });
+        return success(res, 200, { product: withRestaurantAvailability(publicProduct) });
     } catch (err) {
         return next(err);
     }
@@ -271,13 +280,10 @@ async function createProduct(req, res, next) {
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
-        let category = null;
-        if (!isRestaurant) {
-            const effectiveCategoryId = categoryId || req.store?.categoryId;
-            category = await productService.reserveActiveCategory(effectiveCategoryId);
-            if (!category) {
-                return error(res, 400, 'Select an active category');
-            }
+        const category = await productService.reserveActiveCategory(categoryId || req.store?.categoryId, req.store.storeType);
+        if (!category) {
+            if (isRestaurant) return error(res, 409, 'تصنيف وجبات المطاعم غير متاح حالياً.');
+            return error(res, 400, 'Select an active category');
         }
 
         try {
@@ -309,7 +315,7 @@ async function createProduct(req, res, next) {
                 storeId: req.store._id,
                 title: title,
                 description: description || '',
-                categoryId: category ? category._id : null,
+                categoryId: category._id,
                 images,
             }, variantsToCreate);
             productCreated = true;
@@ -379,7 +385,8 @@ async function updateProduct(req, res, next) {
                 }
             }
 
-            const updatedProduct = await productService.updateProduct(product, req.body);
+            const updates = isRestaurant ? { ...req.body, categoryId: undefined } : req.body;
+            const updatedProduct = await productService.updateProduct(product, updates);
             productUpdated = true;
 
             return success(res, 200, {

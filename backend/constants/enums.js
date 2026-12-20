@@ -17,6 +17,8 @@ const APPROVE_STATUS = {
     REJECTED: "rejected",
 }
 
+const RESTAURANT_FOOD_SLUG = 'restaurant-food';
+
 const STORE_TYPE = {
     GENERAL: 'general',
     RESTAURANT: 'restaurant',
@@ -208,6 +210,7 @@ module.exports = {
     STATUS,
     APPROVE_STATUS,
     STORE_TYPE,
+    RESTAURANT_FOOD_SLUG,
     ATTRIBUTE_VALUE_TYPE,
     WALLET_STATUS,
     TRANSACTION_TYPE,

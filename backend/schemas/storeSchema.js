@@ -13,6 +13,20 @@ const {
     propagateAddressRegionQueryError,
 } = require('./addressValidator');
 
+function storeAddressValidators(path, optional = false) {
+    return [
+        ...createAddressesValidator(path, 'object', { optional, requireActiveRegion: true }),
+        // Match GAZA_BOUNDS in frontend/shared/lib/geolocation.ts after coordinate normalization.
+        body(`${path}.coordinates`)
+            .optional()
+            .custom(point => Number.isFinite(point?.lat) && Number.isFinite(point?.lng) &&
+                point.lat >= 31.18 && point.lat <= 31.62 &&
+                point.lng >= 34.15 && point.lng <= 34.60)
+            .withMessage('حدد نقطة استلام صالحة ضمن نطاق غزة على الخريطة.'),
+        propagateAddressRegionQueryError,
+    ];
+}
+
 const validateSellerStore = [
     body('store.name')
         .trim()
@@ -77,8 +91,7 @@ const validateSellerStore = [
         }
         return true;
     }),
-    ...createAddressesValidator("store.address", "object", { requireActiveRegion: true }),
-    propagateAddressRegionQueryError,
+    ...storeAddressValidators('store.address'),
     body('store').customSanitizer((store, { req }) => {
         const storeInput = store || {};
         const storeFields = { ...storeInput };
@@ -205,14 +218,6 @@ const validateAdminStoresQuery = [
     validateRequest,
 ];
 
-const storeAddressUpdateValidators = createAddressesValidator(
-    'address',
-    'object',
-    { requireActiveRegion: true }
-)
-    .filter((validator) => typeof validator !== 'function')
-    .map((validator) => validator.if((_, { req }) => req.body?.address !== undefined));
-
 const validateUpdateMyStore = [
     body().custom((value) => {
         const allowedFields = [
@@ -301,8 +306,7 @@ const validateUpdateMyStore = [
         }
         return true;
     }),
-    ...storeAddressUpdateValidators,
-    propagateAddressRegionQueryError,
+    ...storeAddressValidators('address', true),
     validateRequest,
 ];
 

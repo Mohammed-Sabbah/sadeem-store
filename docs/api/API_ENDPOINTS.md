@@ -92,7 +92,7 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | GET | `/api/stores/me` | Seller role | `getMyStore` | auth; seller eligibility enforced by auth middleware |
 | GET | `/api/stores/admin` | Admin | `getAdminStores` | admin-store query schema; returns `stores`, `count`, `counts` (`total`, `approved`, `pending`, `rejected`), and `pagination` |
 | GET | `/api/stores/:id` | Public | `getPublicStore` | Store ID |
-| PATCH | `/api/stores/me` | Seller role | `updateMyStore` | update schema |
+| PATCH | `/api/stores/me` | Seller role | `updateMyStore` | [Store address validation](../../backend/schemas/storeSchema.js). A pickup location change with open orders returns 409. |
 | POST | `/api/stores/me/logo` | Seller role | `uploadStoreLogo` | `multipart` field `logo` (single image) through the shared multer + Cloudinary upload middleware; returns the hosted `{logo}` URL only — persistence stays with `PATCH /api/stores/me` (`logo` field, `''` removes it) |
 | GET | `/api/stores/me/payout-accounts` | Seller | `getPayoutAccounts` | Own store, returns `{storeId, revision, accounts}`. Older stores start at revision 0 with an empty list |
 | PATCH | `/api/stores/me/payout-accounts` | Seller | `updatePayoutAccounts` | Replace own list with `{storeId, revision, accounts}`. Entries have `transferProvider`, `accountName`, `accountNumber`. [Validation](../../backend/schemas/storeSchema.js) rejects provider duplicates ignoring number whitespace and case. [Handler](../../backend/controllers/storeController.js) increments revision atomically and rejects mismatches with 409 |
@@ -111,6 +111,10 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 Source: [`routes/storeRoutes.js`](../../backend/routes/storeRoutes.js), [`controllers/storeController.js`](../../backend/controllers/storeController.js), [`controllers/transaction.controller.js`](../../backend/controllers/transaction.controller.js), schemas in [`backend/schemas/`](../../backend/schemas/).
 
 ## Regions and hubs
+
+Seller registration requires `store.address`. On `PATCH /api/stores/me`, omit `address` to leave it unchanged. If present, supply the full address even for a text-only edit. The [store validators](../../backend/schemas/storeSchema.js) and [shared address checks](../../backend/schemas/addressValidator.js) require an active region, a city in that region, at least five characters in the trimmed `detailedAddress`, and both coordinates. The inclusive bounds match the [map](../../frontend/shared/lib/geolocation.ts) at latitude 31.18–31.62 and longitude 34.15–34.60. These bounds do not establish city or governorate membership. The [editor](../../frontend/features/merchant/components/MerchantStoreAddressSection.tsx) treats the nearest city as a suggestion.
+
+The [profile service](../../backend/services/store.service.js) checks the current pickup location and writes the profile in one transaction for address edits. With any open order, changing region, city, latitude or longitude rejects the entire update with HTTP 409. A valid address with the same location and a new description is allowed. Other profile edits can omit the address and skip this check.
 
 | Method | Path | Access | Handler | Validation |
 |---|---|---|---|---|

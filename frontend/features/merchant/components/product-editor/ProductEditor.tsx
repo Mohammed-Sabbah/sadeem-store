@@ -61,6 +61,16 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
     );
   }
 
+  if (editor.storeUnavailable || (mode === 'create' && editor.isRestaurantStore && !editor.activeCategory)) {
+    if (!editor.storeUnavailable && editor.isLoadingCategories) {
+      return <p role="status" className="py-16 text-center">جارٍ تحميل خيارات الوجبات…</p>;
+    }
+    return <div role="alert" className="mx-auto max-w-md space-y-4 py-16 text-center">
+      <p>{editor.storeUnavailable ? 'تعذر تحميل بيانات المتجر' : 'تعذر تحميل خيارات الوجبات'}</p>
+      <button type="button" className="min-h-11 rounded-lg border px-4" onClick={() => void (editor.storeUnavailable ? editor.retryStore() : editor.retryCategories())}>إعادة المحاولة</button>
+    </div>;
+  }
+
   if (mode === 'edit' && editor.productLoadError) {
     return <div role="alert" className="max-w-md mx-auto py-16 text-center space-y-4">
       <h1>تعذر تحميل المنتج</h1>
@@ -141,6 +151,13 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         />
 
         {/* Card 2: Pricing, Stock & Progressive Options */}
+        {mode === 'edit' && editor.isRestaurantStore && !editor.activeCategory && (
+          <div role="status" className="rounded-xl border border-brand-border p-3 text-sm">
+            {editor.isLoadingCategories ? 'جارٍ تحميل خيارات الوجبات…' : editor.isCategoriesError ? (
+              <>تعذر تحميل خيارات الوجبات. <button type="button" className="underline" onClick={() => void editor.retryCategories()}>إعادة المحاولة</button></>
+            ) : 'يمكن تعديل الوجبة الحالية. لإضافة خيارات جديدة يلزم ربطها بفئة وجبات المطاعم من الإدارة.'}
+          </div>
+        )}
         <ProductPricingAndOptionsCard
           mode={mode}
           createVariantMode={createVariantMode}
@@ -214,14 +231,16 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
       {/* Add Single Variant Modal */}
       {editor.showAddSingleModal && <ProductVariantModal
         isOpen
+        isRestaurantStore={editor.isRestaurantStore}
         onClose={() => editor.setShowAddSingleModal(false)}
         requiredKeys={editor.singleVariantRequiredKeys}
+        chooseMealKeys={editor.isRestaurantStore && !editor.hasOptions && !Object.keys(editor.matrix.variantsRows[0]?.attributes ?? {}).length}
         categoryAttributes={editor.categoryAttributes}
         selectedAttributeValues={editor.matrix.selectedAttributeValues}
         existingRows={editor.matrix.variantsRows}
         images={galleryChoices}
         defaultPrice={editor.basePrice}
-        defaultCompareAtPrice={editor.baseCompareAtPrice}
+        defaultCompareAtPrice={editor.isRestaurantStore ? editor.matrix.variantsRows[0]?.compareAtPrice ?? editor.baseCompareAtPrice : editor.baseCompareAtPrice}
         defaultStock={editor.baseStock}
         onAddVariant={(attributes, price, stock, image, compareAtPrice) =>
           editor.matrix.handleAddSingleCustomVariant(attributes, price, stock, image, compareAtPrice, image ? independentFiles.get(image) : undefined)

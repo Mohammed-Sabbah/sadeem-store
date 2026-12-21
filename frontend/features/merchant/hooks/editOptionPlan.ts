@@ -8,6 +8,21 @@ const normalized = (value: string) => value.trim().toLowerCase();
 export const sameCombination = (a: Record<string, string>, b: Record<string, string>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(b).every(([key, value]) => normalized(String(a[key] ?? '')) === normalized(value));
 
+// An existing size becomes the first matching size/flavor, keeping its ID, price and image.
+export function expandMealRows(rows: VariantRowState[], keys: string[], combinations: Record<string, string>[]) {
+  const remaining = [...combinations];
+  const converted: VariantRowState[] = [];
+  for (const row of rows) {
+    const existing = Object.keys(row.attributes);
+    if (existing.length === keys.length && existing.every(key => keys.includes(key))) continue;
+    const index = remaining.findIndex(combo => existing.every(key =>
+      key in combo && normalized(String(row.attributes[key])) === normalized(combo[key])));
+    if (index < 0) return null;
+    converted.push({ ...row, attributes: remaining.splice(index, 1)[0] });
+  }
+  return { converted, remaining };
+}
+
 /** Only explicit deselections remove rows; legacy shapes and the simple default survive. */
 export function planEditOptions(applied: OptionSnapshot, draft: OptionSnapshot, rows: VariantRowState[], stashed: VariantRowState[] = []) {
   const valid = draft.keys.length > 0 && draft.keys.every((key) => (draft.values[key]?.length ?? 0) > 0);

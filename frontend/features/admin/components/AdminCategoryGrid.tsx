@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { RESTAURANT_FOOD_SLUG } from '@/shared/lib/restaurantCategory';
 import Link from 'next/link';
 import { CategoryImage } from '@/components/ui/CategoryImage';
 import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
@@ -48,6 +49,7 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 font-almarai text-right">
       {categories.map((cat) => {
+        const isRestaurantFood = cat.slug === RESTAURANT_FOOD_SLUG;
         const isActive = cat.isActive !== false;
         const attributes = cat.variantAttributes || [];
 
@@ -66,6 +68,7 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
                   <div className="space-y-0.5 min-w-0">
                     <h3 className="text-base font-black text-brand-dark truncate m-0">
                       {cat.title}
+                      {isRestaurantFood && <span className="ms-2 text-xs font-bold text-brand-primary">خاصة بالمطاعم</span>}
                     </h3>
                     <span className="text-[11px] font-mono font-medium text-brand-muted/80 block dir-ltr text-right truncate">
                       /{cat.slug}
@@ -81,11 +84,11 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleActive(cat)}
-                    disabled={isBusy}
+                    disabled={isBusy || isRestaurantFood}
                     className={`w-10 h-5.5 inline-flex items-center rounded-full p-0.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 ${
                       isActive ? 'bg-brand-trust justify-start' : 'bg-brand-border justify-end'
                     }`}
-                    title={isActive ? 'تعطيل الفئة' : 'تفعيل الفئة'}
+                    title={isRestaurantFood ? 'فئة محمية للمطاعم' : isActive ? 'تعطيل الفئة' : 'تفعيل الفئة'}
                   >
                     <span className="w-4.5 h-4.5 rounded-full bg-brand-card shadow-2xs" />
                   </button>
@@ -176,7 +179,7 @@ export const AdminCategoryGrid: React.FC<AdminCategoryGridProps> = ({
                 <button
                   type="button"
                   onClick={() => onDelete(cat._id, cat.title)}
-                  disabled={isBusy}
+                  disabled={isBusy || isRestaurantFood}
                   className="px-3 py-1.5 rounded-xl border border-brand-border text-xs font-bold text-brand-muted hover:text-red-600 hover:bg-red-50 hover:border-red-200 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
                 >
                   حذف

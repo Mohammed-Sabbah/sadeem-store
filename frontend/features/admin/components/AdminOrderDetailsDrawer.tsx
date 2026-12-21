@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Banknote, MapPin, Package, Phone, Route, Store } from 'lucide-react';
@@ -363,7 +364,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                               )}
                             </div>
                             <div className="text-[10px] text-brand-muted truncate">
-                              {item.variantDetails ? `${item.variantDetails} · ` : ''}
+                              <span className="empty:hidden after:content-['·'] after:mx-1">{formatOrderVariant(item.variantDetails, ord.storeType ?? ord.storeId?.storeType)}</span>
                               {item.quantity} × {formatMoney(item.unitPrice)}
                             </div>
                             {item.cancellationReason && (

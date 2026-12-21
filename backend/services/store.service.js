@@ -1,5 +1,7 @@
 const Store = require('../models/Store');
-const { STORE_TYPE } = require('../constants/enums');
+const Order = require('../models/order.model');
+const { STORE_TYPE, ORDER_STATUS } = require('../constants/enums');
+const { withMongoTransaction } = require('../config/db');
 const createError = require('../utils/error');
 const { getStoreType, isValidTimeFormat } = require('../utils/storeHours');
 
@@ -18,14 +20,11 @@ async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
             .filter((field) => updates[field] !== undefined)
             .map((field) => [field, updates[field]])
     );
-    if (storeUpdates.address && storeUpdates.address.isDefault === undefined) {
-        storeUpdates.address.isDefault = false;
-    }
-
     if (Object.keys(storeUpdates).length === 0) {
         throw createError('يرجى تحديد حقل واحد على الأقل لتحديث المتجر.', 400);
     }
 
+    const filter = { _id: storeId, ownerId, isDeleted: false };
     const effectiveStoreType = getStoreType({ storeType });
     const touchesHours = storeUpdates.openingTime !== undefined || storeUpdates.closingTime !== undefined;
     if (touchesHours && effectiveStoreType !== STORE_TYPE.RESTAURANT) {
@@ -33,7 +32,7 @@ async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
     }
 
     if (touchesHours) {
-        const currentStore = await Store.findOne({ _id: storeId, ownerId, isDeleted: false })
+        const currentStore = await Store.findOne(filter)
             .select('storeType openingTime closingTime')
             .lean();
         if (!currentStore) return null;
@@ -56,11 +55,38 @@ async function updateStoreProfile({ storeId, ownerId, storeType, updates }) {
         if (storeUpdates.closingTime !== undefined) storeUpdates.closingTime = nextClosing;
     }
 
-    return Store.findOneAndUpdate(
-        { _id: storeId, ownerId, isDeleted: false },
-        { $set: storeUpdates },
-        { new: true, runValidators: true }
-    );
+    const options = { new: true, runValidators: true };
+    const address = storeUpdates.address;
+    if (!address) {
+        return Store.findOneAndUpdate(filter, { $set: storeUpdates }, options);
+    }
+
+    return withMongoTransaction(async (session) => {
+        const store = await Store.findOne(filter).select('address').session(session).lean();
+        if (!store) return null;
+
+        const current = store.address;
+        const locationChanged = current?.region !== address.region ||
+            current?.city !== address.city ||
+            current?.coordinates?.lat !== address.coordinates.lat ||
+            current?.coordinates?.lng !== address.coordinates.lng;
+        if (locationChanged) {
+            const openOrder = await Order.exists({
+                storeId,
+                status: { $nin: [ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED] },
+            }).session(session);
+            if (openOrder) {
+                throw createError('لا يمكن تغيير موقع المتجر أثناء وجود طلبات غير منتهية. يمكنك تعديل وصف العنوان فقط.', 409);
+            }
+        }
+
+        const nextAddress = { ...address, isDefault: address.isDefault ?? current?.isDefault ?? false };
+        return Store.findOneAndUpdate(
+            filter,
+            { $set: { ...storeUpdates, address: nextAddress } },
+            { ...options, session }
+        );
+    });
 }
 
 module.exports = {

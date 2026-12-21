@@ -4,9 +4,10 @@ import { useState, useCallback } from 'react';
 import type { VariantRowState } from '../types/product-studio.types';
 import { getAttributeDisplayName } from '@/shared/lib/attributeUtils';
 import { useToast } from '@/components/ui/toast';
-import { planEditOptions, sameCombination, snapshotOptions, type OptionSnapshot } from './editOptionPlan';
+import { expandMealRows, planEditOptions, sameCombination, snapshotOptions, type OptionSnapshot } from './editOptionPlan';
 
 interface UseVariantMatrixOptions {
+  isRestaurantStore?: boolean;
   initialOptionKeys?: string[];
   initialSelectedValues?: Record<string, string[]>;
   initialRows?: VariantRowState[];
@@ -25,12 +26,15 @@ function sameOptions(a: OptionSnapshot, b: OptionSnapshot) {
 
 export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   const toast = useToast();
+  const isMeal = options.isRestaurantStore;
 
   const [activeOptionKeys, setActiveOptionKeys] = useState<string[]>(options.initialOptionKeys || []);
   const [selectedAttributeValues, setSelectedAttributeValues] = useState<Record<string, string[]>>(
     options.initialSelectedValues || {}
   );
   const [variantsRows, setVariantsRows] = useState<VariantRowState[]>(options.initialRows || []);
+  const simpleMeal = options.isRestaurantStore && variantsRows.length === 1 &&
+    variantsRows[0].dbId && Object.keys(variantsRows[0].attributes).length === 0 ? variantsRows[0] : undefined;
   const [appliedOptions, setAppliedOptions] = useState<OptionSnapshot | null>(null);
   const [optionRemovedRows, setOptionRemovedRows] = useState<VariantRowState[]>([]);
   const hasPendingOptions = appliedOptions !== null && !sameOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues));
@@ -38,20 +42,33 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   const seedAppliedOptions = useCallback((keys: string[], values: Record<string, string[]>) => {
     setAppliedOptions(snapshotOptions(keys, values));
   }, []);
-  const editPlan = appliedOptions ? planEditOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues), variantsRows, optionRemovedRows) : null;
-  const applyEditOptions = useCallback((price: number | '', compareAtPrice: number | '', stock: number | '') => {
-    if (!appliedOptions) return { removed: [], restored: [] };
-    const plan = planEditOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues), variantsRows, optionRemovedRows);
-    if (!plan.valid) return { removed: [], restored: [] };
+  const savedMealKeys = isMeal ? Object.keys(variantsRows[0]?.attributes ?? {}) : [];
+  const manualKeys = savedMealKeys.length ? savedMealKeys : activeOptionKeys;
+  const draftPlan = appliedOptions ? planEditOptions(appliedOptions, snapshotOptions(activeOptionKeys, selectedAttributeValues), variantsRows, optionRemovedRows) : null;
+  const expansion = isMeal && draftPlan?.valid
+    ? expandMealRows(variantsRows.filter(row => !draftPlan.removals.includes(row)), activeOptionKeys, draftPlan.additions)
+    : undefined;
+  const editPlan = draftPlan && {
+    ...draftPlan,
+    valid: draftPlan.valid && expansion !== null,
+    incompatible: expansion === null,
+    converted: expansion?.converted ?? [],
+    additions: expansion?.remaining ?? draftPlan.additions,
+  };
+  const applyEditOptions = (price: number | '', compareAtPrice: number | '', stock: number | '') => {
+    const plan = editPlan;
+    if (!plan?.valid) return { removed: [], restored: [] };
     const additions: VariantRowState[] = plan.additions.map((attributes) => ({
       id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, source: 'generated', attributes,
       price, compareAtPrice, stock, sku: '', status: 'active', isEnabled: true,
     }));
-    setVariantsRows([...variantsRows.filter((row) => !plan.removals.includes(row)), ...plan.restored, ...additions]);
+    const kept = variantsRows.filter(row => !plan.removals.includes(row))
+      .map(row => plan.converted.find(updated => updated.id === row.id) ?? row);
+    setVariantsRows([...kept, ...plan.restored, ...additions]);
     setOptionRemovedRows([...optionRemovedRows.filter((row) => !plan.restored.includes(row)), ...plan.removals]);
     setAppliedOptions(snapshotOptions(activeOptionKeys, selectedAttributeValues));
     return { removed: plan.removals.flatMap((row) => row.dbId ? [row.dbId] : []), restored: plan.restored.flatMap((row) => row.dbId ? [row.dbId] : []) };
-  }, [activeOptionKeys, appliedOptions, selectedAttributeValues, variantsRows, optionRemovedRows]);
+  };
 
   const revertOptions = useCallback(() => {
     if (!appliedOptions) return;
@@ -124,8 +141,14 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           : (variantsRows.find((r) => r.stock !== undefined)?.stock ?? 10);
 
       const keepRemoved = options.keepRemoved === true;
-      const nextRows: VariantRowState[] = keepRemoved ? [...variantsRows] : variantsRows.filter((row) => row.source === 'manual');
-      const sourceRows = keepRemoved ? nextRows : [...variantsRows, ...optionRemovedRows];
+      const manual = keepRemoved ? variantsRows : variantsRows.filter(row => row.source === 'manual');
+      const expanded = isMeal ? expandMealRows(manual, activeOptionKeys, newCombinations) : undefined;
+      if (expanded === null) {
+        toast.error('خيارات غير متوافقة', 'اختر القيم الخاصة بالتوليفات اليدوية أو عدّلها قبل التوليد.');
+        return;
+      }
+      const nextRows = manual.map(row => expanded?.converted.find(updated => updated.id === row.id) ?? row);
+      const sourceRows = keepRemoved ? nextRows : [...nextRows, ...variantsRows.filter(row => row.source !== 'manual'), ...optionRemovedRows];
       let addedCount = 0;
 
       newCombinations.forEach((combo) => {
@@ -166,7 +189,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
           : `تم تحديث جدول الأصناف (${nextRows.length} توليفة)`
       );
     },
-    [activeOptionKeys, selectedAttributeValues, variantsRows, toast, appliedOptions, optionRemovedRows]
+    [activeOptionKeys, selectedAttributeValues, variantsRows, toast, appliedOptions, optionRemovedRows, isMeal]
   );
 
   const handleApplyBulkPrice = useCallback(() => {
@@ -252,7 +275,12 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
         return false;
       }
 
-      setVariantsRows((prev) => [
+      if (simpleMeal) {
+        setVariantsRows([{
+          ...simpleMeal, attributes, price, compareAtPrice,
+          ...(image ? { image, imageFile } : {}),
+        }]);
+      } else setVariantsRows((prev) => [
         ...prev,
         {
           id: `var_single_${Date.now()}`,
@@ -272,7 +300,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
       toast.trust('تمت الإضافة', 'تمت إضافة التوليفة بنجاح إلى الجدول');
       return true;
     },
-    [variantsRows, optionRemovedRows, toast, activeOptionKeys, selectedAttributeValues]
+    [variantsRows, optionRemovedRows, toast, activeOptionKeys, selectedAttributeValues, simpleMeal]
   );
 
   const resetMatrix = useCallback(() => {
@@ -284,6 +312,7 @@ export function useVariantMatrix(options: UseVariantMatrixOptions = {}) {
   }, []);
 
   return {
+    manualKeys,
     activeOptionKeys,
     appliedOptionKeys: appliedOptions?.keys ?? [],
     optionRemovedRows,

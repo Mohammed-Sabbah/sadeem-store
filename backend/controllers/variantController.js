@@ -22,6 +22,7 @@ const createError = require("../utils/error")
 const { recordAuditLog } = require("../services/auditLog.service")
 
 const stockConflictMessage = 'تغير المخزون أثناء التعديل. حدّث الصفحة وحاول مجدداً.';
+const stockConflictCode = 'VARIANT_STOCK_CHANGED';
 
 async function cleanupUploadedVariantImages(req) {
     if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
@@ -150,10 +151,10 @@ async function updateVariants(req, res, next) {
             if (update.compareAtPrice !== undefined) variant.compareAtPrice = update.compareAtPrice;
             if (!isRestaurant && update.stock !== undefined) {
                 if (update.expectedStock !== undefined && update.expectedStock !== variant.stock) {
-                    return error(res, 409, stockConflictMessage);
+                    return error(res, 409, stockConflictMessage, stockConflictCode);
                 }
                 if (update.stock < (variant.reservedStock || 0)) {
-                    return error(res, 409, 'Variant stock cannot be lower than reserved stock');
+                    return error(res, 409, 'Variant stock cannot be lower than reserved stock', 'VARIANT_STOCK_RESERVED');
                 }
                 variant.stock = update.stock;
             }
@@ -219,7 +220,10 @@ async function updateVariants(req, res, next) {
                     { ...options, new: true, runValidators: true }
                 );
                 if (!updated) {
-                    throw createError(checksStock ? stockConflictMessage : 'Variant not found', checksStock ? 409 : 404);
+                    if (!checksStock) throw createError('Variant not found', 404);
+                    const conflict = createError(stockConflictMessage, 409);
+                    conflict.code = stockConflictCode;
+                    throw conflict;
                 }
                 Object.assign(variant, updated.toObject());
             }
@@ -263,6 +267,9 @@ async function updateVariants(req, res, next) {
             product: await getProductResponse(product),
         });
     } catch (err) {
+        if (err.code === stockConflictCode) {
+            return error(res, 409, stockConflictMessage, stockConflictCode);
+        }
         return next(err);
     } finally {
         if (!variantsUpdated) await cleanupUploadedVariantImages(req);

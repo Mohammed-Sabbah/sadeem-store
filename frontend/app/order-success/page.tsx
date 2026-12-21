@@ -1,6 +1,7 @@
 'use client';
 
 import { productImageUrl } from '@/shared/lib/productImages';
+import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -138,7 +139,7 @@ function mapOrdersToSummary(
         id: `${ord._id}-${it._id || it.variantId}`,
         productId: it.productId ? String(it.productId) : undefined,
         title: it.productTitle,
-        variantDetails: it.variantDetails || undefined,
+        variantDetails: formatOrderVariant(it.variantDetails, ord.storeType ?? storeObj?.storeType),
         price: it.unitPrice,
         quantity: it.quantity,
         image: it.image || '/placeholder_product.svg',

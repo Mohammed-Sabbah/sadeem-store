@@ -16,7 +16,7 @@ import { MERCHANT_INVENTORY_PAGE_SIZE } from '../services/inventory.constants';
 import type { SellerProduct, SellerVariant } from '../services/product.service';
 import { useMerchantKeys } from '../queries/useMerchantKeys';
 import { shouldRetryMerchantQuery, useMerchantDashboardQuery, useMerchantProfileQuery } from '../queries/useMerchantQueries';
-import { merchantService } from '../services/merchant.service';
+import { merchantService, variantStockConflict } from '../services/merchant.service';
 
 const stockLabels: Record<string, string> = { in_stock: 'متوفر', low_stock: 'مخزون منخفض', out_of_stock: 'نافد' };
 const allowed = (v: string | null, values: string[]) => v && values.includes(v) ? v : '';
@@ -113,12 +113,13 @@ function InventoryDialog({ product, editorHref, onClose, onEdit, onSaved }: {
             onClose();
         },
         onError: (error) => {
-            if (error instanceof ApiError && error.status === 409) {
-                if (error.message === 'Variant stock cannot be lower than reserved stock') {
+            if (error instanceof ApiError) {
+                const conflict = variantStockConflict(error.status, error.code, error.message);
+                if (conflict === 'reserved') {
                     setMessage('الكمية أقل من المخزون المحجوز لطلبات الدفع. أدخل كمية أعلى ثم حاول الحفظ مجددًا.');
                     return;
                 }
-                if (error.message === 'Stock changed concurrently. Refresh and try again.') {
+                if (conflict === 'changed') {
                     void invalidate();
                     setMessage('تغيّر المخزون أثناء التعديل. ما زالت تعديلاتك في هذه النافذة. دوّن الكميات، ثم أعد فتح التعديل لمراجعة المخزون الحالي.');
                     return;

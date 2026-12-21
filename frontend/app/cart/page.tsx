@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { cartOptions } from '@/features/cart/cart.types';
+import { formatVariantOptions } from '@/shared/lib/variantDisplay';
 import { useAuth } from '@/context/AuthContext';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/button';
@@ -251,7 +252,7 @@ export default function CartPage() {
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-[12px]">
                           {options.length > 0 && (
                             <span className="px-2.5 py-0.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] font-bold text-[var(--brand-dark)]">
-                              {options.map(([name, value]) => `${name}: ${value}`).join(' · ')}
+                              {formatVariantOptions(options, product.vendor?.storeType)}
                             </span>
                           )}
                           <span className="text-[var(--brand-muted)] tabular-nums">

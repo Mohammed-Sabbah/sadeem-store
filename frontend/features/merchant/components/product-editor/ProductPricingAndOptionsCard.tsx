@@ -69,7 +69,7 @@ export function ProductPricingAndOptionsCard({
           <input type="checkbox" className="mt-0.5 size-5 accent-brand-primary" checked={createVariantMode}
             disabled={createVariantMode && (activeOptionKeys.length > 0 || variantsRows.length > 0)}
             onChange={(event) => onCreateVariantModeChange(event.target.checked)} />
-          <span>المنتج متوفر بألوان أو مقاسات مختلفة
+          <span>{isRestaurantStore ? 'الوجبة متوفرة بخيارات مختلفة' : 'المنتج متوفر بألوان أو مقاسات مختلفة'}
             {createVariantMode && (activeOptionKeys.length > 0 || variantsRows.length > 0) && <span className="mt-1 block font-normal text-brand-muted">لحفظه كمنتج موحد، احذف الأصناف والخيارات أولاً.</span>}
           </span>
         </label>
@@ -106,6 +106,7 @@ export function ProductPricingAndOptionsCard({
       )}
       {(mode === 'edit' || createVariantMode || hasVariantsUnderTheHood) && <>
         {categorySupportsVariants && <div className="border-t border-brand-border/60 pt-5">
+          {isRestaurantStore && simpleRow && <p className="mb-3 text-xs text-brand-muted">عند إضافة الخيارات سيتحوّل الصنف الحالي إلى أول توليفة. راجع سعرها وصورتها قبل الحفظ.</p>}
           <ProductOptionPicker mode={mode} attributes={categoryAttributes} matrix={matrix} basePrice={basePrice}
             baseCompareAtPrice={baseCompareAtPrice} baseStock={baseStock} onAdd={onOpenAddSingleModal} onApplyEditOptions={onApplyEditOptions} />
         </div>}

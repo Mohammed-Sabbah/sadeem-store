@@ -2,6 +2,7 @@
 
 import { CategoryImage } from '@/components/ui/CategoryImage';
 import React from 'react';
+import { RESTAURANT_FOOD_SLUG } from '@/shared/lib/restaurantCategory';
 import Link from 'next/link';
 import type { AdminCategoryAttribute, AdminCategoryItem } from '../types/admin.types';
 
@@ -50,6 +51,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
           </thead>
           <tbody className="divide-y divide-brand-border/40">
             {categories.map((cat) => {
+              const isRestaurantFood = cat.slug === RESTAURANT_FOOD_SLUG;
               const isActive = cat.isActive !== false;
               const attributes = cat.variantAttributes || [];
 
@@ -62,6 +64,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                       <div className="min-w-0 space-y-0.5">
                         <div className="font-black text-brand-dark text-sm">
                           {cat.title}
+                          {isRestaurantFood && <span className="ms-2 text-xs font-bold text-brand-primary">خاصة بالمطاعم</span>}
                         </div>
                         <div className="text-[11px] font-mono text-brand-muted/80 dir-ltr text-right">
                           /{cat.slug}
@@ -116,11 +119,11 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleActive(cat)}
-                        disabled={isBusy}
+                        disabled={isBusy || isRestaurantFood}
                         className={`w-9 h-5 inline-flex items-center rounded-full p-0.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 ${
                           isActive ? 'bg-brand-trust justify-start' : 'bg-brand-border justify-end'
                         }`}
-                        title={isActive ? 'تعطيل الفئة' : 'تفعيل الفئة'}
+                        title={isRestaurantFood ? 'فئة محمية للمطاعم' : isActive ? 'تعطيل الفئة' : 'تفعيل الفئة'}
                       >
                         <span className="w-4 h-4 rounded-full bg-brand-card shadow-2xs" />
                       </button>
@@ -144,7 +147,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                       <button
                         type="button"
                         onClick={() => onDelete(cat._id, cat.title)}
-                        disabled={isBusy}
+                        disabled={isBusy || isRestaurantFood}
                         className="px-2.5 py-1 rounded-lg border border-brand-border text-[11px] font-bold text-brand-muted hover:text-red-600 hover:bg-red-50 hover:border-red-200 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
                       >
                         حذف
@@ -161,6 +164,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
       {/* 2. Mobile Compact Cards List */}
       <div className="md:hidden divide-y divide-brand-border/40">
         {categories.map((cat) => {
+          const isRestaurantFood = cat.slug === RESTAURANT_FOOD_SLUG;
           const isActive = cat.isActive !== false;
           const attributes = cat.variantAttributes || [];
 
@@ -170,6 +174,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                 <div className="min-w-0 space-y-0.5">
                   <div className="font-black text-brand-dark text-sm truncate">
                     {cat.title}
+                    {isRestaurantFood && <span className="ms-2 text-xs font-bold text-brand-primary">خاصة بالمطاعم</span>}
                   </div>
                   <div className="text-[11px] font-mono text-brand-muted/80 dir-ltr text-right">
                     /{cat.slug}
@@ -180,11 +185,11 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleActive(cat)}
-                    disabled={isBusy}
+                    disabled={isBusy || isRestaurantFood}
                     className={`w-9 h-5 inline-flex items-center rounded-full p-0.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 ${
                       isActive ? 'bg-brand-trust justify-start' : 'bg-brand-border justify-end'
                     }`}
-                    title={isActive ? 'تعطيل الفئة' : 'تفعيل الفئة'}
+                    title={isRestaurantFood ? 'فئة محمية للمطاعم' : isActive ? 'تعطيل الفئة' : 'تفعيل الفئة'}
                   >
                     <span className="w-4 h-4 rounded-full bg-brand-card shadow-2xs" />
                   </button>
@@ -225,7 +230,7 @@ export const AdminCategoryTable: React.FC<AdminCategoryTableProps> = ({
                 <button
                   type="button"
                   onClick={() => onDelete(cat._id, cat.title)}
-                  disabled={isBusy}
+                  disabled={isBusy || isRestaurantFood}
                   className="px-3 py-1.5 rounded-lg border border-brand-border text-xs font-bold text-brand-muted hover:text-red-600 hover:bg-red-50 hover:border-red-200 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
                 >
                   حذف

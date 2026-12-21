@@ -156,7 +156,9 @@ async function presentCart(cart) {
         if (!isAvailable(variant) || !isAvailable(product)) unavailableReason = 'الصنف غير متاح حاليًا';
         else if (!isAvailable(store)) unavailableReason = 'المتجر غير متاح حاليًا';
         else if (!activeSellerIdSet.has(String(store.ownerId))) unavailableReason = 'المتجر غير متاح حاليًا';
-        else if (isRestaurantStore(store) && !isStoreOpenNow(store)) unavailableReason = 'المطعم مغلق حاليًا';
+        else if (!isStoreOpenNow(store)) unavailableReason = isRestaurantStore(store)
+            ? 'المطعم مغلق حاليًا'
+            : 'المتجر متوقف مؤقتاً عن استقبال الطلبات.';
         else if (!isRestaurantStore(store) && !category) unavailableReason = 'الصنف غير متاح حاليًا';
         else if (!isRestaurantStore(store) && (variant.stock - (variant.reservedStock || 0)) <= 0) unavailableReason = 'نفدت الكمية';
         else if (!isRestaurantStore(store) && (variant.stock - (variant.reservedStock || 0)) < item.quantity) {

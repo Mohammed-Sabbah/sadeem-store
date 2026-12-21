@@ -15,7 +15,7 @@ const GAZA_REGIONS = [
     {
         id: 'khan_younis',
         name: 'خان يونس',
-        isActive: true,
+        isActive: false,
         center: { lat: 31.346, lng: 34.306 },
         cities: [
             { id: 'khan_younis_city', name: 'مدينة خان يونس والبلد', center: { lat: 31.346, lng: 34.306 } },

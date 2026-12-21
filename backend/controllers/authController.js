@@ -7,7 +7,7 @@ const Category = require('../models/Category');
 const Otp = require('../models/otp.model');
 const { OTP_PURPOSE } = Otp;
 const RefreshToken = require('../models/refreshToken.model');
-const { ROLE, STATUS, APPROVE_STATUS, STORE_TYPE } = require('../constants/enums');
+const { ROLE, STATUS, APPROVE_STATUS, STORE_TYPE, RESTAURANT_FOOD_SLUG } = require('../constants/enums');
 const {
     setAuthCookies,
     clearAuthCookies,
@@ -193,7 +193,7 @@ async function registerSeller(req, res, next) {
             if (resolvedCategoryId) {
                 // Write inside registration so a concurrent deletion cannot pass a stale reference check.
                 const result = await Category.updateOne(
-                    { _id: resolvedCategoryId, isDeleting: { $ne: true } },
+                    { _id: resolvedCategoryId, slug: { $ne: RESTAURANT_FOOD_SLUG }, isDeleting: { $ne: true } },
                     { $currentDate: { updatedAt: true } },
                     { session, timestamps: false }
                 );

@@ -14,6 +14,7 @@ interface ProductVariantModalProps {
   isOpen: boolean;
   onClose: () => void;
   requiredKeys: string[];
+  chooseMealKeys?: boolean;
   categoryAttributes: CategoryVariantAttribute[];
   selectedAttributeValues: Record<string, string[]>;
   existingRows: VariantRowState[];
@@ -21,7 +22,7 @@ interface ProductVariantModalProps {
   defaultPrice: number | '';
   defaultCompareAtPrice?: number | '';
   defaultStock: number | '';
-  isRestaurantStore?: boolean;
+  isRestaurantStore: boolean;
   onAddVariant: (
     attributes: Record<string, string>,
     price: number | '',
@@ -150,6 +151,7 @@ export function ProductVariantModal({
   isOpen,
   onClose,
   requiredKeys,
+  chooseMealKeys = false,
   categoryAttributes,
   selectedAttributeValues,
   existingRows,
@@ -157,7 +159,7 @@ export function ProductVariantModal({
   defaultPrice,
   defaultCompareAtPrice = '',
   defaultStock,
-  isRestaurantStore = false,
+  isRestaurantStore,
   onAddVariant,
 }: ProductVariantModalProps) {
   const formId = useId();
@@ -203,12 +205,13 @@ export function ProductVariantModal({
 
   if (!isOpen) return null;
 
+  const selectedKeys = chooseMealKeys ? requiredKeys.filter(key => attributes[key]?.trim()) : requiredKeys;
   // Check if current combination is a duplicate
   const isDuplicate =
-    requiredKeys.length > 0 &&
-    requiredKeys.every((k) => attributes[k] && attributes[k].trim()) &&
+    selectedKeys.length > 0 &&
+    selectedKeys.every((k) => attributes[k] && attributes[k].trim()) &&
     existingRows.some((row) =>
-      requiredKeys.every(
+      selectedKeys.every(
         (k) =>
           String(row.attributes[k] || '').trim().toLowerCase() ===
           String(attributes[k] || '').trim().toLowerCase()
@@ -240,8 +243,8 @@ export function ProductVariantModal({
   };
 
   const canSubmit =
-    requiredKeys.length > 0 &&
-    requiredKeys.every((k) => attributes[k] && attributes[k].trim() && !getAttributeValueError(k, attributes[k])) &&
+    selectedKeys.length > 0 &&
+    selectedKeys.every((k) => attributes[k] && attributes[k].trim() && !getAttributeValueError(k, attributes[k])) &&
     price !== '' &&
     Number(price) > 0 &&
     !hasInvalidCompareAt &&
@@ -252,7 +255,8 @@ export function ProductVariantModal({
     e.preventDefault();
     if (!canSubmit) return;
 
-    const success = onAddVariant(attributes, price, isRestaurantStore ? '' : stock, image, compareAtPrice);
+    const selected = Object.fromEntries(selectedKeys.map(key => [key, attributes[key]]));
+    const success = onAddVariant(selected, price, isRestaurantStore ? '' : stock, image, compareAtPrice);
     if (success) {
       onClose();
     }
@@ -275,6 +279,7 @@ export function ProductVariantModal({
         <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           {/* Attributes Selectors */}
           <div className="space-y-3">
+            {chooseMealKeys && <p className="text-xs text-brand-muted">اختر خاصية واحدة على الأقل واترك الخصائص غير المطلوبة فارغة.</p>}
             {requiredKeys.map((key, keyIndex) => {
               const catDef = categoryAttributes.find((a) => getAttributeKey(a) === key);
               const currentVal = attributes[key] || '';
@@ -284,7 +289,7 @@ export function ProductVariantModal({
                   ...(selectedAttributeValues[key] || []),
                   ...existingRows.map((r) => r.attributes[key]).filter(Boolean),
                   currentVal,
-                ].map((v) => v.trim()))
+                ].map((v) => String(v).trim()))
               ).filter(Boolean);
 
               const isNumberType = normalizeAttributeType(catDef?.type) === 'number';

@@ -1,5 +1,6 @@
 import { coerceAttributesForSave } from '@/shared/lib/attributeUtils';
-import { isDefiniteProductRejection, variantImageBatches, merchantService } from '../services/merchant.service';
+import type { ServiceResult } from '@/shared/types/api.types';
+import { isDefiniteProductRejection, variantImageBatches, variantStockConflict, merchantService } from '../services/merchant.service';
 import type { SaveProductStudioPayload } from './useMerchantQueries';
 
 export class EditSaveUncertainError extends Error {
@@ -8,7 +9,7 @@ export class EditSaveUncertainError extends Error {
   }
 }
 
-type SaveStep = () => Promise<{ success: boolean; message?: string; statusCode?: number }>;
+type SaveStep = () => Promise<ServiceResult<unknown>>;
 
 export interface EditProductSession {
   steps?: SaveStep[];
@@ -46,7 +47,12 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
     }
     if (!row.dbId) {
       if (row.status === 'inActive' || row.isEnabled === false) throw new Error('يجب أن تكون التوليفة الجديدة نشطة عند إضافتها. يمكنك تغيير حالتها بعد حفظها.');
-      const variant = { attributes: coerceAttributesForSave(row.attributes, attributeTypes), price: Number(row.price), stock: Number(row.stock), ...(row.compareAtPrice !== '' && row.compareAtPrice != null ? { compareAtPrice: Number(row.compareAtPrice) } : {}) };
+      const variant = {
+        attributes: coerceAttributesForSave(row.attributes, attributeTypes),
+        price: Number(row.price),
+        ...(!payload.isRestaurantStore && { stock: Number(row.stock) }),
+        ...(row.compareAtPrice !== '' && row.compareAtPrice != null ? { compareAtPrice: Number(row.compareAtPrice) } : {}),
+      };
       if (file) imageCreates.push({ row: variant, file });
       else creates.push(imageRef ? { ...variant, imageRef } : variant);
       continue;
@@ -91,7 +97,7 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
   const base: Parameters<typeof merchantService.updateProductBase>[1] = {};
   if (payload.cleanTitle !== (product.title || product.name || '').trim()) base.title = payload.cleanTitle;
   if (payload.description.trim() !== (product.description || '').trim()) base.description = payload.description.trim();
-  if (payload.categoryId && payload.categoryId !== initialCategory) base.categoryId = payload.categoryId;
+  if (!payload.isRestaurantStore && payload.categoryId && payload.categoryId !== initialCategory) base.categoryId = payload.categoryId;
   if (payload.isProductActive !== (product.isActive !== false)) base.status = payload.isProductActive ? 'active' : 'inActive';
   if (imagesChanged) { base.existingImages = kept; base.imageFiles = imageFiles; }
   const steps: SaveStep[] = [];
@@ -170,7 +176,7 @@ export async function saveEditedProduct(payload: SaveProductStudioPayload) {
         session.blocked = new EditSaveUncertainError(message, 'unknown');
         throw session.blocked;
       }
-      if (result.statusCode === 409 && message === 'Stock changed concurrently. Refresh and try again.') {
+      if (variantStockConflict(result.statusCode, result.details?.code, message) === 'changed') {
         session.blocked = new EditSaveUncertainError('تغير المخزون منذ فتح المنتج. أعد فتحه لتحميل الكمية الحالية.', 'conflict');
         throw session.blocked;
       }

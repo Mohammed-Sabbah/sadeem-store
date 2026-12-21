@@ -35,7 +35,7 @@ const BUDGET_PILLS: { id: string; label: string; cap: BudgetCap }[] = [
 
 function resolveProductPricing(product: CatalogProduct) {
   const availableVariants = product.variants.filter(
-    (v) => (Number(v.stock) || 0) > 0
+    (v) => isRestaurantStore(product.vendor) || (Number(v.stock) || 0) > 0
   );
   const hasOptions = !product.isSimple && product.variants.length > 0;
 

@@ -9,6 +9,7 @@ import { useCart } from '@/context/CartContext';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { cartOptions } from '@/features/cart/cart.types';
+import { formatVariantOptions } from '@/shared/lib/variantDisplay';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/badge';
@@ -1113,7 +1114,7 @@ export default function CheckoutPage() {
                       </div>
                       <div className="text-[11.5px] text-[var(--brand-muted)] flex flex-wrap gap-x-2">
                         {options.length > 0 && (
-                          <span>{options.map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>
+                          <span>{formatVariantOptions(options, item.product.vendor?.storeType)}</span>
                         )}
                         <span>
                           الكمية: <bdi>{item.quantity}</bdi>

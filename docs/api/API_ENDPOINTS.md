@@ -45,6 +45,23 @@ Source: [`routes/user.route.js`](../../backend/routes/user.route.js), [`controll
 
 ## Catalog, categories and variants
 
+Restaurant clients omit `categoryId` for both product creation and editing. The [product controller](../../backend/controllers/productController.js) reserves the active category with slug `restaurant-food` through the [existing reservation service](../../backend/services/product.service.js) when creating a meal. Missing or unavailable configuration returns 409. Editing does not silently reclassify older meals. The [restaurant editor](../../frontend/features/merchant/hooks/useProductCategories.ts) waits for the store type, then loads `GET /api/categories/restaurant-food` (`{category}`) under its own cache key. New meals can use the simple price path or send variants with attributes, prices and images, without stock.
+
+The [category controller](../../backend/controllers/categoryController.js) includes this category in the admin list and excludes it from the public list. Direct lookup by slug remains available. Admins may edit the title, image and compatible attributes. The slug stays fixed. Deactivation and deletion return 409. [Registration](../../backend/controllers/authController.js) and general product reservations reject assignment of this category. See [regression tests](../../backend/tests/restaurantFoodCategory.test.js) and [initialization](../development/TESTING_DEPLOYMENT.md#restaurant-meals).
+
+For restaurant products, the [public list and detail handlers](../../backend/controllers/productController.js) return `storeId.isOpen` using the [same pause and opening hours checks](../../backend/utils/storeHours.js) as the store endpoint. A paused restaurant's products remain visible with `isOpen: false`. The [catalog mapper](../../frontend/features/catalog/catalog.service.ts) passes this result to the product card and detail page. See [availability tests](../../backend/tests/restaurantProductAvailability.test.js).
+
+For general stores, [variant PATCH validation](../../backend/schemas/variantSchema.js) accepts a nonnegative safe integer for `stock`, including compatible numeric strings. The optional `expectedStock` must be a nonnegative safe integer supplied as a JSON number alongside `stock`. Restaurants can edit variants without inventory. Inventory fields alone do not count as a restaurant edit.
+
+The [variant controller](../../backend/controllers/variantController.js) preserves HTTP 409, `status` and the Arabic `msg` for inventory conflicts. The additional `code` distinguishes two cases.
+
+| Code | Meaning | Merchant recovery |
+|---|---|---|
+| `VARIANT_STOCK_CHANGED` | The baseline differs from the stored quantity or the conditional stock write no longer matches. | [Reopen the editor](../../frontend/features/merchant/queries/saveEditedProduct.ts) to review current stock, even after earlier steps succeeded. The [inventory dialog](../../frontend/features/merchant/components/MerchantInventory.tsx) refreshes the list and retains the draft. |
+| `VARIANT_STOCK_RESERVED` | The submitted quantity is below the reserved units observed before writing. | The inventory dialog prompts the seller to increase the quantity. |
+
+Other 409 responses can indicate unrelated conflicts, including duplicate attributes or a concurrent gallery edit.
+
 Admin category [POST and PATCH](../../backend/routes/categoryRoutes.js) accept JSON or multipart form data. In multipart requests use one optional file named `image` (JPEG, PNG or WebP, up to 10 MiB) and encode `variantAttributes` as a JSON array string. Do not send a file and a text image field together. The [validator](../../backend/schemas/categorySchema.js) also accepts an HTTPS URL or a root-relative path for existing API clients. The [admin form](../../frontend/features/admin/components/CategoryImageField.tsx) offers file uploads only. Omit `image` to preserve the previous image or send an empty string to clear it. An image-only PATCH is valid. Concurrent replacements detected during the database update return 409. The [handler](../../backend/controllers/categoryController.js) returns the public image string and keeps the provider ID private.
 
 For non-restaurant `POST /api/products`, the submitted category takes precedence over the store default. The [validator](../../backend/schemas/productSchema.js) and [creation handler](../../backend/controllers/productController.js) use the store category only when the selection is empty or omitted. An unavailable selection fails without falling back. The reserved category determines both the accepted variant keys and the saved product category. Restaurants continue to reject category selection. See [regression tests](../../backend/tests/productCategorySelection.test.js).
@@ -81,7 +98,7 @@ Sources: [`productRoutes.js`](../../backend/routes/productRoutes.js), [`productC
 | GET | `/api/stores/me` | Seller role | `getMyStore` | auth; seller eligibility enforced by auth middleware |
 | GET | `/api/stores/admin` | Admin | `getAdminStores` | admin-store query schema; returns `stores`, `count`, `counts` (`total`, `approved`, `pending`, `rejected`), and `pagination` |
 | GET | `/api/stores/:id` | Public | `getPublicStore` | Store ID |
-| PATCH | `/api/stores/me` | Seller role | `updateMyStore` | update schema |
+| PATCH | `/api/stores/me` | Seller role | `updateMyStore` | [Store address validation](../../backend/schemas/storeSchema.js). A pickup location change with open orders returns 409. |
 | POST | `/api/stores/me/logo` | Seller role | `uploadStoreLogo` | `multipart` field `logo` (single image) through the shared multer + Cloudinary upload middleware; returns the hosted `{logo}` URL only — persistence stays with `PATCH /api/stores/me` (`logo` field, `''` removes it) |
 | GET | `/api/stores/me/payout-accounts` | Seller | `getPayoutAccounts` | Own store, returns `{storeId, revision, accounts}`. Older stores start at revision 0 with an empty list |
 | PATCH | `/api/stores/me/payout-accounts` | Seller | `updatePayoutAccounts` | Replace own list with `{storeId, revision, accounts}`. Entries have `transferProvider`, `accountName`, `accountNumber`. [Validation](../../backend/schemas/storeSchema.js) rejects provider duplicates ignoring number whitespace and case. [Handler](../../backend/controllers/storeController.js) increments revision atomically and rejects mismatches with 409 |
@@ -101,9 +118,13 @@ Source: [`routes/storeRoutes.js`](../../backend/routes/storeRoutes.js), [`contro
 
 ## Regions and hubs
 
+Seller registration requires `store.address`. On `PATCH /api/stores/me`, omit `address` to leave it unchanged. If present, supply the full address even for a text-only edit. The [store validators](../../backend/schemas/storeSchema.js) and [shared address checks](../../backend/schemas/addressValidator.js) require an active region, a city in that region, at least five characters in the trimmed `detailedAddress`, and both coordinates. The inclusive bounds match the [map](../../frontend/shared/lib/geolocation.ts) at latitude 31.18–31.62 and longitude 34.15–34.60. These bounds do not establish city or governorate membership. The [editor](../../frontend/features/merchant/components/MerchantStoreAddressSection.tsx) treats the nearest city as a suggestion.
+
+The [profile service](../../backend/services/store.service.js) checks the current pickup location and writes the profile in one transaction for address edits. With any open order, changing region, city, latitude or longitude rejects the entire update with HTTP 409. A valid address with the same location and a new description is allowed. Other profile edits can omit the address and skip this check.
+
 | Method | Path | Access | Handler | Validation |
 |---|---|---|---|---|
-| POST | `/api/regions/` | Admin | `createRegion` | create-region schema |
+| POST | `/api/regions/` | Admin | `createRegion` | [Creation](../../backend/controllers/regionController.js) uses the explicit `isActive` value when supplied. The [admin form](../../frontend/app/admin/logistics/page.tsx) omits it to inherit [initial defaults](../../backend/constants/gaza-regions.js), currently active only for `central`. Existing rows are unchanged. |
 | POST | `/api/regions/:id/cities` | Admin | `addCity` | create-city schema |
 | GET | `/api/regions/` | Public or optional cookie auth | `getAllRegions` | region-scope schema |
 | GET | `/api/regions/:id` | Public or optional cookie auth | `getRegionById` | Region ID |
@@ -119,6 +140,8 @@ Source: [`routes/storeRoutes.js`](../../backend/routes/storeRoutes.js), [`contro
 Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controllers/regionController.js`](../../backend/controllers/regionController.js), [`hub.routes.js`](../../backend/routes/hub.routes.js), [`controllers/hub.controller.js`](../../backend/controllers/hub.controller.js).
 
 ## Cart, wallet and transactions
+
+[Cart responses](../../backend/services/cart.service.js) keep items from temporarily paused stores and set `unavailableReason` and `product.inStock: false`. The [quick cart](../../frontend/components/cart/CartQuickDrawer.tsx) and [full cart](../../frontend/app/cart/page.tsx) use the same [checkout eligibility](../../frontend/context/CartContext.tsx). Refreshing the cart after reopening rechecks availability without changing the saved quantities.
 
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
@@ -223,4 +246,4 @@ The edit form previews option changes beside the picker and requires the merchan
 
 The inventory list requests 10 products per page; the editor reconstructs the same page size when resolving a return query. General-store inventory summaries use `GET /api/stores/me/dashboard` and `GET /api/products/seller?stockStatus=out_of_stock&limit=1`. The restaurant dashboard retains product/variant counts but returns zero-valued inventory counters because restaurant products are not inventory-managed; the frontend should omit those counters for restaurant stores. Stock and visibility saves and editor saves/deletes invalidate the relevant summary queries, including partial editor saves. Sources: [inventory UI](../../frontend/features/merchant/components/MerchantInventory.tsx), [merchant queries](../../frontend/features/merchant/queries/useMerchantQueries.ts), [product service](../../backend/services/product.service.js).
 
-The create form reads active categories from `GET /api/categories`. It shows a retry action when loading fails or the response contains no categories. The create handler checks that the selected category is available in the loaded list before posting and keeps the draft when the merchant retries the category request. See the [category query](../../frontend/features/merchant/hooks/useProductCategories.ts), [product details fields](../../frontend/features/merchant/components/product-editor/ProductDetailsFields.tsx), [editor hook](../../frontend/features/merchant/hooks/useProductEditor.ts), and [category controller](../../backend/controllers/categoryController.js).
+The general store create form reads active categories from `GET /api/categories`. It shows a retry action when loading fails or the response contains no categories. The create handler checks that the selected category is available in the loaded list before posting and keeps the draft when the merchant retries the category request. See the [category query](../../frontend/features/merchant/hooks/useProductCategories.ts), [product details fields](../../frontend/features/merchant/components/product-editor/ProductDetailsFields.tsx), [editor hook](../../frontend/features/merchant/hooks/useProductEditor.ts), and [category controller](../../backend/controllers/categoryController.js).

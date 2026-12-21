@@ -2,7 +2,7 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Store = require('../models/Store');
 const Variant = require('../models/Variant');
-const { ROLE } = require('../constants/enums');
+const { ROLE, RESTAURANT_FOOD_SLUG } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
 const { recordAuditLog } = require('../services/auditLog.service');
 const { cleanupCategoryImage } = require('../services/cloudinary.service');
@@ -26,7 +26,7 @@ async function getVariantAttributeCompatibilityError(categoryId, definitions) {
 
 async function getAllCategories(req, res, next) {
     try {
-        const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true };
+        const filter = req.user?.role === ROLE.ADMIN ? {} : { isActive: true, slug: { $ne: RESTAURANT_FOOD_SLUG } };
         const categories = await Category.find(filter)
             .sort({ order: 1, title: 1, createdAt: 1 })
             .lean();
@@ -64,6 +64,7 @@ async function createCategory(req, res, next) {
     try {
         const { title, variantAttributes } = req.body;
         const slug = slugify(title);
+        if (slug === RESTAURANT_FOOD_SLUG) return error(res, 409, 'معرّف تصنيف وجبات المطاعم محجوز.');
 
         const existingCategory = await Category.findOne({ slug });
         if (existingCategory) {
@@ -111,17 +112,24 @@ async function updateCategory(req, res, next) {
         if (isActive !== undefined) updates.isActive = isActive;
 
         let currentCategory;
-        if (title !== undefined || variantAttributes !== undefined || image !== undefined) {
+        if (title !== undefined || variantAttributes !== undefined || image !== undefined || isActive === false) {
             currentCategory = await Category.findById(id)
-                .select('title variantAttributes image +imagePublicId')
+                .select('title slug variantAttributes image +imagePublicId')
                 .lean();
             if (!currentCategory) {
                 return error(res, 404, 'Category not found');
             }
         }
 
+        const isRestaurantFood = currentCategory?.slug === RESTAURANT_FOOD_SLUG;
+        if (isRestaurantFood && isActive === false) {
+            return error(res, 409, 'لا يمكن تعطيل تصنيف وجبات المطاعم.');
+        }
         if (title !== undefined && title !== currentCategory.title) {
             const slug = slugify(title);
+            if (!isRestaurantFood && slug === RESTAURANT_FOOD_SLUG) {
+                return error(res, 409, 'معرّف تصنيف وجبات المطاعم محجوز.');
+            }
             const existingCategory = await Category.exists({
                 _id: { $ne: id },
                 slug,
@@ -130,7 +138,7 @@ async function updateCategory(req, res, next) {
                 return error(res, 409, 'Category with this slug already exists');
             }
             updates.title = title;
-            updates.slug = slug;
+            if (!isRestaurantFood) updates.slug = slug;
         }
 
         if (variantAttributes !== undefined) {
@@ -294,6 +302,7 @@ async function deleteCategory(req, res, next) {
         const category = await Category.findOneAndUpdate(
             {
                 _id: id,
+                slug: { $ne: RESTAURANT_FOOD_SLUG },
                 isDeleting: { $ne: true },
                 $or: [
                     { assignmentCount: 0 },
@@ -304,8 +313,9 @@ async function deleteCategory(req, res, next) {
             { new: true }
         );
         if (!category) {
-            const categoryExists = await Category.exists({ _id: id });
-            if (!categoryExists) return error(res, 404, 'Category not found');
+            const existing = await Category.findById(id).select('slug').lean();
+            if (!existing) return error(res, 404, 'Category not found');
+            if (existing.slug === RESTAURANT_FOOD_SLUG) return error(res, 409, 'لا يمكن حذف تصنيف وجبات المطاعم.');
             return error(res, 409, 'Category cannot be deleted while assignments are in progress');
         }
         deletionLockAcquired = true;

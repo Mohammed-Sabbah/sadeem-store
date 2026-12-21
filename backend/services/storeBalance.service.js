@@ -58,14 +58,14 @@ const ensureStoreBalanceObject = async (storeId, session) => {
 
 const createStoreEarning = async ({ order, session }) => {
     const store = await Store.findOne({ _id: order.storeId, isDeleted: false })
-        .select("ownerId")
+        .select("ownerId storeType")
         .session(session);
     if (!store) {
         throw error("Store not found", 404);
     }
     await ensureStoreBalanceObject(store._id, session);
 
-    const commissionPercentage = getPlatformCommissionPercentage();
+    const commissionPercentage = getPlatformCommissionPercentage(store.storeType);
     const commissionSnapshot = calculateStoreCommission({
         grossEligibleAmount: order.subtotal,
         commissionPercentage,

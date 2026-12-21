@@ -33,7 +33,7 @@ Generated `.next/`, `node_modules/`, build output and local environment files ar
 | Delivery | `delivery.controller`, `deliveryTask.*`, `delivery.service`, `hub.controller`, `region.service` | DeliveryTask, Hub, Region | Task items represent Order delivery-plan legs; transitions are guarded |
 | Customer wallet | `walletController`, `walletService`, deposit/withdrawal services | Wallet, Transaction, WalletIdempotency | Separate withdrawable and store-credit balances; see financial reference |
 | Store ledger | `storeBalance.service`, `transaction.service` | Store.balance, Transaction | Pending gross; available net after delivery/commission |
-| Admin settings | `admin.controller`, `deliveryEarningsConfig.service` | DeliveryEarningsConfig | Admin-only delivery settings; order commission is configured by `PLATFORM_COMMISSION_PERCENTAGE` and saved in each order snapshot |
+| Admin settings | `admin.controller`, `deliveryEarningsConfig.service` | DeliveryEarningsConfig | Admin-only delivery settings; order commission uses `PLATFORM_COMMISSION_RATE` for general Stores or `RESTAURANT_COMMISSION_RATE` for restaurants and is saved in each order snapshot |
 | Notifications | `notification.controller`, `notification.service`, `notification.route` | Notification | Polling retrieval/read state; transaction-aware creation is invoked from delivery assignment and checkout order creation |
 
 ## Frontend module registry

@@ -1,7 +1,10 @@
 const error = require("../utils/error");
 const { roundMoney } = require("../utils/wallet");
+const { STORE_TYPE } = require("../constants/enums");
 
 const DEFAULT_COMMISSION_PERCENTAGE = 7;
+const DEFAULT_RESTAURANT_COMMISSION_PERCENTAGE = 7;
+const LEGACY_PLATFORM_COMMISSION_ENV = "PLATFORM_COMMISSION_PERCENTAGE";
 
 const normalizePercentage = (value) => {
     if (
@@ -15,10 +18,22 @@ const normalizePercentage = (value) => {
     return roundMoney(value);
 };
 
-const getPlatformCommissionPercentage = () => {
-    const configuredPercentage = process.env.PLATFORM_COMMISSION_PERCENTAGE;
+const getPlatformCommissionPercentage = (storeType = STORE_TYPE.GENERAL) => {
+    const isRestaurant = storeType === STORE_TYPE.RESTAURANT;
+    let environmentVariable = isRestaurant
+        ? "RESTAURANT_COMMISSION_RATE"
+        : "PLATFORM_COMMISSION_RATE";
+    let configuredPercentage = process.env[environmentVariable];
+
+    if (!isRestaurant && configuredPercentage === undefined) {
+        environmentVariable = LEGACY_PLATFORM_COMMISSION_ENV;
+        configuredPercentage = process.env[environmentVariable];
+    }
+
     if (configuredPercentage === undefined) {
-        return DEFAULT_COMMISSION_PERCENTAGE;
+        return isRestaurant
+            ? DEFAULT_RESTAURANT_COMMISSION_PERCENTAGE
+            : DEFAULT_COMMISSION_PERCENTAGE;
     }
 
     const percentage = Number(configuredPercentage);
@@ -29,7 +44,7 @@ const getPlatformCommissionPercentage = () => {
         percentage > 100
     ) {
         throw error(
-            "PLATFORM_COMMISSION_PERCENTAGE must be a number between 0 and 100",
+            `${environmentVariable} must be a number between 0 and 100`,
             500
         );
     }
@@ -52,6 +67,7 @@ const calculateStoreCommission = ({ grossEligibleAmount, commissionPercentage })
 
 module.exports = {
     DEFAULT_COMMISSION_PERCENTAGE,
+    DEFAULT_RESTAURANT_COMMISSION_PERCENTAGE,
     getPlatformCommissionPercentage,
     calculateStoreCommission,
 };

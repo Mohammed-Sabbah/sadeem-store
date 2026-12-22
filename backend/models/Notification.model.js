@@ -50,6 +50,10 @@ const notificationSchema = new mongoose.Schema(
             unique: true,
             trim: true,
         },
+        // The committed notification doubles as the durable push job.
+        pushAt: Date,
+        pushAttempts: Number,
+        pushedDevices: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
         isRead: {
             type: Boolean,
             default: false,
@@ -67,5 +71,6 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ recipientId: 1, createdAt: -1, _id: -1 });
 notificationSchema.index({ recipientId: 1, isRead: 1 });
+notificationSchema.index({ pushAt: 1 }, { sparse: true });
 
 module.exports = mongoose.model("Notification", notificationSchema);

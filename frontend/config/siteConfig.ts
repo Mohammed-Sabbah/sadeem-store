@@ -14,7 +14,7 @@ export const SITE_BRAND = {
 } as const;
 
 export const CHROME_ROUTES = {
-  isolatedPortalPrefixes: ['/auth', '/merchant', '/admin', '/driver'] as const,
+  isolatedPortalPrefixes: ['/auth', '/merchant', '/admin', '/driver', '/launch'] as const,
   transactionalPaths: ['/checkout', '/order-success', '/tracking'] as const,
 };
 

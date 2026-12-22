@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { randomUUID } from "node:crypto";
 import { normalizeBackendOrigin } from "./shared/lib/backendOrigin";
 
 const configuredBackendUrl = normalizeBackendOrigin(
@@ -10,6 +11,8 @@ if (process.env.NODE_ENV === "production" && !configuredBackendUrl) {
 const BACKEND_URL = configuredBackendUrl || "http://localhost:5000";
 
 const nextConfig: NextConfig = {
+  // Inline the same release marker in the client and the static version route.
+  env: { NEXT_PUBLIC_SADEEM_BUILD: randomUUID() },
   poweredByHeader: false,
   images: {
     remotePatterns: [
@@ -21,6 +24,10 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        source: '/app-version',
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
       {
         source: '/(.*)',
         headers: [

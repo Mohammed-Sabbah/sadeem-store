@@ -12,6 +12,7 @@ import { orderService, resolveParcelTotals } from '@/features/orders/services/or
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { useToast } from '@/components/ui/toast';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { InstallButton } from '@/features/pwa/InstallProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -435,6 +436,7 @@ export default function AccountPage() {
                   حساب جديد
                 </Link>
               </div>
+              <InstallButton />
             </div>
 
             <div className="p-4 rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_6px_22px_rgba(13,18,48,0.05)] flex items-center justify-between flex-wrap gap-3">
@@ -847,6 +849,7 @@ export default function AccountPage() {
                       <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
                     </Link>
 
+                    <InstallButton />
                     <button
                       type="button"
                       onClick={() => setIsLogoutConfirmOpen(true)}

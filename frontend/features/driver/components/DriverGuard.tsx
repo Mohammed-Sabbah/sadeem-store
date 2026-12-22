@@ -7,7 +7,7 @@ import { authService } from '@/features/auth/services/auth.service';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { setDriverStorageOwner } from '../services/driverStorage';
 import { DriverShell } from './DriverShell';
-import { DriverPwaRegister } from './DriverPwaRegister';
+import { DriverSyncNotice } from './DriverSyncNotice';
 
 export function DriverGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -167,7 +167,7 @@ export function DriverGuard({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <DriverShell topNotice={<DriverPwaRegister />}>
+    <DriverShell topNotice={<DriverSyncNotice />}>
       {children}
     </DriverShell>
   );

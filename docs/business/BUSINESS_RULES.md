@@ -1,5 +1,7 @@
 # Business Rules
 
+For each new store order, [checkout](../../backend/services/order.service.js) and [Jawwal Pay settlement](../../backend/services/jawwalPayPayment.service.js) retain their existing per-order notification key and transaction. When configured, the [notification service](../../backend/services/notification.service.js) schedules merchant Web Push in that record. Provider calls occur after commit in the [dispatcher](../../backend/services/push.service.js). Delivery does not change order status, settlement or the notification read flag.
+
 Status vocabulary: **Implemented** means directly enforced by current route/service/model logic; **Partial** means only part of the described product behavior exists; **Not implemented** means no backend workflow was found. These are repository findings, not policy approval.
 
 | ID | Domain / rule | Conditions and behavior | Entities / implementation | Status |

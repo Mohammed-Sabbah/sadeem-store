@@ -1,5 +1,11 @@
 # External Services and Storage
 
+## Merchant Web Push
+
+Use a production HTTPS frontend and a continuously running [Node server](../../backend/index.js). Generate a stable key pair once using the installed web-push CLI (`npx --no-install web-push generate-vapid-keys` in backend). Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a monitored mailto: URL or HTTPS contact) in the backend environment. Keep the private key outside source control. Missing or invalid [configuration](../../backend/config/push.js) disables push. Deployment configuration is unverified.
+
+The [dispatcher](../../backend/services/push.service.js) polls every three seconds, claims a committed job for 60 seconds, checks seller eligibility and active session families, and discards expired subscriptions on 404/410. It attempts delivery up to four times within five minutes, skipping completed devices on normal retries. A crash after provider acceptance can cause repeat delivery. Device receipt and sound depend on the OS, user permission and connectivity. The [client](../../frontend/features/notifications/services/pushLifecycle.ts) releases subscriptions on logout or account change. Test in the merchant dashboard on an opted-in device and verify a new order opens from the system notification. On iPhone use the Home Screen app.
+
 | Integration | Verified usage | Configuration / boundaries |
 |---|---|---|
 | MongoDB | Mongoose connection from `backend/config/db.js`; transactions used by checkout, wallet, and delivery workflows | `DB_URL` or `MONGODB_URI`, fallback local URI. Transaction support requires a replica set/sharded cluster for workflows that call `withTransaction`. No production topology verified. |

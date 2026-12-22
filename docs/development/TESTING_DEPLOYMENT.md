@@ -37,7 +37,7 @@ Documentation-only changes do not need an application build. Validate internal l
 
 ## Background and scheduled work
 
-No job runner, scheduler, queue consumer, or background worker entry point was found. OTP expiry uses MongoDB TTL fields; this is database-managed expiry rather than a project scheduler.
+The [Node entry point](../../backend/index.js) runs Jawwal Pay maintenance and optional [Web Push dispatch](../integrations/EXTERNAL_SERVICES.md#merchant-web-push). A functions-only deployment does not start these timers. OTP expiry uses MongoDB TTL fields; this is database-managed expiry rather than a project scheduler.
 
 ## Hosted restaurant category initialization
 

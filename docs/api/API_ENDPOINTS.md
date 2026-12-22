@@ -215,6 +215,15 @@ Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/
 
 ## Notifications
 
+The [push router](../../backend/routes/push.route.js) under [notifications](../../backend/routes/notification.route.js) requires an authenticated seller. The [controller](../../backend/controllers/push.controller.js) uses the current account and session family. Subscribe and test share a 12 requests per minute limit per seller. Missing configuration returns 503 on those actions.
+
+| Method | Path | Input | Success data |
+|---|---|---|---|
+| GET | `/api/notifications/push` | None | `{ publicKey }` or null key if disabled |
+| POST | `/api/notifications/push` | Browser subscription JSON with endpoint and keys | `{ subscribed: true }` |
+| POST | `/api/notifications/push/remove` | `{ endpoint }` | `{ subscribed: false }` |
+| POST | `/api/notifications/push/test` | `{ endpoint }` | `{ sent: true }` when the provider accepts the test |
+
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
 | GET | `/api/notifications` | Driver, seller, or admin | `getNotifications` | Optional `limit` (1–100, default 20) and opaque `cursor` |

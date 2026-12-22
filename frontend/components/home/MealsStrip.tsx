@@ -4,9 +4,8 @@ import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { SectionHeader } from '@/components/home/SectionHeader';
-import { IconPlus, IconStar } from '@/components/ui/icons';
-import { useCart } from '@/context/CartContext';
-import { useToast } from '@/components/ui/toast';
+import { IconStar } from '@/components/ui/icons';
+import { HomeCartAction } from '@/components/home/HomeCartAction';
 import type { CatalogProduct, CatalogStore } from '@/features/catalog/catalog.service';
 import { isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 
@@ -25,42 +24,8 @@ export function MealsStrip({
   isLoading = false,
   tone = 'light',
 }: MealsStripProps) {
-  const { addToCart, openQuickCart } = useCart();
-  const { success, error } = useToast();
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [addingId, setAddingId] = useState<string | null>(null);
   const displayMeals = meals.slice(0, 8);
-
-  const handleQuickAdd = async (e: React.MouseEvent, meal: CatalogProduct, restaurantOpen: boolean) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!restaurantOpen || !meal.inStock) {
-      error(
-        'غير متوفر حالياً',
-        !restaurantOpen ? 'المطعم مغلق حالياً' : 'هذه الوجبة غير متوفرة حالياً'
-      );
-      return;
-    }
-    if (addingId === meal.id) return;
-    const firstVariantId =
-      meal.variantId ||
-      meal.variants.find((v) => (Number(v.stock) || 0) > 0)?._id ||
-      meal.variants[0]?._id;
-    setAddingId(meal.id);
-    try {
-      const res = await addToCart(meal, 1, undefined, undefined, firstVariantId);
-      if (res.success) {
-        success('أضيف إلى السلة', meal.title, {
-          label: 'عرض السلة',
-          onClick: () => openQuickCart(),
-        });
-      } else {
-        error(res.message || 'تعذر حفظ السلة');
-      }
-    } finally {
-      setAddingId(null);
-    }
-  };
 
   return (
     <section
@@ -156,19 +121,7 @@ export function MealsStrip({
                       <bdi>{Number(meal.price).toLocaleString('en-US')} ₪</bdi>
                     </b>
 
-                    <button
-                      type="button"
-                      disabled={addingId === meal.id}
-                      onClick={(e) => void handleQuickAdd(e, meal, restaurantOpen)}
-                      aria-label={`أضف ${meal.title}`}
-                      className={`relative w-[30px] h-[30px] rounded-full grid place-items-center border-0 cursor-pointer transition-transform active:scale-95 after:content-[''] after:absolute after:-inset-1.5 ${
-                        !restaurantOpen || !meal.inStock
-                          ? 'bg-[#EEEEF4] text-[#787E92]'
-                          : 'bg-[#F47C21] hover:bg-[#E06A12] text-white'
-                      }`}
-                    >
-                      <IconPlus size={16} aria-hidden="true" />
-                    </button>
+                    <HomeCartAction product={meal} placement="meal" />
                   </div>
                 </div>
               </article>

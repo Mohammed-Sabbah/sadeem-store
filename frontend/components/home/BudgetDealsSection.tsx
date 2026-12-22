@@ -3,14 +3,9 @@
 import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { IconPlus } from '@/components/ui/icons';
 import { SectionHeader } from '@/components/home/SectionHeader';
-import { useCart } from '@/context/CartContext';
-import { useToast } from '@/components/ui/toast';
-import {
-  isRestaurantOpenNow,
-  isRestaurantStore,
-} from '@/features/store/utils/restaurantHours';
+import { HomeCartAction } from '@/components/home/HomeCartAction';
+import { isRestaurantStore } from '@/features/store/utils/restaurantHours';
 import type { CatalogProduct } from '@/features/catalog/catalog.service';
 
 interface BudgetDealsSectionProps {
@@ -31,7 +26,6 @@ function resolveProductPricing(product: CatalogProduct) {
   const availableVariants = product.variants.filter(
     (v) => isRestaurantStore(product.vendor) || (Number(v.stock) || 0) > 0
   );
-  const hasOptions = !product.isSimple && product.variants.length > 0;
 
   const minVariant =
     availableVariants
@@ -62,7 +56,7 @@ function resolveProductPricing(product: CatalogProduct) {
     compareAtPrice,
     hasDiscount,
     discountPct,
-    hasOptions,
+    priceVaries: priceSet.size > 1,
   };
 }
 
@@ -70,14 +64,10 @@ export function BudgetDealsSection({
   products = [],
   isLoading = false,
 }: BudgetDealsSectionProps) {
-  const { addToCart, openQuickCart } = useCart();
-  const { success, error } = useToast();
-
   const [userSelectedCap, setUserSelectedCap] = useState<BudgetCap | undefined>(
     undefined
   );
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [addingId, setAddingId] = useState<string | null>(null);
 
   const pricedProducts = useMemo(
     () =>
@@ -218,9 +208,6 @@ export function BudgetDealsSection({
                 failedImages[product.id] || !product.image?.trim()
                   ? '/placeholder_product.svg'
                   : product.image;
-              const restaurantClosed =
-                isRestaurantStore(product.vendor) &&
-                !isRestaurantOpenNow(product.vendor);
               const productHref = `/product/${product.id}`;
 
               return (
@@ -269,56 +256,11 @@ export function BudgetDealsSection({
                   </Link>
 
                   <b className="ms-auto text-[14px] min-[801px]:text-[15px] font-bold text-[#151731] whitespace-nowrap tabular-nums">
+                    {pricing.priceVaries && <span className="text-[11px] font-medium">من </span>}
                     <bdi>{pricing.displayPrice.toLocaleString('en-US')} ₪</bdi>
                   </b>
 
-                  <button
-                    type="button"
-                    disabled={addingId === product.id}
-                    aria-label={`أضف ${product.title}`}
-                    onClick={async () => {
-                      if (restaurantClosed || !product.inStock) {
-                        error(
-                          'غير متوفر حالياً',
-                          restaurantClosed
-                            ? 'المطعم مغلق حالياً'
-                            : 'هذا المنتج غير متوفر حالياً'
-                        );
-                        return;
-                      }
-                      const firstVariantId =
-                        product.variantId ||
-                        product.variants.find(
-                          (v) =>
-                            isRestaurantStore(product.vendor) ||
-                            (Number(v.stock) || 0) > 0
-                        )?._id ||
-                        product.variants[0]?._id;
-                      setAddingId(product.id);
-                      try {
-                        const res = await addToCart(
-                          product,
-                          1,
-                          undefined,
-                          undefined,
-                          firstVariantId
-                        );
-                        if (res.success) {
-                          success('أضيف إلى السلة', product.title, {
-                            label: 'عرض السلة',
-                            onClick: () => openQuickCart(),
-                          });
-                        } else {
-                          error(res.message || 'تعذر حفظ السلة');
-                        }
-                      } finally {
-                        setAddingId(null);
-                      }
-                    }}
-                    className="relative w-[33px] h-[33px] rounded-full bg-[#EFEDFF] hover:bg-[var(--brand-primary)] text-[#4836C3] hover:text-white grid place-items-center shrink-0 border-0 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5 disabled:opacity-60"
-                  >
-                    <IconPlus size={16} aria-hidden="true" />
-                  </button>
+                  <HomeCartAction product={product} placement="budget" />
                 </div>
               );
             })}

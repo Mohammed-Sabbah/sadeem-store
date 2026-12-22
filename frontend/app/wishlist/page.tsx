@@ -57,29 +57,24 @@ export default function WishlistPage() {
   return (
     <div className="min-h-[75vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 md:py-6 pb-24 text-right space-y-5">
-        {/* Sadeem Cosmic Wishlist Header */}
-        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_rgba(13,18,48,0.16)] flex flex-wrap items-center justify-between gap-3">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -left-10 w-44 h-44 rounded-full bg-[#1AB09D]/18 blur-2xl"
-          />
-          <div className="relative z-10">
+        {/* Sadeem V6 Clean Wishlist Header */}
+        <header className="pb-4 border-b border-[#EEEEF4] flex flex-wrap items-center justify-between gap-3">
+          <div>
             <Breadcrumbs
               items={[{ label: 'الرئيسية', href: '/' }, { label: 'المفضلة' }]}
-              tone="dark"
-              className="mb-2.5"
+              className="mb-2"
             />
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="font-alexandria text-xl sm:text-2xl font-extrabold text-white tracking-tight m-0">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#151731] tracking-tight m-0">
                 المفضلة
               </h1>
               {items.length > 0 && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11.5px] font-extrabold text-white backdrop-blur-sm">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)] text-[11px] font-bold">
                   {items.length} {items.length === 1 ? 'منتج' : 'منتجات'}
                 </span>
               )}
             </div>
-            <p className="text-[12.5px] sm:text-[13px] text-white/80 m-0 mt-1">
+            <p className="text-[12.5px] sm:text-[13px] text-[#63687C] m-0 mt-1">
               المنتجات المحفوظة لتسوقها لاحقاً.
             </p>
           </div>
@@ -89,7 +84,7 @@ export default function WishlistPage() {
               type="button"
               disabled={status === 'saving'}
               onClick={() => void handleClear()}
-              className="relative z-10 inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold cursor-pointer transition-colors disabled:opacity-50 backdrop-blur-sm"
+              className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white border border-[#DEDCEC] hover:border-[var(--brand-rose)] text-[#63687C] hover:text-[var(--brand-rose)] text-xs font-bold cursor-pointer transition-colors disabled:opacity-50"
             >
               إفراغ المفضلة
             </button>

@@ -191,6 +191,31 @@ button, a, [role="button"], input[type="button"], input[type="submit"] {
   }
 }
 
+/* Sadeem V6 Hero Orbital Artwork Stage */
+@layer components {
+  .v6-hero-art {
+    display: grid;
+    place-items: center;
+    isolation: isolate;
+    filter: drop-shadow(0 14px 12px rgba(28, 9, 87, 0.29));
+  }
+  .v6-hero-art::before,
+  .v6-hero-art::after {
+    content: '';
+    position: absolute;
+    width: 116%;
+    height: 70%;
+    transform: rotate(-33deg);
+    border: 1px solid rgba(255, 255, 255, 0.33);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .v6-hero-art::after {
+    border-color: transparent transparent #ffda82 transparent;
+    border-width: 2px;
+  }
+}
+
 /* Hide scrollbars cleanly when required */
 .no-scrollbar::-webkit-scrollbar,
 .scrollbar-none::-webkit-scrollbar {

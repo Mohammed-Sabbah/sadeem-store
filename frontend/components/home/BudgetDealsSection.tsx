@@ -3,15 +3,9 @@
 import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import {
-  IconChevronLeft,
-  IconHeart,
-  IconShoppingBag,
-  IconZap,
-} from '@/components/ui/icons';
+import { IconPlus } from '@/components/ui/icons';
 import { SectionHeader } from '@/components/home/SectionHeader';
 import { useCart } from '@/context/CartContext';
-import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/components/ui/toast';
 import {
   isRestaurantOpenNow,
@@ -30,7 +24,7 @@ const BUDGET_PILLS: { id: string; label: string; cap: BudgetCap }[] = [
   { id: 'under-30', label: 'أقل من 30 ₪', cap: 30 },
   { id: 'under-75', label: 'أقل من 75 ₪', cap: 75 },
   { id: 'under-150', label: 'أقل من 150 ₪', cap: 150 },
-  { id: 'all', label: 'كل الميزانيات', cap: null },
+  { id: 'all', label: 'الكل', cap: null },
 ];
 
 function resolveProductPricing(product: CatalogProduct) {
@@ -53,24 +47,20 @@ function resolveProductPricing(product: CatalogProduct) {
   );
   const displayPrice =
     priceSet.size > 0 ? Math.min(...priceSet) : Number(product.price) || 0;
-  const priceVaries = hasOptions && priceSet.size > 1;
   const compareAtPrice =
     minVariant?.compareAtPrice ?? product.originalPrice ?? null;
   const hasDiscount =
     typeof compareAtPrice === 'number' &&
     compareAtPrice > displayPrice &&
     displayPrice > 0;
-  const savingsIls = hasDiscount ? Math.round(compareAtPrice - displayPrice) : 0;
   const discountPct = hasDiscount
     ? Math.round(((compareAtPrice - displayPrice) / compareAtPrice) * 100)
     : 0;
 
   return {
     displayPrice,
-    priceVaries,
     compareAtPrice,
     hasDiscount,
-    savingsIls,
     discountPct,
     hasOptions,
   };
@@ -81,7 +71,6 @@ export function BudgetDealsSection({
   isLoading = false,
 }: BudgetDealsSectionProps) {
   const { addToCart, openQuickCart } = useCart();
-  const { isWished, toggleWishlist } = useWishlist();
   const { success, error } = useToast();
 
   const [userSelectedCap, setUserSelectedCap] = useState<BudgetCap | undefined>(
@@ -120,7 +109,7 @@ export function BudgetDealsSection({
   }, [pricedProducts]);
 
   const defaultCap = useMemo<BudgetCap>(() => {
-    const preference: BudgetCap[] = [75, 150, 30, null];
+    const preference: BudgetCap[] = [30, 75, 150, null];
     for (const cap of preference) {
       if ((countsByCap.get(cap) ?? 0) > 0) return cap;
     }
@@ -142,15 +131,10 @@ export function BudgetDealsSection({
         if (b.pricing.discountPct !== a.pricing.discountPct) {
           return b.pricing.discountPct - a.pricing.discountPct;
         }
-        return a.pricing.displayPrice - b.pricing.displayPrice;
+        return b.pricing.displayPrice - a.pricing.displayPrice;
       })
-      .slice(0, 6);
+      .slice(0, 4);
   }, [pricedProducts, activeCap]);
-
-  const minAvailablePrice = useMemo(() => {
-    if (filteredEntries.length === 0) return null;
-    return Math.min(...filteredEntries.map((e) => e.pricing.displayPrice));
-  }, [filteredEntries]);
 
   if (!isLoading && pricedProducts.length === 0) {
     return null;
@@ -159,119 +143,101 @@ export function BudgetDealsSection({
   return (
     <section
       id="budget-deals"
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
+      className="w-[91%] max-w-[var(--container-max)] mx-auto rounded-[26px] border border-[#E3DFFA] [background:linear-gradient(135deg,#F3F0FF_0%,#FAF9FF_55%,#EEF6FD_100%)] p-4 sm:p-6 min-[801px]:p-8 shadow-[0_6px_24px_rgba(73,54,215,0.05)]"
       aria-labelledby="budget-head"
     >
-      <SectionHeader
-        id="budget-head"
-        title="اختيارات على قد ميزانيتك"
-        subtitle="اختر الميزانية المناسبة ونرشّح لك أفضل المنتجات والعروض المتوفرة"
-        href="/explore"
-        linkLabel="كل المنتجات"
-        accentClass="bg-white text-[var(--brand-trust)] border-[var(--brand-trust-border)]"
-        icon={<IconZap size={18} />}
-      />
+      <div>
+        <SectionHeader
+          id="budget-head"
+          title="على قد ميزانيتك"
+          href="/explore"
+          linkLabel="عرض الكل"
+          tone="light"
+        />
 
-      {/* Sleek Budget Command Bar */}
-      <div className="rounded-[18px] bg-white/90 backdrop-blur-sm border border-[var(--brand-trust-border)] p-2 sm:p-2.5 mb-4 shadow-[var(--shadow-subtle)] flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+        {/* V6 Segmented Pills Bar */}
         <div
-          className="flex items-center gap-1.5 overflow-x-auto scrollbar-none"
+          className="flex gap-1 p-1 bg-white/85 border border-[#E3DFFA] rounded-[14px] mb-3.5 min-[801px]:mb-4 max-w-[520px]"
           role="group"
           aria-label="تصفية حسب الميزانية"
         >
           {BUDGET_PILLS.map((pill) => {
             const active = activeCap === pill.cap;
-            const count = countsByCap.get(pill.cap) ?? 0;
             return (
               <button
                 key={pill.id}
                 type="button"
                 aria-pressed={active}
                 onClick={() => setUserSelectedCap(pill.cap)}
-                className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-[12px] text-xs sm:text-[13px] font-extrabold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
+                className={`flex-1 py-[9px] px-1 rounded-[11px] text-[10.5px] min-[370px]:text-[11px] min-[801px]:text-[13px] whitespace-nowrap border-0 cursor-pointer transition-all ${
                   active
-                    ? 'bg-[#0D1230] text-white border-[#0D1230] shadow-xs'
-                    : 'bg-[#F5F6FC] text-[var(--brand-dark)] border-transparent hover:border-[var(--brand-primary-border)] hover:bg-white'
+                    ? 'bg-[#4936D7] text-white shadow-[0_3px_10px_rgba(73,54,215,0.22)] font-bold'
+                    : 'bg-transparent text-[#585975] font-medium hover:text-[#151731]'
                 }`}
               >
-                <span>{pill.label}</span>
-                {!isLoading && (
-                  <span
-                    className={`inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full text-[10.5px] font-extrabold tabular-nums ${
-                      active
-                        ? 'bg-[#4B3BE0] text-white'
-                        : 'bg-white text-[var(--brand-primary)] border border-[var(--brand-primary-border)]'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                )}
+                {pill.label}
               </button>
             );
           })}
         </div>
 
-        {!isLoading && minAvailablePrice !== null && (
-          <div className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-[12px] bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)] text-xs font-extrabold shrink-0">
-            <span>أسعار تبدأ من</span>
-            <bdi className="tabular-nums text-[#0D1230]">
-              {minAvailablePrice.toLocaleString('en-US')} ₪
-            </bdi>
-          </div>
-        )}
-      </div>
-
-      {isLoading && products.length === 0 ? (
-        <div
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4"
-          aria-busy="true"
-          aria-label="جارٍ تحميل اختيارات الميزانية"
-        >
-          {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div
-              key={n}
-              className="h-[154px] rounded-[20px] border border-[var(--brand-border)] bg-white overflow-hidden animate-pulse"
-              aria-hidden="true"
-            />
-          ))}
-        </div>
-      ) : filteredEntries.length === 0 ? (
-        <div className="rounded-[20px] bg-white border border-[var(--brand-border)] py-10 px-5 text-center">
-          <p className="text-sm font-bold text-[var(--brand-dark)] m-0 mb-3">
-            لا توجد منتجات ضمن هذا النطاق السعري حالياً
-          </p>
-          <button
-            type="button"
-            onClick={() => setUserSelectedCap(null)}
-            className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-extrabold border-0 cursor-pointer transition-colors"
+        {/* V6 White Duo Card */}
+        {isLoading && products.length === 0 ? (
+          <div
+            className="bg-white rounded-[18px] px-3.5 min-[801px]:px-5 py-2 shadow-[0_4px_18px_rgba(68,55,145,0.03)] grid grid-cols-1 min-[801px]:grid-cols-2 min-[801px]:gap-x-9 animate-pulse"
+            aria-busy="true"
+            aria-label="جارٍ تحميل اختيارات الميزانية"
           >
-            عرض جميع الأسعار
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-          {filteredEntries.map(({ product, pricing }) => {
-            const wished = isWished(product.id);
-            const imgSrc =
-              failedImages[product.id] || !product.image?.trim()
-                ? '/placeholder_product.svg'
-                : product.image;
-            const restaurantClosed =
-              isRestaurantStore(product.vendor) &&
-              !isRestaurantOpenNow(product.vendor);
-            const productHref = `/product/${product.id}`;
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="py-3 flex items-center gap-3">
+                <div className="w-[58px] h-[58px] min-[801px]:w-[72px] min-[801px]:h-[72px] rounded-[13px] bg-[#EEEFF7] shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 rounded bg-[#EEEFF7]" />
+                  <div className="h-3 w-1/3 rounded bg-[#EEEFF7]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="rounded-[18px] bg-white px-5 py-8 text-center shadow-[0_4px_18px_rgba(68,55,145,0.03)]">
+            <p className="text-sm font-bold text-[#151731] m-0 mb-3">
+              لا توجد منتجات ضمن هذا النطاق السعري حالياً
+            </p>
+            <button
+              type="button"
+              onClick={() => setUserSelectedCap(null)}
+              className="inline-flex items-center justify-center min-h-[38px] px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold border-0 cursor-pointer transition-colors"
+            >
+              عرض جميع الأسعار
+            </button>
+          </div>
+        ) : (
+          <div className="bg-white rounded-[18px] px-3.5 min-[801px]:px-[19px] shadow-[0_4px_18px_rgba(68,55,145,0.03)] grid grid-cols-1 min-[801px]:grid-cols-2 min-[801px]:gap-x-[38px]">
+            {filteredEntries.map(({ product, pricing }, idx) => {
+              const imgSrc =
+                failedImages[product.id] || !product.image?.trim()
+                  ? '/placeholder_product.svg'
+                  : product.image;
+              const restaurantClosed =
+                isRestaurantStore(product.vendor) &&
+                !isRestaurantOpenNow(product.vendor);
+              const productHref = `/product/${product.id}`;
 
-            return (
-              <article
-                key={product.id}
-                className="group rounded-[20px] bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-card)] transition-all duration-200 p-3 sm:p-3.5 flex flex-col gap-3 min-w-0"
-              >
-                {/* Upper Horizontal Split: Studio Thumbnail + Details */}
-                <div className="flex items-start gap-3 min-w-0">
+              return (
+                <div
+                  key={product.id}
+                  className={`flex items-center gap-3 py-[13px] ${
+                    idx === 0
+                      ? ''
+                      : idx === 1
+                      ? 'border-t border-[#F0EFF5] min-[801px]:border-t-0'
+                      : 'border-t border-[#F0EFF5]'
+                  }`}
+                >
                   <Link
                     href={productHref}
-                    className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[16px] bg-[#F7F8FC] border border-[var(--brand-border-subtle)] p-1.5 overflow-hidden shrink-0 block"
-                    aria-label={`تفاصيل ${product.title}`}
+                    aria-label={product.title}
+                    className="w-[58px] h-[58px] min-[801px]:w-[72px] min-[801px]:h-[72px] rounded-[13px] bg-[#F6F6F8] p-1 overflow-hidden shrink-0 block"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -284,157 +250,81 @@ export function BudgetDealsSection({
                           [product.id]: true,
                         }))
                       }
-                      className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                      className="w-full h-full object-contain"
                     />
-                    {pricing.hasDiscount && pricing.discountPct > 0 && (
-                      <span className="absolute top-1.5 start-1.5 px-1.5 py-0.5 rounded-full bg-[var(--brand-rose)] text-white text-[10px] font-extrabold tabular-nums shadow-2xs">
-                        -{pricing.discountPct}%
-                      </span>
-                    )}
                   </Link>
 
-                  <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary-hover)] text-[10.5px] font-bold truncate max-w-[160px]">
-                        {product.isAnonymousVendor
-                          ? 'توريد مباشر'
-                          : product.vendor?.name || 'متجر محلي'}
-                      </span>
+                  <Link
+                    href={productHref}
+                    className="flex-1 min-w-0 no-underline text-right"
+                  >
+                    <h3 className="text-[13px] min-[801px]:text-[15px] font-semibold text-[#151731] hover:text-[var(--brand-primary)] transition-colors line-clamp-1 m-0">
+                      {product.title}
+                    </h3>
+                    <small className="block text-[11px] text-[#63687C] mt-0.5 truncate">
+                      {product.isAnonymousVendor
+                        ? 'توريد مباشر'
+                        : product.vendor?.name || 'متجر محلي'}
+                    </small>
+                  </Link>
 
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const res = await toggleWishlist(product);
-                          if (!res.success) {
-                            error(res.message || 'تعذر تحديث المفضلة');
-                            return;
-                          }
-                          success(
-                            res.added
-                              ? 'أضيف إلى المفضلة'
-                              : 'أزيل من المفضلة',
-                            product.title
-                          );
-                        }}
-                        aria-label={`${wished ? 'إزالة' : 'إضافة'} ${product.title} ${wished ? 'من' : 'إلى'} المفضلة`}
-                        aria-pressed={wished}
-                        className="w-8 h-8 rounded-full border border-[var(--brand-border)] bg-[#F7F8FC] hover:border-[var(--brand-rose-border)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                      >
-                        <IconHeart
-                          size={14}
-                          filled={wished}
-                          className={
-                            wished
-                              ? 'text-[var(--brand-rose)]'
-                              : 'text-[var(--brand-muted)]'
-                          }
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </div>
+                  <b className="ms-auto text-[14px] min-[801px]:text-[15px] font-bold text-[#151731] whitespace-nowrap tabular-nums">
+                    <bdi>{pricing.displayPrice.toLocaleString('en-US')} ₪</bdi>
+                  </b>
 
-                    <Link
-                      href={productHref}
-                      className="no-underline text-[#0D1230] group-hover:text-[var(--brand-primary)] transition-colors"
-                    >
-                      <h3 className="font-alexandria text-[13.5px] sm:text-[14.5px] font-extrabold leading-[1.35] line-clamp-2 m-0">
-                        {product.title}
-                      </h3>
-                    </Link>
-
-                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                      {pricing.hasDiscount && pricing.savingsIls > 0 ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)] text-[10.5px] font-extrabold tabular-nums">
-                          وفّرت {pricing.savingsIls} ₪
-                        </span>
-                      ) : product.category ? (
-                        <span className="text-[11px] font-medium text-[var(--brand-muted)] truncate">
-                          {product.category}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F5F6FC] text-[var(--brand-muted)] text-[10.5px] font-bold">
-                          خيار اقتصادي
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Lower Purchase Footer */}
-                <div className="mt-auto pt-2.5 border-t border-[var(--brand-border-subtle)] flex items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
-                    {pricing.priceVaries && (
-                      <span className="text-[10.5px] font-medium text-[var(--brand-muted)]">
-                        من
-                      </span>
-                    )}
-                    <strong className="text-[16px] sm:text-[17px] font-black text-[#0D1230] tabular-nums whitespace-nowrap">
-                      <bdi>{pricing.displayPrice.toLocaleString('en-US')} ₪</bdi>
-                    </strong>
-                    {pricing.hasDiscount && pricing.compareAtPrice && (
-                      <del className="text-[11.5px] text-[var(--brand-muted)] tabular-nums whitespace-nowrap">
-                        <bdi>
-                          {pricing.compareAtPrice.toLocaleString('en-US')} ₪
-                        </bdi>
-                      </del>
-                    )}
-                  </div>
-
-                  {restaurantClosed ? (
-                    <Link
-                      href={productHref}
-                      className="shrink-0 inline-flex items-center justify-center min-h-[36px] px-3.5 rounded-full border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-extrabold no-underline"
-                    >
-                      مغلق
-                    </Link>
-                  ) : pricing.hasOptions ? (
-                    <Link
-                      href={productHref}
-                      className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[36px] px-3.5 rounded-full bg-[#0D1230] hover:bg-[var(--brand-primary)] text-white text-[11.5px] font-extrabold no-underline transition-colors"
-                    >
-                      <span>الخيارات</span>
-                      <IconChevronLeft size={13} aria-hidden="true" />
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={addingId === product.id}
-                      onClick={async () => {
-                        setAddingId(product.id);
-                        try {
-                          const res = await addToCart(
-                            product,
-                            1,
-                            undefined,
-                            undefined,
-                            product.variantId
-                          );
-                          if (res.success) {
-                            success('أضيف إلى السلة', product.title, {
-                              label: 'عرض السلة',
-                              onClick: () => openQuickCart(),
-                            });
-                          } else {
-                            error(res.message || 'تعذر حفظ السلة');
-                          }
-                        } finally {
-                          setAddingId(null);
+                  <button
+                    type="button"
+                    disabled={addingId === product.id}
+                    aria-label={`أضف ${product.title}`}
+                    onClick={async () => {
+                      if (restaurantClosed || !product.inStock) {
+                        error(
+                          'غير متوفر حالياً',
+                          restaurantClosed
+                            ? 'المطعم مغلق حالياً'
+                            : 'هذا المنتج غير متوفر حالياً'
+                        );
+                        return;
+                      }
+                      const firstVariantId =
+                        product.variantId ||
+                        product.variants.find(
+                          (v) =>
+                            isRestaurantStore(product.vendor) ||
+                            (Number(v.stock) || 0) > 0
+                        )?._id ||
+                        product.variants[0]?._id;
+                      setAddingId(product.id);
+                      try {
+                        const res = await addToCart(
+                          product,
+                          1,
+                          undefined,
+                          undefined,
+                          firstVariantId
+                        );
+                        if (res.success) {
+                          success('أضيف إلى السلة', product.title, {
+                            label: 'عرض السلة',
+                            onClick: () => openQuickCart(),
+                          });
+                        } else {
+                          error(res.message || 'تعذر حفظ السلة');
                         }
-                      }}
-                      className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[11.5px] font-extrabold border-0 cursor-pointer transition-colors disabled:opacity-60 shadow-xs"
-                    >
-                      <IconShoppingBag size={13} aria-hidden="true" />
-                      <span>
-                        {addingId === product.id ? 'جارٍ...' : 'أضف للسلة'}
-                      </span>
-                    </button>
-                  )}
+                      } finally {
+                        setAddingId(null);
+                      }
+                    }}
+                    className="relative w-[33px] h-[33px] rounded-full bg-[#EFEDFF] hover:bg-[var(--brand-primary)] text-[#4836C3] hover:text-white grid place-items-center shrink-0 border-0 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5 disabled:opacity-60"
+                  >
+                    <IconPlus size={16} aria-hidden="true" />
+                  </button>
                 </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

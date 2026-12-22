@@ -196,7 +196,7 @@ function StoreDetailInner({ id }: { id: string }) {
 
   return (
     <div className="min-h-[75vh] bg-[var(--brand-bg)]">
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6 pb-20">
+      <main className="w-[91%] max-w-[var(--container-max)] mx-auto py-4 min-[801px]:py-6 pb-20">
         <Breadcrumbs
           items={[
             { label: 'الرئيسية', href: '/' },
@@ -206,9 +206,9 @@ function StoreDetailInner({ id }: { id: string }) {
           className="mb-3.5"
         />
 
-        {/* Redesigned Store Cover Hero + Overlapping Floating Info Card */}
+        {/* V6 Store Cover Hero + Overlapping BrandStamp Info Card */}
         <section aria-label="ملف المتجر" className="mb-6">
-          <div className="relative h-[180px] sm:h-[230px] min-[900px]:h-[270px] rounded-[24px] overflow-hidden border border-[var(--brand-border)] bg-[#0D1230] shadow-[0_16px_36px_-14px_rgba(13,18,48,0.35)]">
+          <div className="relative h-[180px] sm:h-[225px] min-[900px]:h-[260px] rounded-[22px] overflow-hidden border border-[#EEEEF4] bg-[#171931]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={coverImage}
@@ -217,12 +217,12 @@ function StoreDetailInner({ id }: { id: string }) {
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#09121F]/92 via-[#09121F]/40 to-[#09121F]/15"
+              className="absolute inset-0 bg-gradient-to-t from-[#151731]/90 via-[#151731]/35 to-[#151731]/10"
             />
 
             {/* Top-Start Frosted Badges */}
             <div className="absolute top-3.5 start-3.5 flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[#0D1230] text-xs font-extrabold shadow-xs">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 text-[#151731] text-xs font-bold shadow-xs">
                 <IconPackage size={13} className="text-[var(--brand-primary)]" aria-hidden="true" />
                 <span>{productCount} منتج</span>
               </span>
@@ -234,7 +234,7 @@ function StoreDetailInner({ id }: { id: string }) {
               type="button"
               onClick={handleShare}
               aria-label="مشاركة رابط المتجر"
-              className="absolute top-3.5 end-3.5 inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full bg-[#0D1230]/65 hover:bg-[#0D1230]/85 backdrop-blur-md border border-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
+              className="absolute top-3.5 end-3.5 inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full bg-[#171931]/70 hover:bg-[#171931]/90 backdrop-blur-md border border-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
             >
               <IconShare2 size={14} aria-hidden="true" />
               <span>مشاركة</span>
@@ -242,18 +242,18 @@ function StoreDetailInner({ id }: { id: string }) {
 
             {/* Bottom Title Overlay */}
             <div className="absolute inset-x-0 bottom-8 sm:bottom-10 px-4 sm:px-7 text-right">
-              <h1 className="font-alexandria text-[20px] sm:text-[26px] min-[900px]:text-[30px] font-bold text-white m-0 leading-[1.3] drop-shadow-xs">
+              <h1 className="text-[20px] sm:text-[26px] min-[900px]:text-[30px] font-extrabold text-white m-0 leading-[1.3]">
                 {store.name}
               </h1>
-              <p className="mt-1 m-0 text-xs sm:text-[13px] text-[#DCE3FA] inline-flex items-center gap-1.5 font-medium">
-                <IconMapPin size={13} className="text-[#1AB09D] shrink-0" aria-hidden="true" />
+              <p className="mt-1 m-0 text-xs sm:text-[13px] text-white/85 inline-flex items-center gap-1.5 font-medium">
+                <IconMapPin size={13} className="text-[#FFCF59] shrink-0" aria-hidden="true" />
                 <span>{store.address || store.city || 'متجر مشارك'}</span>
               </p>
             </div>
           </div>
 
           {/* Floating White Store Details & Actions Card */}
-          <div className="-mt-6 mx-2 sm:mx-5 relative z-10 rounded-[20px] bg-[var(--brand-surface)] border border-[var(--brand-border)] shadow-[0_14px_34px_-12px_rgba(13,18,48,0.14)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="-mt-6 mx-2 sm:mx-5 relative z-10 rounded-[20px] bg-white border border-[#EEEEF4] shadow-[0_6px_22px_rgba(33,28,75,0.06)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="space-y-2.5 min-w-0">
               {isRestaurantStore(store) && !isRestaurantOpenNow(store) && (
                 <div className="rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2 text-[12px] font-bold text-rose-800">
@@ -265,7 +265,7 @@ function StoreDetailInner({ id }: { id: string }) {
               )}
 
               {store.description && (
-                <p className="text-[13px] text-[var(--brand-muted)] m-0 leading-[1.65] line-clamp-2 max-w-2xl">
+                <p className="text-[13px] text-[#63687C] m-0 leading-[1.65] line-clamp-2 max-w-2xl">
                   {store.description}
                 </p>
               )}
@@ -273,21 +273,21 @@ function StoreDetailInner({ id }: { id: string }) {
               <div className="flex items-center gap-2 flex-wrap text-[11.5px] font-bold">
                 {typeof catalogStore.ordersCount === 'number' &&
                   catalogStore.ordersCount > 0 && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] text-[var(--brand-trust-deep)]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E9F7F3] border border-[#BBE4D9] text-[#147964]">
                       <IconCheck size={12} aria-hidden="true" />
                       <span>{catalogStore.ordersCount} طلب منفّذ</span>
                     </span>
                   )}
 
                 {memberYear && !Number.isNaN(memberYear) && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-primary-soft)] border border-[var(--brand-primary-border)] text-[var(--brand-primary)]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)]">
                     <IconClock size={12} aria-hidden="true" />
                     <span>شريك منذ {memberYear}</span>
                   </span>
                 )}
 
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-muted)]">
-                  <IconTruck size={12} className="text-[var(--brand-secondary)]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAFAFD] border border-[#EEEEF4] text-[#63687C]">
+                  <IconTruck size={12} className="text-[var(--brand-primary)]" aria-hidden="true" />
                   <span>{store.city ? `توصيل في ${store.city}` : 'توصيل حسب منطقتك'}</span>
                 </span>
               </div>
@@ -320,8 +320,8 @@ function StoreDetailInner({ id }: { id: string }) {
                   onClick={() => setActiveCategory(cat)}
                   className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-[12px] font-bold border transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-[#0D1230] text-white border-[#0D1230]'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
+                      ? 'bg-[#171931] text-white border-[#171931]'
+                      : 'bg-white text-[#151731] border-[#EEEEF4] hover:border-[#D8D4F9]'
                   }`}
                 >
                   {cat === 'all' ? `كل المنتجات (${storeProducts.length})` : cat}
@@ -330,21 +330,21 @@ function StoreDetailInner({ id }: { id: string }) {
             })}
           </div>
 
-          {/* Local Search (only when catalog has > 8 items) + Sort */}
+          {/* Local Search + Sort */}
           <div className="flex items-center gap-2 shrink-0">
             {storeProducts.length > 8 && (
               <div className="relative flex-1 min-[760px]:w-52">
                 <IconSearch
                   size={14}
                   aria-hidden="true"
-                  className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--brand-muted)] pointer-events-none"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-[#63687C] pointer-events-none"
                 />
                 <input
                   type="search"
                   value={localQuery}
                   onChange={(e) => setLocalQuery(e.target.value)}
                   placeholder="ابحث داخل المتجر..."
-                  className="w-full min-h-[38px] ps-8 pe-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[12.5px] font-medium text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)]"
+                  className="w-full min-h-[38px] ps-8 pe-3 rounded-[13px] border border-[#DEDCEC] bg-white text-[12.5px] font-medium text-[#151731] focus:outline-none focus:border-[var(--brand-primary)]"
                 />
               </div>
             )}
@@ -353,7 +353,7 @@ function StoreDetailInner({ id }: { id: string }) {
               aria-label="ترتيب منتجات المتجر"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as StoreSortOption)}
-              className="min-h-[38px] px-3 rounded-[var(--radius-btn)] border border-[var(--brand-border)] bg-[var(--brand-surface)] text-[12.5px] font-bold text-[var(--brand-dark)] cursor-pointer focus:outline-none focus:border-[var(--brand-primary)]"
+              className="min-h-[38px] px-3 rounded-[13px] border border-[#DEDCEC] bg-white text-[12.5px] font-bold text-[#151731] cursor-pointer focus:outline-none focus:border-[var(--brand-primary)]"
             >
               <option value="featured">الترتيب: المميزة</option>
               <option value="low">السعر: الأقل أولاً</option>
@@ -364,23 +364,23 @@ function StoreDetailInner({ id }: { id: string }) {
 
         {/* Store Products Grid */}
         {isProductsLoading ? (
-          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-4">
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
                 aria-hidden="true"
-                className="rounded-[var(--radius-card)] border border-[var(--brand-border)] bg-[var(--brand-surface)] overflow-hidden animate-pulse"
+                className="rounded-[20px] border border-[#EEEEF4] bg-white p-[7px] animate-pulse"
               >
-                <div className="aspect-[4/4.3] bg-[var(--brand-surface-alt)]" />
-                <div className="p-3 space-y-2">
-                  <div className="h-4 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
-                  <div className="h-4 w-1/3 bg-[var(--brand-surface-alt)] rounded" />
+                <div className="aspect-square rounded-[14px] bg-[#F6F6F8]" />
+                <div className="p-2.5 space-y-2">
+                  <div className="h-4 w-3/4 bg-[#EEEFF7] rounded" />
+                  <div className="h-4 w-1/3 bg-[#EEEFF7] rounded" />
                 </div>
               </div>
             ))}
           </div>
         ) : filteredProducts.length > 0 ? (
-          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+          <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-4">
             {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

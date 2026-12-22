@@ -557,30 +557,24 @@ export default function OrdersPage() {
           </div>
         )}
 
-        {/* Sadeem Cosmic Orders Header */}
-        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_-14px_rgba(13,18,48,0.42)]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl"
-          />
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-white tracking-tight m-0">
-                طلباتي
-              </h1>
-              <p className="text-[13px] text-[#DCE3FA] mt-1 m-0">
-                متابعة طلباتك وحالة التوصيل خطوة بخطوة
-              </p>
-            </div>
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-extrabold text-white tabular-nums">
-              {parcels.length} طلب
-            </span>
+        {/* Sadeem V6 Clean Orders Header */}
+        <header className="pb-4 border-b border-[#EEEEF4] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#151731] tracking-tight m-0">
+              طلباتي
+            </h1>
+            <p className="text-[13px] text-[#63687C] mt-1 m-0">
+              متابعة طلباتك وحالة التوصيل خطوة بخطوة
+            </p>
           </div>
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)] text-xs font-bold tabular-nums">
+            {parcels.length} طلب
+          </span>
         </header>
 
-        {/* Status Filter Pills + Search */}
+        {/* V6 Segmented Status Filter Pills + Search */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <nav className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="فلاتر حالات الطلبات">
+          <nav className="inline-flex items-center p-1 rounded-[14px] bg-[#DCD9F3]/60 gap-1 overflow-x-auto scrollbar-none" aria-label="فلاتر حالات الطلبات">
             {(
               [
                 { id: 'all', label: 'كافة الطلبات', count: parcels.length },
@@ -595,10 +589,10 @@ export default function OrdersPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[40px] px-4 rounded-full text-[13px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
+                  className={`min-h-[36px] px-3.5 rounded-[11px] text-[12px] sm:text-[13px] transition-all cursor-pointer border-0 whitespace-nowrap ${
                     isActive
-                      ? 'bg-[#0D1230] text-white border-[#0D1230] shadow-xs'
-                      : 'bg-[var(--brand-surface)] text-[var(--brand-dark)] border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
+                      ? 'bg-white text-[#4734CC] shadow-[0_2px_5px_rgba(27,25,81,0.08)] font-bold'
+                      : 'bg-transparent text-[#585975] hover:text-[#201943] font-medium'
                   }`}
                 >
                   {tab.label} ({tab.count})

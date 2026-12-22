@@ -94,7 +94,7 @@ export default function CheckoutPage() {
     providerError?: string;
   } | null>(null);
   const [jawwalOtp, setJawwalOtp] = useState('');
-  const [jawwalMobile, setJawwalMobile] = useState('');
+  const [jawwalMobile, setJawwalMobile] = useState<string | null>(null);
   const [jawwalBusy, setJawwalBusy] = useState(false);
   const [jawwalError, setJawwalError] = useState<string | null>(null);
   const jawwalPollInFlightRef = useRef(false);
@@ -373,7 +373,7 @@ export default function CheckoutPage() {
         ? { deliveryRecipientName: trimmedRecipientName.slice(0, 120) }
         : {}),
       ...(paymentMethod === 'jawwalpay'
-        ? { jawwalMobile: normalizePhoneDigits(jawwalMobile || normalizedDeliveryPhone) }
+        ? { jawwalMobile: normalizePhoneDigits(jawwalMobile ?? normalizedDeliveryPhone) }
         : {}),
       paymentMethod,
     };
@@ -530,7 +530,7 @@ export default function CheckoutPage() {
       setOrderError('يرجى إدخال رقم جوال صحيح للتوصيل (8 أرقام على الأقل)');
       return;
     }
-    const effectiveJawwalMobile = normalizePhoneDigits(jawwalMobile || normalizedDeliveryPhone);
+    const effectiveJawwalMobile = normalizePhoneDigits(jawwalMobile ?? normalizedDeliveryPhone);
     if (paymentMethod === 'jawwalpay' && !isValidJawwalMobile(effectiveJawwalMobile)) {
       setOrderError('الدفع عبر جوال باي يتطلب إدخال رقم جوال فلسطيني صالح (059 أو 056)');
       return;
@@ -584,51 +584,46 @@ export default function CheckoutPage() {
     return (
       <div className="min-h-screen bg-[var(--brand-bg)]">
         <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-8 sm:py-12">
-          <div className="relative overflow-hidden max-w-lg mx-auto p-5 sm:p-6 rounded-[24px] border border-[var(--brand-border)] bg-white shadow-[0_12px_34px_rgba(13,18,48,0.08)] space-y-4 text-right">
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)]"
-            />
-            <div className="flex items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/icons/payment/jawwal-pay.png"
-                alt="Jawwal Pay"
-                width={38}
-                height={38}
-                className="w-[38px] h-[38px] rounded-[8px] bg-white p-1 object-contain border border-[var(--brand-border)] shrink-0"
-              />
-              <div>
-                <h1 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                  تأكيد الدفع عبر جوال باي (OTP)
-                </h1>
-                <p className="text-xs text-[var(--brand-muted)] m-0">
-                  الطلب محجوز وبانتظار إدخال رمز التحقق لإتمام الدفع
-                </p>
+          <div className="relative overflow-hidden max-w-lg mx-auto rounded-[26px] border border-[#EEEEF4] bg-white shadow-[0_14px_40px_rgba(23,25,49,0.08)] text-right">
+            {/* V6 Fintech Header Band */}
+            <div className="px-5 sm:px-6 py-5 [background:linear-gradient(121deg,#23166C_0%,#4F36DC_60%,#302087_100%)] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/payment/jawwal-pay.png"
+                  alt="Jawwal Pay"
+                  width={42}
+                  height={42}
+                  className="w-[42px] h-[42px] rounded-[12px] bg-white p-1 object-contain shadow-xs shrink-0"
+                />
+                <div>
+                  <h1 className="font-alexandria text-base sm:text-lg font-extrabold text-white m-0">
+                    تأكيد الدفع عبر جوال باي
+                  </h1>
+                  <p className="text-[11.5px] text-[#E1DBFF] m-0 mt-0.5">
+                    الطلب محجوز وبانتظار إدخال رمز التحقق لإتمام الدفع
+                  </p>
+                </div>
+              </div>
+              <div className="px-3.5 py-1.5 rounded-full bg-white/15 border border-white/20 text-sm sm:text-base font-extrabold tabular-nums text-[#FFDF86] shrink-0">
+                <bdi>{jawwalSession.payment.amount.toLocaleString('en-US')} ₪</bdi>
               </div>
             </div>
-            <strong className="text-base font-extrabold tabular-nums text-[var(--brand-primary-hover)] shrink-0">
-              <bdi>{jawwalSession.payment.amount.toLocaleString('en-US')} ₪</bdi>
-            </strong>
-          </div>
 
-            <div className="p-3.5 rounded-2xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-xs text-[var(--brand-muted)] space-y-1">
-            <div>
-              تم إرسال رمز التحقق إلى الرقم:{' '}
-              <bdi className="font-bold text-[var(--brand-dark)]" dir="ltr">
-                {jawwalSession.payment.mobile}
-              </bdi>
-            </div>
-            {typeof jawwalSession.payment.remainingOtpAttempts === 'number' && (
+            <div className="p-5 sm:p-6 space-y-4">
+            <div className="p-3.5 rounded-[16px] bg-[#FAFAFD] border border-[#EEEEF4] text-xs text-[#63687C] flex items-center justify-between flex-wrap gap-2">
               <div>
-                المحاولات المتبقية:{' '}
-                <strong className="tabular-nums text-[var(--brand-dark)]">
-                  {jawwalSession.payment.remainingOtpAttempts}
-                </strong>
+                تم إرسال رمز التحقق إلى:{' '}
+                <bdi className="font-extrabold text-[#151731]" dir="ltr">
+                  {jawwalSession.payment.mobile}
+                </bdi>
               </div>
-            )}
-          </div>
+              {typeof jawwalSession.payment.remainingOtpAttempts === 'number' && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EFEDFF] text-[#4936D7] font-bold tabular-nums">
+                  المحاولات المتبقية: {jawwalSession.payment.remainingOtpAttempts}
+                </span>
+              )}
+            </div>
 
           {jawwalError && (
             <div
@@ -716,7 +711,7 @@ export default function CheckoutPage() {
                 value={jawwalOtp}
                 onChange={(e) => setJawwalOtp(e.target.value.replace(/[^0-9]/g, ''))}
                 placeholder="••••••"
-                className="w-full h-12 px-3 rounded-[10px] border border-[var(--brand-border)] bg-white text-center text-xl font-extrabold tracking-widest focus:outline-none focus:border-[var(--brand-primary)]"
+                className="w-full h-14 px-4 rounded-[16px] border-2 border-[#D8D4F9] bg-[#FAFAFD] text-center text-2xl font-extrabold tracking-[0.35em] text-[#151731] focus:outline-none focus:border-[#4936D7] focus:bg-white transition-colors"
               />
               <Button
                 variant="glow"
@@ -858,11 +853,12 @@ export default function CheckoutPage() {
                     setJawwalError(res.message || 'تعذر تأكيد إلغاء الدفع');
                   }
                 }}
-                className="text-xs font-bold text-[var(--brand-rose)] bg-transparent border-0 cursor-pointer hover:underline"
+                className="text-xs font-bold text-[#EC466D] bg-transparent border-0 cursor-pointer hover:underline"
               >
                 إلغاء الدفع والعودة
               </button>
             ) : null}
+          </div>
           </div>
         </div>
       </main>
@@ -900,41 +896,46 @@ export default function CheckoutPage() {
 
   return (
     <div className="min-h-screen bg-[var(--brand-bg)]">
-      <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6 pb-28 min-[801px]:pb-12 text-right">
-        {/* Sadeem Cosmic Checkout Header */}
-        <section className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-4 sm:p-6 mb-5 shadow-[0_14px_34px_rgba(13,18,48,0.16)]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -left-10 w-44 h-44 rounded-full bg-[#1AB09D]/18 blur-2xl"
+      {/* Sadeem V6 Clean Checkout Header Band */}
+      <header className="bg-white border-b border-[#EEEEF4]">
+        <div className="w-[91%] max-w-[var(--container-max)] mx-auto py-4 min-[801px]:py-5 text-right">
+          <Breadcrumbs
+            items={[
+              { label: 'الرئيسية', href: '/' },
+              { label: 'السلة', href: '/cart' },
+              { label: 'إتمام الطلب' },
+            ]}
+            className="mb-2.5"
           />
-          <div className="relative z-10">
-            <Breadcrumbs
-              items={[
-                { label: 'الرئيسية', href: '/' },
-                { label: 'السلة', href: '/cart' },
-                { label: 'إتمام الطلب' },
-              ]}
-              tone="dark"
-              className="mb-2.5"
-            />
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <div>
-                <h1 className="font-alexandria text-[21px] min-[801px]:text-[25px] font-extrabold leading-[1.35] text-white m-0">
-                  إتمام الطلب
-                </h1>
-                <p className="text-[12.5px] sm:text-[13px] text-white/80 m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
-                  <IconShieldCheck size={14} className="text-[#1AB09D]" aria-hidden="true" />
-                  <span>توصيل آمن وحساب شفاف لأجرة التوصيل حسب عنوانك</span>
-                </p>
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h1 className="text-[21px] min-[801px]:text-[26px] font-extrabold leading-[1.35] text-[#151731] m-0">
+                إتمام الطلب
+              </h1>
+              <p className="text-[12.5px] sm:text-[13px] text-[#63687C] m-0 mt-1 inline-flex items-center gap-1.5 flex-wrap">
+                <IconShieldCheck size={14} className="text-[#147964]" aria-hidden="true" />
+                <span>توصيل آمن وحساب شفاف لأجرة التوصيل حسب عنوانك</span>
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="hidden sm:inline-flex items-center gap-2 rounded-full bg-[#FAFAFD] border border-[#EEEEF4] px-3.5 py-1.5 text-[11.5px] font-bold text-[#63687C]">
+                <span className="text-[#151731]">1. العنوان</span>
+                <span aria-hidden="true">←</span>
+                <span className="text-[#151731]">2. المراجعة</span>
+                <span aria-hidden="true">←</span>
+                <span className="text-[#4936D7] font-extrabold">3. الدفع</span>
               </div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm tabular-nums">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] px-3.5 py-1.5 text-xs font-extrabold text-[#4936D7] tabular-nums">
                 <span>{totalPieces} {totalPieces === 1 ? 'قطعة' : 'قطع'}</span>
                 <span aria-hidden="true">·</span>
                 <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </header>
+
+      <main className="w-[91%] max-w-[var(--container-max)] mx-auto py-5 min-[801px]:py-7 pb-28 min-[801px]:pb-12 text-right">
 
         {/* Main Checkout Grid */}
         {isRestaurantOrder && (
@@ -967,20 +968,20 @@ export default function CheckoutPage() {
         <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18.5rem,36%,25.5rem)] items-start gap-5 min-[801px]:gap-6">
           {/* Start Column: Address + Product Review */}
           <div className="space-y-4 min-w-0">
-            {/* 1. Delivery Address Section */}
+            {/* Delivery Address Section */}
             <section
               aria-labelledby="checkout-address-title"
-              className="p-4 sm:p-5 rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_6px_24px_rgba(13,18,48,0.05)]"
+              className="p-5 sm:p-6 rounded-[24px] border border-[#EEEEF4] bg-white shadow-[0_6px_24px_rgba(23,25,49,0.04)]"
             >
-              <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+              <div className="flex items-center justify-between flex-wrap gap-2 mb-3.5">
                 <h2
                   id="checkout-address-title"
-                  className="font-alexandria m-0 text-base font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-2"
+                  className="font-alexandria m-0 text-base font-extrabold text-[#151731] inline-flex items-center gap-2"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-[#4936D7] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
                     1
                   </span>
-                  <IconMapPin size={17} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                  <IconMapPin size={17} className="text-[#4936D7]" aria-hidden="true" />
                   <span>عنوان التوصيل</span>
                 </h2>
               <div className="flex items-center gap-2">
@@ -1072,16 +1073,16 @@ export default function CheckoutPage() {
           {/* 2. Product Review */}
           <details
             open
-            className="p-4 sm:p-5 rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_6px_24px_rgba(13,18,48,0.05)] group"
+            className="p-5 sm:p-6 rounded-[24px] border border-[#EEEEF4] bg-white shadow-[0_6px_24px_rgba(23,25,49,0.04)] group"
           >
-            <summary className="list-none cursor-pointer flex items-center justify-between gap-2 text-base font-extrabold font-alexandria text-[var(--brand-dark)] min-h-[36px]">
+            <summary className="list-none cursor-pointer flex items-center justify-between gap-2 text-base font-extrabold font-alexandria text-[#151731] min-h-[36px]">
               <span className="inline-flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-[#4936D7] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
                   2
                 </span>
-                <IconShoppingBag size={17} className="text-[var(--brand-primary)]" aria-hidden="true" />
+                <IconShoppingBag size={17} className="text-[#4936D7]" aria-hidden="true" />
                 <span>مراجعة المنتجات</span>
-                <span className="text-xs font-almarai font-bold text-[var(--brand-muted)]">
+                <span className="text-xs font-almarai font-bold text-[#63687C]">
                   ({totalPieces} {totalPieces === 1 ? 'قطعة' : 'قطع'})
                 </span>
               </span>
@@ -1134,15 +1135,16 @@ export default function CheckoutPage() {
         {/* End Column: Order Summary & Payment */}
         <aside
           aria-label="ملخص الطلب والدفع"
-          className="relative overflow-hidden p-4 sm:p-6 rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_8px_28px_rgba(13,18,48,0.06)] space-y-4 min-[801px]:sticky min-[801px]:top-24"
+          className="p-5 sm:p-6 rounded-[24px] border border-[#EEEEF4] bg-white shadow-[0_8px_28px_rgba(23,25,49,0.05)] space-y-4 min-[801px]:sticky min-[801px]:top-24"
         >
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)]"
-          />
-          <h2 className="font-alexandria m-0 pt-1 text-base sm:text-lg font-extrabold text-[var(--brand-dark)]">
-            ملخص الفاتورة
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="m-0 text-base sm:text-lg font-extrabold text-[#151731]">
+              ملخص الفاتورة
+            </h2>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EFEDFF] text-[#4936D7] text-[11px] font-bold">
+              {totalPieces} {totalPieces === 1 ? 'قطعة' : 'قطع'}
+            </span>
+          </div>
 
           <dl className="m-0 grid gap-2.5 text-[13px] sm:text-sm">
             <div className="flex items-baseline justify-between">
@@ -1182,20 +1184,20 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            <div className="flex items-baseline justify-between pt-3 border-t border-[var(--brand-border)] font-extrabold">
-              <dt className="text-[var(--brand-dark)] text-sm sm:text-base">
+            <div className="flex items-baseline justify-between p-3.5 rounded-[16px] bg-[#F7F6FE] border border-[#E5E1FA] font-extrabold">
+              <dt className="text-[#151731] text-sm sm:text-base">
                 {dynamicDeliveryFee !== null ? 'الإجمالي المستحق' : 'مجموع المنتجات (قبل التوصيل)'}
               </dt>
-              <dd className="m-0 text-xl sm:text-[22px] font-extrabold text-[var(--brand-dark)] tabular-nums">
+              <dd className="m-0 text-xl sm:text-[22px] font-black text-[#4936D7] tabular-nums">
                 <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
               </dd>
             </div>
           </dl>
 
           {/* Payment Options */}
-          <section aria-labelledby="checkout-payment-title" className="pt-3 border-t border-[var(--brand-border)] space-y-2.5">
-            <h2 id="checkout-payment-title" className="font-alexandria m-0 text-sm sm:text-base font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-[#0D1230] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+          <section aria-labelledby="checkout-payment-title" className="pt-4 border-t border-[#EEEEF4] space-y-3">
+            <h2 id="checkout-payment-title" className="font-alexandria m-0 text-sm sm:text-base font-extrabold text-[#151731] inline-flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-[#4936D7] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
                 3
               </span>
               <span>طريقة الدفع</span>
@@ -1283,7 +1285,7 @@ export default function CheckoutPage() {
                   type="tel"
                   inputMode="tel"
                   dir="ltr"
-                  value={jawwalMobile || normalizedDeliveryPhone}
+                  value={jawwalMobile ?? normalizedDeliveryPhone}
                   onChange={(e) => setJawwalMobile(e.target.value)}
                   placeholder="059xxxxxxx"
                   className="w-full h-10 px-3 rounded-[8px] border border-[var(--brand-border)] bg-white text-sm font-bold text-[var(--brand-dark)] focus:outline-none focus:border-[var(--brand-primary)]"
@@ -1368,29 +1370,39 @@ export default function CheckoutPage() {
       {isSubmitting && (
         <div
           role="status"
-          className="fixed bottom-20 min-[801px]:bottom-6 left-1/2 -translate-x-1/2 z-[var(--z-toast)] bg-[var(--brand-dark)] text-white px-5 py-3 rounded-full text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-4 max-w-[calc(100vw-2rem)]"
+          aria-live="assertive"
+          className="fixed bottom-24 min-[801px]:bottom-6 left-1/2 -translate-x-1/2 z-[var(--z-toast)] w-[min(92vw,460px)] bg-[#171931] text-white px-4 py-3.5 rounded-[22px] border border-white/15 shadow-[0_18px_44px_rgba(17,17,45,0.36)] flex items-center justify-between gap-3.5"
         >
-          <div>
-            <div className="font-extrabold">
-              {countdown > 0
-                ? `جارٍ تثبيت طلبك... (${countdown})`
-                : 'جارٍ سداد الفاتورة واعتماد الشحنة...'}
-            </div>
-            <div className="text-[11px] text-white/80">
-              {countdown > 0 ? 'لديك 3 ثوانٍ للتراجع إن ضغطت بالخطأ' : 'يرجى الانتظار لحظات'}
+          <div className="flex items-center gap-3 min-w-0">
+            {countdown > 0 ? (
+              <span className="w-10 h-10 rounded-full bg-[#4936D7] border-2 border-[#FFCB52] text-white text-base font-black grid place-items-center shrink-0 tabular-nums">
+                {countdown}
+              </span>
+            ) : (
+              <span className="w-10 h-10 rounded-full bg-white/10 grid place-items-center shrink-0">
+                <span className="w-5 h-5 rounded-full border-2 border-[#FFCB52] border-t-transparent animate-spin" />
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="font-extrabold text-[13px] sm:text-sm truncate">
+                {countdown > 0
+                  ? `جارٍ تثبيت طلبك خلال ${countdown} ثوانٍ...`
+                  : 'جارٍ سداد الفاتورة واعتماد الشحنة...'}
+              </div>
+              <div className="text-[11px] text-[#D8D4F9]">
+                {countdown > 0 ? 'لديك 3 ثوانٍ للإلغاء إذا ضغطت بالخطأ' : 'يرجى الانتظار لحظات'}
+              </div>
             </div>
           </div>
-          {countdown > 0 ? (
+          {countdown > 0 && (
             <button
               type="button"
               onClick={handleCancelUndo}
-              className="min-h-[36px] px-3.5 py-1 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold cursor-pointer border-0 inline-flex items-center gap-1 shrink-0"
+              className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#FFCB52] hover:bg-[#FFD878] text-[#171931] text-xs font-extrabold cursor-pointer border-0 inline-flex items-center gap-1.5 shrink-0 shadow-xs transition-colors"
             >
-              <span>تراجع</span>
-              <IconX size={13} aria-hidden="true" />
+              <span>تراجع / إلغاء</span>
+              <IconX size={14} aria-hidden="true" />
             </button>
-          ) : (
-            <div className="w-5 h-5 rounded-full border-2 border-white border-t-transparent animate-spin shrink-0" />
           )}
         </div>
       )}

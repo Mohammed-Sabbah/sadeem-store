@@ -161,7 +161,7 @@ export function CartQuickDrawer() {
                   if (!canCheckout) return event.preventDefault();
                   closeQuickCart();
                 }}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-[13px] font-bold transition-colors no-underline aria-disabled:pointer-events-none aria-disabled:opacity-50"
               >
                 <span>إتمام الطلب</span>
                 <IconChevronLeft size={15} aria-hidden="true" />
@@ -169,7 +169,7 @@ export function CartQuickDrawer() {
               <Link
                 href="/cart"
                 onClick={closeQuickCart}
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[var(--radius-btn)] bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-[var(--brand-dark)] text-[13px] font-bold transition-colors no-underline"
+                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#F6F6FB] border border-[#E7E7EF] hover:border-[var(--brand-primary)] text-[var(--brand-dark)] text-[13px] font-bold transition-colors no-underline"
               >
                 فتح السلة الكاملة
               </Link>
@@ -277,7 +277,7 @@ export function CartQuickDrawer() {
                   )}
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <div className="inline-flex items-center border border-[var(--brand-border)] rounded-lg bg-[var(--brand-surface-alt)]">
+                    <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() =>
@@ -291,11 +291,11 @@ export function CartQuickDrawer() {
                           )
                         }
                         aria-label="تقليل الكمية"
-                        className="w-7 h-7 flex items-center justify-center bg-transparent border-0 text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] cursor-pointer"
+                        className="w-7 h-7 rounded-full flex items-center justify-center bg-[#EFEDFF] hover:bg-[var(--brand-primary)] hover:text-white border-0 text-[var(--brand-primary)] cursor-pointer transition-colors"
                       >
                         <IconMinus size={12} aria-hidden="true" />
                       </button>
-                      <span className="px-2 text-xs font-extrabold text-[var(--brand-dark)] tabular-nums">
+                      <span className="px-1.5 text-xs font-extrabold text-[var(--brand-dark)] tabular-nums min-w-[18px] text-center">
                         {item.quantity}
                       </span>
                       <button
@@ -311,13 +311,13 @@ export function CartQuickDrawer() {
                           )
                         }
                         aria-label="زيادة الكمية"
-                        className="w-7 h-7 flex items-center justify-center bg-transparent border-0 text-[var(--brand-dark)] hover:text-[var(--brand-primary-hover)] cursor-pointer"
+                        className="w-7 h-7 rounded-full flex items-center justify-center bg-[#EFEDFF] hover:bg-[var(--brand-primary)] hover:text-white border-0 text-[var(--brand-primary)] cursor-pointer transition-colors"
                       >
                         <IconPlus size={12} aria-hidden="true" />
                       </button>
                     </div>
 
-                    <strong className="text-xs font-extrabold text-[var(--brand-dark)] tabular-nums">
+                    <strong className="text-[13px] font-extrabold text-[var(--brand-primary)] tabular-nums">
                       {(item.product.price * item.quantity).toLocaleString('en-US')} ₪
                     </strong>
                   </div>

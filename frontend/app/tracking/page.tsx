@@ -352,37 +352,31 @@ function TrackingContent() {
     <div className="min-h-[75vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
       <main className="w-full min-w-0 max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-5">
         <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'طلباتي', href: '/orders' }, { label: 'تتبع الشحنة' }]} />
-        {/* Sadeem Cosmic Tracking Header Banner */}
-        <header className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-5 sm:p-6 shadow-[0_14px_34px_-14px_rgba(13,18,48,0.42)]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl"
-          />
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-white m-0">
-                تتبع الشحنة
-              </h1>
+        {/* Sadeem V6 Clean Tracking Header */}
+        <header className="pb-4 border-b border-[#EEEEF4] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#151731] m-0">
+              تتبع الشحنة
+            </h1>
 
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                aria-label="نسخ رقم الطلب"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-[#0D1230] hover:bg-[#EFEFFD] text-xs font-extrabold cursor-pointer transition-colors border-0 shadow-xs"
-              >
-                <span className="font-mono" dir="ltr">
-                  #{cleanDisplayId}
-                </span>
-                {copiedCode ? (
-                  <IconCheck size={12} className="text-[var(--brand-trust)]" aria-hidden="true" />
-                ) : (
-                  <IconCopy size={12} className="text-[var(--brand-primary)]" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-
-            <span className="text-xs text-[#DCE3FA] font-medium">{formattedCreated}</span>
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              aria-label="نسخ رقم الطلب"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:text-white text-xs font-extrabold cursor-pointer transition-colors"
+            >
+              <span className="font-mono" dir="ltr">
+                #{cleanDisplayId}
+              </span>
+              {copiedCode ? (
+                <IconCheck size={12} aria-hidden="true" />
+              ) : (
+                <IconCopy size={12} aria-hidden="true" />
+              )}
+            </button>
           </div>
+
+          <span className="text-xs text-[#63687C] font-medium">{formattedCreated}</span>
         </header>
 
         {/* Clean 12-Col Bento Layout */}
@@ -534,12 +528,8 @@ function TrackingContent() {
 
           {/* END COLUMN (5/4 cols): Itemized Receipt Card */}
           <aside className="lg:col-span-5 xl:col-span-4 space-y-4" aria-label="تفاصيل الطلب">
-            <div className="relative overflow-hidden p-5 sm:p-6 rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] space-y-4">
-              <div
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)]"
-              />
-              <div className="flex items-center justify-between pb-3 pt-1 border-b border-[var(--brand-border)]">
+            <div className="p-5 sm:p-6 rounded-[20px] bg-white border border-[#EEEEF4] shadow-[0_3px_14px_rgba(33,28,75,0.05)] space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#EEEEF4]">
                 <span className="text-sm font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-2">
                   <IconTruck size={16} className="text-[var(--brand-primary)]" aria-hidden="true" />
                   <span>المنتجات ({tracking.items.length})</span>

@@ -6,6 +6,24 @@ The backend is a single Express application organized into route modules, contro
 
 The frontend is a Next.js App Router client with page/layout components and feature folders containing API services, hooks, queries, types, and UI. Feature services share one fetch wrapper; the Next.js rewrite sends `/api/*` to the backend.
 
+## Installable web app
+
+The [install icons](../../frontend/public/icons/) use the bag mark from [the light V6 logo](../../frontend/public/images/logo/v6-logo-light.png). Export the right-hand mark (176 × 127 at x=194) centered on a square #F8F9FA background. The Apple 180, desktop 192, desktop 512 and maskable 512 PNGs use mark widths of 145, 154, 412 and 344 pixels respectively. The general-purpose desktop exports have transparent corners with a 22% radius. The OS chooses the actual icon. Apple and maskable exports retain opaque backgrounds.
+
+The [root layout](../../frontend/app/layout.tsx) supplies one [manifest](../../frontend/public/manifest.webmanifest) for all roles. Its start URL is [`/launch`](../../frontend/app/launch/page.tsx), which waits for the session check and uses the [existing role destinations](../../frontend/features/auth/utils/authRedirect.ts). Direct links keep their normal routes and authorization checks. Existing installations of the former driver app may need manual reinstallation for the new identity.
+
+The [install provider](../../frontend/features/pwa/InstallProvider.tsx) offers a suggestion after interaction on the storefront and driver or merchant landing pages, with dismissal for the tab session. The [account page](../../frontend/app/account/page.tsx) also offers installation when accessible under the existing [session guard](../../frontend/proxy.ts). Browsers control native prompt availability. On iPhone use Safari’s Share menu, Add to Home Screen, then Open as Web App if offered. Standalone windows suppress install UI.
+
+In production the [registration component](../../frontend/features/pwa/ServiceWorkerRegistration.tsx) registers [`/sw.js`](../../frontend/public/sw.js) at the site root. Deploy over HTTPS. Updates normally wait for older tabs and app windows to close. Bump the worker cache version when changing [offline.html](../../frontend/public/offline.html). Activation removes obsolete Sadeem caches, including driver worker caches. Only the offline page and public immutable Next.js scripts, styles and fonts are cached. Failed document fetches can show the retry page after an online visit. API responses, private pages and products are excluded.
+
+The [driver sync notice](../../frontend/features/driver/components/DriverSyncNotice.tsx) retains the [foreground queue](../../frontend/features/driver/queries/useDriverQueries.ts) and [driver-scoped IndexedDB storage](../../frontend/features/driver/services/driverStorage.ts). Mount, reconnect and manual sync share an in-flight guard per mounted hook. A cold offline launch does not restore an authenticated session or replay tasks in the background.
+
+### PWA rollout
+
+1. Install and updates. The [production build](../../frontend/next.config.ts) embeds a release ID in the browser bundle and static [`/app-version`](../../frontend/app/app-version/route.ts) response. Deploy the same build to every replica. The [update prompt](../../frontend/features/pwa/ServiceWorkerRegistration.tsx) checks when visible on mount, resume, reconnect and every 30 minutes. A different build or waiting worker offers a reload outside transactional, authentication, launch and driver task pages. Deferral lasts at least 30 minutes in the mounted app. Confirmation checks connectivity and [activates any waiting worker](../../frontend/features/pwa/appUpdate.ts) before refreshing. Unsaved state may be lost.
+2. Merchant order alerts. [Dashboard settings](../../frontend/features/notifications/components/MerchantPushSettings.tsx) support opt-in, a test and deactivation per device. [Foreground alerts](../../frontend/features/merchant/components/MerchantOrderAlert.tsx) observe the existing sidebar query and worker messages. The first pending list is silent. A focused merchant page shows a transient link and plays one short tone per incoming batch when audio is available after interaction. The [session tracker](../../frontend/features/merchant/components/orderAlertTracker.ts) suppresses duplicates across both sources. The worker requests a silent system notification when a merchant window is focused. Otherwise the OS manages sound. See [deployment requirements](../integrations/EXTERNAL_SERVICES.md#merchant-web-push).
+3. Deferred scope includes offline customer order history, driver and customer push, repeated merchant reminders and admin escalation.
+
 ## Request path
 
 ```mermaid

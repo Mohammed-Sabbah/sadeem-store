@@ -169,7 +169,7 @@ export function Drawer({
             startY === null ? 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
         className={cn(
-          'relative z-10 w-full bg-[var(--brand-surface)] rounded-t-[var(--radius-sheet)] md:rounded-[var(--radius-lg)] border border-[var(--brand-border)] shadow-[var(--shadow-sheet)] flex flex-col max-h-[88dvh] md:max-h-[85vh] font-almarai overflow-hidden text-right',
+          'relative z-10 w-full bg-[var(--brand-surface)] rounded-t-[23px] md:rounded-[23px] border border-[#EEEEF4] shadow-[var(--shadow-sheet)] flex flex-col max-h-[88dvh] md:max-h-[85vh] overflow-hidden text-right',
           SIZE_CLASSES[size],
           className
         )}

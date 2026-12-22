@@ -394,58 +394,48 @@ function WalletContent() {
 
         {/* Clean Senior Fintech Layout (4:8) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* START COLUMN (4 cols): Sadeem Cosmic Nebula Balance Surface */}
+          {/* START COLUMN (4 cols): Sadeem V6 Balance Surface */}
           <aside className="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
-            <section className="relative rounded-[22px] [background:var(--sd-brand-gradient)] text-white border border-white/15 shadow-[0_18px_38px_-14px_rgba(13,18,48,0.42)] overflow-hidden">
-              <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-12 -start-10 w-40 h-40 rounded-full bg-[#6E52F0]/35 blur-2xl"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -bottom-14 -end-10 w-44 h-44 rounded-full bg-[#1AB09D]/25 blur-2xl"
-              />
-
-              <div className="relative p-5 sm:p-6 space-y-5">
+            <section className="relative rounded-[18px] [background:var(--sd-brand-gradient)] text-white shadow-[0_10px_28px_rgba(48,35,137,0.22)] overflow-hidden">
+              <div className="relative p-[22px] space-y-5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#DCE3FA]">
-                    <IconWallet size={15} className="text-[#FFCF5C]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#E1DBFF]">
+                    <IconWallet size={15} className="text-[#FFDC7A]" aria-hidden="true" />
                     <span>الرصيد الإجمالي</span>
                   </span>
 
                   {hasPending && (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0D1230] bg-[#FFCF5C] border border-[#FFE08C] px-2.5 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#0D1230] animate-pulse" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#201854] bg-[#FFCB52] px-2.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#201854] animate-pulse" />
                       <span>{pendingTransactions.length} قيد المراجعة</span>
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-baseline gap-1.5">
-                  <strong className="font-alexandria text-4xl font-black tracking-tight tabular-nums text-white leading-none">
+                  <strong className="text-[32px] font-extrabold tracking-tight tabular-nums text-white leading-none">
                     {isLoadingWallet ? '—' : totalBalance.toFixed(2)}
                   </strong>
-                  <span className="text-base font-extrabold text-[#FFCF5C]">₪</span>
+                  <span className="text-base font-bold text-[#FFCF59]">₪</span>
                 </div>
 
-                {/* Clean hairline breakdown with clear explanations */}
+                {/* Breakdown */}
                 <dl className="grid grid-cols-2 gap-4 py-3.5 border-y border-white/15 m-0">
                   <div>
-                    <dt className="text-[11px] font-bold text-[#DCE3FA]">قابل للسحب</dt>
-                    <dd className="m-0 mt-0.5 text-base font-black text-white tabular-nums">
+                    <dt className="text-[11px] font-semibold text-[#E1DBFF]">قابل للسحب</dt>
+                    <dd className="m-0 mt-0.5 text-base font-extrabold text-white tabular-nums">
                       {withdrawableBalance.toFixed(2)} ₪
                     </dd>
-                    <span className="block text-[10px] text-[#B8C2E6] mt-0.5">
+                    <span className="block text-[10px] text-white/75 mt-0.5">
                       متاح للشراء أو السحب النقدي
                     </span>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-bold text-[#DCE3FA]">رصيد متاجر</dt>
-                    <dd className="m-0 mt-0.5 text-base font-black text-[#7BF0DF] tabular-nums">
+                    <dt className="text-[11px] font-semibold text-[#E1DBFF]">رصيد متاجر</dt>
+                    <dd className="m-0 mt-0.5 text-base font-extrabold text-[#FFDF86] tabular-nums">
                       {storeCreditBalance.toFixed(2)} ₪
                     </dd>
-                    <span className="block text-[10px] text-[#B8C2E6] mt-0.5">
+                    <span className="block text-[10px] text-white/75 mt-0.5">
                       يُخصم أولاً عند الشراء فقط
                     </span>
                   </div>
@@ -455,7 +445,7 @@ function WalletContent() {
                   <button
                     type="button"
                     onClick={() => setActiveForm('deposit')}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full px-4 rounded-full bg-[#1AB09D] hover:bg-[#159988] text-white text-sm font-extrabold border-0 shadow-[0_8px_20px_rgba(26,176,157,0.35)] transition-all active:scale-[0.98] cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] w-full px-4 rounded-[14px] bg-white hover:bg-[#EFEFFD] text-[#3825B9] text-sm font-bold border-0 transition-all active:scale-[0.98] cursor-pointer"
                   >
                     <IconPlus size={15} aria-hidden="true" />
                     <span>شحن المحفظة</span>
@@ -464,7 +454,7 @@ function WalletContent() {
                   <button
                     type="button"
                     onClick={() => setActiveForm('withdraw')}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full px-4 rounded-full bg-white/14 hover:bg-white/22 text-white text-sm font-bold border border-white/25 backdrop-blur-md transition-all active:scale-[0.98] cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] w-full px-4 rounded-[14px] bg-white/15 hover:bg-white/24 text-white text-sm font-semibold border-0 transition-all active:scale-[0.98] cursor-pointer"
                   >
                     <IconArrowUp size={15} aria-hidden="true" />
                     <span>سحب نقدي</span>
@@ -519,7 +509,7 @@ function WalletContent() {
                 <div
                   role="tablist"
                   aria-label="تصفية سجل الحركات"
-                  className="inline-flex items-center p-1 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] gap-0.5 flex-wrap"
+                  className="inline-flex items-center p-1 rounded-[14px] bg-[#DCD9F3]/60 gap-0.5 flex-wrap"
                 >
                   {(
                     [
@@ -540,10 +530,10 @@ function WalletContent() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setTxFilter(tab.id)}
-                        className={`min-h-[30px] px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer border-0 ${
+                        className={`min-h-[30px] px-3 rounded-[10px] text-xs transition-colors cursor-pointer border-0 ${
                           active
-                            ? 'bg-white text-[var(--brand-dark)] shadow-[var(--shadow-subtle)]'
-                            : 'bg-transparent text-[var(--brand-muted)] hover:text-[var(--brand-dark)]'
+                            ? 'bg-white text-[#4734CC] shadow-[0_2px_5px_rgba(27,25,81,0.08)] font-bold'
+                            : 'bg-transparent text-[#585975] hover:text-[#201943] font-medium'
                         }`}
                       >
                         {tab.label}

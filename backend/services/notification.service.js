@@ -1,3 +1,4 @@
+const { publicKey: pushEnabled } = require("../config/push");
 const mongoose = require("mongoose");
 const Notification = require("../models/Notification.model");
 const User = require("../models/User");
@@ -75,6 +76,8 @@ async function createNotification({
             type,
             title: content.title,
             message: content.message,
+            ...(type === NOTIFICATION_TYPE.STORE_NEW_ORDER && pushEnabled
+                ? { pushAt: new Date(), pushAttempts: 0 } : {}),
             reference,
             eventKey,
         }], session ? { session } : undefined);

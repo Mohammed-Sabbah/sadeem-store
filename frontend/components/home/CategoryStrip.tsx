@@ -3,7 +3,6 @@
 import React from 'react';
 import { CategoryImage } from '@/components/ui/CategoryImage';
 import Link from 'next/link';
-import { IconShoppingBag } from '@/components/ui/icons';
 import { SectionHeader } from '@/components/home/SectionHeader';
 import type { ApiCategory } from '@/features/catalog/catalog.service';
 
@@ -12,7 +11,7 @@ interface CategoryStripProps {
   isLoading?: boolean;
   selectedCategoryId?: string | null;
   onSelect?: (categoryId: string | null) => void;
-  tone?: 'light' | 'dark';
+  showHeader?: boolean;
 }
 
 export function CategoryStrip({
@@ -20,57 +19,50 @@ export function CategoryStrip({
   isLoading = false,
   selectedCategoryId = null,
   onSelect,
-  tone = 'light',
+  showHeader = false,
 }: CategoryStripProps) {
-  const isDark = tone === 'dark';
-
   if (!isLoading && categories.length === 0) {
     return null;
   }
 
   return (
     <section
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
-      aria-labelledby="cat-head"
+      id="categories"
+      className="w-[91%] max-w-[var(--container-max)] mx-auto"
+      aria-label="تصفّح حسب التصنيف"
     >
-      <SectionHeader
-        id="cat-head"
-        title="تصفّح حسب التصنيف"
-        subtitle="اختر القسم للوصول السريع للمنتجات"
-        href="/explore"
-        linkLabel="جميع الأقسام"
-        tone={tone}
-        accentClass={
-          isDark
-            ? 'bg-white/15 text-white border-white/25'
-            : 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]'
-        }
-        icon={<IconShoppingBag size={18} />}
-      />
+      {showHeader && (
+        <SectionHeader
+          id="cat-head"
+          title="تصفّح حسب التصنيف"
+          href="/explore"
+          linkLabel="عرض الكل"
+        />
+      )}
 
       {isLoading && categories.length === 0 ? (
-        <div className="flex min-[801px]:grid min-[801px]:grid-cols-7 gap-3.5 min-[801px]:gap-5 overflow-hidden py-2">
+        <div className="flex gap-2.5 overflow-hidden py-1">
           {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-            <div key={n} className="flex flex-col items-center gap-2 min-w-[96px] animate-pulse" aria-hidden="true">
-              <div className="w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] bg-[var(--brand-surface-alt)]" />
-              <div className="h-3.5 w-16 rounded bg-[var(--brand-surface-alt)]" />
+            <div key={n} className="w-[78px] min-[801px]:w-[98px] shrink-0 flex flex-col items-center gap-2 animate-pulse" aria-hidden="true">
+              <div className="w-[70px] h-[70px] min-[801px]:w-[84px] min-[801px]:h-[84px] rounded-[18px] bg-[#EEECFB]" />
+              <div className="h-3 w-14 rounded bg-[#EEECFB]" />
             </div>
           ))}
         </div>
       ) : (
-        <div className="flex min-[801px]:grid min-[801px]:grid-cols-[repeat(auto-fit,minmax(122px,1fr))] gap-3 min-[801px]:gap-4 overflow-x-auto min-[801px]:overflow-visible scrollbar-none py-2 px-1 snap-x snap-proximity">
+        <div className="flex gap-2.5 min-[801px]:gap-3 overflow-x-auto scrollbar-none pb-1 snap-x snap-proximity">
           {onSelect && (
             <button
               type="button"
               onClick={() => onSelect(null)}
               aria-pressed={selectedCategoryId === null}
-              className="flex flex-col items-center gap-2 min-w-[96px] w-[26vw] max-w-[110px] min-[801px]:w-auto min-[801px]:max-w-none shrink-0 snap-start text-center bg-transparent border-0 p-1 cursor-pointer group"
+              className="w-[78px] min-[801px]:w-[98px] shrink-0 snap-start flex flex-col items-center gap-2 text-center bg-transparent border-0 p-0 cursor-pointer group"
             >
               <span
-                className={`relative w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] overflow-hidden bg-white transition-all duration-200 shadow-[var(--shadow-subtle)] p-2 flex items-center justify-center ${
+                className={`w-[70px] h-[70px] min-[801px]:w-[84px] min-[801px]:h-[84px] rounded-[18px] overflow-hidden bg-[#EEECFB] p-2.5 flex items-center justify-center transition-all ${
                   selectedCategoryId === null
-                    ? 'ring-2 ring-[var(--brand-primary)] ring-offset-2 ring-offset-[var(--brand-bg)] border border-[var(--brand-primary)]'
-                    : 'border border-[var(--brand-border)] group-hover:border-[var(--brand-primary)] group-hover:-translate-y-0.5'
+                    ? 'border border-[var(--brand-primary)] ring-2 ring-[var(--brand-primary)]/20'
+                    : 'border border-[#E6E2F8] group-hover:border-[var(--brand-primary)]'
                 }`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -80,19 +72,13 @@ export function CategoryStrip({
                   className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
                 />
               </span>
-              <span
-                className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
-                  selectedCategoryId === null
-                    ? isDark
-                      ? 'font-extrabold text-[#7FE8DC]'
-                      : 'font-extrabold text-[var(--brand-primary)]'
-                    : isDark
-                    ? 'font-bold text-white group-hover:text-[#9CECE3]'
-                    : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)]'
+              <b
+                className={`text-[11px] min-[801px]:text-[13px] leading-[1.55] font-medium whitespace-normal text-center ${
+                  selectedCategoryId === null ? 'text-[var(--brand-primary)] font-bold' : 'text-[#151731]'
                 }`}
               >
                 الكل
-              </span>
+              </b>
             </button>
           )}
 
@@ -102,27 +88,21 @@ export function CategoryStrip({
             const inner = (
               <>
                 <span
-                  className={`relative block w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] min-[1100px]:w-[104px] min-[1100px]:h-[104px] rounded-[22px] overflow-hidden bg-white transition-all duration-200 shadow-[var(--shadow-subtle)] ${
+                  className={`w-[70px] h-[70px] min-[801px]:w-[84px] min-[801px]:h-[84px] rounded-[18px] overflow-hidden bg-[#EEECFB] text-[#6B59D6] flex items-center justify-center transition-all ${
                     isSelected
-                      ? 'ring-2 ring-[var(--brand-primary)] ring-offset-2 ring-offset-[var(--brand-bg)] border border-[var(--brand-primary)]'
-                      : 'border border-[var(--brand-border)] group-hover:border-[var(--brand-primary)] group-hover:-translate-y-0.5'
+                      ? 'border border-[var(--brand-primary)] ring-2 ring-[var(--brand-primary)]/20'
+                      : 'border border-[#E6E2F8] group-hover:border-[var(--brand-primary)]'
                   }`}
                 >
-                  <CategoryImage src={cat.image} />
+                  <CategoryImage src={cat.image} alt={cat.title} />
                 </span>
-                <span
-                  className={`max-w-full px-0.5 text-[12.5px] min-[801px]:text-[14px] leading-[1.45] truncate min-[801px]:whitespace-normal ${
-                    isSelected
-                      ? isDark
-                        ? 'font-extrabold text-[#7FE8DC]'
-                        : 'font-extrabold text-[var(--brand-primary)]'
-                      : isDark
-                      ? 'font-bold text-white group-hover:text-[#9CECE3]'
-                      : 'font-bold text-[var(--brand-dark)] group-hover:text-[var(--brand-primary)]'
+                <b
+                  className={`text-[11px] min-[801px]:text-[13px] leading-[1.55] font-medium whitespace-normal text-center line-clamp-2 ${
+                    isSelected ? 'text-[var(--brand-primary)] font-bold' : 'text-[#151731]'
                   }`}
                 >
                   {cat.title}
-                </span>
+                </b>
               </>
             );
 
@@ -134,7 +114,7 @@ export function CategoryStrip({
                   onClick={() => onSelect(isSelected ? null : cat._id)}
                   aria-pressed={isSelected}
                   title={cat.title}
-                  className="flex flex-col items-center gap-2 min-w-[96px] w-[26vw] max-w-[110px] min-[801px]:w-auto min-[801px]:max-w-none shrink-0 snap-start text-center bg-transparent border-0 p-1 cursor-pointer group"
+                  className="w-[78px] min-[801px]:w-[98px] shrink-0 snap-start flex flex-col items-center gap-2 text-center bg-transparent border-0 p-0 cursor-pointer group"
                 >
                   {inner}
                 </button>
@@ -146,7 +126,7 @@ export function CategoryStrip({
                 key={cat._id}
                 href={`/explore?category=${encodeURIComponent(cat._id)}`}
                 title={cat.title}
-                className="flex flex-col items-center gap-2 min-w-[96px] w-[26vw] max-w-[110px] min-[801px]:w-auto min-[801px]:max-w-none shrink-0 snap-start text-center no-underline group p-1"
+                className="w-[78px] min-[801px]:w-[98px] shrink-0 snap-start flex flex-col items-center gap-2 text-center no-underline group"
               >
                 {inner}
               </Link>

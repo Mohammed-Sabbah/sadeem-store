@@ -14,59 +14,59 @@
   /* ========================================================
      نظام التصميم الرئيسي لسَدِيم (مستلهم من الشعار وتناسق الواجهة)
      ======================================================== */
-  --sd-primary: #4B3BE0;
+  --sd-primary: #4936D7;
   --sd-primary-hover: #3B2CC4;
   --sd-primary-soft: #EFEFFD;
-  --sd-primary-hover-soft: #E1DFFA;
-  --sd-primary-tint: rgba(75, 59, 224, 0.08);
-  --sd-primary-glow: rgba(75, 59, 224, 0.24);
-  --sd-primary-border: #CCC6F7;
+  --sd-primary-hover-soft: #E5E1FF;
+  --sd-primary-tint: rgba(73, 54, 215, 0.08);
+  --sd-primary-glow: rgba(73, 54, 215, 0.24);
+  --sd-primary-border: #D8D4F9;
   --sd-on-primary: #FFFFFF;
 
   /* ألوان موجة شعار سديم الثانوية والمكملة */
-  --sd-navy: #0D1230;
-  --sd-navy-deep: #091026;
+  --sd-navy: #171931;
+  --sd-navy-deep: #12152C;
   --sd-secondary: #03749E;
   --sd-secondary-bright: #12A8E0;
   --sd-secondary-soft: #E9F6FA;
   --sd-secondary-border: #B6DCEB;
 
-  --sd-trust: #107A50;
-  --sd-trust-deep: #0B5D3C;
-  --sd-trust-soft: #ECF9F3;
-  --sd-trust-border: #BDE5D1;
+  --sd-trust: #147964;
+  --sd-trust-deep: #0F5E4D;
+  --sd-trust-soft: #E9F7F3;
+  --sd-trust-border: #BBE4D9;
 
-  --sd-rose: #C63855;
+  --sd-rose: #EC466D;
   --sd-rose-soft: #FCEEF2;
-  --sd-rose-border: #F1CAD4;
+  --sd-rose-border: #F6DAE2;
 
   --sd-warning: #B45309;
   --sd-warning-soft: #FFFBEB;
   --sd-warning-border: #FDE68A;
-  --sd-amber: #FFB74D;
-  --sd-amber-soft: #FFF6DF;
+  --sd-amber: #F47C21;
+  --sd-amber-soft: #FFF4DA;
 
-  --sd-text-main: #09121F;
-  --sd-text-muted: #5B6478;
-  --sd-text-subtle: #8791A8;
-  --sd-wallet-balance: #09121F;
+  --sd-text-main: #151731;
+  --sd-text-muted: #63687C;
+  --sd-text-subtle: #787E92;
+  --sd-wallet-balance: #151731;
 
-  --sd-canvas: #F5F6FA;
+  --sd-canvas: #FAFAFD;
   --sd-surface: #FFFFFF;
-  --sd-surface-alt: #ECEFF7;
+  --sd-surface-alt: #EEEFF7;
   --sd-card: #FFFFFF;
-  --sd-border: #E2E5F0;
-  --sd-border-subtle: #EDF0F7;
-  --sd-border-darker: #CBD2E1;
+  --sd-border: #EEEEF4;
+  --sd-border-subtle: #F0EFF5;
+  --sd-border-darker: #DEDCEC;
 
-  --sd-fee: #5B6478;
-  --sd-fee-tint: #EFEFFD;
+  --sd-fee: #63687C;
+  --sd-fee-tint: #EFEDFF;
 
   --sd-glow: #1AB09D;
   --sd-glow-soft: #E7F8F5;
 
-  /* خلفيات الأقسام بالألوان السابقة للنظام */
-  --sd-section-canvas: #F5F6FA;
+  /* خلفيات الأقسام */
+  --sd-section-canvas: #FAFAFD;
   --sd-section-food: #ECEFF7;
   --sd-section-food-border: #D6DCEB;
   --sd-section-teal: #E7F8F5;
@@ -78,10 +78,12 @@
   --sd-section-navy: #ECEFF7;
   --sd-section-navy-border: #D6DCEB;
 
-  /* التدرجات الرسمية المستخلصة من موجة شعار سَدِيم */
-  --sd-brand-gradient: linear-gradient(135deg, #0D1230 0%, #372AC0 48%, #03749E 84%, #1AB09D 100%);
-  --sd-wave-gradient: linear-gradient(90deg, #6E52F0 0%, #12A8E0 52%, #1AB09D 100%);
-  --sd-amber-gradient: linear-gradient(135deg, #FFE18C 0%, #FFC24B 55%, #FFA438 100%);
+  /* التدرجات الرسمية المستخلصة من هوية سديم V6 */
+  --sd-hero-gradient: radial-gradient(ellipse at 11% 125%, #9672FF, transparent 57%), linear-gradient(121deg, #23166C, #5338DE 53%, #302087);
+  --sd-brand-gradient: linear-gradient(130deg, #302389 0%, #503CE2 55%, #6047EF 100%);
+  --sd-wave-gradient: linear-gradient(90deg, #6E52F0 0%, #4936D7 52%, #1AB09D 100%);
+  --sd-amber-gradient: radial-gradient(circle at 84% 115%, rgba(255, 189, 75, 0.53), transparent 35%), linear-gradient(100deg, #FFEDCF 0%, #FFE1A6 100%);
+  --sd-budget-gradient: linear-gradient(113deg, #EFEDFF 0%, #F2F2FF 58%, #E7F3FB 100%);
 
   /* متغيرات الديمو الدلالية المباشرة */
   --primary: var(--sd-primary);
@@ -190,21 +192,21 @@
   --brand-trust-deep: var(--sd-trust-deep);
 
   /* الخطوط الرسمية */
-  --font-main: 'Almarai', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Tahoma, sans-serif;
+  --font-main: 'Alexandria', 'Almarai', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Tahoma, sans-serif;
   --font-display: 'Alexandria', 'Almarai', Tahoma, sans-serif;
 
   /* الحواف المعمارية (Single Source of Truth) */
   --radius-xs: 4px;
-  --radius-chip: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-sheet: 20px;
-  --radius-btn: 8px;
-  --radius-field: 10px;
+  --radius-chip: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-sheet: 23px;
+  --radius-btn: 12px;
+  --radius-field: 13px;
   --radius-badge: 9999px;
   --radius-full: 9999px;
-  --brand-card-radius: 14px;
+  --brand-card-radius: 20px;
   --radius-card: var(--brand-card-radius);
   --touch-target: 44px;
 
@@ -218,18 +220,19 @@
   --space-12: 48px;
 
   /* الظلال الهادئة */
-  --shadow-subtle: 0 1px 3px rgba(9, 18, 31, 0.04);
-  --shadow-card: 0 2px 10px -2px rgba(9, 18, 31, 0.06);
-  --shadow-hover: 0 8px 24px -4px rgba(9, 18, 31, 0.10);
-  --shadow-cta: 0 4px 14px var(--sd-primary-glow);
-  --shadow-sheet: 0 -12px 32px rgba(9, 18, 31, 0.16);
-  --sd-backdrop: rgba(9, 18, 31, 0.50);
+  --shadow-subtle: 0 2px 6px rgba(33, 28, 75, 0.04);
+  --shadow-card: 0 3px 12px rgba(33, 28, 75, 0.05);
+  --shadow-hover: 0 10px 26px rgba(33, 28, 75, 0.09);
+  --shadow-cta: 0 5px 16px var(--sd-primary-glow);
+  --shadow-sheet: 0 -10px 30px rgba(22, 20, 71, 0.14);
+  --sd-backdrop: rgba(17, 17, 45, 0.47);
 
   /* مقاسات الهيكل العام (Single Source of Truth) */
-  --container-max: 1380px;
-  --bottom-nav-height: 76px;
-  --header-bg: linear-gradient(115deg, rgba(239, 239, 253, 0.96) 0%, rgba(255, 255, 255, 0.98) 50%, rgba(233, 246, 250, 0.96) 100%);
-  --header-subnav-bg: rgba(255, 255, 255, 0.78);
+  --container-max: 1200px;
+  --v6-container-max: 1200px;
+  --bottom-nav-height: 68px;
+  --header-bg: linear-gradient(121deg, #23166C 0%, #5338DE 53%, #302087 100%);
+  --header-subnav-bg: rgba(255, 255, 255, 0.10);
 
   /* طبقات العرض (Z-Index Scale — Single Source of Truth) */
   --z-header: 60;

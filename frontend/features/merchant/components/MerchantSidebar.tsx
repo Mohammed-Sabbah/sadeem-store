@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ClipboardList, Clock, ExternalLink, Home, LayoutGrid, LogOut, Store, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
-import { useMerchantOrders } from '../queries/useMerchantOrders';
+import { PENDING_ORDERS_QUERY, useMerchantOrders } from '../queries/useMerchantOrders';
 import { countUnseenPendingOrders, pendingOrdersBadgeLabel } from './merchantDashboardDisplay';
 import { formatWorkingHoursRange, isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 import RestaurantHoursModal from './RestaurantHoursModal';
@@ -42,7 +42,7 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
   const storeId = store?._id || '';
   const pendingOrdersQuery = useMerchantOrders(
-    'status=pending&page=1&limit=50&sortBy=createdAt&sortOrder=desc',
+    PENDING_ORDERS_QUERY,
     store?.approveStatus === 'approved',
   );
 

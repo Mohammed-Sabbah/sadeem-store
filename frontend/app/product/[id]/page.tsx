@@ -123,6 +123,7 @@ function ProductDetailInner({ id }: { id: string }) {
   const [relatedProducts, setRelatedProducts] = useState<(CatalogProduct | Product)[]>([]);
 
   const [selectedImage, setSelectedImage] = useState<string>('');
+  const [loadingPhotoSrc, setLoadingPhotoSrc] = useState<string | null>(null);
   const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState(1);
   const isWished = product ? checkIsWished(product.id) : false;
@@ -537,11 +538,18 @@ function ProductDetailInner({ id }: { id: string }) {
       'colorImageMap' in product &&
       product.colorImageMap?.[chosenColor]
     ) {
-      setSelectedImage(product.colorImageMap[chosenColor]);
+      const nextImg = product.colorImageMap[chosenColor];
+      if (nextImg !== selectedImage) {
+        setLoadingPhotoSrc(productDetailImage(nextImg).src);
+      }
+      setSelectedImage(nextImg);
     }
   };
 
   const handleSelectImage = (img: string) => {
+    if (img !== selectedImage) {
+      setLoadingPhotoSrc(productDetailImage(img).src);
+    }
     setSelectedImage(img);
     if (productVariants.length > 0) {
       const matchingVariants = productVariants.filter(
@@ -719,6 +727,9 @@ function ProductDetailInner({ id }: { id: string }) {
     (selectedImage && selectedImage.trim()) ||
     (product.image && product.image.trim()) ||
     '/placeholder_product.svg';
+  const mainImgProps = productDetailImage(activePhoto);
+  const isPhotoLoading =
+    loadingPhotoSrc !== null && loadingPhotoSrc === mainImgProps.src;
   const hasRating =
     typeof product.rating === 'number' &&
     product.rating > 0 &&
@@ -751,58 +762,126 @@ function ProductDetailInner({ id }: { id: string }) {
         className="mb-3"
       />
 
-      {/* Redesigned Modern Product Detail Layout */}
-      <article className="bg-[var(--brand-surface)] min-[801px]:bg-transparent border border-[var(--brand-border)] min-[801px]:border-0 rounded-[22px] p-3.5 min-[801px]:p-0 grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1.18fr)_minmax(330px,1fr)] min-[801px]:grid-rows-[auto_1fr] gap-y-3 min-[801px]:gap-y-0 min-[801px]:gap-x-7 items-start shadow-[var(--shadow-subtle)] min-[801px]:shadow-none">
-        {/* 1. IDENTITY & PRICE */}
-        <div className="order-2 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-1 min-[801px]:overflow-hidden min-[801px]:bg-[var(--brand-surface)] min-[801px]:border min-[801px]:border-b-0 min-[801px]:border-[var(--brand-border)] min-[801px]:rounded-t-[22px]">
-          <div aria-hidden="true" className="hidden min-[801px]:block h-[3px] w-full [background:var(--sd-wave-gradient)]" />
-          <div className="min-[801px]:px-6 min-[801px]:pt-5 min-[801px]:pb-4">
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <h1 className="font-alexandria text-[19px] min-[801px]:text-[24px] font-bold leading-[1.4] text-[var(--brand-dark)] m-0">
-              {product.title}
-            </h1>
-            <button
-              type="button"
-              onClick={shareProduct}
-              aria-label="مشاركة رابط المنتج"
-              title="مشاركة"
-              className="inline-flex items-center justify-center w-[40px] h-[40px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] hover:text-[var(--brand-primary)] hover:border-[var(--brand-primary-border)] shrink-0 cursor-pointer transition-colors"
-            >
-              <IconShare2 size={16} aria-hidden="true" />
-            </button>
-          </div>
+      {/* Sadeem V6 Modern Product Detail Layout */}
+      <div className="grid grid-cols-1 min-[860px]:grid-cols-[minmax(0,1.08fr)_minmax(360px,0.92fr)] gap-5 min-[860px]:gap-8 items-start">
+        {/* 1. MEDIA GALLERY (Sticky on Desktop) */}
+        <section
+          aria-label="معرض صور المنتج"
+          className="min-w-0 min-[860px]:sticky min-[860px]:top-24 bg-white rounded-[24px] border border-[#EEEEF4] p-3.5 sm:p-5 shadow-[0_6px_24px_rgba(23,25,49,0.04)]"
+        >
+          <div className="flex flex-col-reverse min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)] gap-3 items-stretch min-[801px]:items-start">
+            {gallery.length > 1 && (
+              <div className="flex flex-row min-[801px]:flex-col gap-2 max-w-full overflow-x-auto min-[801px]:overflow-x-visible min-[801px]:overflow-y-auto min-[801px]:max-h-[450px] p-0.5 no-scrollbar">
+                {gallery.map((img, idx) => {
+                  const active = activePhoto === img;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-pressed={active}
+                      aria-label={`عرض الصورة ${idx + 1}`}
+                      onClick={() => handleSelectImage(img)}
+                      className={`w-[56px] h-[56px] min-[801px]:w-[62px] min-[801px]:h-[62px] shrink-0 rounded-[14px] p-1 bg-[#FAFAFD] border overflow-hidden cursor-pointer transition-all ${
+                        active
+                          ? 'border-[var(--brand-primary)] bg-[#EFEDFF] ring-2 ring-[var(--brand-primary)]/25'
+                          : 'border-[#EEEEF4] hover:border-[#D8D4F9]'
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={productImageUrl(img, 'thumbnail')} alt="" className="w-full h-full object-contain" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-          {/* Merchant + Positive Social Signals Row */}
-          <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1.5 text-xs text-[var(--brand-muted)] mb-3">
+            <div
+              className={`relative w-full rounded-[18px] bg-[#F7F7FB] overflow-hidden h-[310px] sm:h-[390px] min-[860px]:h-[450px] ${
+                gallery.length <= 1 ? 'min-[801px]:col-span-2' : ''
+              }`}
+            >
+              {currentDiscountPercent > 0 && (
+                <div className="absolute top-3.5 start-3.5 z-10 pointer-events-none">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#147964] text-white text-xs font-extrabold shadow-xs">
+                    خصم {currentDiscountPercent}%
+                  </span>
+                </div>
+              )}
+
+              {gallery.length > 1 && (
+                <div className="absolute top-3.5 end-3.5 z-10 pointer-events-none">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs border border-[#EEEEF4] text-[11px] font-bold text-[#151731] tabular-nums">
+                    {Math.max(1, gallery.indexOf(activePhoto) + 1)} / {gallery.length}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setZoomOpen(true)}
+                aria-label="تكبير الصورة"
+                className="absolute bottom-3.5 end-3.5 z-10 w-10 h-10 rounded-full bg-[#171931]/85 hover:bg-[#171931] text-white shadow-sm flex items-center justify-center border-0 cursor-pointer transition-transform hover:scale-105"
+              >
+                <IconZoomIn size={16} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setZoomOpen(true)}
+                aria-label={`معاينة صورة ${product.title}`}
+                className="absolute inset-0 w-full h-full flex items-center justify-center bg-transparent border-0 p-5 cursor-zoom-in"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  {...mainImgProps}
+                  alt={product.title}
+                  onLoad={() => setLoadingPhotoSrc(null)}
+                  onError={() => setLoadingPhotoSrc(null)}
+                  className={`w-full h-full object-contain transition-all duration-300 hover:scale-[1.03] ${
+                    isPhotoLoading ? 'opacity-40 blur-[1px]' : 'opacity-100'
+                  }`}
+                />
+                {isPhotoLoading && (
+                  <span
+                    role="status"
+                    aria-label="جارٍ تحميل الصورة"
+                    className="absolute inset-0 flex items-center justify-center bg-white/45 backdrop-blur-[2px] pointer-events-none"
+                  >
+                    <span className="w-9 h-9 rounded-full border-3 border-[#4936D7] border-t-transparent animate-spin shadow-xs" />
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. UNIFIED BUY BOX & PRODUCT DETAILS */}
+        <article className="min-w-0 bg-white rounded-[24px] border border-[#EEEEF4] p-4 sm:p-6 min-[860px]:p-7 shadow-[0_6px_24px_rgba(23,25,49,0.04)] space-y-5">
+          {/* Store + Social Proof + Share */}
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center flex-wrap gap-2">
               {isAnonymousVendor ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--brand-trust-soft)] text-[var(--brand-trust-deep)] font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E9F7F3] text-[#147964] text-xs font-extrabold">
                   <span>توريد مباشر عبر {SITE_BRAND.name}</span>
                 </span>
               ) : (
                 <>
                   <Link
                     href={`/store/${product.vendor?.id || ''}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-extrabold hover:bg-[var(--brand-primary-hover-soft)] transition-colors no-underline"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFEDFF] text-[#4936D7] text-xs font-extrabold hover:bg-[#E5E1FF] transition-colors no-underline"
                   >
                     <IconStore size={13} aria-hidden="true" />
                     <span>{product.vendor?.name || 'متجر محلي'}</span>
                   </Link>
                   {product.vendor?.city ? (
-                    <span className="font-medium">· {product.vendor.city}</span>
+                    <span className="text-xs text-[#63687C] font-medium">· {product.vendor.city}</span>
                   ) : null}
                   <RestaurantStatusBadge store={product.vendor} size="sm" />
                 </>
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              {soldCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-primary)]">
-                  <IconShoppingBag size={12} aria-hidden="true" />
-                  <span>طُلب {soldCount} مرة</span>
-                </span>
-              )}
+            <div className="flex items-center gap-2">
               {hasRating && (
                 <button
                   type="button"
@@ -811,50 +890,84 @@ function ProductDetailInner({ id }: { id: string }) {
                       .getElementById('reviews-section')
                       ?.scrollIntoView({ behavior: 'smooth' })
                   }
-                  className="inline-flex items-center gap-1 bg-transparent border-0 p-0 text-xs text-[var(--brand-muted)] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF7E2] border border-[#F3DFB1] text-xs font-bold text-[#151731] cursor-pointer"
                 >
-                  <IconStar
-                    size={13}
-                    className="text-[#F59E0B]"
-                    aria-hidden="true"
-                  />
-                  <bdi className="font-extrabold text-[var(--brand-dark)]">
-                    {product.rating?.toFixed(1)}
-                  </bdi>
-                  <span>({product.reviewsCount})</span>
+                  <IconStar size={13} className="text-[#F59E0B]" aria-hidden="true" />
+                  <bdi className="font-extrabold">{product.rating?.toFixed(1)}</bdi>
+                  <span className="text-[#63687C]">({product.reviewsCount})</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={shareProduct}
+                aria-label="مشاركة رابط المنتج"
+                title="مشاركة"
+                className="inline-flex items-center justify-center w-[38px] h-[38px] rounded-full border border-[#EEEEF4] bg-[#FAFAFD] text-[#63687C] hover:text-[#4936D7] hover:border-[#D8D4F9] shrink-0 cursor-pointer transition-colors"
+              >
+                <IconShare2 size={15} aria-hidden="true" />
+              </button>
             </div>
           </div>
 
-          {/* Crisp Price Row */}
-          <div className="pt-3 border-t border-[var(--brand-border-subtle)] flex items-baseline flex-wrap gap-2.5">
-            <strong className="font-alexandria text-[26px] min-[801px]:text-[32px] leading-[1.2] font-black text-[var(--brand-dark)] tabular-nums">
-              <bdi>{currentPrice.toLocaleString('en-US')} ₪</bdi>
-            </strong>
-            {currentOriginalPrice && currentOriginalPrice > currentPrice && (
-              <del className="text-sm text-[var(--brand-muted)] tabular-nums">
-                <bdi>{currentOriginalPrice.toLocaleString('en-US')} ₪</bdi>
-              </del>
-            )}
-            {currentDiscount && currentDiscount > 0 && (
-              <Badge variant="trust" size="sm" className="font-extrabold">
-                {currentDiscountPercent > 0
-                  ? `وفر ${currentDiscountPercent}%`
-                  : `وفر ${currentDiscount} ₪`}
-              </Badge>
-            )}
-            {isOutOfStock && (
-              <Badge variant="neutral" size="sm">
-                غير متوفر
-              </Badge>
+          {/* Product Title */}
+          <div>
+            <h1 className="font-alexandria text-[20px] sm:text-[24px] min-[860px]:text-[26px] font-extrabold leading-[1.35] text-[#151731] m-0">
+              {product.title}
+            </h1>
+            {soldCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 mt-2 text-[11.5px] font-bold text-[#4936D7]">
+                <IconShoppingBag size={12} aria-hidden="true" />
+                <span>طُلب {soldCount} مرة عبر {SITE_BRAND.name}</span>
+              </span>
             )}
           </div>
 
-          {/* Expandable Product Description near Price */}
-          <div className="mt-2.5">
+          {/* Price Showcase Box */}
+          <div className="rounded-[18px] bg-[#FAFAFD] border border-[#EEEEF4] px-4 py-3.5 flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-baseline flex-wrap gap-2.5">
+              <strong className="font-alexandria text-[28px] min-[860px]:text-[32px] leading-none font-black text-[#151731] tabular-nums">
+                <bdi>{currentPrice.toLocaleString('en-US')} ₪</bdi>
+              </strong>
+              {currentOriginalPrice && currentOriginalPrice > currentPrice && (
+                <del className="text-sm text-[#63687C] tabular-nums">
+                  <bdi>{currentOriginalPrice.toLocaleString('en-US')} ₪</bdi>
+                </del>
+              )}
+              {currentDiscount && currentDiscount > 0 && (
+                <Badge variant="trust" size="sm" className="font-extrabold">
+                  {currentDiscountPercent > 0
+                    ? `وفر ${currentDiscountPercent}%`
+                    : `وفر ${currentDiscount} ₪`}
+                </Badge>
+              )}
+            </div>
+
+            {!isOutOfStock ? (
+              isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor) ? (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700">
+                  المطعم مغلق حالياً
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E9F7F3] text-[#147964] text-[11.5px] font-extrabold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#147964]" />
+                  <span>
+                    {isRestaurantStore(product.vendor)
+                      ? 'جاهز للتحضير'
+                      : `متوفر (${currentStock})`}
+                  </span>
+                </span>
+              )
+            ) : (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#FFF0F3] text-[#EC466D] text-[11.5px] font-extrabold">
+                نفد المخزون
+              </span>
+            )}
+          </div>
+
+          {/* Expandable Product Description */}
+          <div>
             <p
-              className={`text-[13px] min-[801px]:text-sm leading-[1.65] text-[var(--brand-muted)] m-0 whitespace-pre-line ${
+              className={`text-[13px] sm:text-sm leading-[1.7] text-[#63687C] m-0 whitespace-pre-line ${
                 !descExpanded && isLongDescription ? 'line-clamp-3' : ''
               }`}
             >
@@ -864,101 +977,27 @@ function ProductDetailInner({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setDescExpanded((prev) => !prev)}
-                className="min-h-[36px] bg-transparent border-0 p-0 mt-1 text-xs font-bold text-[var(--brand-primary)] underline underline-offset-4 cursor-pointer"
+                className="min-h-[34px] bg-transparent border-0 p-0 mt-1 text-xs font-bold text-[#4936D7] underline underline-offset-4 cursor-pointer"
               >
                 {descExpanded ? 'عرض أقل' : 'اقرأ الوصف كاملاً'}
               </button>
             )}
           </div>
-          </div>
-        </div>
 
-        {/* 2. MEDIA GALLERY */}
-        <div className="order-1 min-[801px]:order-none min-w-0 min-[801px]:col-start-1 min-[801px]:row-start-1 min-[801px]:row-span-2 flex flex-col-reverse min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)] gap-2.5 min-[801px]:gap-3 items-stretch min-[801px]:items-start min-[801px]:sticky min-[801px]:top-24">
-          {gallery.length > 1 && (
-            <div className="flex flex-row min-[801px]:flex-col gap-2 max-w-full overflow-x-auto min-[801px]:overflow-x-visible min-[801px]:overflow-y-auto min-[801px]:max-h-[480px] p-0.5 no-scrollbar">
-              {gallery.map((img, idx) => {
-                const active = activePhoto === img;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    aria-pressed={active}
-                    aria-label={`عرض الصورة ${idx + 1}`}
-                    onClick={() => handleSelectImage(img)}
-                    className={`w-[54px] h-[54px] min-[801px]:w-[60px] min-[801px]:h-[60px] shrink-0 rounded-[14px] p-1 bg-white border overflow-hidden cursor-pointer transition-all ${
-                      active
-                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] ring-2 ring-[var(--brand-primary)]/30'
-                        : 'border-[var(--brand-border)] hover:border-[var(--brand-primary-border)]'
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={productImageUrl(img, 'thumbnail')} alt="" className="w-full h-full object-contain" />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div
-            className={`relative w-full rounded-[20px] min-[801px]:rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[var(--shadow-subtle)] overflow-hidden h-[320px] sm:h-[380px] min-[801px]:h-[480px] ${
-              gallery.length <= 1 ? 'min-[801px]:col-span-2' : ''
-            }`}
-          >
-            {currentDiscountPercent > 0 && (
-              <div className="absolute top-3 start-3 z-10 pointer-events-none">
-                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0D1230] text-[#FFCF5C] text-xs font-extrabold shadow-sm">
-                  خصم {currentDiscountPercent}%
-                </span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setZoomOpen(true)}
-              aria-label="تكبير الصورة"
-              className="absolute bottom-3 end-3 z-10 w-10 h-10 rounded-full bg-[#0D1230]/80 hover:bg-[#0D1230] text-white shadow-sm flex items-center justify-center border-0 cursor-pointer transition-transform hover:scale-105"
-            >
-              <IconZoomIn size={16} aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setZoomOpen(true)}
-              aria-label={`معاينة صورة ${product.title}`}
-              className="absolute inset-0 w-full h-full flex items-center justify-center bg-transparent border-0 p-4 cursor-zoom-in"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                {...productDetailImage(activePhoto)}
-                alt={product.title}
-                className="w-full h-full object-contain"
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* 3. OPTIONS & PURCHASE CARD */}
-        <div className="order-3 min-[801px]:order-none min-w-0 min-[801px]:col-start-2 min-[801px]:row-start-2 pt-3 min-[801px]:pt-0 min-[801px]:px-6 min-[801px]:pb-6 border-t min-[801px]:border min-[801px]:border-t-0 border-[var(--brand-border)] min-[801px]:bg-[var(--brand-surface)] min-[801px]:rounded-b-[22px]">
-          {/* Dynamic Cascading Variant Options (e.g. Color -> Available Sizes/Attributes for that Color) */}
+          {/* Dynamic Cascading Variant Options */}
           {!isSimpleProduct && cascadingSteps.length > 0 && (
-            <div className="divide-y divide-[var(--brand-border)]">
+            <div className="space-y-4 pt-4 border-t border-[#EEEEF4]">
               {cascadingSteps.map((step, stepIdx) => (
-                <div
-                  key={step.attrKey}
-                  className="flex flex-col items-start min-[801px]:grid min-[801px]:grid-cols-[7.5rem_minmax(0,1fr)] min-[801px]:items-center gap-2.5 py-3.5 min-[801px]:border-t min-[801px]:border-[var(--brand-border)]"
-                >
-                  <div className="flex min-[801px]:block items-center justify-between w-full min-[801px]:w-auto gap-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h2 className="m-0 text-[13px] min-[801px]:text-sm font-extrabold text-[var(--brand-dark)]">
-                        {step.displayName}
-                      </h2>
-                      {step.activeValue && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[11px] font-bold text-[#0D1230]">
-                          {step.activeValue}
-                        </span>
-                      )}
-                    </div>
+                <div key={step.attrKey} className="space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="m-0 text-[13px] sm:text-sm font-extrabold text-[#151731]">
+                      {step.displayName}
+                    </h2>
+                    {step.activeValue && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EFEDFF] text-[#4936D7] text-[11px] font-bold">
+                        {step.activeValue}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-stretch flex-wrap gap-2">
@@ -976,8 +1015,8 @@ function ProductDetailInner({ id }: { id: string }) {
                               }
                               className={`relative flex flex-col items-center gap-1 min-w-[60px] max-w-[110px] min-h-[56px] p-1.5 rounded-[14px] border cursor-pointer transition-all ${
                                 isActive
-                                  ? 'bg-[var(--brand-primary-soft)] border-[var(--brand-primary)] font-extrabold text-[#0D1230]'
-                                  : 'bg-white border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] text-[var(--brand-muted)]'
+                                  ? 'bg-[#EFEDFF] border-[#4936D7] font-extrabold text-[#151731]'
+                                  : 'bg-white border-[#EEEEF4] hover:border-[#D8D4F9] text-[#63687C]'
                               } ${!opt.inStock ? 'opacity-55' : ''}`}
                             >
                               <ColorSwatch value={opt.value} size="lg" active={isActive} />
@@ -1000,10 +1039,10 @@ function ProductDetailInner({ id }: { id: string }) {
                               }
                               className={`min-w-[54px] min-h-[40px] px-4 py-1.5 rounded-full border text-[13px] font-bold cursor-pointer transition-all ${
                                 isActive
-                                  ? 'border-[#0D1230] bg-[#0D1230] text-white shadow-xs'
+                                  ? 'border-[#171931] bg-[#171931] text-white shadow-xs'
                                   : opt.inStock
-                                  ? 'border-[var(--brand-border)] bg-white text-[var(--brand-dark)] hover:border-[var(--brand-primary-border)]'
-                                  : 'border-dashed border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] opacity-60 line-through'
+                                  ? 'border-[#EEEEF4] bg-[#FAFAFD] text-[#151731] hover:border-[#D8D4F9]'
+                                  : 'border-dashed border-[#EEEEF4] bg-[#FAFAFD] text-[#63687C] opacity-60 line-through'
                               }`}
                             >
                               {opt.value}
@@ -1017,41 +1056,26 @@ function ProductDetailInner({ id }: { id: string }) {
           )}
 
           {/* Availability + Quantity + Primary Add CTA */}
-          <div className="pt-3 border-t border-[var(--brand-border)]">
-            {!isOutOfStock ? (
-              isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor) ? (
-                <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-[8px] px-3 py-2 mb-2.5 m-0">
-                  المطعم مغلق حالياً — يمكنك الطلب مجدداً ضمن ساعات العمل الموضّحة أعلاه.
-                </p>
-              ) : (
-                <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-trust)] mb-2.5 m-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand-trust)]" />
-                  <span>
-                    {isRestaurantStore(product.vendor)
-                      ? 'متوفر للتحضير والتوصيل المباشر'
-                      : `متوفر وجاهز للتوصيل (${currentStock} قطعة)`}
-                  </span>
-                </p>
-              )
-            ) : (
-              <p className="text-xs font-bold text-[var(--brand-rose)] mb-2.5 m-0">
-                نفد المخزون مؤقتاً لهذا الخيار
+          <div className="pt-4 border-t border-[#EEEEF4]">
+            {!isOutOfStock && isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor) && (
+              <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px] px-3.5 py-2.5 mb-3 m-0">
+                المطعم مغلق حالياً — يمكنك الطلب مجدداً ضمن ساعات العمل الموضّحة أعلاه.
               </p>
             )}
 
-            <div className="flex flex-wrap min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-2.5 min-[801px]:gap-2">
+            <div className="flex flex-wrap min-[801px]:grid min-[801px]:grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-2.5">
               {!isOutOfStock && !(isRestaurantStore(product.vendor) && !isRestaurantOpenNow(product.vendor)) && (
-                <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[var(--brand-border)] rounded-full bg-[var(--brand-bg)] text-center font-bold order-1 min-[801px]:order-none">
+                <div className="grid grid-cols-[44px_minmax(24px,auto)_44px] items-center border border-[#EEEEF4] rounded-full bg-[#FAFAFD] text-center font-bold order-1 min-[801px]:order-none">
                   <button
                     type="button"
                     aria-label="تقليل الكمية"
                     disabled={quantity <= 1}
                     onClick={() => handleQuantity(-1)}
-                    className="min-h-[48px] border-0 rounded-full bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
+                    className="min-h-[48px] border-0 rounded-full bg-transparent text-[#151731] hover:bg-[#EFEDFF] disabled:opacity-45 cursor-pointer flex items-center justify-center"
                   >
                     <IconMinus size={15} aria-hidden="true" />
                   </button>
-                  <bdi className="text-sm font-extrabold text-[var(--brand-dark)] tabular-nums">
+                  <bdi className="text-sm font-extrabold text-[#151731] tabular-nums">
                     {quantity}
                   </bdi>
                   <button
@@ -1059,7 +1083,7 @@ function ProductDetailInner({ id }: { id: string }) {
                     aria-label="زيادة الكمية"
                     disabled={(!hasStockLimit && quantity >= 1000) || (hasStockLimit && currentStock > 0 && quantity >= currentStock)}
                     onClick={() => handleQuantity(1)}
-                    className="min-h-[48px] border-0 rounded-full bg-transparent text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:opacity-45 cursor-pointer flex items-center justify-center"
+                    className="min-h-[48px] border-0 rounded-full bg-transparent text-[#151731] hover:bg-[#EFEDFF] disabled:opacity-45 cursor-pointer flex items-center justify-center"
                   >
                     <IconPlus size={15} aria-hidden="true" />
                   </button>
@@ -1098,8 +1122,8 @@ function ProductDetailInner({ id }: { id: string }) {
                   isOutOfStock ? 'order-2 min-[801px]:order-none' : 'order-2 min-[801px]:order-none ms-auto min-[801px]:ms-0'
                 } ${
                   isWished
-                    ? 'bg-[var(--brand-rose-soft)] border-[var(--brand-rose)] text-[var(--brand-rose)]'
-                    : 'bg-white border-[var(--brand-border)] text-[var(--brand-muted)] hover:text-[var(--brand-rose)] hover:border-[var(--brand-rose-border)]'
+                    ? 'bg-[#FFF0F3] border-[#EC466D] text-[#EC466D]'
+                    : 'bg-[#FAFAFD] border-[#EEEEF4] text-[#63687C] hover:text-[#EC466D] hover:border-[#F7B8C8]'
                 }`}
               >
                 <IconHeart size={20} filled={isWished} aria-hidden="true" />
@@ -1108,34 +1132,44 @@ function ProductDetailInner({ id }: { id: string }) {
 
             {addedBanner && (
               <div
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2.5"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 px-3.5 py-2 rounded-[14px] bg-[#E9F7F3] border border-[#BBE4D9]"
                 role="status"
               >
-                <p className="m-0 text-xs font-bold text-[var(--brand-trust)]">
+                <p className="m-0 text-xs font-bold text-[#147964]">
                   {addedBanner}
                 </p>
                 <Link
                   href="/cart"
-                  className="inline-flex items-center min-h-[36px] text-xs font-extrabold text-[var(--brand-primary-hover)] underline underline-offset-4"
+                  className="inline-flex items-center min-h-[32px] text-xs font-extrabold text-[#4936D7] underline underline-offset-4"
                 >
                   عرض السلة
                 </Link>
               </div>
             )}
 
-            {/* Compact Specs Line */}
-            <div className="mt-4 pt-3 border-t border-[var(--brand-border)] flex items-center justify-end text-xs text-[var(--brand-muted)]">
+            {/* Trust Highlights & Specs Trigger */}
+            <div className="mt-4 pt-3.5 border-t border-[#EEEEF4] flex items-center justify-between flex-wrap gap-2 text-[11.5px] text-[#63687C]">
+              <div className="flex items-center flex-wrap gap-3">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <IconTruck size={14} className="text-[#147964]" aria-hidden="true" />
+                  <span>توصيل مباشر</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <IconRotateCcw size={14} className="text-[#4936D7]" aria-hidden="true" />
+                  <span>سياسة استرجاع واضحة</span>
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setSpecsDrawerOpen(true)}
-                className="bg-transparent border-0 p-0 text-xs font-bold text-[var(--brand-primary-hover)] underline underline-offset-3 cursor-pointer"
+                className="bg-[#EFEDFF] hover:bg-[#E5E1FF] border-0 px-3 py-1.5 rounded-full text-[11.5px] font-bold text-[#4936D7] cursor-pointer transition-colors"
               >
                 المواصفات والضمان
               </button>
             </div>
           </div>
-        </div>
-      </article>
+        </article>
+      </div>
 
       {/* REVIEWS SECTION */}
       <section

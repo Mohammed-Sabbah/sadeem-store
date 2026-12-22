@@ -3,9 +3,9 @@
 import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { UtensilsCrossed } from 'lucide-react';
 import { SectionHeader } from '@/components/home/SectionHeader';
-import { IconChevronLeft } from '@/components/ui/icons';
+import { IconStar } from '@/components/ui/icons';
+import { HomeCartAction } from '@/components/home/HomeCartAction';
 import type { CatalogProduct, CatalogStore } from '@/features/catalog/catalog.service';
 import { isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 
@@ -30,55 +30,56 @@ export function MealsStrip({
   return (
     <section
       id="meals"
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
+      className="w-[91%] max-w-[var(--container-max)] mx-auto"
       aria-labelledby="meals-head"
     >
       <SectionHeader
         id="meals-head"
         title="وجبات المطاعم"
-        subtitle="أشهى الوجبات الجاهزة للطلب مباشرة من المطعم إلى بابك"
         href="/explore?type=restaurant"
-        linkLabel="كل الوجبات"
+        linkLabel="عرض الكل"
         tone={tone}
-        accentClass={
-          tone === 'dark'
-            ? 'bg-white/15 text-[#7FE8DC] border-white/25'
-            : 'bg-[var(--sd-amber-soft)] text-[var(--brand-warning)] border-[var(--brand-warning-border)]'
-        }
-        icon={<UtensilsCrossed className="w-4 h-4" />}
       />
 
       {isLoading && meals.length === 0 ? (
-        <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 sm:gap-4">
-          {[1, 2, 3, 4].map((n) => (
+        <div className="flex gap-[11px] overflow-hidden pb-1">
+          {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="rounded-[18px] border border-[var(--brand-primary-border)] bg-white overflow-hidden animate-pulse"
+              className="w-[78%] min-[701px]:w-[calc((100%-22px)/3)] shrink-0 rounded-[15px] border border-[#E7E7EF] bg-white p-3 flex items-center gap-3 animate-pulse"
               aria-hidden="true"
             >
-              <div className="aspect-[16/10] bg-[var(--brand-surface-alt)]" />
-              <div className="p-3 space-y-2">
-                <div className="h-3.5 w-3/4 rounded bg-[var(--brand-surface-alt)]" />
-                <div className="h-3 w-1/2 rounded bg-[var(--brand-surface-alt)]" />
+              <div className="w-[79px] min-[1024px]:w-[105px] aspect-square rounded-[12px] bg-[#EEEFF7] shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3.5 w-3/4 rounded bg-[#EEEFF7]" />
+                <div className="h-3 w-1/2 rounded bg-[#EEEFF7]" />
+                <div className="h-4 w-1/3 rounded bg-[#EEEFF7]" />
               </div>
             </div>
           ))}
         </div>
       ) : displayMeals.length > 0 ? (
-        <div className="flex min-[700px]:grid min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 sm:gap-4 overflow-x-auto min-[700px]:overflow-visible scrollbar-none pb-1 snap-x snap-proximity">
+        <div className="flex gap-[11px] overflow-x-auto scrollbar-none pb-1 snap-x snap-proximity">
           {displayMeals.map((meal) => {
             const imgSrc = failedImages[meal.id]
               ? DEFAULT_MEAL_IMAGE
               : meal.image || DEFAULT_MEAL_IMAGE;
             const restaurantOpen = isRestaurantOpenNow(meal.vendor);
+            const hasRating =
+              typeof meal.rating === 'number' &&
+              Number.isFinite(meal.rating) &&
+              meal.rating > 0;
 
             return (
-              <Link
+              <article
                 key={meal.id}
-                href={`/product/${meal.id}`}
-                className="group min-w-[64vw] max-w-[250px] min-[700px]:min-w-0 min-[700px]:max-w-none shrink-0 snap-start flex flex-col overflow-hidden rounded-[18px] bg-white border border-[var(--brand-primary-border)] hover:border-[var(--brand-primary)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-card)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
+                className="w-[78%] min-[701px]:w-[calc((100%-22px)/3)] shrink-0 snap-start bg-white border border-[#E7E7EF] hover:border-[#D8D4F9] rounded-[15px] p-3 min-[1024px]:p-[14px] flex items-center gap-3 min-[1024px]:gap-[17px] shadow-[0_2px_3px_rgba(34,28,81,0.015)] transition-all"
               >
-                <div className="relative aspect-[16/10] bg-[#0D1230] overflow-hidden">
+                <Link
+                  href={`/product/${meal.id}`}
+                  aria-label={meal.title}
+                  className="w-[79px] min-[701px]:w-[80px] min-[1024px]:w-[105px] aspect-square rounded-[12px] overflow-hidden bg-[#F6F6F8] shrink-0 block"
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={productImageUrl(imgSrc, 'card')}
@@ -87,47 +88,49 @@ export function MealsStrip({
                     onError={() =>
                       setFailedImages((prev) => ({ ...prev, [meal.id]: true }))
                     }
-                    className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
-                      !restaurantOpen ? 'opacity-70' : ''
+                    className={`w-full h-full object-cover ${
+                      !restaurantOpen ? 'opacity-65' : ''
                     }`}
                   />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#09121F]/55 via-transparent to-transparent pointer-events-none"
-                  />
+                </Link>
 
-                  {!restaurantOpen && (
-                    <span className="absolute top-2.5 start-2.5 px-2.5 py-0.5 rounded-full bg-white/95 text-rose-700 text-[10.5px] font-extrabold shadow-xs">
-                      مغلق حالياً
-                    </span>
-                  )}
+                <div className="flex-1 min-w-0">
+                  <Link href={`/product/${meal.id}`} className="no-underline text-inherit">
+                    <h3 className="text-[13px] min-[701px]:text-[12px] min-[1024px]:text-[16px] font-bold text-[#151731] hover:text-[var(--brand-primary)] transition-colors line-clamp-1 m-0">
+                      {meal.title}
+                    </h3>
+                  </Link>
 
-                  <span className="absolute bottom-2.5 start-2.5 inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-sm text-[#0D1230] text-xs font-extrabold tabular-nums shadow-xs">
-                    <bdi>{Number(meal.price).toLocaleString('en-US')} ₪</bdi>
-                  </span>
-                </div>
+                  <Link
+                    href={meal.vendor?.id ? `/store/${meal.vendor.id}` : `/product/${meal.id}`}
+                    className="flex items-center gap-1 text-[11px] min-[1024px]:text-[13px] text-[#66697E] mt-1 mb-2.5 no-underline truncate hover:text-[var(--brand-primary)] transition-colors"
+                  >
+                    <span className="truncate">{meal.vendor?.name || 'مطعم مشارك'}</span>
+                    {!restaurantOpen ? (
+                      <span className="text-rose-600 font-bold shrink-0">· مغلق</span>
+                    ) : hasRating ? (
+                      <span className="inline-flex items-center gap-0.5 shrink-0">
+                        <span>· {meal.rating?.toFixed(1)}</span>
+                        <IconStar size={11} className="text-[#E9A01E]" aria-hidden="true" />
+                      </span>
+                    ) : null}
+                  </Link>
 
-                <div className="p-3 sm:p-3.5 flex-1 flex flex-col gap-1 min-w-0">
-                  <strong className="font-alexandria text-[13.5px] sm:text-[14.5px] font-bold leading-[1.4] text-[#0D1230] group-hover:text-[var(--brand-primary)] transition-colors line-clamp-1">
-                    {meal.title}
-                  </strong>
-                  <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--brand-muted)] mt-auto pt-1">
-                    <span className="truncate">
-                      {meal.vendor?.name || 'مطعم مشارك'}
-                    </span>
-                    <span className="shrink-0 inline-flex items-center gap-0.5 font-bold text-[var(--brand-primary)]">
-                      <span>اطلب</span>
-                      <IconChevronLeft size={12} aria-hidden="true" />
-                    </span>
+                  <div className="flex items-center justify-between gap-2 text-[14px]">
+                    <b className="font-bold text-[#151731] tabular-nums whitespace-nowrap">
+                      <bdi>{Number(meal.price).toLocaleString('en-US')} ₪</bdi>
+                    </b>
+
+                    <HomeCartAction product={meal} placement="meal" />
                   </div>
                 </div>
-              </Link>
+              </article>
             );
           })}
         </div>
       ) : (
-        <div className="rounded-[16px] border border-[var(--brand-primary-border)] bg-white/95 px-4 py-4 flex items-center justify-between gap-3">
-          <p className="text-[12.5px] font-bold text-[var(--brand-dark)] m-0">
+        <div className="rounded-[15px] border border-[#E7E7EF] bg-white px-4 py-4 flex items-center justify-between gap-3">
+          <p className="text-[12.5px] font-bold text-[#151731] m-0">
             {restaurants.length > 0
               ? 'تتوفر مطاعم مسجّلة، وبانتظار نشر أولى الوجبات.'
               : 'لا توجد وجبات مطاعم منشورة حالياً.'}

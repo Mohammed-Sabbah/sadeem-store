@@ -28,7 +28,7 @@ export default function ReturnsPage() {
                 </Link>
                 <Link
                   href="/returns"
-                  className="px-3.5 py-2.5 rounded-xl text-[13px] font-extrabold bg-[#0D1230] text-white no-underline whitespace-nowrap shadow-xs"
+                  className="px-3.5 py-2.5 rounded-[14px] text-[13px] font-bold bg-[var(--brand-primary)] text-white no-underline whitespace-nowrap"
                 >
                   الاستبدال والاسترجاع
                 </Link>
@@ -65,8 +65,7 @@ export default function ReturnsPage() {
           </aside>
 
           {/* Single Clean Document Surface */}
-          <article className="bg-white border border-[var(--brand-border)] rounded-[22px] shadow-[var(--shadow-subtle)] overflow-hidden">
-            <div aria-hidden="true" className="h-[3px] w-full [background:var(--sd-wave-gradient)]" />
+          <article className="bg-white border border-[#EEEEF4] rounded-[20px] shadow-[0_3px_12px_rgba(33,28,75,0.04)] overflow-hidden">
             <div className="p-6 sm:p-10 space-y-8">
             <header className="border-b border-[var(--brand-border)] pb-6 space-y-1.5">
               <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">

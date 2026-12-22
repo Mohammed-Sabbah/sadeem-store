@@ -13,6 +13,7 @@ const {
 
 router.use(authenticate);
 router.use(authorize(ROLE.DRIVER, ROLE.SELLER, ROLE.ADMIN));
+router.use("/push", authorize(ROLE.SELLER), require("./push.route"));
 
 router.get("/", validateNotificationList, getNotifications);
 router.get("/unread-count", getUnreadCount);

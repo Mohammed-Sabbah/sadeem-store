@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { authService, type BackendUserDto, type UserResponse } from '@/features/auth/services/auth.service';
 import { clearDriverCache, setDriverStorageOwner } from '@/features/driver/services/driverStorage';
 import type { ServiceResult } from '@/shared/types/api.types';
+import { releaseMerchantPush } from '@/features/notifications/services/pushLifecycle';
 
 export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
 
@@ -124,6 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             res.data.store
           );
 
+          void releaseMerchantPush(profile.status === 'active' && profile.role === 'merchant' ? profile.id : undefined);
           if (profile.status === 'active') {
             setDriverStorageOwner(profile.role === 'courier' ? profile.id : null);
             setUser(profile);
@@ -136,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setVerifiedMerchant(null);
           }
         } else {
+          if (res.statusCode === 401 || res.statusCode === 403) void releaseMerchantPush();
           setDriverStorageOwner(null);
           setUser(null);
           setVerifiedMerchant(null);
@@ -161,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void checkSession();
 
     const handleSessionExpired = () => {
+      void releaseMerchantPush();
       sessionGeneration.current++;
       sessionCheck.current = null;
       setDriverStorageOwner(null);
@@ -188,6 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false);
     setVerifiedMerchant(null);
     const profile = mapBackendUserToProfile(rawUser);
+    void releaseMerchantPush(profile.status === 'active' && profile.role === 'merchant' ? profile.id : undefined);
     queryClient.clear();
 
     if (profile.status === 'active') {
@@ -212,7 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(true);
     queryClient.clear();
     try {
-      await authService.logout();
+      await Promise.all([authService.logout(), releaseMerchantPush()]);
     } catch (e) {
       console.error('Logout error:', e);
     } finally {

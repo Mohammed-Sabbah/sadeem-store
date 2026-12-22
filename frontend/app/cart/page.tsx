@@ -91,44 +91,37 @@ export default function CartPage() {
   return (
     <div className="min-h-screen bg-[var(--brand-bg)]">
       <main className="max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-4 min-[801px]:py-6 pb-28 min-[801px]:pb-12 text-right w-full">
-        {/* Sadeem Cosmic Cart Header */}
-        <section className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white p-4 sm:p-6 mb-5 shadow-[0_14px_34px_rgba(13,18,48,0.16)]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -left-10 w-44 h-44 rounded-full bg-[#1AB09D]/18 blur-2xl"
+        {/* Sadeem V6 Clean Cart Header */}
+        <header className="mb-5 pb-4 border-b border-[#EEEEF4]">
+          <Breadcrumbs
+            items={[{ label: 'الرئيسية', href: '/' }, { label: 'السلة' }]}
+            className="mb-2"
           />
-          <div className="relative z-10">
-            <Breadcrumbs
-              items={[{ label: 'الرئيسية', href: '/' }, { label: 'السلة' }]}
-              tone="dark"
-              className="mb-2.5"
-            />
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="font-alexandria text-[21px] min-[801px]:text-[25px] font-extrabold leading-[1.35] text-white m-0">
-                    سلة المشتريات
-                  </h1>
-                  {items.length > 0 && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11.5px] font-extrabold text-white backdrop-blur-sm">
-                      {totalItems} {totalItems === 1 ? 'قطعة' : 'قطع'}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[12.5px] sm:text-[13px] text-white/80 m-0 mt-1">
-                  راجع اختياراتك وتأكد من المقاسات والألوان قبل الانتقال لتأكيد الطلب.
-                </p>
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-[20px] min-[801px]:text-[25px] font-extrabold leading-[1.35] text-[#151731] m-0">
+                  سلة المشتريات
+                </h1>
+                {items.length > 0 && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)] text-[11px] font-bold">
+                    {totalItems} {totalItems === 1 ? 'قطعة' : 'قطع'}
+                  </span>
+                )}
               </div>
-              <Link
-                href="/explore"
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold no-underline transition-colors backdrop-blur-sm"
-              >
-                <span>إضافة منتجات</span>
-                <IconChevronLeft size={14} aria-hidden="true" />
-              </Link>
+              <p className="text-[12.5px] sm:text-[13px] text-[#63687C] m-0 mt-1">
+                راجع اختياراتك وتأكد من المقاسات والألوان قبل الانتقال لتأكيد الطلب.
+              </p>
             </div>
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full bg-white border border-[#DEDCEC] hover:border-[var(--brand-primary)] text-[#151731] hover:text-[var(--brand-primary)] text-xs font-bold no-underline transition-colors"
+            >
+              <span>إضافة منتجات</span>
+              <IconChevronLeft size={14} aria-hidden="true" />
+            </Link>
           </div>
-        </section>
+        </header>
 
         {/* Loading State */}
         {status === 'loading' && items.length === 0 && (
@@ -282,7 +275,7 @@ export default function CartPage() {
                         <div
                           role="group"
                           aria-label={`كمية ${product.title}`}
-                          className="inline-grid grid-cols-[42px_minmax(28px,auto)_42px] items-center border border-[var(--brand-border)] rounded-full text-center bg-[var(--brand-bg)] p-0.5"
+                          className="inline-flex items-center gap-2"
                         >
                           <button
                             type="button"
@@ -297,11 +290,11 @@ export default function CartPage() {
                                 selectedSize
                               )
                             }
-                            className="min-h-[38px] min-w-[40px] p-0 border-0 rounded-full bg-white shadow-xs text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:text-[var(--brand-muted)] disabled:opacity-45 flex items-center justify-center cursor-pointer transition-colors"
+                            className="w-[34px] h-[34px] p-0 border-0 rounded-full bg-[#EFEDFF] text-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:text-white disabled:opacity-45 flex items-center justify-center cursor-pointer transition-colors"
                           >
                             <IconMinus size={15} aria-hidden="true" />
                           </button>
-                          <bdi className="text-sm font-extrabold text-[var(--brand-dark)] tabular-nums">
+                          <bdi className="min-w-[24px] text-center text-sm font-extrabold text-[#151731] tabular-nums">
                             {quantity}
                           </bdi>
                           <button
@@ -317,7 +310,7 @@ export default function CartPage() {
                                 selectedSize
                               )
                             }
-                            className="min-h-[38px] min-w-[40px] p-0 border-0 rounded-full bg-white shadow-xs text-[var(--brand-dark)] hover:bg-[var(--brand-primary-soft)] disabled:text-[var(--brand-muted)] disabled:opacity-45 flex items-center justify-center cursor-pointer transition-colors"
+                            className="w-[34px] h-[34px] p-0 border-0 rounded-full bg-[#EFEDFF] text-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:text-white disabled:opacity-45 flex items-center justify-center cursor-pointer transition-colors"
                           >
                             <IconPlus size={15} aria-hidden="true" />
                           </button>
@@ -353,13 +346,9 @@ export default function CartPage() {
             {/* Order Summary Sidebar Card */}
             <aside
               aria-label="ملخص الطلب"
-              className="relative overflow-hidden rounded-[22px] border border-[var(--brand-border)] bg-white shadow-[0_8px_28px_rgba(13,18,48,0.06)] p-4 sm:p-6 grid gap-3.5 min-[801px]:sticky min-[801px]:top-24"
+              className="rounded-[20px] border border-[#EEEEF4] bg-white shadow-[0_3px_14px_rgba(33,28,75,0.05)] p-4 sm:p-6 grid gap-3.5 min-[801px]:sticky min-[801px]:top-24"
             >
-              <div
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-[3px] [background:var(--sd-wave-gradient)]"
-              />
-              <h2 className="font-alexandria m-0 pt-1 text-base sm:text-lg font-extrabold text-[var(--brand-dark)]">
+              <h2 className="m-0 text-base sm:text-lg font-extrabold text-[#151731]">
                 ملخص الطلب
               </h2>
 

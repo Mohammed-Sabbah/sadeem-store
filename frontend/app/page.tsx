@@ -11,8 +11,6 @@ import { RestaurantsStrip } from '@/components/home/RestaurantsStrip';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { CuratedStores } from '@/components/home/CuratedStores';
 import { SectionHeader } from '@/components/home/SectionHeader';
-import { SectionWave } from '@/components/home/SectionWave';
-import { IconPackage } from '@/components/ui/icons';
 import {
   catalogService,
   type ApiCategory,
@@ -104,153 +102,124 @@ export default function HomePage() {
   const showBudgetBand = isLoading || products.some((p) => p.inStock);
 
   return (
-    <main className="min-h-screen bg-[var(--brand-bg)] pt-4 sm:pt-6 pb-20 md:pb-12 font-almarai">
-      {/* 1. HERO + DEALS BANNER */}
-      <div className="space-y-5 sm:space-y-6 pb-6 sm:pb-8">
-        <HeroSlider />
-        <PromoHighlightBanner products={products} />
-      </div>
+    <main className="min-h-screen bg-[var(--brand-bg)] pb-12">
+      {/* 1. HERO WITH INTEGRATED HEADER + OVERLAPPING SEARCH */}
+      <HeroSlider products={products} isLoading={isLoading} />
 
-      {/* 2. FOOD FIRST: Cosmic Slate Mist Band (#ECEFF7) with Top + Bottom Waves */}
-      <SectionWave direction="top" fill="#ECEFF7" circleSize={26} />
-      <div
-        id="food"
-        className="w-full bg-[#ECEFF7] py-7 sm:py-9 space-y-8 sm:space-y-10"
-      >
+      {/* 2. DAILY DEALS BANNER */}
+      <PromoHighlightBanner products={products} />
+
+      {/* 3. CATEGORIES STRIP */}
+      {showCategoriesBand && (
+        <div className="mt-[21px] min-[801px]:mt-7">
+          <CategoryStrip categories={categories} isLoading={isLoading} />
+        </div>
+      )}
+
+      {/* 4. RESTAURANT MEALS */}
+      <div id="food" className="mt-6 min-[801px]:mt-8 scroll-mt-20">
         <MealsStrip
           meals={restaurantMeals}
           restaurants={restaurants}
           isLoading={isLoading}
         />
+      </div>
+
+      {/* 5. BUDGET PICKS FULL-WIDTH BAND */}
+      {showBudgetBand && (
+        <div className="mt-6 min-[801px]:mt-8">
+          <BudgetDealsSection products={products} isLoading={isLoading} />
+        </div>
+      )}
+
+      {/* 6. RESTAURANTS */}
+      <div className="mt-6 min-[801px]:mt-8">
         <RestaurantsStrip
           restaurants={restaurants}
           isLoading={isStoresLoading}
         />
       </div>
-      <SectionWave direction="bottom" fill="#ECEFF7" circleSize={26} />
 
-      <div className="h-5 sm:h-7" aria-hidden="true" />
+      {/* 7. CURATED STORE PRODUCTS */}
+      <section
+        id="catalog"
+        className="w-[91%] max-w-[var(--container-max)] mx-auto mt-6 min-[801px]:mt-8 scroll-mt-20"
+        aria-labelledby="curated-head"
+      >
+        <SectionHeader
+          id="curated-head"
+          title="اختيارات من المتاجر"
+          href="/explore"
+          linkLabel="عرض الكل"
+        />
 
-      {/* 3. BUDGET PICKS EARLY: Mint-Teal Glow Band (#E7F8F5) with Top + Bottom Waves */}
-      {showBudgetBand && (
-        <>
-          <SectionWave direction="top" fill="#E7F8F5" circleSize={26} />
-          <div className="w-full bg-[#E7F8F5] py-7 sm:py-9">
-            <BudgetDealsSection products={products} isLoading={isLoading} />
-          </div>
-          <SectionWave direction="bottom" fill="#E7F8F5" circleSize={26} />
-
-          <div className="h-5 sm:h-7" aria-hidden="true" />
-        </>
-      )}
-
-      {/* 4. CATEGORIES: Indigo Mist Band (#EFEFFD) with Top + Bottom Waves */}
-      {showCategoriesBand && (
-        <>
-          <SectionWave direction="top" fill="#EFEFFD" circleSize={26} />
-          <div className="w-full bg-[#EFEFFD] py-7 sm:py-9">
-            <CategoryStrip
-              categories={categories}
-              isLoading={isLoading}
-            />
-          </div>
-          <SectionWave direction="bottom" fill="#EFEFFD" circleSize={26} />
-
-          <div className="h-5 sm:h-7" aria-hidden="true" />
-        </>
-      )}
-
-      {/* 5. CURATED PRODUCTS: Cerulean Sky Band (#E9F6FA) with Top + Bottom Waves */}
-      <SectionWave direction="top" fill="#E9F6FA" circleSize={26} />
-      <div className="w-full bg-[#E9F6FA] py-7 sm:py-9">
-        <section
-          id="catalog"
-          className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full"
-          aria-labelledby="curated-head"
-        >
-          <SectionHeader
-            id="curated-head"
-            title="اختيارات من المتاجر"
-            subtitle="منتجات مختارة جاهزة للطلب والتوصيل"
-            href="/explore"
-            linkLabel="عرض كل المنتجات"
-            accentClass="bg-white text-[var(--brand-primary)] border-[var(--brand-primary-border)]"
-            icon={<IconPackage size={18} />}
-          />
-
-          {isLoading && products.length === 0 ? (
-            <div
-              className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5"
-              aria-busy="true"
-              aria-label="جارٍ تحميل المنتجات"
-            >
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <div
-                  key={n}
-                  className="rounded-[20px] border border-brand-border bg-white overflow-hidden animate-pulse"
-                  aria-hidden="true"
-                >
-                  <div className="aspect-square bg-[var(--brand-surface-alt)]" />
-                  <div className="p-3 space-y-2.5">
-                    <div className="h-3.5 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
-                    <div className="h-3 w-1/2 bg-[var(--brand-surface-alt)] rounded" />
-                    <div className="h-9 w-full bg-[var(--brand-surface-alt)] rounded-[12px] mt-3" />
-                  </div>
+        {isLoading && products.length === 0 ? (
+          <div
+            className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-4"
+            aria-busy="true"
+            aria-label="جارٍ تحميل المنتجات"
+          >
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <div
+                key={n}
+                className="rounded-[20px] border border-[#EEEEF4] bg-white p-[7px] animate-pulse"
+                aria-hidden="true"
+              >
+                <div className="aspect-square rounded-[14px] bg-[#F6F6F8]" />
+                <div className="p-2.5 space-y-2.5">
+                  <div className="h-3.5 w-3/4 bg-[#EEEFF7] rounded" />
+                  <div className="h-3 w-1/2 bg-[#EEEFF7] rounded" />
+                  <div className="h-8 w-full bg-[#EEEFF7] rounded-full mt-2" />
                 </div>
-              ))}
-            </div>
-          ) : loadError ? (
-            <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-brand-border">
-              <p className="text-sm font-bold text-brand-dark m-0 mb-2">{loadError}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsLoading(true);
-                  setLoadError(null);
-                  void loadHomeData();
-                }}
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold border-0 cursor-pointer"
-              >
-                إعادة المحاولة
-              </button>
-            </div>
-          ) : retailProducts.length === 0 ? (
-            <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-brand-border">
-              <h3 className="font-alexandria text-base font-bold text-brand-dark m-0">
-                لا توجد منتجات متوفرة حالياً
-              </h3>
-              <p className="text-xs text-brand-muted mt-1.5 mb-4">
-                جرّب استعراض كافة المتاجر والمنتجات المتوفرة في السوق.
-              </p>
-              <Link
-                href="/explore"
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold no-underline"
-              >
-                استكشف السوق
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3.5 sm:gap-5">
-              {retailProducts.slice(0, 8).map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-      <SectionWave direction="bottom" fill="#E9F6FA" circleSize={26} />
+              </div>
+            ))}
+          </div>
+        ) : loadError ? (
+          <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-[#EEEEF4]">
+            <p className="text-sm font-bold text-[#151731] m-0 mb-2">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLoading(true);
+                setLoadError(null);
+                void loadHomeData();
+              }}
+              className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold border-0 cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : retailProducts.length === 0 ? (
+          <div className="py-12 px-5 text-center bg-white rounded-[20px] border border-[#EEEEF4]">
+            <h3 className="text-base font-bold text-[#151731] m-0">
+              لا توجد منتجات متوفرة حالياً
+            </h3>
+            <p className="text-xs text-[var(--brand-muted)] mt-1.5 mb-4">
+              جرّب استعراض كافة المتاجر والمنتجات المتوفرة في السوق.
+            </p>
+            <Link
+              href="/explore"
+              className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold no-underline"
+            >
+              استكشف السوق
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 min-[700px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-4">
+            {retailProducts.slice(0, 8).map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
+      </section>
 
-      <div className="h-5 sm:h-7" aria-hidden="true" />
-
-      {/* 6. LOCAL STORES: Cosmic Slate Mist Band (#ECEFF7) with Top + Bottom Waves */}
-      <SectionWave direction="top" fill="#ECEFF7" circleSize={26} />
-      <div className="w-full bg-[#ECEFF7] py-7 sm:py-9">
+      {/* 8. LOCAL STORES */}
+      <div className="mt-6 min-[801px]:mt-8 scroll-mt-20">
         <CuratedStores
           stores={stores}
           isLoading={isStoresLoading}
         />
       </div>
-      <SectionWave direction="bottom" fill="#ECEFF7" circleSize={26} />
     </main>
   );
 }

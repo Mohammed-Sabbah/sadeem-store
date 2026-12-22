@@ -2,16 +2,10 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { UtensilsCrossed } from 'lucide-react';
-import {
-  IconChevronLeft,
-  IconMapPin,
-  IconPackage,
-  IconStar,
-} from '@/components/ui/icons';
+import { IconStar } from '@/components/ui/icons';
 import { SectionHeader } from '@/components/home/SectionHeader';
 import type { CatalogStore } from '@/features/catalog/catalog.service';
-import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
+import { isRestaurantOpenNow } from '@/features/store/utils/restaurantHours';
 
 interface RestaurantsStripProps {
   restaurants?: CatalogStore[];
@@ -33,94 +27,79 @@ export function RestaurantsStrip({
   return (
     <section
       id="restaurants"
-      className="max-w-[var(--container-max)] mx-auto px-3.5 sm:px-5 min-[801px]:px-8 w-full font-almarai"
+      className="w-[91%] max-w-[var(--container-max)] mx-auto"
       aria-labelledby="restaurants-head"
     >
       <SectionHeader
         id="restaurants-head"
         title="المطاعم"
-        subtitle="اختر مطعمك المفضل وتابع حالة التحضير والتوصيل"
         href="/explore?tab=stores&type=restaurant"
-        linkLabel="جميع المطاعم"
+        linkLabel="عرض الكل"
         tone={tone}
-        accentClass={
-          tone === 'dark'
-            ? 'bg-white/15 text-[#7FE8DC] border-white/25'
-            : 'bg-white text-amber-800 border-amber-300'
-        }
-        icon={<UtensilsCrossed className="w-4 h-4" />}
       />
 
       {isLoading && restaurants.length === 0 ? (
-        <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
+        <div className="flex gap-[11px] overflow-hidden pb-1">
           {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="rounded-[18px] border border-[var(--brand-border)] bg-white overflow-hidden animate-pulse"
+              className="w-[48.4%] min-[701px]:w-[calc((100%-33px)/4)] shrink-0 rounded-[15px] border border-[#E7E7EF] bg-white overflow-hidden animate-pulse"
               aria-hidden="true"
             >
-              <div className="aspect-[16/10] bg-[var(--brand-surface-alt)]" />
-              <div className="p-3 space-y-2">
-                <div className="h-4 w-3/4 bg-[var(--brand-surface-alt)] rounded" />
-                <div className="h-3 w-1/2 bg-[var(--brand-surface-alt)] rounded" />
+              <div className="aspect-[1.98] bg-[#EEEFF7]" />
+              <div className="p-2.5 flex justify-between gap-2">
+                <div className="h-3.5 w-2/3 bg-[#EEEFF7] rounded" />
+                <div className="h-3.5 w-8 bg-[#EEEFF7] rounded" />
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 min-[801px]:grid-cols-4 gap-3 min-[801px]:gap-5">
-          {displayRestaurants.map((store) => (
-            <Link
-              key={store.id}
-              href={`/store/${store.id}`}
-              className="group flex flex-col items-stretch min-w-0 overflow-hidden border border-[var(--brand-border)] hover:border-[var(--brand-primary-border)] rounded-[22px] bg-white shadow-[0_4px_18px_rgba(13,18,48,0.05)] hover:shadow-[0_14px_30px_rgba(13,18,48,0.10)] hover:-translate-y-0.5 transition-all duration-200 no-underline text-[var(--brand-dark)]"
-            >
-              <div className="relative aspect-[16/10] bg-[#0D1230] overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                  src={(store.image && store.image.trim()) || '/images/meals/shawarma.jpg'}
-                  alt={store.name}
-                  loading="lazy"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#09121F]/70 via-[#09121F]/10 to-transparent pointer-events-none"
-                />
+        <div className="flex gap-[11px] overflow-x-auto scrollbar-none pb-1 snap-x snap-proximity">
+          {displayRestaurants.map((store) => {
+            const isOpen = isRestaurantOpenNow(store);
+            const hasRating = typeof store.rating === 'number' && store.rating > 0;
+            const sealText = store.name.trim().split(/\s+/)[0]?.slice(0, 6) || 'مطعم';
 
-                <span className="absolute top-2.5 start-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-sm text-[#0D1230] text-[10.5px] font-extrabold shadow-xs">
-                  <IconPackage size={11} className="text-[var(--brand-primary)]" aria-hidden="true" />
-                  <span>{store.productsCount ? `${store.productsCount} وجبة` : 'القائمة'}</span>
-                </span>
-
-                {typeof store.rating === 'number' && store.rating > 0 && (
-                  <span className="absolute top-2.5 end-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0D1230]/80 backdrop-blur-sm text-white text-[10.5px] font-extrabold tabular-nums">
-                    <IconStar size={11} className="text-[#1AB09D]" aria-hidden="true" />
-                    <bdi>{store.rating.toFixed(1)}</bdi>
-                  </span>
-                )}
-              </div>
-
-              <div className="p-3 min-[801px]:p-3.5 flex-1 flex flex-col gap-2 min-w-0">
-                <strong className="font-alexandria text-[13.5px] min-[801px]:text-[15px] font-extrabold leading-[1.4] text-[#0D1230] group-hover:text-[var(--brand-primary)] transition-colors line-clamp-1">
-                  {store.name}
-                </strong>
-
-                <RestaurantStatusBadge store={store} showTypeTag={false} size="sm" />
-
-                <div className="flex items-center justify-between gap-2 pt-2.5 mt-auto border-t border-[var(--brand-border-subtle)] text-[11px] sm:text-xs">
-                  <span className="inline-flex items-center gap-1 text-[var(--brand-muted)] truncate min-w-0">
-                    <IconMapPin size={12} className="shrink-0 text-[var(--brand-secondary)]" aria-hidden="true" />
-                    <span className="truncate">{store.city || 'توصيل مباشر'}</span>
-                  </span>
-                  <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-bg)] group-hover:bg-[#0D1230] text-[#0D1230] group-hover:text-white text-[10.5px] font-extrabold transition-colors">
-                    <span>القائمة</span>
-                    <IconChevronLeft size={12} aria-hidden="true" />
+            return (
+              <Link
+                key={store.id}
+                href={`/store/${store.id}`}
+                className="group relative block w-[48.4%] min-[701px]:w-[calc((100%-33px)/4)] shrink-0 snap-start rounded-[15px] border border-[#E7E7EF] hover:border-[#D8D4F9] bg-white overflow-hidden shadow-[0_2px_3px_rgba(34,28,81,0.015)] no-underline text-[#151731] transition-all"
+              >
+                <div className="relative aspect-[1.98] bg-[#EEEFF7] overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className={`block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
+                      !isOpen ? 'opacity-70' : ''
+                    }`}
+                    src={(store.image && store.image.trim()) || '/images/meals/shawarma.jpg'}
+                    alt={store.name}
+                    loading="lazy"
+                  />
+                  <span className="absolute start-2 top-2 w-[31px] h-[31px] rounded-full bg-[#FFFCF1] text-[#63360B] text-[9px] font-extrabold grid place-items-center shadow-[0_2px_5px_rgba(0,0,0,0.12)] truncate px-0.5">
+                    {sealText}
                   </span>
                 </div>
-              </div>
-            </Link>
-          ))}
+
+                <div className="flex items-center justify-between gap-1.5 px-[9px] py-[10px] text-[11.5px] min-[701px]:text-[13px] min-[1024px]:text-[15px]">
+                  <b className="font-bold text-[#151731] group-hover:text-[var(--brand-primary)] transition-colors truncate">
+                    {store.name}
+                  </b>
+                  {!isOpen ? (
+                    <span className="text-[10.5px] font-bold text-rose-600 shrink-0">مغلق</span>
+                  ) : hasRating ? (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] text-[#64657A] shrink-0 tabular-nums">
+                      <bdi>{store.rating?.toFixed(1)}</bdi>
+                      <IconStar size={11} className="text-[#E9A01E]" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <span className="text-[10.5px] font-semibold text-[#147964] shrink-0">مفتوح</span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
     </section>

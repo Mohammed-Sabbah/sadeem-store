@@ -12,6 +12,7 @@ import { orderService, resolveParcelTotals } from '@/features/orders/services/or
 import type { BackendOrder } from '@/features/orders/types/order.types';
 import { useToast } from '@/components/ui/toast';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { InstallButton } from '@/features/pwa/InstallProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -435,6 +436,7 @@ export default function AccountPage() {
                   حساب جديد
                 </Link>
               </div>
+              <InstallButton />
             </div>
 
             <div className="p-4 rounded-[22px] bg-white border border-[var(--brand-border)] shadow-[0_6px_22px_rgba(13,18,48,0.05)] flex items-center justify-between flex-wrap gap-3">
@@ -498,21 +500,12 @@ export default function AccountPage() {
 
             {/* 2-Column Compact Account Layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* START COLUMN (5 cols): Sadeem Cosmic Nebula Wallet Card */}
+              {/* START COLUMN (5 cols): Sadeem V6 Wallet Balance Card */}
               <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
-                <section className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white border border-white/15 shadow-[0_18px_38px_-14px_rgba(13,18,48,0.42)] p-5 sm:p-6 space-y-5">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-14 -start-12 w-44 h-44 rounded-full bg-[#6E52F0]/35 blur-2xl"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -bottom-16 -end-10 w-48 h-48 rounded-full bg-[#1AB09D]/25 blur-2xl"
-                  />
-
+                <section className="relative overflow-hidden rounded-[18px] [background:var(--sd-brand-gradient)] text-white shadow-[0_10px_28px_rgba(48,35,137,0.22)] p-[22px] space-y-5">
                   <div className="relative flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-extrabold text-white">
-                      <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center text-[#FFCF5C]">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                      <span className="w-8 h-8 rounded-[11px] bg-white/15 flex items-center justify-center text-[#FFDC7A]">
                         <IconWallet size={16} aria-hidden="true" />
                       </span>
                       <span>محفظة {SITE_BRAND.name}</span>
@@ -520,7 +513,7 @@ export default function AccountPage() {
 
                     <Link
                       href="/account/wallet"
-                      className="inline-flex items-center gap-0.5 text-xs font-bold text-[#DCE3FA] hover:text-white hover:underline no-underline"
+                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-white/85 hover:text-white hover:underline no-underline"
                     >
                       <span>عرض المحفظة</span>
                       <IconChevronLeft size={13} aria-hidden="true" />
@@ -528,17 +521,17 @@ export default function AccountPage() {
                   </div>
 
                   <div className="relative">
-                    <span className="text-[11px] font-bold text-[#DCE3FA] block">
+                    <span className="text-[11px] font-semibold text-[#E1DBFF] block">
                       الرصيد المتاح
                     </span>
                     <div className="flex items-baseline gap-1.5 mt-1">
-                      <strong className="font-alexandria text-3xl sm:text-4xl font-black text-white tabular-nums">
+                      <strong className="text-[30px] sm:text-[34px] font-extrabold text-white tabular-nums leading-tight">
                         {isLoadingWallet ? '...' : currentBalance.toFixed(2)}
                       </strong>
-                      <span className="text-base font-extrabold text-[#FFCF5C]">₪</span>
+                      <span className="text-base font-bold text-[#FFCF59]">₪</span>
                     </div>
                     {storeCreditBalance > 0 && (
-                      <span className="text-[11px] text-[#DCE3FA] block mt-1 tabular-nums">
+                      <span className="text-[11px] text-[#E1DBFF] block mt-1 tabular-nums">
                         قابل للسحب: {withdrawableBalance.toFixed(2)} ₪ · رصيد متاجر: {storeCreditBalance.toFixed(2)} ₪
                       </span>
                     )}
@@ -547,14 +540,14 @@ export default function AccountPage() {
                   <div className="relative grid grid-cols-2 gap-2.5 pt-1">
                     <Link
                       href="/account/wallet?action=deposit"
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-full bg-[#1AB09D] hover:bg-[#159988] text-white text-xs font-extrabold no-underline transition-colors shadow-[0_8px_20px_rgba(26,176,157,0.35)]"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-[14px] bg-white hover:bg-[#EFEFFD] text-[#3825B9] text-xs font-bold no-underline transition-colors"
                     >
                       <IconPlus size={14} aria-hidden="true" />
                       <span>شحن المحفظة</span>
                     </Link>
                     <Link
                       href="/account/wallet"
-                      className="inline-flex items-center justify-center min-h-[42px] rounded-full bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/25 text-white text-xs font-bold no-underline transition-colors"
+                      className="inline-flex items-center justify-center min-h-[40px] rounded-[14px] bg-white/15 hover:bg-white/24 text-white text-xs font-semibold no-underline transition-colors"
                     >
                       سجل الحركات
                     </Link>
@@ -856,6 +849,7 @@ export default function AccountPage() {
                       <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
                     </Link>
 
+                    <InstallButton />
                     <button
                       type="button"
                       onClick={() => setIsLogoutConfirmOpen(true)}

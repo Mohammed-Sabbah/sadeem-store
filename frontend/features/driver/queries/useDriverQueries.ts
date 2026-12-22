@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   DRIVER_QUEUE_EVENT,
@@ -111,6 +111,9 @@ export function useDriverOfflineSync(options?: {
   );
   const [pendingCount, setPendingCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+  const syncing = useRef(false);
+  const callbacks = useRef(options);
+  useEffect(() => { callbacks.current = options; }, [options]);
 
   const refreshPendingCount = useCallback(async () => {
     const count = await driverService.getPendingActionsCount();
@@ -118,22 +121,24 @@ export function useDriverOfflineSync(options?: {
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (isSyncing) return;
+    if (syncing.current) return;
+    syncing.current = true;
     setIsSyncing(true);
     try {
       const result = await driverService.syncQueuedActions();
       setPendingCount(result.remaining);
       if (result.synced > 0) {
         void queryClient.invalidateQueries({ queryKey: DRIVER_QUERY_KEYS.all });
-        options?.onSynced?.(result.synced);
+        callbacks.current?.onSynced?.(result.synced);
       }
       for (const msg of result.droppedErrors) {
-        options?.onSyncError?.(msg);
+        callbacks.current?.onSyncError?.(msg);
       }
     } finally {
+      syncing.current = false;
       setIsSyncing(false);
     }
-  }, [isSyncing, options, queryClient]);
+  }, [queryClient]);
 
   useEffect(() => {
     void refreshPendingCount();

@@ -22,8 +22,8 @@ const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim();
 export const metadata: Metadata = {
   ...(siteUrl ? { metadataBase: new URL(siteUrl) } : {}),
   manifest: '/manifest.webmanifest',
-  applicationName: 'سَدِيم',
-  appleWebApp: { capable: true, title: 'سَدِيم', statusBarStyle: 'default' },
+  applicationName: 'سديم',
+  appleWebApp: { capable: true, title: 'سديم', statusBarStyle: 'default' },
   icons: {
     apple: '/icons/apple-touch-icon.png',
     icon: [
@@ -32,14 +32,14 @@ export const metadata: Metadata = {
       { url: '/favicon.svg?v=3', type: 'image/svg+xml', sizes: 'any' },
     ],
   },
-  title: 'سَدِيم | تسوّق من المتاجر والمطاعم المحلية',
+  title: 'سديم | تسوّق من المتاجر والمطاعم المحلية',
   description: 'منصة تسوّق محلية تربط المطاعم والمتاجر بالزبائن بسهولة وأمان.',
   openGraph: {
-    title: 'سَدِيم | تسوّق من المتاجر والمطاعم المحلية',
+    title: 'سديم | تسوّق من المتاجر والمطاعم المحلية',
     description: 'منصة تسوّق محلية تربط المطاعم والمتاجر بالزبائن بسهولة وأمان.',
     locale: 'ar_PS',
     type: 'website',
-    siteName: 'سَدِيم',
+    siteName: 'سديم',
   },
 };
 

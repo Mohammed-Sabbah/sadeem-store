@@ -3,8 +3,8 @@ import React from 'react';
 import { DriverGuard } from '@/features/driver/components/DriverGuard';
 
 export const metadata: Metadata = {
-  title: 'سَدِيم — بوابة المندوب',
-  description: 'تطبيق مناديب التوصيل لمنصة سَدِيم',
+  title: 'سديم — بوابة المندوب',
+  description: 'تطبيق مناديب التوصيل لمنصة سديم',
   robots: {
     index: false,
     follow: false,

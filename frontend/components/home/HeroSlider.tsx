@@ -206,6 +206,7 @@ export function HeroSlider({ products = [], isLoading = false }: HeroSliderProps
       onFocus={() => setIsPaused(true)}
       onBlur={() => setIsPaused(false)}
       onKeyDown={(e) => {
+        if (e.defaultPrevented || e.target instanceof HTMLInputElement) return;
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           goToSlide(safeIndex + 1);

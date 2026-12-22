@@ -9,6 +9,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useUserWalletQuery } from '@/features/wallet/hooks/useUserWallet';
 import { catalogService, type CatalogProduct } from '@/features/catalog/catalog.service';
+import { productImageUrl } from '@/shared/lib/productImages';
 import { DESKTOP_NAV_ITEMS, SITE_BRAND, isTransactionalPath } from '@/config/siteConfig';
 import {
   IconChevronDown,
@@ -283,7 +284,7 @@ export function HeaderSearchInput({
                         <div className="w-12 h-12 rounded-[13px] bg-[#F6F6F8] p-1 overflow-hidden shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={(product.image && product.image.trim()) || '/placeholder_product.svg'}
+                            src={productImageUrl(product.image?.trim() || '/placeholder_product.svg', 'thumbnail')}
                             alt={product.title}
                             className="w-full h-full object-contain"
                           />

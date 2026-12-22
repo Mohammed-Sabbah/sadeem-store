@@ -12,6 +12,7 @@ import {
 import type { MerchantDashboardPeriod } from '@/features/merchant/schemas/merchant.schemas';
 import MerchantHomeView, { MerchantHomePeriodHeader } from '@/features/merchant/components/MerchantHomeView';
 import DashboardLoading from './loading';
+import { MerchantPushSettings } from '@/features/notifications/components/MerchantPushSettings';
 
 export default function MerchantDashboardPage() {
   const router = useRouter();
@@ -69,6 +70,7 @@ export default function MerchantDashboardPage() {
   return (
     <div className="space-y-5 font-almarai text-right">
       <MerchantHomePeriodHeader period={period} onPeriodChange={setPeriod} />
+      <MerchantPushSettings />
       {dashboardQuery.data ? (
         <MerchantHomeView
           overview={dashboardQuery.data}

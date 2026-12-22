@@ -8,6 +8,8 @@ import { merchantOrderDetailRefetchInterval, merchantOrderListRefetchInterval } 
 
 const visibilityState = () => (typeof document === 'undefined' ? undefined : document.visibilityState);
 
+export const PENDING_ORDERS_QUERY = 'status=pending&page=1&limit=50&sortBy=createdAt&sortOrder=desc';
+
 export function useMerchantOrders(query: string, enabled: boolean) {
   const { keys, owner } = useMerchantKeys();
   return useQuery({

@@ -10,6 +10,7 @@ import { MerchantProvider } from '../context/MerchantContext';
 import MerchantSidebar from './MerchantSidebar';
 import MerchantMobileHeader from './MerchantMobileHeader';
 import MerchantMobileDrawer from './MerchantMobileDrawer';
+import { MerchantOrderAlert } from './MerchantOrderAlert';
 
 function MerchantShellContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -80,6 +81,7 @@ function MerchantCache({ children }: { children: React.ReactNode }) {
       <MerchantCacheActiveContext.Provider value={() => active.current}>
         <QueryClientProvider client={client}>
           <MerchantProvider>
+            <MerchantOrderAlert />
             <MerchantShellContent>{children}</MerchantShellContent>
           </MerchantProvider>
         </QueryClientProvider>

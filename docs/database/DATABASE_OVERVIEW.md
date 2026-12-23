@@ -9,10 +9,11 @@ MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly
 | `User` | `name`, unique normalized `phoneNumber`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
 | `Store` | unique `ownerId → User`, name/logo/description, `storeType`, optional `categoryId → Category`, embedded address, [private](../../backend/models/Store.js) `payoutAccounts` and `payoutAccountsRevision` excluded by default, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
 | [`Category`](../../backend/models/Category.js) | title, unique indexed `slug`, optional `image` URL/path, hidden `imagePublicId` for server-managed uploads, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |
-| `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; timestamps and listing indexes |
+| `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; cached `ratingAverage`, `ratingCount`, `ratingSum`; timestamps and listing indexes. Existing `ratingsAverage` and `ratingsQuantity` fields remain separate and are not maintained by Reviews. |
 | `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, optional compare-at price, optional nonnegative integer `stock` and `reservedStock` (used for general marketplace products; restaurant variants omit inventory), required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
 | `Cart` | unique `userId` (service treats as customer account), `revision`, embedded items `(variantId, quantity 1..1000, cached price/knownPrice/title)`; timestamps |
 | `Wishlist` | unique `userId` (service treats as customer account), `revision`, embedded items `(productId, cached title)`; timestamps |
+| `Review` | `productId → Product`, `userId → User`, `orderId → Order`, integer rating 1–5, optional trimmed comment (max 1000); timestamps; unique `(productId, userId)` and product/user newest-first indexes |
 | `OrderGroup` | `userId → User`, `orders[] → Order`, embedded delivery address/phone, subtotal/fee/total, payment method/status, `walletTransactionId` declared as ref `WalletTransaction`, status/cancellation fields; timestamps and list indexes |
 | `Order` | `orderGroupId → OrderGroup`, `storeId → Store`, `userId → User`, embedded item snapshots, delivery address/phone, embedded delivery-plan snapshot/legs, subtotal/payment/order status, cancellation/delivery dates, financial snapshot; timestamps and store/status indexes |
 | `DeliveryTask` | stage type, location snapshots, embedded task items `(orderId, legId, outcome, pickup time, driver earning)`, hidden verification-code records, total earning, `driverId → User`, status/timestamps/failure/cancellation metadata, `createdBy → User`; partial uniqueness guards active task assignment by Order and leg |
@@ -42,6 +43,9 @@ erDiagram
   PRODUCT ||--o{ VARIANT : offers
   USER ||--o{ ORDERGROUP : places
   ORDERGROUP ||--|{ ORDER : groups
+  USER ||--o{ REVIEW : writes
+  PRODUCT ||--o{ REVIEW : receives
+  ORDER ||--o{ REVIEW : authorizes
   STORE ||--o{ ORDER : fulfills
   ORDER ||--o{ DELIVERYTASK_ITEM : routed_by
   DELIVERYTASK ||--|{ DELIVERYTASK_ITEM : contains
@@ -60,6 +64,7 @@ Hub's `address.region` is a string field rather than a declared Mongoose referen
 - A Store is unique per owner. Public/checkout visibility requires active and approved Store plus an active owner.
 - Product and Variant soft-delete/status/approval are separate; public availability requires each necessary entity to pass its filters.
 - A multi-store checkout has one OrderGroup and one Order per store, and delivery fees/payment belong to the group.
+- Reviews are unique per Product and User. Review writes and cached Product rating updates share a MongoDB transaction; the deployed database must support transactions. Existing plural `ratingsAverage`/`ratingsQuantity` Product fields are not synchronized with the new singular review counters.
 - Delivery plans snapshot route/location facts. Task creation validates plan, next ready leg, locations, and absence of conflicting active tasks.
 - Wallet mutations must preserve nonnegative balances and matching ledger records. Do not derive wallet balance from transaction history except where the driver balance service explicitly does so.
 - Store `pending` tracks net pre-settlement earnings; `available` tracks settled net. Store earning, commission and reversal transactions must match these movements.

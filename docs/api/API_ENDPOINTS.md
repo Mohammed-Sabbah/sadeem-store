@@ -236,6 +236,21 @@ Notification list responses use `{ notifications, pagination: { nextCursor, hasM
 
 The cursor is an opaque base64url-encoded JSON value containing `createdAt` (ISO 8601) and `id` (MongoDB ObjectId). Clients should pass `nextCursor` unchanged; unread count is returned directly as `{ unreadCount }`; mark-read is returned directly as `{ notification }`.
 
+## Reviews
+
+| Method | Path | Access | Handler | Validation / notes |
+|---|---|---|---|---|
+| GET | `/api/reviews/product/:productId` | Public | `getProductReviews` | Product ID; `page` (default 1), `limit` (default 10, max 50); newest first; returns limited reviewer names, rating summary and pagination |
+| POST | `/api/reviews` | User | `createReview` | Product ID, Order ID, integer rating 1–5, optional comment up to 1000 characters; owner, delivered status, active purchased item, and duplicate checks |
+| PATCH | `/api/reviews/:reviewId` | User | `updateReview` | Review ID; only rating and/or comment can change |
+| DELETE | `/api/reviews/:reviewId` | User | `deleteReview` | Review ID; owner-only |
+| GET | `/api/reviews/my-reviews` | User | `getMyReviews` | Paginated, newest first; includes limited product title/images |
+| GET | `/api/reviews/eligible-products` | User | `getEligibleProducts` | Paginated aggregate of the user's delivered Orders and active items, excluding products already reviewed |
+
+Sources: [`review.route.js`](../../backend/routes/review.route.js), [`review.controller.js`](../../backend/controllers/review.controller.js), [`review.service.js`](../../backend/services/review.service.js), [`reviewSchema.js`](../../backend/schemas/reviewSchema.js).
+
+Review writes update the Review and Product rating counters in `withMongoTransaction`; the active deployment must support MongoDB transactions. The Product's pre-existing plural `ratingsAverage`/`ratingsQuantity` fields are not updated by this module; the review API returns the new singular `ratingAverage`/`ratingCount` values.
+
 ## Route gaps worth noting
 
 - There is no `/api/wallet/transactions`, `/api/wallet/user/transactions`, or `/api/products/mine` route.

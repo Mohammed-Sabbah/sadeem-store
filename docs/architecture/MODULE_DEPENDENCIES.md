@@ -13,6 +13,9 @@ graph TD
   Orders --> Wallet[Wallet / Transaction]
   Orders --> DeliveryPlan[Region / Hub / Delivery plan]
   Orders --> StoreLedger[Store balance / transactions]
+  Reviews[Reviews] --> Catalog[Product]
+  Reviews --> Orders
+  Reviews --> UserModel[User]
   Delivery[Delivery tasks] --> Orders
   Delivery --> Hubs[Hub / Region]
   Delivery --> StoreLedger
@@ -34,6 +37,7 @@ graph TD
 | Cart → Variant/Product/Store/Category/User | [`services/cart.service.js`](../../backend/services/cart.service.js) reconstructs item display and availability | Catalog shape/availability changes affect persistent cart display and checkout |
 | Order service → Catalog + Cart + Wallet + Store + Region/Hub | [`services/order.service.js`](../../backend/services/order.service.js) performs validation, charge, stock changes, Order creation and cart consumption | Breaking any participant risks stale pricing, oversell, charged-without-order or inconsistent delivery plans; keep the transaction boundary |
 | Order service → DeliveryTask services | Cancellation and checkout use task cancellation, WAIT_ALL release and driver earning recalculation | Cancellation/state changes can orphan tasks or alter later-stage readiness/earnings |
+| Review service → Product + Order + User | [`review.service.js`](../../backend/services/review.service.js) checks delivered order ownership and item state, then updates Product rating counters transactionally | Item cancellation, order delivery status, or transaction support affects eligibility and counter consistency |
 | Delivery task service → Order + OrderGroup + Store ledger + Transaction | [`deliveryTask.service.js`](../../backend/services/deliveryTask.service.js), order progression and earnings services | Task completion drives order statuses, delivery-code use, driver earnings and Store settlement |
 | Store balance → Transaction + commission environment settings | [`storeBalance.service.js`](../../backend/services/storeBalance.service.js) maintains pending/available and ledger records | Select the general Store or restaurant setting at checkout; snapshot the percentage for reversals and keep balance and ledger changes atomic |
 | Delivery fee → Region + coordinates + order grouping | [`delivery.service.js`](../../backend/services/delivery.service.js) calculates per-region distance/store fee | Fee changes affect checkout totals, refunds, and driver payout pool |

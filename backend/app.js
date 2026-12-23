@@ -175,6 +175,7 @@ app.use('/api/hubs', hubRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/cart', require('./routes/cart.route'));
 app.use('/api/wishlist', require('./routes/wishlist.route'));
+app.use('/api/reviews', require('./routes/review.route'));
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/payment-accounts', require('./routes/paymentAccount.route'));
 

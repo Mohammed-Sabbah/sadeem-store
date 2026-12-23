@@ -30,6 +30,7 @@ Generated `.next/`, `node_modules/`, build output and local environment files ar
 | Catalog | `productController`, `product.service`, `variantController`, `categoryController` | Category, Product, Variant; `/api/products`, `/api/categories` | Seller-owned products; public listing filters active/approved state |
 | Cart | `cart.controller`, `cart.service` | Cart; `/api/cart` | Customer-owned, revision compare-and-set, up to 50 items |
 | Orders | `order.controller`, `order.service` | OrderGroup, Order | One suborder per store; stock/payment/cart updates are transactional |
+| Reviews | `review.controller`, `review.service` | Review; `/api/reviews` | Delivered-order ownership and item checks; transactional Product rating counters |
 | Delivery | `delivery.controller`, `deliveryTask.*`, `delivery.service`, `hub.controller`, `region.service` | DeliveryTask, Hub, Region | Task items represent Order delivery-plan legs; transitions are guarded |
 | Customer wallet | `walletController`, `walletService`, deposit/withdrawal services | Wallet, Transaction, WalletIdempotency | Separate withdrawable and store-credit balances; see financial reference |
 | Store ledger | `storeBalance.service`, `transaction.service` | Store.balance, Transaction | Pending gross; available net after delivery/commission |

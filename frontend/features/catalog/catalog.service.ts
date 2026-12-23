@@ -77,6 +77,8 @@ export interface ApiProduct {
   approveStatus?: 'pending' | 'approved' | 'rejected';
   variants?: ApiVariant[];
   createdAt?: string;
+  ratingAverage?: number;
+  ratingCount?: number;
   ratingsAverage?: number;
   ratingsQuantity?: number;
   price?: number;
@@ -326,8 +328,8 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
     isFeatured: Boolean(product.isFeatured),
     soldCount: Number(product.soldCount) || 0,
     isAnonymousVendor: Boolean(product.isAnonymousVendor),
-    rating: Number(product.ratingsAverage) || 0,
-    reviewsCount: Number(product.ratingsQuantity) || 0,
+    rating: Number(product.ratingAverage) || 0,
+    reviewsCount: Number(product.ratingCount) || 0,
     createdAt: product.createdAt,
   };
 }

@@ -45,6 +45,7 @@ Generated `.next/`, `node_modules/`, build output and local environment files ar
 | Cart / checkout | `features/cart/`, `context/CartContext.tsx`, `app/cart/`, `app/checkout/` | Guest-local/cart API state and checkout UI |
 | Catalog | `features/catalog/`, `app/product/`, `app/store/`, `components/home/` | Product/store browsing and category UI |
 | Orders | `features/orders/`, `app/orders/`, `app/merchant/orders/` | Customer and seller order views |
+| Reviews | `features/reviews/`, `app/account/reviews/`, `app/product/[id]/` | Product ratings, paginated reviews, eligible customer submissions and review management |
 | Merchant | `features/merchant/`, `app/merchant/` | Store dashboard and product editing |
 | Notifications | `features/notifications/` | Shared polling unread-count badge, paginated dropdown, read state and role navigation |
 | Admin | `features/admin/`, `app/admin/` | Admin store/product/category/wallet UI |

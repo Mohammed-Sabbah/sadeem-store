@@ -1,7 +1,7 @@
 'use client';
 
 import { productImageUrl, productDetailImage } from '@/shared/lib/productImages';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
@@ -45,6 +45,7 @@ import {
   isSizeAttribute,
 } from '@/shared/lib/attributeUtils';
 import { ColorSwatch } from '@/components/ui/ColorSwatch';
+import { ProductReviews } from '@/features/reviews/components/ProductReviews';
 
 interface VariantDefLike {
   key?: string;
@@ -131,6 +132,14 @@ function ProductDetailInner({ id }: { id: string }) {
   const [descExpanded, setDescExpanded] = useState(false);
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+
+  const handleRatingChange = useCallback((rating: { average: number; count: number }) => {
+    setProduct((current) =>
+      current
+        ? { ...current, rating: rating.average, reviewsCount: rating.count }
+        : current
+    );
+  }, []);
 
   // Modals & Bottom Sheets
   const [specsDrawerOpen, setSpecsDrawerOpen] = useState(false);
@@ -1171,65 +1180,11 @@ function ProductDetailInner({ id }: { id: string }) {
         </article>
       </div>
 
-      {/* REVIEWS SECTION */}
-      <section
-        id="reviews-section"
-        className="mt-6 p-5 min-[801px]:p-6 rounded-[22px] border border-[var(--brand-border)] bg-[var(--brand-surface)] shadow-[var(--shadow-subtle)] scroll-mt-24"
-      >
-        <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(190px,1fr)_minmax(0,2.5fr)] gap-5">
-          <div className="flex min-[801px]:flex-col items-center min-[801px]:items-start justify-between gap-3 min-[801px]:pe-6 min-[801px]:border-e min-[801px]:border-[var(--brand-border)]">
-            <div>
-              <h2 className="font-alexandria text-lg font-bold text-[var(--brand-dark)] m-0 mb-2">
-                تقييمات المنتج
-              </h2>
-              {hasRating ? (
-                <div className="flex items-center gap-3">
-                  <strong className="text-[36px] font-extrabold leading-none text-[var(--brand-dark)] tabular-nums">
-                    <bdi>{product.rating?.toFixed(1)}</bdi>
-                  </strong>
-                  <div className="text-xs text-[var(--brand-muted)]">
-                    <div
-                      className="inline-flex items-center gap-0.5 text-[var(--brand-primary)]"
-                      aria-hidden="true"
-                    >
-                      <IconStar size={14} />
-                      <IconStar size={14} />
-                      <IconStar size={14} />
-                      <IconStar size={14} />
-                      <IconStar size={14} />
-                    </div>
-                    <div>من {product.reviewsCount} تقييم</div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--brand-muted)] m-0">
-                  لا توجد تقييمات منشورة لهذا المنتج بعد.
-                </p>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                toastSuccess(
-                  'إضافة التقييمات متاحة بعد استلام الطلب من صفحة طلباتي'
-                )
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-[8px] border border-[var(--brand-border)] bg-white hover:border-[var(--brand-primary)] hover:bg-[var(--brand-primary-soft)] text-xs font-bold text-[var(--brand-primary-hover)] cursor-pointer transition-colors"
-            >
-              أضف تقييمك
-            </button>
-          </div>
-
-          <div className="flex items-center">
-            <p className="text-xs sm:text-sm text-[var(--brand-muted)] leading-relaxed m-0">
-              {hasRating
-                ? `يستند التقييم الظاهر إلى ${product.reviewsCount} مراجعة من مشترين سابقين عبر ${SITE_BRAND.name}.`
-                : 'كن أول من يشارك تجربته بعد استلام هذا المنتج.'}
-            </p>
-          </div>
-        </div>
-      </section>
+      <ProductReviews
+        productId={product.id}
+        productTitle={product.title}
+        onRatingChange={handleRatingChange}
+      />
 
       {/* SIMILAR PRODUCTS */}
       {relatedProducts.length > 0 && (

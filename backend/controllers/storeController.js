@@ -481,17 +481,19 @@ async function rejectStore(req, res, next) {
 async function getPublicStores(req, res, next) {
     try {
         const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
+
         const stores = await Store.find({
             status: STATUS.ACTIVE,
             approveStatus: APPROVE_STATUS.APPROVED,
             isDeleted: false,
         })
-            .select('name logo description address status approveStatus storeType openingTime closingTime isTemporarilyPaused ownerId')
+            .select('name logo description address status approveStatus storeType openingTime closingTime isTemporarilyPaused ownerId createdAt')
             .populate({
                 path: 'ownerId',
                 select: '_id status isDeleted',
                 match: { status: STATUS.ACTIVE, isDeleted: false },
             })
+            .sort({ createdAt: -1, _id: -1 })
             .limit(limit)
             .lean();
 

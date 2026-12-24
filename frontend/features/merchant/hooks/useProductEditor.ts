@@ -67,6 +67,10 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   // Basic Info State
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [sectionDraft, setSectionDraft] = useState<string | null | undefined>(() => {
+    const id = new URLSearchParams(returnQuery || '').get('sectionId');
+    return mode === 'create' && id && /^[a-f\d]{24}$/i.test(id) ? id : undefined;
+  });
   const [basePrice, setBasePrice] = useState<number | ''>('');
   const [baseCompareAtPrice, setBaseCompareAtPrice] = useState<number | ''>('');
   const [baseStock, setBaseStock] = useState<number | ''>(10);
@@ -127,6 +131,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
     const prod = productDetailQuery.data;
     setProduct(prod);
+    setSectionDraft(undefined);
     setTitle(prod.title || prod.name || '');
     setDescription(prod.description || '');
 
@@ -215,12 +220,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       [...draftKeys].some(incompatibleKey) ||
       rawDbVariants.some((row) => Object.entries(row.attributes || {}).some(([key, value]) => nextTypes.get(key) !== typeof value));
     if (incompatible) {
-      setErrorMessage('القسم المختار لا يدعم جميع الخيارات الحالية. راجع خيارات المنتج والتوليفات قبل تغيير القسم.');
+      setErrorMessage('التصنيف المختار لا يدعم جميع الخيارات الحالية. راجع خيارات المنتج والتوليفات قبل تغيير التصنيف.');
       return;
     }
     const compatibleRemovedRows = matrixHook.optionRemovedRows.filter((row) => !Object.keys(row.attributes).some(incompatibleKey));
     if (compatibleRemovedRows.length !== matrixHook.optionRemovedRows.length) {
-      if (!window.confirm('تغيير القسم سيفقد مسودات التوليفات التي أزلتها من الخيارات ولا يدعمها القسم الجديد. هل تريد المتابعة؟')) return;
+      if (!window.confirm('تغيير التصنيف سيفقد مسودات التوليفات التي أزلتها من الخيارات ولا يدعمها التصنيف الجديد. هل تريد المتابعة؟')) return;
       matrixHook.setOptionRemovedRows(compatibleRemovedRows);
     }
     setErrorMessage(null);
@@ -287,6 +292,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         ? product.categoryId._id
         : product.categoryId;
     if (!isRestaurantStore && categoriesHook.categoryId !== initialCatId) return true;
+    if (sectionDraft !== undefined && sectionDraft !== (product.sectionId ?? null)) return true;
 
     if (isProductActive !== (product.isActive !== false)) return true;
 
@@ -348,6 +354,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     title,
     description,
     categoriesHook.categoryId,
+    sectionDraft,
     isProductActive,
     mediaHook.images,
     mediaHook.imageFiles,
@@ -398,20 +405,20 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
     if (!isRestaurantStore) {
       if ((mode === 'create' || (product && categoriesHook.categoryId !== (typeof product.categoryId === 'object' && product.categoryId ? product.categoryId._id : product.categoryId))) && (categoriesHook.isLoadingCategories || categoriesHook.isCategoriesError || !categoriesHook.activeCategory)) {
-        setErrorMessage('تعذر التحقق من القسم. حمّل الأقسام واختر قسماً متاحاً قبل الحفظ.');
+        setErrorMessage('تعذر التحقق من التصنيف. حمّل التصنيفات واختر تصنيفًا متاحاً قبل الحفظ.');
         return;
       }
 
       if (!categoriesHook.categoryId) {
-        setErrorMessage('يرجى اختيار قسم الصنف.');
-        toast.error('القسم مطلوب', 'اختر قسماً من القائمة يطابق نوع الصنف.');
+        setErrorMessage('يرجى اختيار تصنيف المنتج.');
+        toast.error('التصنيف مطلوب', 'اختر تصنيفًا من القائمة يطابق نوع الصنف.');
         return;
       }
     }
 
     if (matrixHook.variantsRows.some((row) => !row.dbId && Object.keys(row.attributes).some((key) =>
       !categoriesHook.categoryAttributes.some((attribute) => getAttributeKey(attribute) === key)))) {
-      setErrorMessage('بعض الخيارات غير متاحة في القسم المحدد. راجع خيارات التوليفات الجديدة قبل الحفظ.');
+      setErrorMessage('بعض الخيارات غير متاحة في التصنيف المحدد. راجع خيارات التوليفات الجديدة قبل الحفظ.');
       return;
     }
 
@@ -498,6 +505,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
         cleanTitle,
         description: description.trim(),
         categoryId: isRestaurantStore ? '' : categoriesHook.categoryId,
+        sectionId: sectionDraft,
         attributeTypes: Object.fromEntries(
           categoriesHook.categoryAttributes.map((a) => [getAttributeKey(a), normalizeAttributeType(a.type)])
         ),
@@ -590,6 +598,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     if (recovery?.productId) {
       setTitle('');
       setDescription('');
+      setSectionDraft(undefined);
       setBasePrice('');
       setBaseCompareAtPrice('');
       setBaseStock(10);
@@ -631,6 +640,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     isCategoriesError: categoriesHook.isCategoriesError,
     retryCategories: categoriesHook.retryCategories,
     categoryId: categoriesHook.categoryId,
+    sectionId: sectionDraft === undefined ? product?.sectionId : sectionDraft,
+    setSectionDraft,
     handleCategoryChange,
     activeCategory: categoriesHook.activeCategory,
     categoryAttributes: categoriesHook.categoryAttributes,

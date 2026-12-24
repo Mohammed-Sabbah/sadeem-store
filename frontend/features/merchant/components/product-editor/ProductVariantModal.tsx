@@ -140,7 +140,7 @@ function AttributeSingleSelect({ id, name, index, values, value, isColor, isNumb
             ? <p className="text-xs text-red-600">{customError}</p>
             : duplicate && custom.trim().length > 0
               ? <p className="text-xs text-brand-muted">«{custom.trim()}» موجودة في القائمة أعلاه وستُختار.</p>
-              : <p className="text-xs text-brand-muted">القيم المقترحة من القسم، ويمكنك كتابة قيمة أخرى.</p>}
+              : <p className="text-xs text-brand-muted">القيم المقترحة من التصنيف، ويمكنك كتابة قيمة أخرى.</p>}
         </div>
       </Popover>
     </Select>

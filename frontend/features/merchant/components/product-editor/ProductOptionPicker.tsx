@@ -129,7 +129,7 @@ function AttributePicker({ attribute, selected, onChange }: {
               ? <p className="text-xs text-red-600">{draft.error}</p>
               : isDuplicate && draft.value.length > 0
                 ? <p className="text-xs text-brand-muted">«{draft.value}» موجودة في القائمة أعلاه.</p>
-                : <p className="text-xs text-brand-muted">القيم المقترحة من القسم، ويمكنك كتابة قيمة أخرى.</p>}
+                : <p className="text-xs text-brand-muted">القيم المقترحة من التصنيف، ويمكنك كتابة قيمة أخرى.</p>}
           </div>
 
           <div className="mt-3 flex justify-end border-t border-brand-border/60 pt-2">

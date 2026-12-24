@@ -98,6 +98,7 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
   if (payload.cleanTitle !== (product.title || product.name || '').trim()) base.title = payload.cleanTitle;
   if (payload.description.trim() !== (product.description || '').trim()) base.description = payload.description.trim();
   if (!payload.isRestaurantStore && payload.categoryId && payload.categoryId !== initialCategory) base.categoryId = payload.categoryId;
+  if (payload.sectionId !== undefined && payload.sectionId !== (product.sectionId ?? null)) base.sectionId = payload.sectionId;
   if (payload.isProductActive !== (product.isActive !== false)) base.status = payload.isProductActive ? 'active' : 'inActive';
   if (imagesChanged) { base.existingImages = kept; base.imageFiles = imageFiles; }
   const steps: SaveStep[] = [];

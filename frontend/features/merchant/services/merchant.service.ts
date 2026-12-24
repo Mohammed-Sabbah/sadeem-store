@@ -95,7 +95,7 @@ type CreateProductVariantInput = {
   image?: string;
   imageFile?: File;
 };
-type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & (
+type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'sectionId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & (
   | {
       isRestaurantStore: true;
       simplePrice?: number;
@@ -319,6 +319,7 @@ export const merchantService = {
     return {
       _id: p._id,
       storeId: p.storeId && typeof p.storeId === 'object' ? p.storeId._id : p.storeId,
+      sectionId: p.sectionId,
       categoryId: p.categoryId && typeof p.categoryId === 'object' ? p.categoryId._id : p.categoryId,
       categoryTitle: p.categoryId && typeof p.categoryId === 'object' ? p.categoryId.title : undefined,
       name: p.title || p.name || 'بدون عنوان',
@@ -411,6 +412,7 @@ export const merchantService = {
 
       const fd = new FormData();
       fd.append('title', title);
+      if (formData.sectionId) fd.append('sectionId', formData.sectionId);
       if (description) fd.append('description', description);
       if (!formData.isRestaurantStore && formData.categoryId) fd.append('categoryId', formData.categoryId);
 
@@ -635,6 +637,7 @@ export const merchantService = {
       title?: string;
       description?: string;
       categoryId?: string;
+      sectionId?: string | null;
       images?: string[];
       existingImages?: string[];
       imageFiles?: File[];
@@ -654,6 +657,7 @@ export const merchantService = {
         if (nextTitle) fd.append('title', nextTitle);
         if (data.description !== undefined) fd.append('description', data.description.trim());
         if (data.categoryId) fd.append('categoryId', data.categoryId);
+        if (data.sectionId !== undefined) fd.append('sectionId', data.sectionId ?? '');
         if (data.existingImages !== undefined || data.images !== undefined) {
           fd.append('existingImages', JSON.stringify(keptUrls));
         }
@@ -666,6 +670,7 @@ export const merchantService = {
         if (nextTitle) basePayload.title = nextTitle;
         if (data.description !== undefined) basePayload.description = data.description.trim();
         if (data.categoryId) basePayload.categoryId = data.categoryId;
+        if (data.sectionId !== undefined) basePayload.sectionId = data.sectionId;
         if (data.existingImages !== undefined || data.images !== undefined) {
           basePayload.existingImages = keptUrls;
         }

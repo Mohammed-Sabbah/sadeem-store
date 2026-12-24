@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { SectionPicker } from '../SectionPicker';
+import { useStoreSections } from '../../queries/useStoreSections';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 import { useProductEditor } from '../../hooks/useProductEditor';
 import { ProductEditorialHeader } from './ProductEditorialHeader';
@@ -19,6 +21,8 @@ interface ProductEditorProps {
 
 export function ProductEditor({ mode, productId }: ProductEditorProps) {
   const editor = useProductEditor({ mode, productId });
+  const [creatingSection, setCreatingSection] = useState(false);
+  const storeSections = useStoreSections();
   const [createVariantMode, setCreateVariantMode] = useState(false);
   const variantPreviews = useRef<string[]>([]);
   useEffect(() => () => {
@@ -39,6 +43,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
   ])];
   const formLocked = editor.isSubmitting || Boolean(editor.editRecovery);
   const save = (event?: React.FormEvent) => {
+    if (creatingSection) { event?.preventDefault(); return; }
     if ((mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions) {
       event?.preventDefault();
       editor.setErrorMessage('حدّث التوليفات أو تراجع عن تغييرات الخيارات قبل حفظ المنتج.');
@@ -56,7 +61,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
     return (
       <div className="max-w-4xl mx-auto py-24 text-center font-almarai space-y-3">
         <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-xs font-bold text-brand-muted">جارٍ تحميل بيانات الصنف والأصناف التابعة...</p>
+        <p className="text-xs font-bold text-brand-muted">جارٍ تحميل بيانات المنتج…</p>
       </div>
     );
   }
@@ -123,9 +128,13 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         <fieldset disabled={formLocked} className="min-w-0 space-y-6">
         {/* Card 1: Information & Gallery */}
         <ProductInfoAndMediaCard
-          mode={mode}
+          sectionField={storeSections.data ? <SectionPicker list={storeSections.data} value={editor.sectionId}
+            onChange={editor.setSectionDraft} onEditing={setCreatingSection}
+            label={editor.isRestaurantStore ? 'قسم القائمة' : 'القسم داخل متجرك'}
+            hint={editor.isRestaurantStore ? 'مثل «الوجبات» أو «المشروبات».' : 'لتنظيم منتجاتك، مثل «العروض» أو «وصل حديثًا».'} />
+            : storeSections.isError ? <p role="alert" className="text-sm">تعذّر تحميل أقسام المتجر. <button type="button" onClick={() => void storeSections.refetch()}>إعادة المحاولة</button></p>
+            : <p role="status" className="text-xs">جارٍ تحميل أقسام المتجر…</p>}
           isRestaurantStore={editor.isRestaurantStore}
-          product={editor.product}
           title={editor.title}
           setTitle={editor.setTitle}
           categoryId={editor.categoryId}
@@ -188,7 +197,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
           enabledVariantsCount={enabledVariantsCount}
           isDirty={editor.isDirty}
           isSubmitting={editor.isSubmitting}
-          hasPendingOptions={(mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions}
+          hasPendingOptions={creatingSection || (mode === 'edit' || createVariantMode) && editor.matrix.hasPendingOptions}
         />
         </fieldset>
       </form>

@@ -44,7 +44,7 @@ export function ProductCreateGallery({
         <h2 className="text-sm font-black text-brand-dark">صور المنتج <span className="text-red-500">*</span></h2>
         <span className="text-xs text-brand-muted"><bdi>{images.length.toLocaleString("ar")} من {MAX_PRODUCT_IMAGES.toLocaleString("ar")}</bdi></span>
       </div>
-      <p className="text-xs leading-6 text-brand-muted">الصورة الأولى هي الغلاف. اختر صورة للتحكم بها، أو اسحب الصور لإضافتها أو لترتيبها.</p>
+      <p className="text-xs leading-6 text-brand-muted">الصورة الأولى هي الغلاف. اسحب الصور لترتيبها.</p>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-3">
         {images.map((url, i) => (
           <button

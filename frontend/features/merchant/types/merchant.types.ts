@@ -92,6 +92,7 @@ export interface ProductVariant {
 }
 
 export interface ProductItem {
+  sectionId?: string | null;
   _id: string;
   storeId: string;
   categoryId: string | { _id: string; title: string; slug?: string; allowedOptions?: string[] };
@@ -123,6 +124,7 @@ export interface ProductItem {
 }
 
 export interface ProductFormData {
+  sectionId?: string | null;
   name: string;
   title?: string;
   description: string;

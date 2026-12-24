@@ -46,3 +46,7 @@ Status vocabulary: **Implemented** means directly enforced by current route/serv
 - Root README's earlier fixed 10-shekel delivery statement does not match server fee calculation.
 - Real-world payout settlement provider, operating procedures, production values, and external payment accounts are UNKNOWN.
 - An implementation detail is not evidence that it is the approved business policy.
+
+## Merchant section management
+
+The [inline picker](../../frontend/features/merchant/components/SectionPicker.tsx) saves a new section immediately and selects it in the product draft. Cancelling the product does not undo section creation. Assignment changes only when the product is saved. Platform category and store section are independent. [Section validation](../../backend/services/storeSections.service.js) allows up to 50 sections, each with a trimmed name of 1–80 UTF-16 code units, unique within the store after lowercasing.

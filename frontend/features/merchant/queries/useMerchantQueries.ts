@@ -329,6 +329,7 @@ export interface SaveProductStudioPayload {
   cleanTitle: string;
   description: string;
   categoryId?: string;
+  sectionId?: string | null;
   /** Category attribute key -> canonical type ('string'|'number'|'boolean'), used to send typed values. */
   attributeTypes?: Record<string, string>;
   hasOptions: boolean;
@@ -405,6 +406,7 @@ export function useSaveProductStudioMutation() {
           title: cleanTitle,
           description: description.trim(),
           categoryId: categoryId!,
+          sectionId: payload.sectionId,
           isSimple,
           simplePrice: isSimple ? (Number(basePrice) || 0) : undefined,
           simpleCompareAtPrice:

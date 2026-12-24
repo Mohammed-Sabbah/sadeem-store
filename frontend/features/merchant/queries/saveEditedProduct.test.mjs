@@ -225,3 +225,17 @@ test('one file links persisted and new variants across PATCH and POST', async ()
   assert.equal(calls[1][2][0].imageRef, 'saved');
   assert.equal(calls[1][3], undefined);
 });
+
+test('an unrelated edit preserves the section and an explicit clear patches null', async () => {
+  const { saveEditedProduct, payload, calls } = setup();
+  payload.product.sectionId = '200000000000000000000000';
+  payload.description = 'Changed';
+  await saveEditedProduct(payload);
+  assert.equal(calls[0][2].description, 'Changed');
+  assert.equal(Object.hasOwn(calls[0][2], 'sectionId'), false);
+
+  payload.description = '';
+  payload.sectionId = null;
+  await saveEditedProduct(payload);
+  assert.equal(calls[1][2].sectionId, null);
+});

@@ -52,7 +52,7 @@ export function ProductEditorialHeader({
               {isRejected ? (
                 <div
                   className="min-h-11 px-3 rounded-btn border border-red-200 bg-red-50 text-red-700 text-xs font-bold flex items-center gap-1.5 shadow-2xs select-none"
-                  title="لا يمكن تفعيل الصنف لأنه موقوف إدارياً بواسطة إدارة سَدِيم"
+                  title="أوقفت إدارة سديم هذا المنتج"
                 >
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                   <span>موقوف إدارياً</span>
@@ -67,7 +67,7 @@ export function ProductEditorialHeader({
                   type="button"
                   onClick={onDelete}
                   className="min-h-11 px-3 rounded-btn border border-red-200 bg-red-50/50 hover:bg-red-50 text-red-600 hover:text-red-700 text-xs font-bold transition-colors cursor-pointer shadow-2xs active:scale-95"
-                  title="حذف هذا الصنف نهائياً"
+                  title="حذف المنتج نهائيًا"
                 >
                   حذف المنتج
                 </button>
@@ -90,7 +90,7 @@ export function ProductEditorialHeader({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-black text-red-800">تم إيقاف هذا الصنف إدارياً من قبل إدارة سَدِيم</h3>
+                <h3 className="text-sm font-black text-red-800">أوقفت إدارة سديم هذا المنتج</h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-200/60 text-red-800">
                   غير معروض للزبائن
                 </span>
@@ -98,11 +98,11 @@ export function ProductEditorialHeader({
               <p className="text-xs text-red-700 mt-1 leading-relaxed">
                 {product?.rejectReason ? (
                   <>
-                    <strong className="font-bold">سبب الإيقاف الموضح من الإدارة: </strong>
+                    <strong className="font-bold">سبب الإيقاف </strong>
                     <span className="font-bold underline decoration-red-300 underline-offset-2">{product.rejectReason}</span>
                   </>
                 ) : (
-                  'لم يتم تدوين سبب محدد للإيقاف. يرجى تعديل الصنف ليتوافق مع سياسات منصة سَدِيم أو التواصل مع الإدارة.'
+                  'لم يُحدّد السبب. تواصل مع إدارة سديم للتفاصيل.'
                 )}
               </p>
             </div>

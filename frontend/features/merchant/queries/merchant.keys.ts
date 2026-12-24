@@ -25,6 +25,7 @@ export const merchantKeys = {
       walletOrdersSummary: () => [...store, 'wallet-orders-summary'] as const,
       transactions: () => [...store, 'transactions'] as const,
       transactionList: (query: string) => [...store, 'transactions', 'list', query] as const,
+      sections: () => [...store, 'sections'] as const,
       products,
       productList: (query: string) => [...products(), query] as const,
       productDetails,

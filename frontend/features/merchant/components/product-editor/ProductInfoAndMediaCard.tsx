@@ -4,13 +4,9 @@ import React from 'react';
 import { ProductCreateGallery } from './ProductCreateGallery';
 import { ProductDetailsFields } from './ProductDetailsFields';
 import type { CategoryItem } from '@/features/store/services/taxonomy.service';
-import type { ProductItem } from '../../types/merchant.types';
-import type { ProductEditorMode } from '../../types/product-studio.types';
 
 interface ProductInfoAndMediaCardProps {
-  mode: ProductEditorMode;
   isRestaurantStore?: boolean;
-  product?: ProductItem | null;
   title: string;
   setTitle: (value: string) => void;
   categoryId: string;
@@ -19,6 +15,7 @@ interface ProductInfoAndMediaCardProps {
   isLoadingCategories: boolean;
   isCategoriesError: boolean;
   onRetryCategories: () => void;
+  sectionField: React.ReactNode;
   description: string;
   setDescription: (value: string) => void;
   images: string[];
@@ -33,9 +30,7 @@ interface ProductInfoAndMediaCardProps {
 }
 
 export function ProductInfoAndMediaCard({
-  mode,
   isRestaurantStore = false,
-  product,
   title,
   setTitle,
   categoryId,
@@ -44,6 +39,7 @@ export function ProductInfoAndMediaCard({
   isLoadingCategories,
   isCategoriesError,
   onRetryCategories,
+  sectionField,
   description,
   setDescription,
   images,
@@ -59,11 +55,8 @@ export function ProductInfoAndMediaCard({
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">
       <section className="min-w-0 space-y-5 rounded-2xl border border-brand-border/70 bg-brand-surface p-5 shadow-xs sm:p-7">
-        <div className="flex items-center justify-between border-b border-brand-border/40 pb-3">
-          <h2 className="text-sm font-black text-brand-dark">بيانات المنتج</h2>
-          {mode === 'edit' && product?._id && <span className="text-[10px] font-bold text-brand-muted">المعرف: {product._id.slice(-6)}</span>}
-        </div>
-        <ProductDetailsFields mode={mode} isRestaurantStore={isRestaurantStore} title={title} setTitle={setTitle} categoryId={categoryId}
+        <h2 className="m-0 border-b border-brand-border/40 pb-3 text-sm font-black text-brand-dark">بيانات المنتج</h2>
+        <ProductDetailsFields sectionField={sectionField} isRestaurantStore={isRestaurantStore} title={title} setTitle={setTitle} categoryId={categoryId}
           onCategoryChange={onCategoryChange} categories={categories} isLoadingCategories={isLoadingCategories}
           isCategoriesError={isCategoriesError} onRetryCategories={onRetryCategories}
           description={description} setDescription={setDescription} />

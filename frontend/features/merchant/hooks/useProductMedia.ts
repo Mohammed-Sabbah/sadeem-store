@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { compressImage } from '../utils/imageCompressor';
+import { compressImage, unreadableImage } from '../utils/imageCompressor';
 import { isProductImageFile, MAX_PRODUCT_IMAGES } from '../utils/productMedia';
 
 interface MediaSlot {
@@ -82,6 +82,7 @@ export function useProductMedia(initialImages: string[] = []) {
       }
       busyRef.current = true;
       const generation = generationRef.current;
+      setMediaMessage('جارٍ تجهيز الصور على الجهاز. يبدأ الرفع عند حفظ المنتج.');
       setIsUploadingImages(true);
       try {
         // Decode one photo at a time to limit memory use on phones.
@@ -102,8 +103,11 @@ export function useProductMedia(initialImages: string[] = []) {
         });
         countRef.current += newSlots.length;
         setSlots((prev) => [...prev, ...newSlots]);
-        const discarded = rejected + accepted.length - newSlots.length;
-        setMediaMessage(discarded ? `تمت إضافة ${newSlots.length}، ولم تُضف ${discarded}. تحقق من الحد والصيغة وحجم الصور أو حاول مجدداً.` : `تمت إضافة ${newSlots.length} من الصور.`);
+        const messages = [newSlots.length ? 'تم تجهيز ' + newSlots.length + ' من الصور. يبدأ الرفع عند حفظ المنتج.' : 'لم تُضف صور.'];
+        if (rejected && valid.length < fileList.length) messages.push('اختر JPG أو PNG أو WebP بحجم لا يتجاوز ١٠ ميغابايت لكل صورة.');
+        if (valid.length > available) messages.push('الحد الأقصى ٥ صور للمنتج.');
+        if (files.length < accepted.length) messages.push(unreadableImage);
+        setMediaMessage(messages.join(' '));
       } finally {
         busyRef.current = false;
         setIsUploadingImages(false);

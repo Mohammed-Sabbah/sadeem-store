@@ -94,10 +94,10 @@ export default function MerchantStoreInfoSection({ store, onSaved }: { store: St
   function pickLogo(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+    event.target.value = '';
     const validationError = validateStoreLogoFile(file);
     if (validationError) {
       setLogoError(validationError);
-      event.target.value = '';
       return;
     }
     setLogoError('');

@@ -46,3 +46,19 @@ test('leaves unsupported encoding to Sharp and avoids upscaling or recompressing
   assert.equal(await compressImage(file), file);
   assert.equal(canvas.toBlob.mock.callCount(), 1);
 });
+
+test('falls back to the file bitmap when browser URL decoding fails', async t => {
+  const canvas = mockCanvas(t, 0, 0, webp);
+  globalThis.Image.prototype.decode = async () => { throw Error('decode failed'); };
+  const close = t.mock.fn();
+  t.mock.method(globalThis.URL, 'revokeObjectURL');
+  const previous = globalThis.createImageBitmap;
+  t.after(() => { if (previous) globalThis.createImageBitmap = previous; else delete globalThis.createImageBitmap; });
+  globalThis.createImageBitmap = async () => ({ width: 2048, height: 1024, close });
+  assert.equal((await compressImage(source, 'logo')).type, 'image/webp');
+  assert.deepEqual([canvas.width, canvas.height], [512, 256]);
+  assert.equal(close.mock.callCount(), 1);
+  globalThis.createImageBitmap = async () => { throw Error('bad file'); };
+  await assert.rejects(compressImage(source), /قراءة الصورة/);
+  assert.equal(URL.revokeObjectURL.mock.callCount(), 2);
+});

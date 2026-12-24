@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import Image from 'next/image';
-import { compressImage } from '../../utils/imageCompressor';
+import { compressImage, unreadableImage } from '../../utils/imageCompressor';
 import { isProductImageFile } from '../../utils/productMedia';
 import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ export function ProductGalleryPickerModal({
   const contentRef = useRef<HTMLDivElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const [processing, setProcessing] = React.useState(false);
-  const [fileError, setFileError] = React.useState(false);
+  const [fileError, setFileError] = React.useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -80,23 +80,24 @@ export function ProductGalleryPickerModal({
               event.currentTarget.value = '';
               if (!file) return;
               if (!isProductImageFile(file)) {
-                setFileError(true);
+                setFileError('اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز ١٠ ميغابايت.');
                 return;
               }
+              setFileError('');
               setProcessing(true);
               try {
                 const compressed = await compressImage(file);
                 if (!uploadRef.current?.isConnected) return;
                 const accepted = onUploadFile(compressed);
-                setFileError(!accepted);
+                setFileError(accepted ? '' : 'تعذرت إضافة الصورة إلى المعرض. تحقق من عدد الصور.');
                 if (accepted) onClose();
               } catch {
-                setFileError(true);
+                setFileError(unreadableImage);
               } finally {
                 setProcessing(false);
               }
             }} />
-            {fileError && <p role="alert" className="text-xs text-brand-rose">اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز ١٠ ميغابايت.</p>}
+            {fileError && <p role="alert" className="text-xs text-brand-rose">{fileError}</p>}
           </>}
           {images.length === 0 && !onUploadFile ? (
             <div className="p-4 rounded-xl bg-brand-canvas text-center text-xs text-brand-muted font-bold">

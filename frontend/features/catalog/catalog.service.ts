@@ -32,7 +32,10 @@ export interface ApiVariant {
   image?: string;
 }
 
+import type { StoreSection } from '@/features/store/utils/storeSections';
+
 export interface ApiProduct {
+  sectionId?: string | null;
   _id: string;
   title: string;
   name?: string;
@@ -89,6 +92,7 @@ export interface ApiProduct {
 }
 
 export interface ApiStore {
+  sections?: StoreSection[];
   _id: string;
   name: string;
   logo?: string;
@@ -114,6 +118,7 @@ export interface ProductsPagination {
 }
 
 export interface CatalogProduct extends Product {
+  sectionId?: string | null;
   categoryId: string;
   categoryTitle: string;
   variants: ApiVariant[];
@@ -124,6 +129,7 @@ export interface CatalogProduct extends Product {
 }
 
 export interface CatalogStore extends Store {
+  sections?: StoreSection[];
   id: string;
 }
 
@@ -311,6 +317,7 @@ export function mapCatalogProduct(product: ApiProduct): CatalogProduct | null {
       closingTime: store?.closingTime ?? null,
       isOpen: store ? isRestaurantOpenNow(store) : true,
     },
+    sectionId: product.sectionId,
     category: category?.title || '',
     categoryId: category?._id || (typeof product.categoryId === 'string' ? product.categoryId : ''),
     categoryTitle: category?.title || '',
@@ -344,6 +351,7 @@ function mapCatalogStore(store: ApiStore): CatalogStore {
     verified: true,
     image: (store.logo && store.logo.trim()) || DEFAULT_CATALOG_STORE_IMAGE,
     description: store.description || '',
+    sections: store.sections,
     productsCount: Number(store.productsCount) || 0,
     ordersCount: Number(store.ordersCount) || 0,
     categories: Array.isArray(store.categories) ? store.categories : [],

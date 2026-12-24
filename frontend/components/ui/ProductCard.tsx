@@ -19,6 +19,7 @@ import {
 
 interface ProductCardProps {
   product: Product | CatalogProduct;
+  hideVendor?: boolean;
   isWishlistPage?: boolean;
   showWishlist?: boolean;
   onRemoveFromWishlist?: (productId: string) => void;
@@ -49,6 +50,7 @@ function isCatalogProduct(product: Product | CatalogProduct): product is Catalog
 
 export function ProductCard({
   product,
+  hideVendor = false,
   isWishlistPage = false,
   showWishlist = true,
   onRemoveFromWishlist,
@@ -287,7 +289,7 @@ export function ProductCard({
         </h3>
 
         {/* Store / Vendor Row */}
-        <p
+        {!hideVendor && <p
           className="m-0 text-[11px] min-[801px]:text-[12.5px] leading-[1.45] text-[#63687C] truncate flex items-center gap-1"
           title={
             product.isAnonymousVendor
@@ -314,7 +316,7 @@ export function ProductCard({
               </span>
             </>
           )}
-        </p>
+        </p>}
 
         {/* Color Swatches Preview (when product has >= 2 colors) */}
         {colorEntries.length > 1 && (

@@ -28,7 +28,8 @@ import {
   type CatalogStore,
   type CatalogProduct,
 } from '@/features/catalog/catalog.service';
-import type { Store, Product } from '@/types';
+import { StoreSectionNav } from '@/features/store/components/StoreSectionNav';
+import { groupStoreProducts } from '@/features/store/utils/storeSections';
 import { RestaurantStatusBadge } from '@/components/store/RestaurantStatusBadge';
 import {
   formatWorkingHoursRange,
@@ -39,8 +40,8 @@ import {
 type StoreSortOption = 'featured' | 'low' | 'high';
 
 function StoreDetailInner({ id }: { id: string }) {
-  const [store, setStore] = useState<CatalogStore | Store | null>(null);
-  const [storeProducts, setStoreProducts] = useState<(CatalogProduct | Product)[]>([]);
+  const [store, setStore] = useState<CatalogStore | null>(null);
+  const [storeProducts, setStoreProducts] = useState<CatalogProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isProductsLoading, setIsProductsLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -51,6 +52,9 @@ function StoreDetailInner({ id }: { id: string }) {
 
   useEffect(() => {
     let active = true;
+    // Keep the snapshot on this history entry only. A new visit starts unfiltered.
+    const saved = window.history.state?.storeBrowse;
+    const previous = saved?.id === id ? saved : undefined;
     Promise.allSettled([
       catalogService.getStore(id),
       catalogService.getProducts({ storeId: id }),
@@ -66,6 +70,11 @@ function StoreDetailInner({ id }: { id: string }) {
       if (productsRes.status === 'fulfilled') {
         const visibleItems = productsRes.value.filter((item) => !item.isAnonymousVendor);
         setStoreProducts(visibleItems);
+        if (previous) {
+          setLocalQuery(previous.query);
+          setSortBy(previous.sort);
+          if (new Set(visibleItems.map(item => item.category)).size > 1 && visibleItems.some(item => item.category === previous.category)) setActiveCategory(previous.category);
+        }
       } else {
         setStoreProducts([]);
       }
@@ -92,12 +101,14 @@ function StoreDetailInner({ id }: { id: string }) {
 
   const filteredProducts = useMemo(() => {
     const qLower = localQuery.trim().toLowerCase();
+    const matchingSections = new Set(store?.sections?.filter(section => section.name.toLowerCase().includes(qLower)).map(s => s._id));
     return storeProducts
       .filter((p) => {
         const matchesCategory =
           activeCategory === 'all' || p.category === activeCategory;
         const matchesQuery =
           !qLower ||
+          (p.sectionId && matchingSections.has(p.sectionId)) ||
           p.title.toLowerCase().includes(qLower) ||
           (p.category || '').toLowerCase().includes(qLower);
         return matchesCategory && matchesQuery;
@@ -109,7 +120,32 @@ function StoreDetailInner({ id }: { id: string }) {
         const featB = 'isFeatured' in b && b.isFeatured ? 1 : 0;
         return featB - featA;
       });
-  }, [storeProducts, activeCategory, localQuery, sortBy]);
+  }, [storeProducts, store, activeCategory, localQuery, sortBy]);
+  const groups = useMemo(() => groupStoreProducts(store?.sections ?? [], filteredProducts), [store, filteredProducts]);
+  const hasSections = useMemo(() => groupStoreProducts(store?.sections ?? [], storeProducts).length > 0, [store, storeProducts]);
+
+  function rememberProduct(event: React.MouseEvent<HTMLElement>) {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="/product/"]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const storeBrowse = {
+      id, query: localQuery, sort: sortBy, category: activeCategory,
+      y: window.scrollY, href: link.pathname, offset: (link.closest('article') ?? link).getBoundingClientRect().top,
+    };
+    window.history.replaceState({ ...window.history.state, storeBrowse }, '');
+  }
+
+  useEffect(() => {
+    if (isProductsLoading) return;
+    const saved = window.history.state?.storeBrowse;
+    if (saved?.id !== id) return;
+    const frame = requestAnimationFrame(() => {
+      const links = document.querySelectorAll<HTMLAnchorElement>('#main-content a[href^="/product/"]');
+      const link = Array.from(links).find(item => item.pathname === saved.href);
+      const top = link ? window.scrollY + (link.closest('article') ?? link).getBoundingClientRect().top - saved.offset : saved.y;
+      window.scrollTo({ top, behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [id, isProductsLoading]);
 
   const handleShare = () => {
     if (typeof navigator !== 'undefined' && navigator.share) {
@@ -190,13 +226,14 @@ function StoreDetailInner({ id }: { id: string }) {
     (catalogStore.image && catalogStore.image.trim()) ||
     '/canaan_store_fashion_cover.jpg';
   const productCount = storeProducts.length || catalogStore.productsCount || 0;
+  const displayCity = store.city && !/^[a-z0-9_]+$/i.test(store.city) ? store.city : '';
   const memberYear = catalogStore.createdAt
     ? new Date(catalogStore.createdAt).getFullYear()
     : null;
 
   return (
     <div className="min-h-[75vh] bg-[var(--brand-bg)]">
-      <main className="w-[91%] max-w-[var(--container-max)] mx-auto py-4 min-[801px]:py-6 pb-20">
+      <main onClickCapture={rememberProduct} className="w-[91%] max-w-[var(--container-max)] mx-auto py-4 min-[801px]:py-6 pb-20">
         <Breadcrumbs
           items={[
             { label: 'الرئيسية', href: '/' },
@@ -221,7 +258,7 @@ function StoreDetailInner({ id }: { id: string }) {
             />
 
             {/* Top-Start Frosted Badges */}
-            <div className="absolute top-3.5 start-3.5 flex items-center gap-2 flex-wrap">
+            <div className="absolute top-3.5 start-3.5 end-16 flex items-center gap-2 flex-wrap sm:end-32">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 text-[#151731] text-xs font-bold shadow-xs">
                 <IconPackage size={13} className="text-[var(--brand-primary)]" aria-hidden="true" />
                 <span>{productCount} منتج</span>
@@ -234,10 +271,10 @@ function StoreDetailInner({ id }: { id: string }) {
               type="button"
               onClick={handleShare}
               aria-label="مشاركة رابط المتجر"
-              className="absolute top-3.5 end-3.5 inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full bg-[#171931]/70 hover:bg-[#171931]/90 backdrop-blur-md border border-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
+              className="absolute top-3.5 end-3.5 inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-full bg-[#171931]/70 hover:bg-[#171931]/90 backdrop-blur-md border border-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
             >
               <IconShare2 size={14} aria-hidden="true" />
-              <span>مشاركة</span>
+              <span className="hidden sm:inline">مشاركة</span>
             </button>
 
             {/* Bottom Title Overlay */}
@@ -247,7 +284,7 @@ function StoreDetailInner({ id }: { id: string }) {
               </h1>
               <p className="mt-1 m-0 text-xs sm:text-[13px] text-white/85 inline-flex items-center gap-1.5 font-medium">
                 <IconMapPin size={13} className="text-[#FFCF59] shrink-0" aria-hidden="true" />
-                <span>{store.address || store.city || 'متجر مشارك'}</span>
+                <span>{store.address || displayCity || 'متجر مشارك'}</span>
               </p>
             </div>
           </div>
@@ -288,7 +325,7 @@ function StoreDetailInner({ id }: { id: string }) {
 
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAFAFD] border border-[#EEEEF4] text-[#63687C]">
                   <IconTruck size={12} className="text-[var(--brand-primary)]" aria-hidden="true" />
-                  <span>{store.city ? `توصيل في ${store.city}` : 'توصيل حسب منطقتك'}</span>
+                  <span>{displayCity ? `توصيل في ${displayCity}` : 'توصيل حسب منطقتك'}</span>
                 </span>
               </div>
             </div>
@@ -309,7 +346,13 @@ function StoreDetailInner({ id }: { id: string }) {
 
         {/* Store Catalog Filter & Sort Bar */}
         <div className="flex flex-col min-[760px]:flex-row min-[760px]:items-center justify-between gap-3 mb-4">
-          {/* Categories Horizontal Strip */}
+          {hasSections ? (
+            categories.length > 2 && <select aria-label="تصفية حسب تصنيف المنتج" value={activeCategory}
+              onChange={event => setActiveCategory(event.target.value)}
+              className="min-h-11 min-w-0 max-w-full rounded-xl border border-brand-border bg-brand-surface px-3 text-sm font-bold">
+              {categories.map(cat => <option key={cat} value={cat}>{cat === 'all' ? 'كل التصنيفات' : cat}</option>)}
+            </select>
+          ) : (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {categories.map((cat) => {
               const isActive = activeCategory === cat;
@@ -328,12 +371,12 @@ function StoreDetailInner({ id }: { id: string }) {
                 </button>
               );
             })}
-          </div>
+          </div>)}
 
           {/* Local Search + Sort */}
-          <div className="flex items-center gap-2 shrink-0">
-            {storeProducts.length > 8 && (
-              <div className="relative flex-1 min-[760px]:w-52">
+          <div className="flex min-w-0 items-center gap-2 min-[760px]:ms-auto min-[760px]:w-[min(100%,28rem)] min-[760px]:justify-end">
+            {(hasSections || storeProducts.length > 8) && (
+              <div className="relative min-w-0 flex-1 min-[760px]:max-w-80">
                 <IconSearch
                   size={14}
                   aria-hidden="true"
@@ -343,8 +386,9 @@ function StoreDetailInner({ id }: { id: string }) {
                   type="search"
                   value={localQuery}
                   onChange={(e) => setLocalQuery(e.target.value)}
-                  placeholder="ابحث داخل المتجر..."
-                  className="w-full min-h-[38px] ps-8 pe-3 rounded-[13px] border border-[#DEDCEC] bg-white text-[12.5px] font-medium text-[#151731] focus:outline-none focus:border-[var(--brand-primary)]"
+                  aria-label="ابحث داخل المتجر"
+                  placeholder={hasSections ? "ابحث عن منتج أو قسم" : "ابحث داخل المتجر..."}
+                  className="w-full min-h-11 ps-8 pe-3 rounded-[13px] border border-[#DEDCEC] bg-white text-[12.5px] font-medium text-[#151731] focus:outline-none focus:border-[var(--brand-primary)]"
                 />
               </div>
             )}
@@ -353,7 +397,7 @@ function StoreDetailInner({ id }: { id: string }) {
               aria-label="ترتيب منتجات المتجر"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as StoreSortOption)}
-              className="min-h-[38px] px-3 rounded-[13px] border border-[#DEDCEC] bg-white text-[12.5px] font-bold text-[#151731] cursor-pointer focus:outline-none focus:border-[var(--brand-primary)]"
+              className="min-h-11 px-3 rounded-[13px] border border-[#DEDCEC] bg-white text-[12.5px] font-bold text-[#151731] cursor-pointer focus:outline-none focus:border-[var(--brand-primary)]"
             >
               <option value="featured">الترتيب: المميزة</option>
               <option value="low">السعر: الأقل أولاً</option>
@@ -379,10 +423,25 @@ function StoreDetailInner({ id }: { id: string }) {
               </div>
             ))}
           </div>
+        ) : groups.length ? (
+          <div className="space-y-5">
+            {groups.length > 1 && <StoreSectionNav groups={groups} />}
+            {groups.map(group => (
+              <section key={group._id} id={`store-section-${group._id}`} className="flex scroll-mt-28 flex-col gap-4 pt-1 sm:gap-5">
+                <h2 className="m-0 flex items-baseline gap-2 font-alexandria text-lg font-bold">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
+                  <span className="rounded-full bg-brand-primary-soft px-2 py-0.5 text-xs font-bold text-brand-primary-hover">{group.products.length.toLocaleString('ar')}</span>
+                </h2>
+                <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-4">
+                  {group.products.map(product => <ProductCard hideVendor key={product.id} product={product} />)}
+                </div>
+              </section>
+            ))}
+          </div>
         ) : filteredProducts.length > 0 ? (
           <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-4">
             {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard hideVendor key={product.id} product={product} />
             ))}
           </div>
         ) : (

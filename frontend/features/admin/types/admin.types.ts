@@ -1,3 +1,5 @@
+import type { BackendAddress } from '@/features/auth/services/auth.service';
+
 export type AdminNavSectionId =
   | 'overview'
   | 'delivery'
@@ -310,6 +312,7 @@ export interface AdminUserItem {
   _id: string;
   name: string;
   phoneNumber?: string;
+  addresses?: BackendAddress[];
   role: 'admin' | 'user' | 'seller' | 'driver';
   status: 'active' | 'inActive' | 'pendingApproval';
   isPhoneVerified?: boolean;

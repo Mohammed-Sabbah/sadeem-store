@@ -43,6 +43,8 @@ Sources: [middleware/auth.js](../../backend/middleware/auth.js), [controllers/au
 
 Source: [`routes/user.route.js`](../../backend/routes/user.route.js), [`controllers/user.controller.js`](../../backend/controllers/user.controller.js), [`schemas/userSchema.js`](../../backend/schemas/userSchema.js).
 
+The admin users list already includes the persisted `User.addresses` array via [`listUsers`](../../backend/services/user.service.js). The [admin customers page](../../frontend/app/admin/customers/page.tsx) displays all nonempty saved addresses below each customer's contact details, resolves region/city IDs using the existing region catalog and marks `isDefault` addresses. Missing or empty addresses show an explicit placeholder. Unknown location IDs retain their stored values; the display does not substitute another city. These are account addresses, not order delivery snapshots or addresses stored only in a customer's browser. No additional API or address writes are involved.
+
 ## Catalog, categories and variants
 
 Restaurant clients omit `categoryId` for both product creation and editing. The [product controller](../../backend/controllers/productController.js) reserves the active category with slug `restaurant-food` through the [existing reservation service](../../backend/services/product.service.js) when creating a meal. Missing or unavailable configuration returns 409. Editing does not silently reclassify older meals. The [restaurant editor](../../frontend/features/merchant/hooks/useProductCategories.ts) waits for the store type, then loads `GET /api/categories/restaurant-food` (`{category}`) under its own cache key. New meals can use the simple price path or send variants with attributes, prices and images, without stock.

@@ -169,6 +169,7 @@ const ERROR_MESSAGE_TRANSLATIONS = new Map([
     ["A final delivery task must include every active Order in its OrderGroup", "يجب أن تشمل مهمة التوصيل النهائي جميع الطلبات النشطة في مجموعة الطلبات."],
     ["PLATFORM_COMMISSION_RATE must be a number between 0 and 100", "إعداد نسبة عمولة المتاجر العامة غير صالح. تواصل مع الدعم."],
     ["RESTAURANT_COMMISSION_RATE must be a number between 0 and 100", "إعداد نسبة عمولة المطاعم غير صالح. تواصل مع الدعم."],
+    ["RESTAURANT_COMMISSION_RATE is required", "إعداد نسبة عمولة المطاعم مطلوب. تواصل مع الدعم."],
     ["PLATFORM_COMMISSION_PERCENTAGE must be a number between 0 and 100", "إعداد نسبة عمولة المنصة غير صالح. تواصل مع الدعم."],
     ["Payment account code already exists", "رمز حساب الدفع مستخدم بالفعل. اختر رمزاً آخر."],
     ["Payment account not found", "حساب الدفع المطلوب غير موجود."],

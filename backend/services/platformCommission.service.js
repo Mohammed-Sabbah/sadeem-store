@@ -3,7 +3,6 @@ const { roundMoney } = require("../utils/wallet");
 const { STORE_TYPE } = require("../constants/enums");
 
 const DEFAULT_COMMISSION_PERCENTAGE = 7;
-const DEFAULT_RESTAURANT_COMMISSION_PERCENTAGE = 7;
 const LEGACY_PLATFORM_COMMISSION_ENV = "PLATFORM_COMMISSION_PERCENTAGE";
 
 const normalizePercentage = (value) => {
@@ -31,9 +30,10 @@ const getPlatformCommissionPercentage = (storeType = STORE_TYPE.GENERAL) => {
     }
 
     if (configuredPercentage === undefined) {
-        return isRestaurant
-            ? DEFAULT_RESTAURANT_COMMISSION_PERCENTAGE
-            : DEFAULT_COMMISSION_PERCENTAGE;
+        if (isRestaurant) {
+            throw error("RESTAURANT_COMMISSION_RATE is required", 500);
+        }
+        return DEFAULT_COMMISSION_PERCENTAGE;
     }
 
     const percentage = Number(configuredPercentage);
@@ -67,7 +67,6 @@ const calculateStoreCommission = ({ grossEligibleAmount, commissionPercentage })
 
 module.exports = {
     DEFAULT_COMMISSION_PERCENTAGE,
-    DEFAULT_RESTAURANT_COMMISSION_PERCENTAGE,
     getPlatformCommissionPercentage,
     calculateStoreCommission,
 };

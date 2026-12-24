@@ -71,7 +71,7 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
     return () => { active = false; mounted.current = false; };
   }, [account]);
 
-  async function run(action: 'enable' | 'disable' | 'test') {
+  async function run(action: 'enable' | 'disable') {
     setBusy(true);
     setMessage('');
     try {
@@ -99,13 +99,10 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
         }
         setSubscription(next);
       } else if (subscription) {
-        const result = await postRequest(path + (action === 'test' ? '/test' : '/remove'), { endpoint: subscription.endpoint });
+        const result = await postRequest(path + '/remove', { endpoint: subscription.endpoint });
         if (!result.success) throw new Error();
-        if (action === 'test') setMessage('أُرسل إشعار تجريبي. تحقّق من إشعارات الجهاز.');
-        else {
-          if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
-          setSubscription(null);
-        }
+        if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
+        setSubscription(null);
       }
     } catch {
       setMessage('تعذّر تنفيذ الطلب. تحقّق من الاتصال وإذن الإشعارات وحاول مجددًا.');
@@ -125,11 +122,10 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
       </div>
       {!help && (
         <div className="flex gap-3">
-          <button type="button" disabled={busy} onClick={() => void run(subscription ? 'test' : 'enable')}
+          <button type="button" disabled={busy} onClick={() => void run(subscription ? 'disable' : 'enable')}
             className="min-h-11 rounded-lg bg-[var(--brand-primary)] px-4 font-bold text-white disabled:opacity-60">
-            {subscription ? 'إرسال إشعار تجريبي' : 'تفعيل الإشعارات'}
+            {subscription ? 'إيقاف الإشعارات' : 'تفعيل الإشعارات'}
           </button>
-          {subscription && <button type="button" disabled={busy} onClick={() => void run('disable')}>إيقاف</button>}
         </div>
       )}
     </section>

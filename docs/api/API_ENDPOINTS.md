@@ -215,14 +215,13 @@ Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/
 
 ## Notifications
 
-The [push router](../../backend/routes/push.route.js) under [notifications](../../backend/routes/notification.route.js) accepts authenticated sellers, drivers and customers. Customers can manage push subscriptions but cannot access the notification inbox. The [controller](../../backend/controllers/push.controller.js) uses the current account and session family. Subscribe and test share a 12 requests per minute limit per account. Missing configuration returns 503 on those actions.
+The [push router](../../backend/routes/push.route.js) under [notifications](../../backend/routes/notification.route.js) accepts authenticated sellers, drivers and customers. Customers can manage push subscriptions but cannot access the notification inbox. The [controller](../../backend/controllers/push.controller.js) uses the current account and session family. Subscription is limited to 12 requests per minute per account and returns 503 when configuration is missing.
 
 | Method | Path | Input | Success data |
 |---|---|---|---|
 | GET | `/api/notifications/push` | None | `{ publicKey }` or null key if disabled |
 | POST | `/api/notifications/push` | Browser subscription JSON with endpoint and keys | `{ subscribed: true }` |
 | POST | `/api/notifications/push/remove` | `{ endpoint }` | `{ subscribed: false }` |
-| POST | `/api/notifications/push/test` | `{ endpoint }` | `{ sent: true }` when the provider accepts the test |
 
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|

@@ -77,7 +77,7 @@ test('one order alert per push, silent with focused merchant and forwarded only 
   await sw.dispatch('push', { data: { json: () => ({ ...payload, orderId: 'https://example.com' }) } });
   assert.equal(alerts.length, 2);
   await sw.dispatch('push', { data: { json: () => ({ ...payload, type: 'TEST' }) } });
-  assert.equal(alerts[2].data.orderId, null);
+  assert.equal(alerts.length, 2);
   assert.equal(messages.length, 4);
 });
 
@@ -92,8 +92,6 @@ test('driver and customer push open only validated local destinations', async ()
     },
   });
   for (const [recipientRole, type, reference, path] of [
-    ['driver', 'TEST', {}, '/driver'],
-    ['user', 'TEST', {}, '/account'],
     ['driver', 'DELIVERY_TASK_ASSIGNED', { taskId: id }, '/driver/tasks/' + id],
     ['driver', 'DELIVERY_TASK_CANCELLED', { taskId: id }, '/driver'],
     ['user', 'WALLET_DEPOSIT_APPROVED', { transactionId: id }, '/account/wallet'],
@@ -203,4 +201,22 @@ test('layout assets use the network first and only fall back for images and font
   assert.equal(await (await sw.load({ ...request('/fonts/Almarai-Regular.ttf'), destination: 'font' })).text(), 'static');
   assert.equal(await sw.load({ ...logo, destination: '' }), undefined);
   assert.equal(await sw.load({ ...request('/images/products/abc.png'), destination: 'image' }), undefined);
+});
+
+test('closed app opens the correct destination for a new order and a driver assignment', async () => {
+  const alerts = [], opened = [];
+  const id = 'b'.repeat(24);
+  const sw = worker(null, {
+    registration: { showNotification: async (_, options) => alerts.push(options) },
+    clients: { matchAll: async () => [], openWindow: async url => opened.push(url) },
+  });
+  for (const payload of [
+    { recipientRole: 'seller', type: 'STORE_NEW_ORDER', orderId: id },
+    { recipientRole: 'driver', type: 'DELIVERY_TASK_ASSIGNED', taskId: id },
+  ]) {
+    await sw.dispatch('push', { data: { json: () => ({ recipientId: id, ...payload }) } });
+    assert.equal(alerts.at(-1).silent, false);
+    await sw.dispatch('notificationclick', { notification: { close() {}, data: alerts.at(-1).data } });
+  }
+  assert.deepEqual(opened, ['/merchant/orders?orderId=' + id, '/driver/tasks/' + id]);
 });

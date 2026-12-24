@@ -1,7 +1,7 @@
 const router = require("express").Router();
 const rateLimit = require("express-rate-limit");
 const { error, success } = require("../utils/responses");
-const { subscribe, unsubscribe, testPush } = require("../controllers/push.controller");
+const { subscribe, unsubscribe } = require("../controllers/push.controller");
 const { publicKey } = require("../services/push.service");
 
 router.get("/", (_req, res) => success(res, 200, { publicKey }));
@@ -11,6 +11,5 @@ router.use(rateLimit({
     handler: (_req, res) => error(res, 429, "حاول مرة أخرى بعد دقيقة."),
 }));
 router.post("/", subscribe);
-router.post("/test", testPush);
 
 module.exports = router;

@@ -94,11 +94,6 @@ const isObjectId = value => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(
 
 // Build only app-owned routes. Older merchant notifications carried just orderId.
 function pushTarget({ type, recipientRole, orderId, taskId, transactionId }) {
-  if (type === 'TEST') {
-    if (recipientRole === 'driver') return '/driver';
-    if (recipientRole === 'user') return '/account';
-    if (!recipientRole || recipientRole === 'seller') return '/merchant/dashboard';
-  }
   if (type === 'STORE_NEW_ORDER' && (!recipientRole || recipientRole === 'seller') && isObjectId(orderId)) {
     return '/merchant/orders?orderId=' + orderId;
   }
@@ -120,7 +115,7 @@ self.addEventListener('push', (event) => {
   if (!isObjectId(payload?.recipientId) || !pushTarget(payload)) return;
   const { type, recipientRole, orderId, taskId, transactionId } = payload;
   const order = type === 'STORE_NEW_ORDER';
-  const reference = orderId || taskId || transactionId || 'test';
+  const reference = orderId || taskId || transactionId;
 
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window' });
@@ -132,13 +127,13 @@ self.addEventListener('push', (event) => {
       lang: 'ar', dir: 'rtl', icon: '/icons/sadeem-192.png',
       tag: order ? 'sadeem-order-' + orderId : 'sadeem-' + type + '-' + reference,
       silent: order && merchants.some(client => client.focused && client.visibilityState === 'visible'),
-      data: type === 'TEST' ? { type, recipientRole, orderId: null } : { type, recipientRole, orderId, taskId, transactionId },
+      data: { type, recipientRole, orderId, taskId, transactionId },
     });
     if (order) {
       for (const client of merchants) client.postMessage({
         type: payload.type, orderId: payload.orderId, recipientId: payload.recipientId,
       });
-    } else if (recipientRole === 'driver' && type !== 'TEST') {
+    } else if (recipientRole === 'driver') {
       for (const client of windows) {
         if (/^\/driver(\/|$)/.test(new URL(client.url).pathname)) {
           client.postMessage({ type, taskId, recipientId: payload.recipientId });
@@ -151,7 +146,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  const path = pushTarget(data.type ? data : { ...data, type: data.orderId ? 'STORE_NEW_ORDER' : 'TEST' });
+  const path = pushTarget(data.type ? data : { ...data, type: 'STORE_NEW_ORDER' });
   if (!path) return;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window' });

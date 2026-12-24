@@ -2,12 +2,15 @@
 
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Search, ShoppingBag, Users, Wallet } from 'lucide-react';
+import { MapPin, RefreshCw, Search, ShoppingBag, Users, Wallet } from 'lucide-react';
 import { adminService } from '@/features/admin/services/admin.service';
 import { ADMIN_QUERY_KEYS, useAdminOverviewQuery } from '@/features/admin/queries/useAdminQueries';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useToast } from '@/components/ui/toast';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
+import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
+import { getRegionName, getRegionCityName } from '@/features/regions/utils/regionUtils';
+import { formatDeliveryAddress } from '@/features/orders/services/order.service';
 
 function formatMoney(val: number): string {
   return `${Number(val || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪`;
@@ -16,6 +19,7 @@ function formatMoney(val: number): string {
 export default function AdminCustomersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { regions } = useRegionCatalog();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inActive'>('all');
@@ -198,6 +202,17 @@ export default function AdminCustomersPage() {
           <div className="divide-y divide-brand-border/60">
             {customers.map((customer) => {
               const isActive = customer.status === 'active';
+              const addresses = (customer.addresses ?? []).map((address) => {
+                const region = address.region || address.governorate;
+                return {
+                  isDefault: address.isDefault,
+                  text: formatDeliveryAddress({
+                    region: getRegionName(regions, region),
+                    city: getRegionCityName(regions, region, address.city),
+                    detailedAddress: address.detailedAddress,
+                  }),
+                };
+              }).filter((address) => address.text.trim());
               return (
                 <div
                   key={customer._id}
@@ -225,6 +240,24 @@ export default function AdminCustomersPage() {
                       </bdi>
                       <span>·</span>
                       <span>انضم في {new Date(customer.createdAt).toLocaleDateString('ar-EG')}</span>
+                    </div>
+
+                    <div className="flex items-start gap-2 pt-1 text-xs leading-6 text-brand-muted">
+                      <MapPin className="mt-1 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {addresses.length > 0 ? (
+                        <ul className="m-0 min-w-0 list-none space-y-1 p-0" aria-label="عناوين الزبون المحفوظة">
+                          {addresses.map((address, index) => (
+                            <li key={index} className="break-words [overflow-wrap:anywhere]">
+                              <span className="text-brand-dark">{address.text}</span>
+                              {address.isDefault && (
+                                <span className="ms-2 inline-block rounded-md bg-brand-primary-soft px-1.5 text-[10px] font-bold text-brand-primary">افتراضي</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span>لا يوجد عنوان محفوظ</span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums pt-0.5">

@@ -3,7 +3,10 @@
 import { productImageUrl } from '@/shared/lib/productImages';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { SectionHeader } from '@/components/home/SectionHeader';
+import { ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import styles from './BudgetDealsSection.module.css';
+import { BudgetDealsSlider } from './BudgetDealsSlider';
+import { BudgetPrice } from './BudgetPrice';
 import { HomeCartAction } from '@/components/home/HomeCartAction';
 import { isRestaurantStore } from '@/features/store/utils/restaurantHours';
 import type { CatalogProduct } from '@/features/catalog/catalog.service';
@@ -13,13 +16,20 @@ interface BudgetDealsSectionProps {
   isLoading?: boolean;
 }
 
+type BudgetCategory = 'food' | 'products';
+
+const CATEGORIES = [
+  { id: 'food', label: 'أكل ووجبات', icon: UtensilsCrossed },
+  { id: 'products', label: 'باقي المنتجات', icon: ShoppingBag },
+] as const;
+
 type BudgetCap = 30 | 75 | 150 | null;
 
 const BUDGET_PILLS: { id: string; label: string; cap: BudgetCap }[] = [
-  { id: 'under-30', label: 'أقل من 30 ₪', cap: 30 },
-  { id: 'under-75', label: 'أقل من 75 ₪', cap: 75 },
-  { id: 'under-150', label: 'أقل من 150 ₪', cap: 150 },
-  { id: 'all', label: 'الكل', cap: null },
+  { id: 'under-30', label: 'حتى 30 ₪', cap: 30 },
+  { id: 'under-75', label: 'حتى 75 ₪', cap: 75 },
+  { id: 'under-150', label: 'حتى 150 ₪', cap: 150 },
+  { id: 'all', label: 'كل الأسعار', cap: null },
 ];
 
 function resolveProductPricing(product: CatalogProduct) {
@@ -64,6 +74,7 @@ export function BudgetDealsSection({
   products = [],
   isLoading = false,
 }: BudgetDealsSectionProps) {
+  const [activeCategory, setActiveCategory] = useState<BudgetCategory>('food');
   const [userSelectedCap, setUserSelectedCap] = useState<BudgetCap | undefined>(
     undefined
   );
@@ -81,22 +92,29 @@ export function BudgetDealsSection({
     [products]
   );
 
+  const categoryProducts = useMemo(
+    () => pricedProducts.filter(({ product }) =>
+      (activeCategory === 'food' ? isRestaurantStore(product.vendor) : !isRestaurantStore(product.vendor))
+    ),
+    [pricedProducts, activeCategory]
+  );
+
   const countsByCap = useMemo(() => {
     const map = new Map<BudgetCap, number>();
     for (const pill of BUDGET_PILLS) {
       if (pill.cap === null) {
-        map.set(null, pricedProducts.length);
+        map.set(null, categoryProducts.length);
       } else {
         map.set(
           pill.cap,
-          pricedProducts.filter(
+          categoryProducts.filter(
             (entry) => entry.pricing.displayPrice <= pill.cap!
           ).length
         );
       }
     }
     return map;
-  }, [pricedProducts]);
+  }, [categoryProducts]);
 
   const defaultCap = useMemo<BudgetCap>(() => {
     const preference: BudgetCap[] = [30, 75, 150, null];
@@ -111,8 +129,8 @@ export function BudgetDealsSection({
   const filteredEntries = useMemo(() => {
     const matching =
       activeCap === null
-        ? pricedProducts
-        : pricedProducts.filter(
+        ? categoryProducts
+        : categoryProducts.filter(
             (entry) => entry.pricing.displayPrice <= activeCap
           );
 
@@ -122,149 +140,86 @@ export function BudgetDealsSection({
           return b.pricing.discountPct - a.pricing.discountPct;
         }
         return b.pricing.displayPrice - a.pricing.displayPrice;
-      })
-      .slice(0, 4);
-  }, [pricedProducts, activeCap]);
+      });
+  }, [categoryProducts, activeCap]);
 
   if (!isLoading && pricedProducts.length === 0) {
     return null;
   }
 
   return (
-    <section
-      id="budget-deals"
-      className="w-[91%] max-w-[var(--container-max)] mx-auto rounded-[26px] border border-[#E3DFFA] [background:linear-gradient(135deg,#F3F0FF_0%,#FAF9FF_55%,#EEF6FD_100%)] p-4 sm:p-6 min-[801px]:p-8 shadow-[0_6px_24px_rgba(73,54,215,0.05)]"
-      aria-labelledby="budget-head"
-    >
-      <div>
-        <SectionHeader
-          id="budget-head"
-          title="على قد ميزانيتك"
-          href="/explore"
-          linkLabel="عرض الكل"
-          tone="light"
-        />
+    <section id="budget-deals" dir="rtl" className={styles.section} data-category={activeCategory} aria-labelledby="budget-head">
+      <div className={styles.header}>
+        <h2 id="budget-head" className={styles.title}>على قد <span>ميزانيتك</span></h2>
+        <div className={styles.categories} role="group" aria-label="تصفية حسب نوع المنتجات">
+          {CATEGORIES.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-pressed={activeCategory === id} onClick={() => setActiveCategory(id)} className={styles.category}>
+              <Icon size={14} aria-hidden="true" /><span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
-        {/* V6 Segmented Pills Bar */}
-        <div
-          className="flex gap-1 p-1 bg-white/85 border border-[#E3DFFA] rounded-[14px] mb-3.5 min-[801px]:mb-4 max-w-[520px]"
-          role="group"
-          aria-label="تصفية حسب الميزانية"
-        >
-          {BUDGET_PILLS.map((pill) => {
-            const active = activeCap === pill.cap;
-            return (
-              <button
-                key={pill.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setUserSelectedCap(pill.cap)}
-                className={`flex-1 py-[9px] px-1 rounded-[11px] text-[10.5px] min-[370px]:text-[11px] min-[801px]:text-[13px] whitespace-nowrap border-0 cursor-pointer transition-all ${
-                  active
-                    ? 'bg-[#4936D7] text-white shadow-[0_3px_10px_rgba(73,54,215,0.22)] font-bold'
-                    : 'bg-transparent text-[#585975] font-medium hover:text-[#151731]'
-                }`}
-              >
+      <div className={styles.panel}>
+        <div className={styles.filters}>
+          <div className={styles.prices} role="group" aria-label="تصفية حسب الميزانية">
+            {BUDGET_PILLS.map((pill) => (
+              <button key={pill.id} type="button" aria-pressed={activeCap === pill.cap} onClick={() => setUserSelectedCap(pill.cap)} className={styles.pricePill}>
                 {pill.label}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <span className="sr-only" role="status" aria-live="polite">
+            {!isLoading && `${countsByCap.get(activeCap) ?? 0} خيار ضمن ميزانيتك`}
+          </span>
         </div>
 
-        {/* V6 White Duo Card */}
         {isLoading && products.length === 0 ? (
-          <div
-            className="bg-white rounded-[18px] px-3.5 min-[801px]:px-5 py-2 shadow-[0_4px_18px_rgba(68,55,145,0.03)] grid grid-cols-1 min-[801px]:grid-cols-2 min-[801px]:gap-x-9 animate-pulse"
-            aria-busy="true"
-            aria-label="جارٍ تحميل اختيارات الميزانية"
-          >
+          <div className={styles.track} aria-busy="true" aria-label="جارٍ تحميل اختيارات الميزانية">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="py-3 flex items-center gap-3">
-                <div className="w-[58px] h-[58px] min-[801px]:w-[72px] min-[801px]:h-[72px] rounded-[13px] bg-[#EEEFF7] shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-3.5 w-2/3 rounded bg-[#EEEFF7]" />
-                  <div className="h-3 w-1/3 rounded bg-[#EEEFF7]" />
-                </div>
+              <div key={n} className={`${styles.card} ${styles.skeleton}`} aria-hidden="true">
+                <div className={styles.skeletonImage} />
+                <div className={styles.skeletonLine} />
+                <div className={styles.skeletonLine} />
               </div>
             ))}
           </div>
         ) : filteredEntries.length === 0 ? (
-          <div className="rounded-[18px] bg-white px-5 py-8 text-center shadow-[0_4px_18px_rgba(68,55,145,0.03)]">
-            <p className="text-sm font-bold text-[#151731] m-0 mb-3">
-              لا توجد منتجات ضمن هذا النطاق السعري حالياً
-            </p>
-            <button
-              type="button"
-              onClick={() => setUserSelectedCap(null)}
-              className="inline-flex items-center justify-center min-h-[38px] px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-bold border-0 cursor-pointer transition-colors"
-            >
-              عرض جميع الأسعار
-            </button>
+          <div className={styles.empty}>
+            <ShoppingBag size={32} aria-hidden="true" />
+            <h3>لسّه ما في خيارات هون</h3>
+            <p>جرّب ميزانية ثانية أو شوف باقي التصنيفات.</p>
+            <button type="button" onClick={() => {
+              setUserSelectedCap(null);
+              if (categoryProducts.length === 0) setActiveCategory(activeCategory === 'food' ? 'products' : 'food');
+            }}>{categoryProducts.length === 0 ? 'شوف التصنيف الثاني' : 'عرض كل الأسعار'}</button>
           </div>
         ) : (
-          <div className="bg-white rounded-[18px] px-3.5 min-[801px]:px-[19px] shadow-[0_4px_18px_rgba(68,55,145,0.03)] grid grid-cols-1 min-[801px]:grid-cols-2 min-[801px]:gap-x-[38px]">
-            {filteredEntries.map(({ product, pricing }, idx) => {
-              const imgSrc =
-                failedImages[product.id] || !product.image?.trim()
-                  ? '/placeholder_product.svg'
-                  : product.image;
+          <BudgetDealsSlider key={`${activeCategory}-${activeCap}`}>
+            {filteredEntries.map(({ product, pricing }) => {
+              const imgSrc = failedImages[product.id] || !product.image?.trim() ? '/placeholder_product.svg' : product.image;
               const productHref = `/product/${product.id}`;
-
+              const isFood = isRestaurantStore(product.vendor);
               return (
-                <div
-                  key={product.id}
-                  className={`flex items-center gap-3 py-[13px] ${
-                    idx === 0
-                      ? ''
-                      : idx === 1
-                      ? 'border-t border-[#F0EFF5] min-[801px]:border-t-0'
-                      : 'border-t border-[#F0EFF5]'
-                  }`}
-                >
-                  <Link
-                    href={productHref}
-                    aria-label={product.title}
-                    className="w-[58px] h-[58px] min-[801px]:w-[72px] min-[801px]:h-[72px] rounded-[13px] bg-[#F6F6F8] p-1 overflow-hidden shrink-0 block"
-                  >
+                <article key={product.id} className={styles.card}>
+                  <Link href={productHref} aria-label={product.title} className={styles.imageLink}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={productImageUrl(imgSrc, 'card')}
-                      alt={product.title}
-                      loading="lazy"
-                      onError={() =>
-                        setFailedImages((prev) => ({
-                          ...prev,
-                          [product.id]: true,
-                        }))
-                      }
-                      className="w-full h-full object-contain"
-                    />
+                    <img src={productImageUrl(imgSrc, 'card')} alt={product.title} loading="lazy"
+                      onError={() => setFailedImages((prev) => prev[product.id] ? prev : ({ ...prev, [product.id]: true }))}
+                      className={isFood && !failedImages[product.id] && imgSrc !== '/placeholder_product.svg' ? styles.foodImage : styles.productImage} />
                   </Link>
-
-                  <Link
-                    href={productHref}
-                    className="flex-1 min-w-0 no-underline text-right"
-                  >
-                    <h3 className="text-[13px] min-[801px]:text-[15px] font-semibold text-[#151731] hover:text-[var(--brand-primary)] transition-colors line-clamp-1 m-0">
-                      {product.title}
-                    </h3>
-                    <small className="block text-[11px] text-[#63687C] mt-0.5 truncate">
-                      {product.isAnonymousVendor
-                        ? 'توريد مباشر'
-                        : product.vendor?.name || 'متجر محلي'}
-                    </small>
-                  </Link>
-
-                  <b className="ms-auto text-[14px] min-[801px]:text-[15px] font-bold text-[#151731] whitespace-nowrap tabular-nums">
-                    {pricing.priceVaries && <span className="text-[11px] font-medium">من </span>}
-                    <bdi>{pricing.displayPrice.toLocaleString('en-US')} ₪</bdi>
-                  </b>
-
-                  <HomeCartAction product={product} placement="budget" />
-                </div>
+                  <div className={styles.cardBody}>
+                    <small className={styles.vendor}>{product.isAnonymousVendor ? 'توريد مباشر' : product.vendor?.name || 'متجر محلي'}</small>
+                    <Link href={productHref} className={styles.productTitle}><h3>{product.title}</h3></Link>
+                    <div className={styles.cardFooter}>
+                      <BudgetPrice price={pricing.displayPrice} varies={pricing.priceVaries} />
+                      <HomeCartAction product={product} placement={isFood ? 'meal' : 'budget'} />
+                    </div>
+                  </div>
+                </article>
               );
             })}
-          </div>
+          </BudgetDealsSlider>
         )}
       </div>
     </section>

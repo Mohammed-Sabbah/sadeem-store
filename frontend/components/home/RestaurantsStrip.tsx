@@ -46,7 +46,7 @@ export function RestaurantsStrip({
               className="w-[48.4%] min-[701px]:w-[calc((100%-33px)/4)] shrink-0 rounded-[15px] border border-[#E7E7EF] bg-white overflow-hidden animate-pulse"
               aria-hidden="true"
             >
-              <div className="aspect-[1.98] bg-[#EEEFF7]" />
+              <div className="aspect-[4/3] bg-[#EEEFF7]" />
               <div className="p-2.5 flex justify-between gap-2">
                 <div className="h-3.5 w-2/3 bg-[#EEEFF7] rounded" />
                 <div className="h-3.5 w-8 bg-[#EEEFF7] rounded" />
@@ -67,7 +67,7 @@ export function RestaurantsStrip({
                 href={`/store/${store.id}`}
                 className="group relative block w-[48.4%] min-[701px]:w-[calc((100%-33px)/4)] shrink-0 snap-start rounded-[15px] border border-[#E7E7EF] hover:border-[#D8D4F9] bg-white overflow-hidden shadow-[0_2px_3px_rgba(34,28,81,0.015)] no-underline text-[#151731] transition-all"
               >
-                <div className="relative aspect-[1.98] bg-[#EEEFF7] overflow-hidden">
+                <div className="relative aspect-[4/3] bg-[#EEEFF7] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     className={`block w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${

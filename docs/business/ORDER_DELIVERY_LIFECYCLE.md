@@ -38,7 +38,7 @@ Order statuses are persisted lowercase. Each delivery plan leg separately uses `
 
 ## Delivery fee and earnings
 
-Server fee is computed by region from distance to the farthest Store plus a fee for additional Stores in that region; exact calculation in [`delivery.service.js`](../../backend/services/delivery.service.js). The final fee is clamped by `MIN_FEE` / `MAX_FEE` and rounded to the nearest whole currency unit (half values round up). Fee is stored on OrderGroup; see [financial rules](FINANCIAL_RULES.md) for allocation to driver tasks.
+For a single restaurant order with region ID `central` and city ID `nuseirat` (Al-Nuseirat), the fee is exactly 3 ILS before coordinate, restaurant-distance, or min/max-fee calculations. This area is represented as a city in the configured region catalog, not as a top-level region; see [`gaza-regions.js`](../../backend/constants/gaza-regions.js). General-store orders in Al-Nuseirat, including multi-store orders, retain the existing distance-to-farthest-Store plus additional-Store pricing. Other restaurant orders retain their restaurant-specific distance formula. Normal calculated fees are clamped by `MIN_FEE` / `MAX_FEE` and rounded to the nearest whole currency unit (half values round up). The fee is stored once on OrderGroup, not charged per child Order; see [financial rules](FINANCIAL_RULES.md) for allocation to driver tasks.
 
 ## Cancellation/refund effects
 

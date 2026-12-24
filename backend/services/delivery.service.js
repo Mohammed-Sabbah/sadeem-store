@@ -25,6 +25,10 @@ const {
 } = require("../constants/enums");
 const error = require("../utils/error");
 
+const AL_NUSEIRAT_PARENT_REGION_ID = "central";
+const AL_NUSEIRAT_CITY_ID = "nuseirat";
+const AL_NUSEIRAT_DELIVERY_FEE = 3;
+
 const resolveUserPoint = async (address) => {
     const coordinates = address?.coordinates;
     const hasLatitude = coordinates?.lat !== undefined &&
@@ -71,6 +75,13 @@ const calculateDeliveryFee = async (storesOrders, address) => {
     if (!Array.isArray(storesOrders)) {
         throw new TypeError("stores orders must be an array");
     }
+    if (storesOrders.length === 1 &&
+        storesOrders[0].storeType === "restaurant" &&
+        address?.region === AL_NUSEIRAT_PARENT_REGION_ID &&
+        address?.city === AL_NUSEIRAT_CITY_ID) {
+        return AL_NUSEIRAT_DELIVERY_FEE;
+    }
+
     if (storesOrders.length === 1 &&
         storesOrders[0].storeType === "restaurant") {
         const restaurantPoint = normalizePoint(

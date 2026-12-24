@@ -2,6 +2,8 @@
 
 MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly configure collection names; Mongoose derives them from model names. Exact deployed collection naming is therefore not independently verified here. Most business records use timestamps. No migration framework or schema migration files were found.
 
+Store sections are embedded in the [Store model](../../backend/models/Store.js) in display order with stable IDs and a private optimistic revision. The [Product model](../../backend/models/Product.js) has an optional `sectionId`. No migration is needed for existing documents. If a section is removed, any references to that ID are treated as unassigned. Removed IDs cannot be reused by the seller.
+
 ## Model reference
 
 | Model | Important fields and constraints |

@@ -20,6 +20,7 @@ const productSchema = new mongoose.Schema(
             default: '',
             maxlength: 3000,
         },
+        sectionId: { type: mongoose.Schema.Types.ObjectId, default: null },
         categoryId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Category',

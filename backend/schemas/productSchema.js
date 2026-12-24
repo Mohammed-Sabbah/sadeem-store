@@ -34,6 +34,10 @@ const validatePublicProductQuery = [
 ];
 
 const validateSellerProductQuery = [
+    query('sectionId').optional()
+        .custom(value => typeof value === 'string' && (value === 'unassigned' || /^[a-f\d]{24}$/i.test(value)))
+        .withMessage('Invalid store section'),
+    query('excludeSectionId').optional().isString().bail().isMongoId(),
     query('page')
         .optional()
         .isInt({ min: 1, max: 1000000 })
@@ -79,12 +83,21 @@ const validateSellerProductQuery = [
     validateRequest,
 ];
 
+function validateSectionId() {
+    return body('sectionId').optional({ nullable: true })
+        // Multipart clients use an empty string to unassign. Omission stays undefined.
+        .customSanitizer(value => value === '' ? null : value)
+        .custom(value => value === null || (typeof value === 'string' && /^[\da-f]{24}$/i.test(value)))
+        .withMessage('Section ID must be a valid Mongo id or null');
+}
+
 const validateCreateProduct = [
+    validateSectionId(),
     body().custom((value, { req }) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
             throw new Error('Product data must be an object');
         }
-        const allowedFields = ['title', 'description', 'categoryId', 'images', 'price', 'compareAtPrice', 'stock', 'variants'];
+        const allowedFields = ['title', 'description', 'categoryId', 'sectionId', 'images', 'price', 'compareAtPrice', 'stock', 'variants'];
         if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
             throw new Error('Product contains unsupported fields');
         }
@@ -197,12 +210,13 @@ const validateCreateProduct = [
 ];
 
 const validateUpdateProduct = [
+    validateSectionId(),
     body()
         .custom((value, { req }) => {
             if (!value || typeof value !== 'object' || Array.isArray(value)) {
                 throw new Error('Product data must be an object');
             }
-            const editableFields = ['title', 'description', 'categoryId', 'images', 'existingImages', 'status'];
+            const editableFields = ['title', 'description', 'categoryId', 'sectionId', 'images', 'existingImages', 'status'];
             const hasUploadedImages = req.files && req.files.length > 0;
             if (!hasUploadedImages && !editableFields.some((field) => value[field] !== undefined)) {
                 throw new Error('Provide at least one product field to update');

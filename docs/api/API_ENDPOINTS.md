@@ -235,6 +235,21 @@ Notification list responses use `{ notifications, pagination: { nextCursor, hasM
 
 The cursor is an opaque base64url-encoded JSON value containing `createdAt` (ISO 8601) and `id` (MongoDB ObjectId). Clients should pass `nextCursor` unchanged; unread count is returned directly as `{ unreadCount }`; mark-read is returned directly as `{ notification }`.
 
+## Store sections
+
+[Seller section routes](../../backend/routes/storeRoutes.js) require an authenticated seller and the seller’s active, approved store.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/stores/me/sections` | Ordered `sections` with IDs and names and a private `revision` |
+| GET | `/api/stores/me/sections/counts` | Private seller product totals by stored section ID in `counts`, including the key `"null"` for absent IDs. The manager combines missing and retired IDs as unassigned. |
+| PATCH | `/api/stores/me/sections` | Replace the ordered list with `{ revision, sections }`. Omit an entry ID for a new section. Exclude a previous entry to remove it. Stale revisions return 409. Names are trimmed and unique within the store. |
+| PATCH | `/api/stores/me/sections/products` | Move up to 100 distinct existing seller products with `{ productIds, sectionId }`. Use null to unassign. The batch fails if any ID is missing or belongs to another store. |
+
+The [seller product list](../../backend/services/product.service.js) accepts `sectionId` with a current store section ID or `unassigned` (missing, null, or deleted reference). The optional `excludeSectionId` omits products already in the destination section. Both filters apply before pagination. Counts cover all nondeleted seller products regardless of storefront visibility. See the [section routes](../../backend/routes/storeRoutes.js).
+
+Product create and patch accept an optional store-owned `sectionId`. Omitting it preserves an existing assignment on edit. JSON null or an empty multipart section value unassigns the product. The public store detail exposes the ordered section list without its private revision. [Store section service](../../backend/services/storeSections.service.js).
+
 ## Reviews
 
 | Method | Path | Access | Handler | Validation / notes |

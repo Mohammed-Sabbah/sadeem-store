@@ -20,7 +20,9 @@ const {
     toggleStoreStatus,
     rejectStore,
 } = require('../controllers/storeController');
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate, authorize, verifyActiveStore } = require('../middleware/auth');
+const storeSections = require('../services/storeSections.service');
+const { success } = require('../utils/responses');
 const { ROLE } = require('../constants/enums');
 const {
     validateStoreId,
@@ -66,6 +68,23 @@ router.post('/me/logo',
     uploadToCloudinary('store-logos'),
     uploadStoreLogo
 );
+const manageSections = [authorize(ROLE.SELLER), verifyActiveStore];
+function sectionsAction(action) {
+    return async (req, res, next) => {
+        try {
+            res.set('Cache-Control', 'private, no-store');
+            const result = await action(req.store._id, req.body || {});
+            return success(res, 200, result);
+        } catch (err) {
+            return next(err);
+        }
+    };
+}
+router.get('/me/sections', ...manageSections, sectionsAction((id) => storeSections.readSections(id)));
+router.get('/me/sections/counts', ...manageSections, sectionsAction(storeSections.countSectionProducts));
+router.patch('/me/sections', ...manageSections, sectionsAction(storeSections.replaceSections));
+router.patch('/me/sections/products', ...manageSections, sectionsAction(storeSections.moveProducts));
+
 router.get('/me/payout-accounts', authorize(ROLE.SELLER), getPayoutAccounts);
 router.patch('/me/payout-accounts', authorize(ROLE.SELLER), validatePayoutAccounts, updatePayoutAccounts);
 router.get("/me/balance",

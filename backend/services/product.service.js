@@ -3,6 +3,7 @@ const Product = require("../models/Product")
 const Variant = require("../models/Variant")
 const Category = require("../models/Category")
 const Store = require("../models/Store")
+const { readSections } = require("./storeSections.service")
 const { withMongoTransaction } = require("../config/db")
 const { deleteProductWithVariantsImages, deleteImages } = require("./cloudinary.service")
 const { validateNewProductImages } = require("../utils/images")
@@ -231,8 +232,23 @@ async function listSellerProducts(storeId, filters = {}, storeType = STORE_TYPE.
     const needsInventoryLookup = Boolean(stockFilter) || sortBy === 'price' ||
         (storeType !== STORE_TYPE.RESTAURANT && sortBy === 'stock');
 
+    const match = getSellerProductFilters(storeId, filters);
+    if (filters.excludeSectionId) {
+        match.$and = [{ sectionId: { $ne: new mongoose.Types.ObjectId(filters.excludeSectionId) } }];
+    }
+    if (filters.sectionId) {
+        const { sections } = await readSections(storeId);
+        // Deleted section references are unassigned, just like products with no sectionId.
+        if (filters.sectionId === 'unassigned') {
+            match.sectionId = { $nin: sections.map(section => section._id) };
+        } else {
+            const section = sections.find(item => String(item._id) === filters.sectionId.toLowerCase());
+            if (!section) throw createError('القسم غير موجود في هذا المتجر.', 400);
+            match.sectionId = section._id;
+        }
+    }
     const pipeline = [
-        { $match: getSellerProductFilters(storeId, filters) },
+        { $match: match },
         ...(needsInventoryLookup ? getSellerProductInventoryLookup() : []),
         ...(stockFilter ? [{ $match: stockFilter }] : []),
         {
@@ -484,7 +500,7 @@ const createProductWithVariants = async (productData, variantsData) => {
 }
 
 const updateProduct = async (product, updates) => {
-    const { title, description, categoryId, status } = updates
+    const { title, description, categoryId, status, sectionId } = updates
 
     const result = validateNewProductImages(product, updates)
 
@@ -509,6 +525,7 @@ const updateProduct = async (product, updates) => {
     if (description !== undefined) product.description = description;
     if (categoryId !== undefined) product.categoryId = categoryId;
     if (status !== undefined) product.status = status;
+    if (sectionId !== undefined) product.sectionId = sectionId;
 
     if (Array.isArray(totalImages)) {
         product.images = totalImages;

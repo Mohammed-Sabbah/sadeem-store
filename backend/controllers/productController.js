@@ -20,6 +20,7 @@ const {
     getDefaultVariant
 } = require('../utils/variant');
 
+const { requireStoreSection } = require('../services/storeSections.service');
 const productService = require("../services/product.service")
 const { recordAuditLog } = require("../services/auditLog.service")
 
@@ -213,12 +214,13 @@ async function getAdminProductById(req, res, next) {
 async function createProduct(req, res, next) {
     let productCreated = false;
     try {
-        const { title, description, price, compareAtPrice, stock, variants, categoryId } = req.body || {}
+        const { title, description, price, compareAtPrice, stock, variants, categoryId, sectionId } = req.body || {}
         const isRestaurant = req.store?.storeType === STORE_TYPE.RESTAURANT;
         if (isRestaurant && categoryId !== undefined && categoryId !== null && String(categoryId).trim() !== '') {
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
+        await requireStoreSection(req.store._id, sectionId);
         const category = await productService.reserveActiveCategory(categoryId || req.store?.categoryId, req.store.storeType);
         if (!category) {
             if (isRestaurant) return error(res, 409, 'تصنيف وجبات المطاعم غير متاح حالياً.');
@@ -255,6 +257,7 @@ async function createProduct(req, res, next) {
                 title: title,
                 description: description || '',
                 categoryId: category._id,
+                sectionId,
                 images,
             }, variantsToCreate);
             productCreated = true;
@@ -298,6 +301,7 @@ async function updateProduct(req, res, next) {
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
+        await requireStoreSection(req.store._id, req.body.sectionId);
         let targetCategory;
         if (!isRestaurant && req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
             targetCategory = await productService.reserveActiveCategory(req.body.categoryId);

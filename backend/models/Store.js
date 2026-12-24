@@ -33,6 +33,10 @@ const payoutAccountSchema = new mongoose.Schema({
     accountNumber: { type: String, trim: true, required: true, maxlength: 50 },
 }, { _id: false });
 
+const storeSectionSchema = new mongoose.Schema({
+    name: { type: String, trim: true, required: true, maxlength: 80 },
+});
+
 const storeSchema = new mongoose.Schema(
     {
         ownerId: {
@@ -65,6 +69,8 @@ const storeSchema = new mongoose.Schema(
             ref: 'Category',
             default: null,
         },
+        sections: { type: [storeSectionSchema], default: [] },
+        sectionsRevision: { type: Number, default: 0, select: false },
         openingTime: {
             type: String,
             default: null,

@@ -11,6 +11,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { InstallProvider } from '@/features/pwa/InstallProvider';
 import { ServiceWorkerRegistration } from '@/features/pwa/ServiceWorkerRegistration';
 import { OfflineNavigation } from '@/features/pwa/OfflineNavigation';
+import { VercelMetrics } from '@/components/VercelMetrics';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -69,6 +70,7 @@ export default function RootLayout({
             </WishlistProvider>
           </AuthProvider>
         </QueryProvider>
+        {process.env.VERCEL_ENV === 'production' && <VercelMetrics />}
       </body>
     </html>
   );

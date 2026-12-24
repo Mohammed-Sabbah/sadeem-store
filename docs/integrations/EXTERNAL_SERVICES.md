@@ -1,5 +1,11 @@
 # External Services and Storage
 
+## Vercel Web Analytics and Speed Insights
+
+Web Analytics uses default page view tracking. Speed Insights uses the [default 100% event sample rate](https://vercel.com/docs/speed-insights/package#samplerate). Review usage against the team's quota before reducing the sample rate.
+
+The [root layout](../../frontend/app/layout.tsx) mounts [both clients](../../frontend/components/VercelMetrics.tsx) only when Vercel sets `VERCEL_ENV=production`. Enable each tool in the Vercel project dashboard and redeploy. The event URL filter removes queries and fragments and masks private product and driver task IDs. Public store and product paths remain distinguishable. Dashboard activation and live data collection are unverified.
+
 ## Web Push
 
 Use a production HTTPS frontend and a continuously running [Node server](../../backend/index.js). Generate a stable key pair once using the installed web-push CLI (`npx --no-install web-push generate-vapid-keys` in backend). Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a monitored mailto: URL or HTTPS contact) in the backend environment. Keep the private key outside source control. Missing or invalid [configuration](../../backend/config/push.js) disables push. Deployment configuration is unverified.

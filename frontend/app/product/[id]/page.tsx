@@ -8,7 +8,6 @@ import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { ProductCard } from '@/components/ui/ProductCard';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
-import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
@@ -141,8 +140,6 @@ function ProductDetailInner({ id }: { id: string }) {
     );
   }, []);
 
-  // Modals & Bottom Sheets
-  const [specsDrawerOpen, setSpecsDrawerOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
 
   // Fetch product & related products
@@ -1156,7 +1153,7 @@ function ProductDetailInner({ id }: { id: string }) {
               </div>
             )}
 
-            {/* Trust Highlights & Specs Trigger */}
+            {/* Trust Highlights */}
             <div className="mt-4 pt-3.5 border-t border-[#EEEEF4] flex items-center justify-between flex-wrap gap-2 text-[11.5px] text-[#63687C]">
               <div className="flex items-center flex-wrap gap-3">
                 <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -1168,13 +1165,6 @@ function ProductDetailInner({ id }: { id: string }) {
                   <span>سياسة استرجاع واضحة</span>
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setSpecsDrawerOpen(true)}
-                className="bg-[#EFEDFF] hover:bg-[#E5E1FF] border-0 px-3 py-1.5 rounded-full text-[11.5px] font-bold text-[#4936D7] cursor-pointer transition-colors"
-              >
-                المواصفات والضمان
-              </button>
             </div>
           </div>
         </article>
@@ -1264,65 +1254,6 @@ function ProductDetailInner({ id }: { id: string }) {
         </div>
       )}
 
-      {/* SPECS & INSPECTION CHARTER DRAWER */}
-      <BottomSheet
-        isOpen={specsDrawerOpen}
-        onClose={() => setSpecsDrawerOpen(false)}
-        title="المواصفات والتوصيل"
-      >
-        <div className="flex flex-col gap-2.5 mb-4 text-xs">
-          <div className="flex justify-between items-center p-2.5 bg-[var(--brand-surface-alt)] rounded-[8px]">
-            <span className="text-[var(--brand-muted)]">القسم والتصنيف:</span>
-            <strong className="text-[var(--brand-dark)]">
-              {product.category || `متجر ${SITE_BRAND.name}`}
-            </strong>
-          </div>
-          <div className="flex justify-between items-center p-2.5 bg-[var(--brand-surface-alt)] rounded-[8px]">
-            <span className="text-[var(--brand-muted)]">المتجر والمنشأ:</span>
-            <strong className="text-[var(--brand-dark)]">
-              {isAnonymousVendor
-                ? `توريد مباشر عبر ${SITE_BRAND.name}`
-                : product.vendor?.city
-                ? `${product.vendor?.name || 'متجر محلي'} · ${product.vendor.city}`
-                : product.vendor?.name || 'متجر محلي'}
-            </strong>
-          </div>
-          <div className="flex justify-between items-center p-2.5 bg-[var(--brand-surface-alt)] rounded-[8px]">
-            <span className="text-[var(--brand-muted)]">حالة التوفر:</span>
-            <strong
-              className={
-                isOutOfStock
-                  ? 'text-[var(--brand-rose)]'
-                  : 'text-[var(--brand-trust-deep)]'
-              }
-            >
-              {!isOutOfStock
-                ? isRestaurantStore(product.vendor)
-                  ? 'متوفر للطلب'
-                  : `متوفر (${currentStock} قطعة)`
-                : 'غير متوفر حالياً'}
-            </strong>
-          </div>
-        </div>
-
-        <div className="bg-[var(--brand-surface-alt)] border border-[var(--brand-border)] rounded-[10px] p-4 text-xs leading-relaxed text-[var(--brand-muted)] space-y-1.5">
-          <h4 className="font-bold text-[var(--brand-dark)] m-0 mb-1 flex items-center gap-1.5">
-            <IconRotateCcw
-              size={14}
-              className="text-[var(--brand-primary)]"
-              aria-hidden="true"
-            />
-            <span>الاستبدال والتوصيل</span>
-          </h4>
-          <p className="m-0">1. استبدال مجاني للمقاس خلال 3 أيام عبر مندوب {SITE_BRAND.name}.</p>
-          <p className="m-0 flex items-center gap-1">
-            <IconTruck size={13} aria-hidden="true" />
-            <span>
-              2. تُحسب أجرة التوصيل حسب المسافة وعنوانك عند إتمام الطلب.
-            </span>
-          </p>
-        </div>
-      </BottomSheet>
     </main>
     </div>
   );

@@ -23,6 +23,7 @@ export interface SellerVariant {
 }
 
 export interface SellerProduct {
+  sectionId?: string | null;
   _id: string;
   title: string;
   description: string;

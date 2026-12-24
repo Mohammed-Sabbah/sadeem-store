@@ -246,3 +246,13 @@ button, a, [role="button"], input[type="button"], input[type="submit"] {
 .offline-notice + div > header.sticky {
   top: 40px;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes section-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .section-panel {
+    animation: section-enter 180ms ease-out;
+  }
+}

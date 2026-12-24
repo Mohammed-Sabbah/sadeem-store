@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ClipboardList, Clock, ExternalLink, Home, LayoutGrid, LogOut, Store, Wallet } from 'lucide-react';
+import { ClipboardList, Clock, ExternalLink, Home, LayoutGrid, ListTree, LogOut, Store, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
 import { PENDING_ORDERS_QUERY, useMerchantOrders } from '../queries/useMerchantOrders';
@@ -14,6 +14,7 @@ import RestaurantHoursModal from './RestaurantHoursModal';
 const LINKS = [
   { title: 'الرئيسية', href: '/merchant/dashboard', icon: Home },
   { title: 'المنتجات والمخزون', href: '/merchant/products', icon: LayoutGrid },
+  { title: 'أقسام المتجر', href: '/merchant/sections', icon: ListTree },
   { title: 'طلبات المتجر', href: '/merchant/orders', icon: ClipboardList },
   { title: 'المحفظة والمستحقات', href: '/merchant/wallet', icon: Wallet },
   { title: 'بيانات المتجر', href: '/merchant/store-details', icon: Store },
@@ -155,7 +156,8 @@ export default function MerchantSidebar({ onNavigate }: MerchantSidebarProps) {
               className={`${linkBase} hover:bg-brand-bg ${active ? activeLink : ''}`}
             >
               <Icon className="h-[18px] w-[18px] flex-none" strokeWidth={1.8} aria-hidden="true" />
-              <span>{title}</span>
+              <span>{isRestaurant && href === '/merchant/products' ? 'قائمة الطعام'
+                : isRestaurant && href === '/merchant/sections' ? 'أقسام القائمة' : title}</span>
               {href === '/merchant/orders' && pendingBadgeLabel && (
                 <span className="ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-[var(--rose)] px-1 text-[10px] font-extrabold tabular-nums text-white" aria-hidden="true">
                   {pendingBadgeLabel}

@@ -1,6 +1,7 @@
 'use client';
 
 import { productImageUrl } from '@/shared/lib/productImages';
+import { useSummaryAction } from '@/features/cart/useSummaryAction';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -86,6 +87,7 @@ export default function CheckoutPage() {
   const [phoneModalError, setPhoneModalError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'jawwalpay' | 'wallet'>('wallet');
   const [orderError, setOrderError] = useState<string | null>(null);
+  const { summaryRef, visible: summaryVisible } = useSummaryAction();
   const [billSheetOpen, setBillSheetOpen] = useState(false);
   const [fetchedWalletBalance, setFetchedWalletBalance] = useState<number | null>(null);
   const [jawwalSession, setJawwalSession] = useState<{
@@ -1340,13 +1342,17 @@ export default function CheckoutPage() {
             </p>
           )}
 
-          {/* Desktop Primary Confirm Button */}
+          <button type="button" className="min-[801px]:hidden text-sm font-bold text-brand-primary"
+            onClick={() => setBillSheetOpen(true)}>
+            تفاصيل الفاتورة
+          </button>
           <Button
+            ref={summaryRef}
             variant="glow"
             size="lg"
             onClick={handleStartOrder}
             disabled={!canConfirmOrder}
-            className="hidden min-[801px]:flex w-full rounded-full"
+            className="w-full rounded-full"
           >
             <span>
               {!activeSelectedAddress
@@ -1408,6 +1414,7 @@ export default function CheckoutPage() {
       )}
 
       {/* MOBILE STICKY ACTION BAR (Checkout page hides BottomNav per AppShell) */}
+      {!summaryVisible && !billSheetOpen && (
       <aside
         aria-label="شريط تأكيد الطلب للجوال"
         className="min-[801px]:hidden fixed bottom-2 inset-x-3 z-40 rounded-[20px] bg-white/95 backdrop-blur-md border border-[var(--brand-border)] px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-[0_10px_30px_rgba(13,18,48,0.14)] flex items-center justify-between gap-3"
@@ -1441,6 +1448,7 @@ export default function CheckoutPage() {
             : 'تأكيد الطلب'}
         </Button>
       </aside>
+      )}
 
       {/* EDIT DELIVERY PHONE MODAL */}
       <BottomSheet

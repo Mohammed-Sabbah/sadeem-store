@@ -4,6 +4,8 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 
 ## Checkout
 
+On mobile, the [cart](../../frontend/app/cart/page.tsx) and [checkout](../../frontend/app/checkout/page.tsx) hide their floating action while the [inline summary action intersects the viewport](../../frontend/features/cart/useSummaryAction.ts). Checkout retains access to the bill details from the summary. Both confirmation buttons use the same submission guard.
+
 1. Check that the destination region exists. The [order service](../../backend/services/order.service.js) uses a [region lookup](../../backend/services/region.service.js) that includes inactive regions. Seller signup and address editing separately require an active region. Load every submitted Variant, Product and applicable active Category and require active, approved, nondeleted products and variants. General marketplace variants also require sufficient stock. Restaurant variants do not use inventory. Prices and item snapshots come from server data.
 2. Group items by Store and require each Store and seller active/approved/not deleted. Calculate the backend fee.
 3. Build a plan per Store: local-only uses one ready `LOCAL_DELIVERY` leg; external delivery uses ready `COLLECTING`, then zero or more pending `HUB_TRANSFER`, then pending `FINAL_DELIVERY`. Final collection prefers an active Hub in the customer region; if none exists, the checkout service falls back to the nearest active Hub on the regional route. Routing order is `gaza → central → khan_younis → rafah`; the current static list does not include north.

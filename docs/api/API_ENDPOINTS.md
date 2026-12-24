@@ -240,7 +240,8 @@ The cursor is an opaque base64url-encoded JSON value containing `createdAt` (ISO
 
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
-| GET | `/api/reviews/product/:productId` | Public | `getProductReviews` | Product ID; `page` (default 1), `limit` (default 10, max 50); newest first; returns limited reviewer names, rating summary and pagination |
+| GET | `/api/reviews/product/:productId` | Public | `getProductReviews` | Product ID; `page` (default 1), `limit` (default 10, max 50); newest first; returns limited reviewer names, rating summary and pagination. Returns 404 when the product is unavailable on the public detail page |
+| GET | `/api/reviews/product/:productId/status` | User | `getProductReviewStatus` | Returns `reviewed` with the caller’s review, `eligible` with a delivered order ID, or `ineligible` |
 | POST | `/api/reviews` | User | `createReview` | Product ID, Order ID, integer rating 1–5, optional comment up to 1000 characters; owner, delivered status, active purchased item, and duplicate checks |
 | PATCH | `/api/reviews/:reviewId` | User | `updateReview` | Review ID; only rating and/or comment can change |
 | DELETE | `/api/reviews/:reviewId` | User | `deleteReview` | Review ID; owner-only |

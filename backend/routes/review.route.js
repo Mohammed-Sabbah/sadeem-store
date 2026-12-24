@@ -7,10 +7,12 @@ const {
     deleteReview,
     getProductReviews,
     getMyReviews,
+    getProductReviewStatus,
     getEligibleProducts,
 } = require('../controllers/review.controller');
 const {
     validateReviewProductQuery,
+    validateReviewProductId,
     validateReviewId,
     validateCreateReview,
     validateUpdateReview,
@@ -23,6 +25,7 @@ router.use(authenticate);
 router.use(authorize(ROLE.USER));
 
 router.post('/', validateCreateReview, createReview);
+router.get('/product/:productId/status', validateReviewProductId, getProductReviewStatus);
 router.get('/my-reviews', validateReviewListQuery, getMyReviews);
 router.get('/eligible-products', validateReviewListQuery, getEligibleProducts);
 router.patch('/:reviewId', validateReviewId, validateUpdateReview, updateReview);

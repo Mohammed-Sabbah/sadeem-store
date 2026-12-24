@@ -4,7 +4,7 @@ import type {
   EligibleProductsResponse,
   MyReviewsResponse,
   ProductReviewsResponse,
-  Review,
+  ProductReviewStatus,
   ReviewWriteResponse,
   UpdateReviewInput,
 } from '../types/review.types';
@@ -48,39 +48,9 @@ export const reviewService = {
     );
   },
 
-  async findEligibleProduct(productId: string) {
-    let page = 1;
-    let hasNextPage = true;
-
-    while (hasNextPage) {
-      const response = await this.getEligibleProducts(page, 50);
-      const match = response.products.find((product) => product.productId === productId);
-      if (match) return match;
-      hasNextPage = response.pagination.hasNextPage;
-      page += 1;
-    }
-
-    return null;
-  },
-
-  async findMyReviewForProduct(productId: string): Promise<Review | null> {
-    let page = 1;
-    let hasNextPage = true;
-
-    while (hasNextPage) {
-      const response = await this.getMyReviews(page, 50);
-      const match = response.reviews.find((review) => {
-        const reviewedProductId =
-          typeof review.productId === 'string'
-            ? review.productId
-            : review.productId?._id;
-        return reviewedProductId === productId;
-      });
-      if (match) return match;
-      hasNextPage = response.pagination.hasNextPage;
-      page += 1;
-    }
-
-    return null;
+  getProductReviewStatus(productId: string) {
+    return getOrThrow<ProductReviewStatus>(
+      `/api/reviews/product/${encodeURIComponent(productId)}/status`
+    );
   },
 };

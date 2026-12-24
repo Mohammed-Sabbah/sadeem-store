@@ -1,10 +1,12 @@
 const { body, param, query } = require('express-validator');
 const validateRequest = require('./validateRequest');
 
+const productIdParam = () => param('productId')
+    .isMongoId()
+    .withMessage('Product ID must be a valid Mongo id');
+
 const validateReviewProductQuery = [
-    param('productId')
-        .isMongoId()
-        .withMessage('Product ID must be a valid Mongo id'),
+    productIdParam(),
     ...validatePagination(),
     validateRequest,
 ];
@@ -102,6 +104,7 @@ function validatePagination() {
 
 module.exports = {
     validateReviewProductQuery,
+    validateReviewProductId: [productIdParam(), validateRequest],
     validateReviewId,
     validateCreateReview,
     validateUpdateReview,

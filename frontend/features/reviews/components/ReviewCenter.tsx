@@ -41,6 +41,14 @@ function Pagination({
   pages: number;
   onChange: (page: number) => void;
 }) {
+  // Allow recovery if another tab shrinks the result set between requests.
+  if (page > Math.max(1, pages)) {
+    return (
+      <Button type="button" size="sm" variant="outline" onClick={() => onChange(Math.max(1, pages))}>
+        العودة إلى آخر صفحة
+      </Button>
+    );
+  }
   if (pages <= 1) return null;
   return (
     <div className="flex items-center justify-center gap-3 pt-3" dir="rtl">
@@ -105,6 +113,9 @@ export function ReviewCenter() {
       });
     },
     onSuccess: async () => {
+      if (!selectedReview && eligiblePage > 1 && eligibleQuery.data?.products.length === 1) {
+        setEligiblePage(eligiblePage - 1);
+      }
       await queryClient.invalidateQueries({ queryKey: REVIEW_QUERY_KEYS.all });
       success('تم حفظ تقييمك بنجاح');
       setFormOpen(false);
@@ -117,6 +128,9 @@ export function ReviewCenter() {
   const deleteMutation = useMutation({
     mutationFn: (reviewId: string) => reviewService.deleteReview(reviewId),
     onSuccess: async () => {
+      if (myPage > 1 && myReviewsQuery.data?.reviews.length === 1) {
+        setMyPage(myPage - 1);
+      }
       await queryClient.invalidateQueries({ queryKey: REVIEW_QUERY_KEYS.all });
       success('تم حذف تقييمك');
       setDeleteOpen(false);

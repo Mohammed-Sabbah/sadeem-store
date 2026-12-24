@@ -5,6 +5,7 @@ const Order = require('../models/order.model');
 const { withMongoTransaction } = require('../config/db');
 const { ORDER_STATUS, STATUS } = require('../constants/enums');
 const error = require('../utils/error');
+const { findPublicProduct } = require('./publicProduct.service');
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
@@ -159,13 +160,12 @@ async function deleteReview({ reviewId, userId }) {
 
 async function getProductReviews(productId, filters = {}) {
     const { page, limit, skip } = getPagination(filters);
-    const product = await Product.findById(productId)
-        .select('_id ratingAverage ratingCount')
-        .lean();
-    if (!product) {
+    const result = await findPublicProduct(productId, '_id categoryId storeId ratingAverage ratingCount');
+    if (!result) {
         throw error('المنتج غير موجود.', 404);
     }
 
+    const { product } = result;
     const filter = { productId };
     const [reviews, total] = await Promise.all([
         Review.find(filter)
@@ -186,6 +186,23 @@ async function getProductReviews(productId, filters = {}) {
         },
         pagination: buildPagination(page, limit, total),
     };
+}
+
+async function getProductReviewStatus({ productId, userId }) {
+    const review = await Review.findOne({ productId, userId })
+        .select('productId rating comment createdAt updatedAt')
+        .lean();
+    if (review) return { status: 'reviewed', review };
+
+    const order = await Order.findOne({
+        userId,
+        status: ORDER_STATUS.DELIVERED,
+        cancelledAt: null,
+        items: { $elemMatch: { productId, status: STATUS.ACTIVE } },
+    }).select('_id').sort({ deliveredAt: -1, _id: -1 }).lean();
+    if (!order || !await Product.exists({ _id: productId })) return { status: 'ineligible' };
+
+    return { status: 'eligible', orderId: order._id };
 }
 
 async function getMyReviews(userId, filters = {}) {
@@ -318,5 +335,6 @@ module.exports = {
     deleteReview,
     getProductReviews,
     getMyReviews,
+    getProductReviewStatus,
     getEligibleProducts,
 };

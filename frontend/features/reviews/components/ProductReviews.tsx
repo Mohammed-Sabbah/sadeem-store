@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { IconEdit, IconStar, IconTrash } from '@/components/ui/icons';
 import { reviewService } from '../services/review.service';
 import { REVIEW_QUERY_KEYS } from '../queries/review.keys';
-import type { EligibleReviewProduct, Review } from '../types/review.types';
+import type { Review } from '../types/review.types';
 import { ReviewDeleteDrawer } from './ReviewDeleteDrawer';
 import { ReviewFormDrawer } from './ReviewFormDrawer';
 import { StarRating } from './StarRating';
@@ -45,7 +45,7 @@ export function ProductReviews({
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
-  const [eligibleProduct, setEligibleProduct] = useState<EligibleReviewProduct | null>(null);
+  const [eligibleOrderId, setEligibleOrderId] = useState<string | null>(null);
   const [isCheckingEligibility, setIsCheckingEligibility] = useState(false);
 
   const reviewsQuery = useInfiniteQuery({
@@ -75,10 +75,10 @@ export function ProductReviews({
       if (selectedReview) {
         return reviewService.updateReview(selectedReview._id, value);
       }
-      if (!eligibleProduct) throw new Error('تعذر تحديد الطلب المؤهل للتقييم.');
+      if (!eligibleOrderId) throw new Error('تعذر تحديد الطلب المؤهل للتقييم.');
       return reviewService.createReview({
         productId,
-        orderId: eligibleProduct.orderId,
+        orderId: eligibleOrderId,
         ...value,
       });
     },
@@ -87,7 +87,7 @@ export function ProductReviews({
       success('تم حفظ تقييمك بنجاح');
       setFormOpen(false);
       setSelectedReview(null);
-      setEligibleProduct(null);
+      setEligibleOrderId(null);
     },
     onError: (cause: Error) => error(cause.message || 'تعذر حفظ التقييم'),
   });
@@ -107,17 +107,16 @@ export function ProductReviews({
     if (!isAuthenticated || user?.role !== 'customer' || isCheckingEligibility) return;
     setIsCheckingEligibility(true);
     try {
-      const eligible = await reviewService.findEligibleProduct(productId);
-      if (eligible) {
-        setEligibleProduct(eligible);
+      const result = await reviewService.getProductReviewStatus(productId);
+      if (result.status === 'eligible') {
+        setEligibleOrderId(result.orderId);
         setSelectedReview(null);
         setFormOpen(true);
         return;
       }
 
-      const existing = await reviewService.findMyReviewForProduct(productId);
-      if (existing) {
-        setSelectedReview(existing);
+      if (result.status === 'reviewed') {
+        setSelectedReview(result.review);
         setFormOpen(true);
         return;
       }
@@ -307,7 +306,7 @@ export function ProductReviews({
         onClose={() => {
           setFormOpen(false);
           setSelectedReview(null);
-          setEligibleProduct(null);
+          setEligibleOrderId(null);
         }}
         productTitle={productTitle}
         review={selectedReview}

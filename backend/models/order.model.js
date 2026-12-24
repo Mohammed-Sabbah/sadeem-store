@@ -274,6 +274,7 @@ const orderSchema = new mongoose.Schema({
 orderSchema.index({ storeId: 1, status: 1, deliveredAt: 1 });
 orderSchema.index({ storeId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, orderGroupId: 1 });
+orderSchema.index({ userId: 1, status: 1, deliveredAt: -1, _id: -1 });
 orderSchema.index(
     { orderNumber: 1 },
     {

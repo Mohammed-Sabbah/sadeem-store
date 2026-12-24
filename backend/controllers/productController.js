@@ -23,32 +23,7 @@ const {
 const productService = require("../services/product.service")
 const { recordAuditLog } = require("../services/auditLog.service")
 
-// Public Filters
-const publicProductFilter = {
-    isDeleted: false,
-    status: STATUS.ACTIVE,
-    approveStatus: APPROVE_STATUS.APPROVED,
-};
-
-const publicVariantFilter = {
-    isDeleted: false,
-    status: STATUS.ACTIVE,
-    approveStatus: APPROVE_STATUS.APPROVED,
-};
-
-function getPublicVariantFilter(restaurantProductIds = []) {
-    return {
-        ...publicVariantFilter,
-        ...(restaurantProductIds.length
-            ? {
-                $or: [
-                    { stock: { $gt: 0 } },
-                    { productId: { $in: restaurantProductIds } },
-                ],
-            }
-            : { stock: { $gt: 0 } }),
-    };
-}
+const { findPublicProduct, publicProductFilter, getPublicVariantFilter } = require('../services/publicProduct.service');
 
 async function cleanupUploadedProductImages(req) {
     if (!Array.isArray(req.uploadedImages) || !req.uploadedImages.length) return;
@@ -160,45 +135,9 @@ async function getPublicProducts(req, res, next) {
 
 async function getPublicProduct(req, res, next) {
     try {
-        const product = await Product.findOne({
-            _id: req.params.id,
-            ...publicProductFilter,
-        })
-            .populate({
-                path: 'categoryId',
-                select: 'title slug variantAttributes',
-                match: { isActive: true },
-            })
-            .populate({
-                path: 'storeId',
-                select: 'name logo storeType openingTime closingTime isTemporarilyPaused address status approveStatus isDeleted ownerId',
-                match: { status: STATUS.ACTIVE, approveStatus: APPROVE_STATUS.APPROVED, isDeleted: false },
-            });
-
-        const isRestaurant = product?.storeId?.storeType === STORE_TYPE.RESTAURANT;
-        if (!product || !product.storeId || (!isRestaurant && !product.categoryId)) {
-            return error(res, 404, 'Product not found');
-        }
-
-        const variantFilter = getPublicVariantFilter(isRestaurant ? [product._id] : []);
-        const hasPublicVariant = await Variant.exists({
-            productId: req.params.id,
-            ...variantFilter,
-        });
-        if (!hasPublicVariant) {
-            return error(res, 404, 'Product not found');
-        }
-
-        const activeOwner = await User.exists({
-            _id: product.storeId.ownerId,
-            role: ROLE.SELLER,
-            status: STATUS.ACTIVE,
-            isDeleted: false,
-        });
-        if (!activeOwner) {
-            return error(res, 404, 'Product not found');
-        }
-
+        const result = await findPublicProduct(req.params.id);
+        if (!result) return error(res, 404, 'Product not found');
+        const { product, variantFilter } = result;
         const publicProduct = await getProductResponse(product, variantFilter);
 
         return success(res, 200, { product: withRestaurantAvailability(publicProduct) });

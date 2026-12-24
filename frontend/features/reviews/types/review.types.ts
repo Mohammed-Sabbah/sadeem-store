@@ -57,6 +57,11 @@ export interface EligibleProductsResponse {
   pagination: ReviewPagination;
 }
 
+export type ProductReviewStatus =
+  | { status: 'eligible'; orderId: string }
+  | { status: 'reviewed'; review: Review }
+  | { status: 'ineligible' };
+
 export interface ReviewWriteResponse {
   review: Review;
 }

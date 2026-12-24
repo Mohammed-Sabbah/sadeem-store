@@ -47,6 +47,19 @@ async function getProductReviews(req, res, next) {
     }
 }
 
+async function getProductReviewStatus(req, res, next) {
+    try {
+        const result = await reviewService.getProductReviewStatus({
+            productId: req.params.productId,
+            userId: req.user._id,
+        });
+        res.set('Cache-Control', 'private, no-store');
+        return success(res, 200, result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
 async function getMyReviews(req, res, next) {
     try {
         const result = await reviewService.getMyReviews(req.user._id, req.query);
@@ -71,5 +84,6 @@ module.exports = {
     deleteReview,
     getProductReviews,
     getMyReviews,
+    getProductReviewStatus,
     getEligibleProducts,
 };

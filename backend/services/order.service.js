@@ -35,7 +35,7 @@ const {
 } = require("../constants/enums")
 const { ROLE } = require("../constants/enums")
 const { withMongoTransaction } = require("../config/db");
-const { createNotification } = require("./notification.service");
+const { createNotification, notifyCustomer } = require("./notification.service");
 const { escapeRegex } = require("../utils")
 const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
@@ -1226,6 +1226,7 @@ const persistOrderGroupAndOrders = async ({
         if (!storeOwnerId) {
             throw error("Store owner could not be resolved", 409);
         }
+        await notifyCustomer(NOTIFICATION_TYPE.ORDER_CONFIRMED, order, session);
         await createNotification({
             recipientId: storeOwnerId,
             recipientRole: ROLE.SELLER,
@@ -1637,6 +1638,8 @@ const cancelOrderItem = async ({
         // save the order
         await order.save({ session })
 
+        if (allItemsCancelled) await notifyCustomer(NOTIFICATION_TYPE.ORDER_CANCELLED, order, session);
+
         if (driverTaskId && allItemsCancelled) {
             await markDriverTaskOrderCancelled({
                 taskId: driverTaskId,
@@ -1826,6 +1829,9 @@ const updateRestaurantOrderStatus = async ({
             );
         }
 
+        if (nextStatus === ORDER_STATUS.PREPARING) {
+            await notifyCustomer(NOTIFICATION_TYPE.ORDER_PREPARING, updatedOrder, session);
+        }
         if (nextStatus === ORDER_STATUS.READY) {
             await createRestaurantDeliveryTaskForReadyOrder({
                 orderId: updatedOrder._id,
@@ -2091,6 +2097,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                 await cancelPendingStoreEarning({ order, session });
             }
             await order.save({ session })
+            await notifyCustomer(NOTIFICATION_TYPE.ORDER_CANCELLED, order, session);
         }
 
         await cancelTasksForOrders({

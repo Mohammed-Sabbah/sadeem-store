@@ -1,5 +1,6 @@
 'use client';
 
+import { useOfflineData } from '@/features/pwa/OfflineContext';
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -16,7 +17,9 @@ export function DriverShell({
   children: React.ReactNode;
   topNotice?: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const offline = useOfflineData();
+  const livePath = usePathname();
+  const pathname = offline?.path ?? livePath;
   const router = useRouter();
   const { user, logout } = useAuth();
   const { data: balanceRes } = useDriverBalance();
@@ -52,7 +55,7 @@ export function DriverShell({
           </Link>
 
           <div className="flex items-center gap-3 shrink-0">
-            <NotificationBell pollUnread={true} align="start" />
+            {!offline && <NotificationBell pollUnread={true} align="start" />}
             <nav className="hidden sm:flex items-center gap-1">
               <Link
                 href="/driver"
@@ -80,10 +83,10 @@ export function DriverShell({
               href="/driver/balance"
               className="text-xs font-extrabold text-[var(--brand-trust)] bg-[var(--brand-trust-soft)] border border-[var(--brand-trust-border)] px-3 py-1.5 rounded-full no-underline tabular-nums"
             >
-              {formatMoney(currentBalance)}
+              {offline ? 'الرصيد' : formatMoney(currentBalance)}
             </Link>
 
-            <button
+            {!offline && <button
               type="button"
               onClick={handleLogout}
               className="p-2 rounded-full text-[var(--brand-muted)] hover:text-[var(--brand-rose)] hover:bg-[var(--brand-rose-soft)] transition-colors cursor-pointer bg-transparent border-0"
@@ -91,7 +94,7 @@ export function DriverShell({
               aria-label="تسجيل الخروج"
             >
               <IconLogOut size={17} />
-            </button>
+            </button>}
           </div>
         </div>
       </header>

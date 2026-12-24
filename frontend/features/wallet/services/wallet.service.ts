@@ -1,3 +1,4 @@
+import { saveBalance } from '@/features/pwa/offlinePages';
 import { getRequest, postRequest, patchRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
   PublicPaymentAccount,
@@ -20,8 +21,9 @@ export const walletService = {
    */
   async getWallet(): Promise<{ success: boolean; data?: UserWalletData; message?: string }> {
     try {
-      const res = await getRequest<{ wallet: UserWalletData }>('/api/wallet');
+      const res = await getRequest<{ wallet: UserWalletData }>('/api/wallet', { cache: 'no-store' });
       if (res.success && res.data?.wallet) {
+        saveBalance(res.data.wallet);
         return { success: true, data: res.data.wallet };
       }
       return { success: false, message: res.message || 'تعذر استرجاع المحفظة' };

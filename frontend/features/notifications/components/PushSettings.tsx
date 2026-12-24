@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getRequest, postRequest } from '@/shared/lib/coreApi';
-import { PUSH_OWNER, releaseMerchantPush } from '../services/pushLifecycle';
+import { PUSH_OWNER, releaseDevicePush } from '../services/pushLifecycle';
 
 const path = '/api/notifications/push';
 
@@ -13,20 +13,30 @@ function applicationServerKey(key: string) {
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
 
-export function MerchantPushSettings() {
+const topics = {
+  merchant: { title: 'إشعارات الطلبات', description: 'تلقَّ إشعارًا عند وصول طلب جديد حتى لو كان سديم مغلقًا.' },
+  courier: { title: 'إشعارات التوصيل', description: 'تلقَّ إشعارًا عند إسناد مهمة إليك أو إلغائها.' },
+  customer: { title: 'إشعارات الطلبات والمحفظة', description: 'تابع حالة طلباتك واعتماد شحن محفظتك على هذا الجهاز.' },
+};
+type PushRole = keyof typeof topics;
+
+export function PushSettings({ role }: { role: PushRole }) {
   const { user } = useAuth();
-  if (!user || user.role !== 'merchant') return null;
-  return <DeviceSettings key={user.id} account={user.id} />;
+  if (!user || user.role !== role || user.status !== 'active') return null;
+  return <DeviceSettings key={user.id} account={user.id} role={role} />;
 }
 
-function DeviceSettings({ account }: { account: string }) {
+function DeviceSettings({ account, role }: { account: string; role: PushRole }) {
+  const { title, description } = topics[role];
   const [key, setKey] = useState('');
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [help, setHelp] = useState('');
+  const mounted = useRef(false);
 
   useEffect(() => {
+    mounted.current = true;
     let active = true;
     async function load() {
       const config = await getRequest<{ publicKey: string | null }>(path, { cache: 'no-store' });
@@ -39,7 +49,7 @@ function DeviceSettings({ account }: { account: string }) {
         return;
       }
       if (!('Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator)) {
-        setHelp('هذا المتصفح لا يدعم إشعارات الطلبات في الخلفية.');
+        setHelp('هذا المتصفح لا يدعم الإشعارات في الخلفية.');
         return;
       }
       if (Notification.permission === 'denied') {
@@ -58,7 +68,7 @@ function DeviceSettings({ account }: { account: string }) {
     if (process.env.NODE_ENV === 'production') {
       void load().catch(() => { if (active) setHelp('تعذّر التحقق من إعدادات الإشعارات. أعد تحميل الصفحة.'); });
     }
-    return () => { active = false; };
+    return () => { active = false; mounted.current = false; };
   }, [account]);
 
   async function run(action: 'enable' | 'disable' | 'test') {
@@ -73,7 +83,9 @@ function DeviceSettings({ account }: { account: string }) {
         }
         const { pushManager } = await navigator.serviceWorker.ready;
         const previous = await pushManager.getSubscription();
+        if (!mounted.current) return;
         if (previous) await previous.unsubscribe();
+        if (!mounted.current) return;
         localStorage.setItem(PUSH_OWNER, account);
         const next = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(key) });
         if (localStorage.getItem(PUSH_OWNER) !== account) {
@@ -82,7 +94,7 @@ function DeviceSettings({ account }: { account: string }) {
         }
         const result = await postRequest(path, next.toJSON());
         if (!result.success) {
-          await releaseMerchantPush();
+          if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
           throw new Error();
         }
         setSubscription(next);
@@ -91,7 +103,7 @@ function DeviceSettings({ account }: { account: string }) {
         if (!result.success) throw new Error();
         if (action === 'test') setMessage('أُرسل إشعار تجريبي. تحقّق من إشعارات الجهاز.');
         else {
-          await releaseMerchantPush();
+          if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
           setSubscription(null);
         }
       }
@@ -104,17 +116,17 @@ function DeviceSettings({ account }: { account: string }) {
 
   if (!key && !help) return null;
   return (
-    <section aria-label="إشعارات الطلبات" className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs">
-      <BellRing size={20} aria-hidden className="text-[var(--primary)]" />
+    <section aria-label={title} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-surface)] p-4 text-xs">
+      <BellRing size={20} aria-hidden className="text-[var(--brand-primary)]" />
       <div className="min-w-44 flex-1">
-        <strong className="text-sm">إشعارات الطلبات</strong>
-        <p className="mt-1 leading-5 text-[var(--muted)]">{help || (subscription ? 'مفعّلة على هذا الجهاز' : 'تلقَّ إشعارًا عند وصول طلب جديد حتى لو كان سديم مغلقًا.')}</p>
+        <strong className="text-sm">{title}</strong>
+        <p className="mt-1 leading-5 text-[var(--brand-muted)]">{help || (subscription ? 'مفعّلة على هذا الجهاز' : description)}</p>
         <span role="status">{message}</span>
       </div>
       {!help && (
         <div className="flex gap-3">
           <button type="button" disabled={busy} onClick={() => void run(subscription ? 'test' : 'enable')}
-            className="min-h-11 rounded-lg bg-[var(--primary)] px-4 font-bold text-[var(--palette-on-primary)] disabled:opacity-60">
+            className="min-h-11 rounded-lg bg-[var(--brand-primary)] px-4 font-bold text-white disabled:opacity-60">
             {subscription ? 'إرسال إشعار تجريبي' : 'تفعيل الإشعارات'}
           </button>
           {subscription && <button type="button" disabled={busy} onClick={() => void run('disable')}>إيقاف</button>}

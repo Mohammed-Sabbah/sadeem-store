@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
+import { BalanceCard } from '@/features/wallet/components/BalanceCard';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -34,6 +35,7 @@ import {
 import { ReceiptPreviewModal } from '@/features/wallet/components/ReceiptPreviewModal';
 import { TransactionDetailDrawer } from '@/features/wallet/components/TransactionDetailDrawer';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { WalletLayout } from '@/features/wallet/components/WalletLayout';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { Button } from '@/components/ui/button';
@@ -43,11 +45,9 @@ import {
   IconCheck,
   IconChevronLeft,
   IconClock,
-  IconPlus,
   IconReceipt,
   IconShoppingBag,
   IconUser,
-  IconWallet,
   IconZoomIn,
 } from '@/components/ui/icons';
 import { SITE_BRAND } from '@/config/siteConfig';
@@ -373,95 +373,12 @@ function WalletContent() {
 
   return (
     <div className="min-h-[80vh] bg-[var(--brand-bg)] text-[var(--brand-dark)]">
-      <main className="w-full max-w-[var(--container-max)] mx-auto px-3.5 min-[801px]:px-6 py-5 sm:py-8 pb-24 text-right space-y-6">
-        <Breadcrumbs
-          items={[
-            { label: 'الرئيسية', href: '/' },
-            { label: 'حسابي', href: '/account' },
-            { label: 'المحفظة' },
-          ]}
-        />
-
-        {/* Quiet Editorial Header */}
-        <header>
-          <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] tracking-tight m-0">
-            المحفظة
-          </h1>
-          <p className="text-xs sm:text-[13px] text-[var(--brand-muted)] mt-0.5 m-0">
-            الرصيد المتاح وسجل الحركات المالية
-          </p>
-        </header>
-
-        {/* Clean Senior Fintech Layout (4:8) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <WalletLayout>
           {/* START COLUMN (4 cols): Sadeem V6 Balance Surface */}
           <aside className="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
-            <section className="relative rounded-[18px] [background:var(--sd-brand-gradient)] text-white shadow-[0_10px_28px_rgba(48,35,137,0.22)] overflow-hidden">
-              <div className="relative p-[22px] space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#E1DBFF]">
-                    <IconWallet size={15} className="text-[#FFDC7A]" aria-hidden="true" />
-                    <span>الرصيد الإجمالي</span>
-                  </span>
-
-                  {hasPending && (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#201854] bg-[#FFCB52] px-2.5 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#201854] animate-pulse" />
-                      <span>{pendingTransactions.length} قيد المراجعة</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-baseline gap-1.5">
-                  <strong className="text-[32px] font-extrabold tracking-tight tabular-nums text-white leading-none">
-                    {isLoadingWallet ? '—' : totalBalance.toFixed(2)}
-                  </strong>
-                  <span className="text-base font-bold text-[#FFCF59]">₪</span>
-                </div>
-
-                {/* Breakdown */}
-                <dl className="grid grid-cols-2 gap-4 py-3.5 border-y border-white/15 m-0">
-                  <div>
-                    <dt className="text-[11px] font-semibold text-[#E1DBFF]">قابل للسحب</dt>
-                    <dd className="m-0 mt-0.5 text-base font-extrabold text-white tabular-nums">
-                      {withdrawableBalance.toFixed(2)} ₪
-                    </dd>
-                    <span className="block text-[10px] text-white/75 mt-0.5">
-                      متاح للشراء أو السحب النقدي
-                    </span>
-                  </div>
-                  <div>
-                    <dt className="text-[11px] font-semibold text-[#E1DBFF]">رصيد متاجر</dt>
-                    <dd className="m-0 mt-0.5 text-base font-extrabold text-[#FFDF86] tabular-nums">
-                      {storeCreditBalance.toFixed(2)} ₪
-                    </dd>
-                    <span className="block text-[10px] text-white/75 mt-0.5">
-                      يُخصم أولاً عند الشراء فقط
-                    </span>
-                  </div>
-                </dl>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveForm('deposit')}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] w-full px-4 rounded-[14px] bg-white hover:bg-[#EFEFFD] text-[#3825B9] text-sm font-bold border-0 transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <IconPlus size={15} aria-hidden="true" />
-                    <span>شحن المحفظة</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveForm('withdraw')}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] w-full px-4 rounded-[14px] bg-white/15 hover:bg-white/24 text-white text-sm font-semibold border-0 transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <IconArrowUp size={15} aria-hidden="true" />
-                    <span>سحب نقدي</span>
-                  </button>
-                </div>
-              </div>
-            </section>
+            <BalanceCard totalBalance={totalBalance} withdrawableBalance={withdrawableBalance}
+              storeCreditBalance={storeCreditBalance} pendingCount={pendingTransactions.length}
+              isLoadingWallet={isLoadingWallet} setActiveForm={setActiveForm} />
 
             {adminPhoneHref && (
               <div className="px-1 flex items-center justify-between text-xs text-[var(--brand-muted)]">
@@ -681,8 +598,7 @@ function WalletContent() {
               )}
             </section>
           </div>
-        </div>
-      </main>
+      </WalletLayout>
 
       {/* DEPOSIT BOTTOM SHEET */}
       <BottomSheet

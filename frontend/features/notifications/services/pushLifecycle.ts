@@ -1,7 +1,7 @@
-// Only the account marker is persisted here. Subscription keys stay in PushManager.
+// Keep the legacy marker name to preserve existing seller subscriptions across updates.
 export const PUSH_OWNER = 'sadeem:merchant-push-owner';
 
-export async function releaseMerchantPush(nextUserId?: string) {
+export async function releaseDevicePush(nextUserId?: string) {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
     const previous = localStorage.getItem(PUSH_OWNER);

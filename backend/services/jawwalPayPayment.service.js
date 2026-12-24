@@ -9,7 +9,7 @@ const Variant = require("../models/Variant");
 const provider = require("./jawwalPayProvider.service");
 const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
-const { createNotification } = require("./notification.service");
+const { createNotification, notifyCustomer } = require("./notification.service");
 const { createStoreEarning } = require("./storeBalance.service");
 const { restoreWalletBalance } = require("./walletService");
 const error = require("../utils/error");
@@ -18,6 +18,7 @@ const { normalizePalestinianPhone } = require("../utils/phone");
 const {
     PAYMENT_STATUS,
     ORDER_GROUP_STATUS,
+    ORDER_STATUS,
     TRANSACTION_TYPE,
     TRANSACTION_STATUS,
     NOTIFICATION_TYPE,
@@ -323,6 +324,10 @@ const settlePaidPayment = async (paymentId) => {
 
                 const childOrders = await Order.find({ orderGroupId: orderGroup._id }).session(session);
                 for (const order of childOrders) {
+                    if (orderGroup.status !== ORDER_GROUP_STATUS.CANCELLED &&
+                        order.paymentStatus === PAYMENT_STATUS.PAID && order.status === ORDER_STATUS.PENDING) {
+                        await notifyCustomer(NOTIFICATION_TYPE.ORDER_CONFIRMED, order, session);
+                    }
                     const store = await Store.findById(order.storeId).select("ownerId").session(session).lean();
                     if (store?.ownerId) {
                         await createNotification({

@@ -12,8 +12,8 @@ const {
 } = require("../schemas/notificationSchema");
 
 router.use(authenticate);
+router.use("/push", authorize(ROLE.SELLER, ROLE.DRIVER, ROLE.USER), require("./push.route"));
 router.use(authorize(ROLE.DRIVER, ROLE.SELLER, ROLE.ADMIN));
-router.use("/push", authorize(ROLE.SELLER), require("./push.route"));
 
 router.get("/", validateNotificationList, getNotifications);
 router.get("/unread-count", getUnreadCount);

@@ -10,6 +10,7 @@ import { ToastProvider } from '@/components/ui/toast';
 import { AppShell } from '@/components/layout/AppShell';
 import { InstallProvider } from '@/features/pwa/InstallProvider';
 import { ServiceWorkerRegistration } from '@/features/pwa/ServiceWorkerRegistration';
+import { OfflineNavigation } from '@/features/pwa/OfflineNavigation';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -58,6 +59,7 @@ export default function RootLayout({
                 <DeliveryAddressProvider>
                   <ToastProvider>
                     <ServiceWorkerRegistration />
+                    <OfflineNavigation />
                     <InstallProvider>
                       <AppShell>{children}</AppShell>
                     </InstallProvider>

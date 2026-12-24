@@ -1,5 +1,8 @@
 'use client';
 
+import { OfflineUnavailable } from '@/features/pwa/OfflineUnavailable';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
+
 import React from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
@@ -15,6 +18,7 @@ import {
 } from '@/components/ui/icons';
 
 export default function WishlistPage() {
+  const offline = useOfflineData();
   const { addToCart } = useCart();
   const { items, status, error, removeFromWishlist, clearWishlist } = useWishlist();
   const { success: toastSuccess, warning: toastWarning, error: toastError } = useToast();
@@ -100,7 +104,7 @@ export default function WishlistPage() {
           </div>
         )}
 
-        {status === 'loading' && items.length === 0 ? (
+        {offline ? <OfflineUnavailable>اتصل بالإنترنت لعرض المفضلة.</OfflineUnavailable> : status === 'loading' && items.length === 0 ? (
           <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
             {[1, 2, 3, 4].map((n) => (
               <div

@@ -1,3 +1,4 @@
+const { notifyTaskCancelled } = require("./notification.service");
 const DeliveryTask = require("../models/delivery.model");
 const Order = require("../models/order.model");
 const OrderGroup = require("../models/OrderGroup.model");
@@ -421,6 +422,7 @@ async function recalculateTaskDriverEarningsForOrderGroups({
                     task.cancellationReason || "All task items were cancelled";
             }
             await task.save({ session });
+            if (task.status === DELIVERY_TASK_STATUS.CANCELLED) await notifyTaskCancelled(task, session);
             continue;
         }
 

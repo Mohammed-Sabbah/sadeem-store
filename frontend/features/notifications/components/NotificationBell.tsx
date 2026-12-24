@@ -165,6 +165,10 @@ export default function NotificationBell({
   }, [isOpen, updatePosition]);
 
   const navigateToNotification = (notification: AppNotification) => {
+    if (notification.type === 'DELIVERY_TASK_CANCELLED' && notification.reference.model === 'DeliveryTask') {
+      router.push('/driver');
+      return;
+    }
     if (
       notification.type === 'DELIVERY_TASK_ASSIGNED' &&
       notification.reference.model === 'DeliveryTask'
@@ -305,7 +309,7 @@ export default function NotificationBell({
           ) : (
             <div className="max-h-[430px] overflow-y-auto">
               {notifications.map((notification) => {
-                const isTask = notification.type === 'DELIVERY_TASK_ASSIGNED';
+                const isTask = notification.reference.model === 'DeliveryTask';
                 const pending = pendingReadIds.has(notification._id);
                 return (
                   <button

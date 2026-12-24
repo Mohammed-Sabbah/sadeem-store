@@ -36,7 +36,7 @@ export function ServiceWorkerRegistration() {
     }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      navigator.serviceWorker.register('/sw.js?v=' + process.env.NEXT_PUBLIC_SADEEM_BUILD, { scope: '/', updateViaCache: 'none' })
         .then((reg) => {
           if (disposed) return;
           registration.current = reg;

@@ -1,5 +1,11 @@
 # Testing and Deployment Evidence
 
+## Driver PWA smoke test
+
+After deployment, use an existing driver account on a trusted device over HTTPS. Open [/driver](../../frontend/app/driver/page.tsx), enable notifications and send a test. Verify the notification opens the portal. Visit the task list and an assigned task, then disconnect and reopen the installed app. Verify that the [offline route](../../frontend/app/offline-view/page.tsx) shows the task list, task details, delivery location and phone with a timestamp. Reconnect and open the portal for synchronization. Check pending actions only during authorized delivery work. Avoid creating production orders or changing task state solely for testing. After pending actions have synced, sign out and verify offline launch no longer shows the driver’s tasks. Production device results are UNKNOWN.
+
+For a customer, load the cart, orders, tracking and wallet, then disconnect. Check that the original screens show a saved timestamp, the balance has no financial controls and checkout shows the retry page. At mobile width, reopen the installed app offline, visit all five bottom tabs and use Back. Check the top notice and active tab, including when nothing is saved. Open the wallet from Account and the cart from the header. Product and store links should keep navigation without showing prices or stock. Reconnect after changing the balance in a local test fixture and verify that the new server amount replaces the last saved value. Verify that authorization errors never open the offline route.
+
 ## Restaurant meals
 
 The [restaurant migration](../../backend/scripts/migrateRestaurantFood.js) uses the loopback-only client in [migrateCategories.js](../../backend/scripts/migrateCategories.js). It is manual and separate from the general category draft. Run from the repository root. Writes require a local replica set. The reserved slug is `restaurant-food`. The initial title is وجبات المطاعم, with optional string attributes `size`, `flavor` and `weight` and optional numeric `piece_count`. Subsequent runs preserve administrator changes.
@@ -37,7 +43,7 @@ Documentation-only changes do not need an application build. Validate internal l
 
 ## Background and scheduled work
 
-The [Node entry point](../../backend/index.js) runs Jawwal Pay maintenance and optional [Web Push dispatch](../integrations/EXTERNAL_SERVICES.md#merchant-web-push). A functions-only deployment does not start these timers. OTP expiry uses MongoDB TTL fields; this is database-managed expiry rather than a project scheduler.
+The [Node entry point](../../backend/index.js) runs Jawwal Pay maintenance and optional [Web Push dispatch](../integrations/EXTERNAL_SERVICES.md#web-push). A functions-only deployment does not start these timers. OTP expiry uses MongoDB TTL fields; this is database-managed expiry rather than a project scheduler.
 
 ## Hosted restaurant category initialization
 

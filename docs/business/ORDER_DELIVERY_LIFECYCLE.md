@@ -27,6 +27,14 @@ stateDiagram-v2
 
 Order statuses are persisted lowercase. Each delivery plan leg separately uses `PENDING`, `READY`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`. Task statuses are `pending`, `assigned`, `inprogress`, `completed`, `failed`, `cancelled`; task item outcomes are `pending`, `succeeded`, `failed`, `cancelled`.
 
+## Customer and driver alerts
+
+With Web Push configured, the [notification service](../../backend/services/notification.service.js) records each customer event once per type and child Order ID within the caller’s transaction. [Wallet checkout and finalized paid orders](../../backend/services/order.service.js) record `ORDER_CONFIRMED`. The [existing-group Jawwal Pay path](../../backend/services/jawwalPayPayment.service.js) checks for a non-cancelled group and a paid pending child. Starting a payment alone sends no confirmation.
+
+Restaurant preparation triggers `ORDER_PREPARING`. [Starting local, restaurant-direct or final delivery](../../backend/services/deliveryTask.service.js) triggers `ORDER_OUT_FOR_DELIVERY`. Collection and hub transfers are excluded. [Successful completion of all legs](../../backend/services/deliveryTask.orderProgression.service.js) triggers `ORDER_DELIVERED`. Cancelling a child order, including cancellation of its last active item, triggers `ORDER_CANCELLED`.
+
+Cancelling an assigned task records `DELIVERY_TASK_CANCELLED` once per task for its driver, including [earnings recalculation](../../backend/services/deliveryTask.earnings.service.js) when all items are cancelled. Driver inbox events remain available without push. The [dispatcher](../../backend/services/push.service.js) checks the current driver, assignment event and task status before sending an assignment.
+
 ## Task lifecycle and guards
 
 - Admin `POST /api/delivery` accepts Order IDs; service chooses exactly one READY leg per Order and rejects incompatible legs or duplicate active tasks. For local delivery, task must cover every active Order in each included OrderGroup. External final delivery must also include every active Order.

@@ -18,7 +18,7 @@ npm ci
 npm run dev
 ```
 
-Backend defaults to port 5000 and frontend to Next.js's default port 3000. Frontend rewrites `/api/*` to `BACKEND_URL`, falling back to `NEXT_PUBLIC_API_URL` and then `http://localhost:5000`.
+Backend defaults to port 5000 and frontend to Next.js's default port 3000. Frontend rewrites `/api/*` to `BACKEND_URL`, falling back to `NEXT_PUBLIC_API_URL`. Only development defaults to `http://localhost:5000`. For a local production build set `BACKEND_URL=http://localhost:5000` in the ignored `frontend/.env.local` before running `npm run build`. Configure the deployed backend origin separately for a deployment build. See [Next configuration](../../frontend/next.config.ts).
 
 ## Configuration
 

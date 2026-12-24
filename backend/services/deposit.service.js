@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE, NOTIFICATION_TYPE, NOTIFICATION_REFERENCE_MODEL } = require("../constants/enums");
-const { notifyAdmins } = require("./notification.service");
+const { notifyAdmins, notifyCustomer } = require("./notification.service");
 const WalletTransaction = require("../models/Transaction.model");
 const { parsePositiveMoney } = require("../utils/wallet");
 const error = require("../utils/error");
@@ -108,7 +108,7 @@ const approveDeposit = async ({
 
     const reviewedAt = new Date();
     if (depositAmount === deposit.amount) {
-        return updateTransaction({
+        const approved = await updateTransaction({
             transactionId: deposit._id,
             query: {
                 type: TRANSACTION_TYPE.DEPOSIT,
@@ -121,6 +121,8 @@ const approveDeposit = async ({
                 isProofReviewed: true,
             },
         }, session);
+        await notifyCustomer(NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED, approved, session);
+        return approved;
     }
 
     const replacement = await createTransaction({
@@ -152,6 +154,7 @@ const approveDeposit = async ({
             rejectReason: `Replaced by deposit transaction ${replacement._id}`,
         },
     }, session);
+    await notifyCustomer(NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED, replacement, session);
     return replacement;
 });
 

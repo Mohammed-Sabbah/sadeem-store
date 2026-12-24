@@ -69,7 +69,7 @@ function resolveOwnerId(explicitOwnerId?: string | null): string | null {
   if (typeof explicitOwnerId === 'string' && explicitOwnerId.trim()) {
     return explicitOwnerId.trim();
   }
-  return activeDriverOwnerId;
+  return explicitOwnerId === undefined ? activeDriverOwnerId : null;
 }
 
 function balanceMetaKey(ownerId: string): string {
@@ -272,8 +272,30 @@ export async function queueDriverAction(
     const db = await openDriverDB();
     return await new Promise((resolve) => {
       const tx = db.transaction('offline_actions', 'readwrite');
-      tx.objectStore('offline_actions').put({ ...action, ownerId });
-      tx.oncomplete = () => resolve(true);
+      const store = tx.objectStore('offline_actions');
+      // Check and insert atomically across tabs. Never replace a pending completion payload.
+      const request = store.getAll();
+      let accepted = false;
+      request.onsuccess = () => {
+        if (activeDriverOwnerId !== ownerId) return;
+        const pending = (request.result as QueuedDriverAction[]).find(
+          row => row.ownerId === ownerId && row.url === action.url &&
+            (row.type !== 'COMPLETE_TASK' || action.type !== 'COMPLETE_TASK' ||
+              row.payload.orderGroupId === action.payload.orderGroupId)
+        );
+        if (pending) {
+          accepted = pending.type === action.type &&
+            (action.type !== 'COMPLETE_TASK' || (pending.type === 'COMPLETE_TASK' &&
+              JSON.stringify(action.payload) === JSON.stringify(pending.payload))) &&
+            (action.type !== 'CANCEL_UNAVAILABLE' || (pending.type === 'CANCEL_UNAVAILABLE' &&
+              action.cancellationReason === pending.cancellationReason));
+          return;
+        }
+        store.put({ ...action, id: ownerId + ':' + action.id, ownerId });
+        accepted = true;
+      };
+      tx.oncomplete = () => resolve(accepted);
+      tx.onabort = () => resolve(false);
       tx.onerror = () => resolve(false);
     });
   } catch {

@@ -10,6 +10,13 @@ const {
 } = require("../constants/enums");
 
 const notificationContent = {
+    [NOTIFICATION_TYPE.DELIVERY_TASK_CANCELLED]: { title: "إلغاء مهمة توصيل", message: "أُلغيت مهمة توصيل مسندة إليك." },
+    [NOTIFICATION_TYPE.ORDER_CONFIRMED]: { title: "تأكيد الطلب", message: "تم استلام طلبك بنجاح." },
+    [NOTIFICATION_TYPE.ORDER_PREPARING]: { title: "تجهيز الطلب", message: "بدأ المطعم تجهيز طلبك." },
+    [NOTIFICATION_TYPE.ORDER_OUT_FOR_DELIVERY]: { title: "توصيل الطلب", message: "بدأ المندوب مرحلة توصيل طلبك." },
+    [NOTIFICATION_TYPE.ORDER_DELIVERED]: { title: "تم التسليم", message: "تم تسليم طلبك." },
+    [NOTIFICATION_TYPE.ORDER_CANCELLED]: { title: "إلغاء الطلب", message: "أُلغي طلبك. راجع تفاصيل الطلب." },
+    [NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED]: { title: "شحن المحفظة", message: "تم اعتماد شحن محفظتك." },
     [NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED]: {
         title: "مهمة توصيل جديدة",
         message: "تم إسناد مهمة توصيل جديدة إليك.",
@@ -57,7 +64,11 @@ async function createNotification({
         throw new Error('نوع الإشعار غير مدعوم.');
     }
     if (
-        (type === NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED &&
+        (type.startsWith("ORDER_") &&
+            (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
+        (type === NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED &&
+            (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.TRANSACTION)) ||
+        (type.startsWith("DELIVERY_TASK_") &&
             (recipientRole !== ROLE.DRIVER || reference.model !== NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK)) ||
         (type === NOTIFICATION_TYPE.STORE_NEW_ORDER &&
             (recipientRole !== ROLE.SELLER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
@@ -70,17 +81,24 @@ async function createNotification({
     }
 
     try {
-        const [notification] = await Notification.create([{
+        const row = {
             recipientId,
             recipientRole,
             type,
             title: content.title,
             message: content.message,
-            ...(type === NOTIFICATION_TYPE.STORE_NEW_ORDER && pushEnabled
+            ...(recipientRole !== ROLE.ADMIN && pushEnabled
                 ? { pushAt: new Date(), pushAttempts: 0 } : {}),
             reference,
             eventKey,
-        }], session ? { session } : undefined);
+        };
+        // Retries and replacement delivery legs may repeat an event. Avoid duplicate-key
+        // errors aborting a transaction, and never requeue a completed notification.
+        if (recipientRole === ROLE.USER || type === NOTIFICATION_TYPE.DELIVERY_TASK_CANCELLED) {
+            return await Notification.updateOne({ eventKey }, { $setOnInsert: row },
+                { session, upsert: true, runValidators: true });
+        }
+        const [notification] = await Notification.create([row], session ? { session } : undefined);
         return notification;
     } catch (err) {
         if (
@@ -220,7 +238,28 @@ async function notifyAdmins({ type, reference, eventKeyPrefix, session = null })
     }
 }
 
+function notifyCustomer(type, document, session) {
+    if (!pushEnabled) return;
+    const model = type === NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED
+        ? NOTIFICATION_REFERENCE_MODEL.TRANSACTION : NOTIFICATION_REFERENCE_MODEL.ORDER;
+    return createNotification({
+        recipientId: document.userId, recipientRole: ROLE.USER, type,
+        reference: { model, id: document._id }, eventKey: type + ":" + document._id, session,
+    });
+}
+
+function notifyTaskCancelled(task, session) {
+    if (!task.driverId) return;
+    return createNotification({
+        recipientId: task.driverId, recipientRole: ROLE.DRIVER, type: NOTIFICATION_TYPE.DELIVERY_TASK_CANCELLED,
+        reference: { model: NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK, id: task._id },
+        eventKey: "DELIVERY_TASK_CANCELLED:" + task._id, session,
+    });
+}
+
 module.exports = {
+    notifyCustomer,
+    notifyTaskCancelled,
     createNotification,
     notifyAdmins,
     getNotifications,

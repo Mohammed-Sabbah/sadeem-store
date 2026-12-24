@@ -1,11 +1,15 @@
 'use client';
 
+import { OfflineUnavailable } from '@/features/pwa/OfflineUnavailable';
+
 import { productImageUrl } from '@/shared/lib/productImages';
 import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
+import { saveOrders } from '@/features/pwa/offlinePages';
 import { orderService, resolveParcelTotals } from '@/features/orders/services/order.service';
 import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { walletService } from '@/features/wallet/services/wallet.service';
@@ -177,10 +181,12 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
 export default function OrdersPage() {
   const queryClient = useQueryClient();
   const { user, isAuthenticated, isLoading: authLoading, updateUser } = useAuth();
+  const offline = useOfflineData();
   const cancelIdempRef = useRef<{ groupId: string; key: string } | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'delivered' | 'cancelled'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [backendOrders, setBackendOrders] = useState<BackendOrder[]>([]);
+  const [backendOrders, setBackendOrders] = useState<BackendOrder[]>(offline?.orders ?? []);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
 
@@ -189,7 +195,7 @@ export default function OrdersPage() {
   const [cancelFeedback, setCancelFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
-    if (authLoading || !isAuthenticated) return;
+    if (offline || authLoading || !isAuthenticated) return;
 
     let active = true;
     orderService
@@ -197,9 +203,10 @@ export default function OrdersPage() {
       .then((res) => {
         if (!active) return;
         setBackendOrders(res.success && res.data && Array.isArray(res.data.orders) ? res.data.orders : []);
+        setLoadedFor(res.success && Array.isArray(res.data?.orders) ? user?.id ?? null : null);
       })
       .catch(() => {
-        if (active) setBackendOrders([]);
+        if (active) { setBackendOrders([]); setLoadedFor(null); }
       })
       .finally(() => {
         if (active) setHasLoaded(true);
@@ -208,9 +215,15 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, [authLoading, isAuthenticated]);
+  }, [authLoading, isAuthenticated, user?.id, user?.role, offline]);
 
-  const isLoadingOrders = authLoading || (isAuthenticated && !hasLoaded);
+  useEffect(() => {
+    if (!offline && !authLoading && user?.role === 'customer' && loadedFor === user.id) {
+      saveOrders(user.id, backendOrders);
+    }
+  }, [backendOrders, loadedFor, offline, authLoading, user?.role, user?.id]);
+
+  const isLoadingOrders = !offline && (authLoading || (isAuthenticated && !hasLoaded));
 
   const parcels = useMemo<UnifiedParcel[]>(() => {
     const safeOrders = Array.isArray(backendOrders) ? backendOrders : [];
@@ -629,7 +642,7 @@ export default function OrdersPage() {
         </div>
 
         {/* Orders Body */}
-        {!isAuthenticated && !authLoading ? (
+        {offline && !offline.orders ? <OfflineUnavailable>افتح طلباتك عند الاتصال لحفظها على هذا الجهاز.</OfflineUnavailable> : !offline && !isAuthenticated && !authLoading ? (
           <div className="py-14 px-6 text-center rounded-[24px] bg-white border border-[var(--brand-border)] shadow-[0_8px_28px_rgba(13,18,48,0.06)] flex flex-col items-center gap-3 max-w-xl mx-auto">
             <div className="w-14 h-14 rounded-2xl [background:var(--sd-brand-gradient)] text-white flex items-center justify-center shadow-md">
               <IconUser size={26} aria-hidden="true" />
@@ -897,7 +910,7 @@ export default function OrdersPage() {
                         </Button>
                       </div>
 
-                      {parcel.canCancel && (
+                      {!offline && parcel.canCancel && (
                         <Button
                           variant="danger"
                           size="sm"

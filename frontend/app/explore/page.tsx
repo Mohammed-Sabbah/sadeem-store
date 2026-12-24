@@ -1,5 +1,8 @@
 'use client';
 
+import { OfflineUnavailable } from '@/features/pwa/OfflineUnavailable';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
+
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -54,6 +57,7 @@ function getDiscountPercent(p: CatalogProduct): number {
 }
 
 function ExploreContent() {
+  const offline = useOfflineData();
   const router = useRouter();
   const searchParams = useSearchParams();
   const paramsKey = searchParams.toString();
@@ -111,6 +115,7 @@ function ExploreContent() {
   }, [deliveryGovernorates, stores, products]);
 
   useEffect(() => {
+    if (offline) return;
     let active = true;
     Promise.all([
       catalogService.getStores(),
@@ -133,7 +138,7 @@ function ExploreContent() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [offline]);
 
   const qLower = searchQuery.trim().toLowerCase();
 
@@ -349,7 +354,7 @@ function ExploreContent() {
 
               <button
                 type="button"
-                onClick={() => setIsFilterOpen(true)}
+                disabled={Boolean(offline)} onClick={() => setIsFilterOpen(true)}
                 className={`inline-flex items-center gap-2 min-h-[42px] px-4 rounded-[14px] border text-[12.5px] font-bold transition-colors cursor-pointer ${
                   activeAdvancedCount > 0
                     ? 'bg-[var(--brand-primary)] border-[var(--brand-primary)] text-white'
@@ -527,7 +532,7 @@ function ExploreContent() {
 
       {/* Main Content Area */}
       <section className="w-[91%] max-w-[var(--container-max)] mx-auto py-5 min-[801px]:py-6">
-        {isLoading ? (
+        {offline ? <OfflineUnavailable>اتصل بالإنترنت لتصفّح المنتجات والمتاجر.</OfflineUnavailable> : isLoading ? (
           activeTab === 'products' ? (
             <div className="grid grid-cols-2 min-[640px]:grid-cols-3 min-[1024px]:grid-cols-4 gap-3 min-[801px]:gap-5">
               {Array.from({ length: 8 }).map((_, idx) => (

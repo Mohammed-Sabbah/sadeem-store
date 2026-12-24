@@ -1,4 +1,5 @@
 import { getRequest, patchRequest, sendRequest } from '@/shared/lib/coreApi';
+import { authService } from '@/features/auth/services/auth.service';
 import type { ServiceResult } from '@/shared/types/api.types';
 import type {
   CompleteTaskPayload,
@@ -19,6 +20,7 @@ import {
   getCachedDriverTaskById,
   getCachedDriverTasks,
   getQueuedDriverActions,
+  getDriverStorageOwner,
   queueDriverAction,
   removeQueuedDriverAction,
   type QueuedDriverAction,
@@ -38,6 +40,11 @@ function notifyQueueUpdated(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DRIVER_QUEUE_EVENT));
   }
+}
+
+// The offline reader must never submit a mutation using an unverified session.
+function canSend() {
+  return typeof navigator === 'undefined' || (navigator.onLine && window.location?.pathname !== '/offline-view');
 }
 
 function isNetworkFailure<T>(res: ServiceResult<T>): boolean {
@@ -102,6 +109,38 @@ async function replayQueuedAction(
   }
 }
 
+const syncingOwners = new Set<string>();
+
+async function replayForOwner(owner: string) {
+  const actions = await getQueuedDriverActions(owner);
+  let synced = 0;
+  const droppedErrors: string[] = [];
+  const paused = { synced, remaining: actions.length, droppedErrors };
+  if (!actions.length || !navigator.onLine || getDriverStorageOwner() !== owner) return paused;
+
+  // Another tab may have changed the cookie while this driver was offline.
+  const session = await authService.getMe();
+  const user = session.data?.user;
+  if (!session.success || user?.role !== 'driver' || (user.id || user._id) !== owner) return paused;
+
+  for (const action of actions) {
+    if (!navigator.onLine || getDriverStorageOwner() !== owner) break;
+    const res = await replayQueuedAction(action);
+    if (res.success) {
+      await removeQueuedDriverAction(action.id);
+      synced += 1;
+      continue;
+    }
+    // Preserve FIFO on transport errors, rate limits, expired sessions and server outages.
+    if (getDriverStorageOwner() !== owner || isNetworkFailure(res) ||
+        ![400, 403, 404, 409, 422].includes(res.statusCode ?? 0)) break;
+    await removeQueuedDriverAction(action.id);
+    if (res.message) droppedErrors.push(res.message);
+  }
+  notifyQueueUpdated();
+  return { synced, remaining: (await getQueuedDriverActions(owner)).length, droppedErrors };
+}
+
 export const driverService = {
   async getTasks(params: GetDriverTasksParams = {}): Promise<{
     success: boolean;
@@ -119,7 +158,8 @@ export const driverService = {
     const qs = query.toString();
     const path = `/api/delivery${qs ? `?${qs}` : ''}`;
 
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    const owner = getDriverStorageOwner();
+    if (canSend()) {
       const res = await getRequest<{
         deliveryTasks: DriverDeliveryTask[];
         pagination: DriverTasksPagination;
@@ -128,7 +168,7 @@ export const driverService = {
       if (res.success) {
         const list = res.data?.deliveryTasks || [];
         if (!params.status || params.status === 'all') {
-          await cacheDriverTasks(list);
+          if (owner === getDriverStorageOwner()) await cacheDriverTasks(list, owner);
         }
         return {
           success: true,
@@ -139,7 +179,7 @@ export const driverService = {
         };
       }
 
-      if (!isNetworkFailure(res)) {
+      if (canSend() || !isNetworkFailure(res)) {
         return {
           success: false,
           tasks: [],
@@ -148,7 +188,7 @@ export const driverService = {
       }
     }
 
-    const cached = await getCachedDriverTasks();
+    const cached = await getCachedDriverTasks(owner);
     const filtered = cached.filter((t) => {
       if (params.status && params.status !== 'all' && t.status !== params.status) {
         return false;
@@ -172,14 +212,15 @@ export const driverService = {
     fromCache?: boolean;
     message?: string;
   }> {
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    const owner = getDriverStorageOwner();
+    if (canSend()) {
       const res = await getRequest<{ deliveryTask: DriverDeliveryTask }>(
         `/api/delivery/${taskId}`,
         { timeoutMs: DRIVER_REQUEST_TIMEOUT_MS }
       );
 
       if (res.success && res.data?.deliveryTask) {
-        await cacheSingleDriverTask(res.data.deliveryTask);
+        if (owner === getDriverStorageOwner()) await cacheSingleDriverTask(res.data.deliveryTask, owner);
         return {
           success: true,
           task: res.data.deliveryTask,
@@ -188,7 +229,7 @@ export const driverService = {
         };
       }
 
-      if (!isNetworkFailure(res)) {
+      if (canSend() || !isNetworkFailure(res)) {
         return {
           success: false,
           message: res.message,
@@ -196,7 +237,7 @@ export const driverService = {
       }
     }
 
-    const cached = await getCachedDriverTaskById(taskId);
+    const cached = await getCachedDriverTaskById(taskId, owner);
     if (cached) {
       return {
         success: true,
@@ -217,9 +258,10 @@ export const driverService = {
     offline?: boolean;
     message?: string;
   }> {
+    const owner = getDriverStorageOwner();
     const url = `/api/delivery/${taskId}/start`;
 
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    if (canSend()) {
       const res = await patchRequest<{ deliveryTask: DriverDeliveryTask }>(
         url,
         undefined,
@@ -227,7 +269,7 @@ export const driverService = {
       );
       if (res.success) {
         if (res.data?.deliveryTask) {
-          await cacheSingleDriverTask(res.data.deliveryTask);
+          if (owner === getDriverStorageOwner()) await cacheSingleDriverTask(res.data.deliveryTask, owner);
         }
         return { success: true, task: res.data?.deliveryTask, offline: false };
       }
@@ -242,7 +284,7 @@ export const driverService = {
       taskId,
       url,
       createdAt: Date.now(),
-    });
+    }, owner);
     if (!queued) {
       return {
         success: false,
@@ -267,9 +309,10 @@ export const driverService = {
     offline?: boolean;
     message?: string;
   }> {
+    const owner = getDriverStorageOwner();
     const url = `/api/delivery/${taskId}/orders/${orderId}/pickup-confirm`;
 
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    if (canSend()) {
       const res = await patchRequest(url, undefined, {
         keepalive: true,
         timeoutMs: DRIVER_REQUEST_TIMEOUT_MS,
@@ -289,7 +332,7 @@ export const driverService = {
       orderId,
       url,
       createdAt: Date.now(),
-    });
+    }, owner);
     if (!queued) {
       return {
         success: false,
@@ -316,9 +359,10 @@ export const driverService = {
     offline?: boolean;
     message?: string;
   }> {
+    const owner = getDriverStorageOwner();
     const url = `/api/delivery/${taskId}/orders/${orderId}/items/${variantId}/cancel-unavailable`;
 
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    if (canSend()) {
       const bin = encodeCancelUnavailableBinary(cancellationReason);
       const res = await sendBinaryOrJsonPatch(url, bin, { cancellationReason });
       if (res.success) {
@@ -336,7 +380,7 @@ export const driverService = {
       url,
       cancellationReason,
       createdAt: Date.now(),
-    });
+    }, owner);
     if (!queued) {
       return {
         success: false,
@@ -362,9 +406,10 @@ export const driverService = {
     offline?: boolean;
     message?: string;
   }> {
+    const owner = getDriverStorageOwner();
     const url = `/api/delivery/${taskId}/complete`;
 
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    if (canSend()) {
       const bin = encodeCompleteTaskBinary(payload);
       const res = await sendBinaryOrJsonPatch<{ deliveryTask: DriverDeliveryTask }>(
         url,
@@ -373,7 +418,7 @@ export const driverService = {
       );
       if (res.success) {
         if (res.data?.deliveryTask) {
-          await cacheSingleDriverTask(res.data.deliveryTask);
+          if (owner === getDriverStorageOwner()) await cacheSingleDriverTask(res.data.deliveryTask, owner);
         }
         return {
           success: true,
@@ -387,13 +432,13 @@ export const driverService = {
     }
 
     const queued = await queueDriverAction({
-      id: `complete_${taskId}_${Date.now()}`,
+      id: `complete_${taskId}_${payload.orderGroupId ?? 'task'}_${Date.now()}`,
       type: 'COMPLETE_TASK',
       taskId,
       url,
       payload,
       createdAt: Date.now(),
-    });
+    }, owner);
     if (!queued) {
       return {
         success: false,
@@ -416,13 +461,14 @@ export const driverService = {
     fromCache?: boolean;
     message?: string;
   }> {
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    const owner = getDriverStorageOwner();
+    if (canSend()) {
       const res = await getRequest<{ balance: DriverBalanceSummary }>(
         '/api/delivery/my-balance',
         { timeoutMs: DRIVER_REQUEST_TIMEOUT_MS }
       );
       if (res.success && res.data?.balance) {
-        await cacheDriverBalance(res.data.balance);
+        if (owner === getDriverStorageOwner()) await cacheDriverBalance(res.data.balance, owner);
         return {
           success: true,
           balance: res.data.balance,
@@ -430,7 +476,7 @@ export const driverService = {
           message: res.message,
         };
       }
-      if (!isNetworkFailure(res)) {
+      if (canSend() || !isNetworkFailure(res)) {
         return {
           success: false,
           balance: {
@@ -444,9 +490,10 @@ export const driverService = {
       }
     }
 
-    const cached = await getCachedDriverBalance();
+    const cached = await getCachedDriverBalance(owner);
     return {
-      success: true,
+      success: Boolean(cached),
+      message: cached ? undefined : 'لا توجد نسخة محفوظة من الرصيد. أعد المحاولة عند الاتصال.',
       balance: cached || {
         totalEarnings: 0,
         totalPayouts: 0,
@@ -467,41 +514,20 @@ export const driverService = {
     remaining: number;
     droppedErrors: string[];
   }> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const pending = await getQueuedDriverActions();
-      return { synced: 0, remaining: pending.length, droppedErrors: [] };
-    }
-
-    const actions = await getQueuedDriverActions();
-    let synced = 0;
-    const droppedErrors: string[] = [];
-
-    for (const action of actions) {
-      const res = await replayQueuedAction(action);
-
-      if (res.success) {
-        await removeQueuedDriverAction(action.id);
-        synced += 1;
-        continue;
+    const owner = getDriverStorageOwner();
+    const paused = async () => ({
+      synced: 0, remaining: (await getQueuedDriverActions(owner)).length, droppedErrors: [],
+    });
+    if (!owner || typeof navigator === 'undefined' || syncingOwners.has(owner)) return paused();
+    syncingOwners.add(owner);
+    try {
+      if (navigator.locks) {
+        return await navigator.locks.request('sadeem:driver-sync:' + owner, { ifAvailable: true },
+          lock => lock ? replayForOwner(owner) : paused());
       }
-
-      if (isNetworkFailure(res)) {
-        // Network dropped mid-sync; stop and preserve remaining FIFO actions
-        break;
-      }
-
-      // Permanent server rejection (400/403/404/409) — drop to prevent blocking queue
-      await removeQueuedDriverAction(action.id);
-      if (res.message) droppedErrors.push(res.message);
+      return await replayForOwner(owner);
+    } finally {
+      syncingOwners.delete(owner);
     }
-
-    notifyQueueUpdated();
-    const remainingActions = await getQueuedDriverActions();
-
-    return {
-      synced,
-      remaining: remainingActions.length,
-      droppedErrors,
-    };
   },
 };

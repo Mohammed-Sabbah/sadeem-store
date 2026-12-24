@@ -15,10 +15,13 @@ function worker(fetch, overrides = {}) {
   const cache = {
     add: async ({ url }) => saved.set(new URL(url).pathname, new Response('offline')),
     match: async (key) => saved.get(key.url ?? key)?.clone(),
-    put: async (key, response) => saved.set(key.url, response),
+    addAll: async keys => keys.forEach(key => saved.set(key, new Response('static'))),
+    put: async (key, response) => saved.set(key.url ?? key, response),
   };
   vm.runInNewContext(source, {
-    URL, Response, fetch,
+    URL, Response, fetch: (path, options) => path === '/offline-view'
+      ? new Response('<head><script src="/_next/static/app.js"></script></head>', { headers: { 'content-type': 'text/html' } })
+      : fetch(path, options),
     Request: class extends Request {
       constructor(path, options) { super(new URL(path, origin), options); }
     },
@@ -78,10 +81,44 @@ test('one order alert per push, silent with focused merchant and forwarded only 
   assert.equal(messages.length, 4);
 });
 
-test('installs only fallback, waits for consent, and purges legacy Sadeem caches', async () => {
+test('driver and customer push open only validated local destinations', async () => {
+  const alerts = [], messages = [], opened = [];
+  const id = 'a'.repeat(24);
+  const sw = worker(null, {
+    registration: { showNotification: async (_, options) => alerts.push(options) },
+    clients: {
+      matchAll: async () => [{ url: origin + '/driver/balance', postMessage: data => messages.push(data.type) }],
+      openWindow: async url => opened.push(url),
+    },
+  });
+  for (const [recipientRole, type, reference, path] of [
+    ['driver', 'TEST', {}, '/driver'],
+    ['user', 'TEST', {}, '/account'],
+    ['driver', 'DELIVERY_TASK_ASSIGNED', { taskId: id }, '/driver/tasks/' + id],
+    ['driver', 'DELIVERY_TASK_CANCELLED', { taskId: id }, '/driver'],
+    ['user', 'WALLET_DEPOSIT_APPROVED', { transactionId: id }, '/account/wallet'],
+    ...['ORDER_CONFIRMED','ORDER_PREPARING','ORDER_OUT_FOR_DELIVERY','ORDER_DELIVERED','ORDER_CANCELLED']
+      .map(type => ['user', type, { orderId: id }, '/tracking?orderId=' + id]),
+  ]) {
+    const payload = { recipientId: id, recipientRole, type, ...reference };
+    await sw.dispatch('push', { data: { json: () => payload } });
+    assert.equal(alerts.at(-1).silent, false);
+    await sw.dispatch('notificationclick', { notification: { close() {}, data: alerts.at(-1).data } });
+    assert.equal(opened.at(-1), path);
+  }
+  assert.deepEqual(messages, ['DELIVERY_TASK_ASSIGNED','DELIVERY_TASK_CANCELLED']);
+  const count = alerts.length;
+  for (const invalid of [{ recipientRole: 'driver', taskId: '../admin' }, { recipientRole: 'user', taskId: id }]) {
+    await sw.dispatch('push', { data: { json: () => ({ type: 'DELIVERY_TASK_ASSIGNED', recipientId: id, ...invalid }) } });
+  }
+  assert.equal(alerts.length, count);
+});
+
+test('installs only public shell and fallback, waits for consent, and purges legacy Sadeem caches', async () => {
   const sw = worker();
   await sw.dispatch('install');
-  assert.deepEqual([...sw.saved.keys()], ['/offline.html']);
+  for (const key of ['/offline.html', '/_next/static/app.js', '/placeholder_product.svg', '/offline-view',
+    '/fonts/Almarai-Regular.ttf', '/images/logo/v6-logo-dark.png']) assert.ok(sw.saved.has(key), key);
   assert.equal(sw.skipped(), false);
   await sw.dispatch('message', { data: { type: 'SKIP_WAITING' } });
   assert.equal(sw.skipped(), true);
@@ -110,8 +147,33 @@ test('offline navigation never replays personal data or masks HTTP errors', asyn
   const account = request('/account', 'navigate');
   assert.equal((await sw.load(account)).status, 403);
   online = false;
-  assert.equal(await (await sw.load(account)).text(), 'offline');
-  assert.equal(sw.saved.size, 1);
+  assert.equal((await sw.load(account)).status, 302);
+  assert.equal(sw.saved.has(account.url), false);
+});
+
+test('live responses always win, including 401 and 500, and only supported pages redirect on network failure', async () => {
+  let status = 200;
+  const sw = worker(async () => {
+    if (!status) throw Error('offline');
+    return new Response('live', { status });
+  });
+  await sw.dispatch('install');
+  for (status of [200, 401, 403, 500]) {
+    const res = await sw.load(request('/account/wallet', 'navigate'));
+    assert.equal(res.status, status);
+    assert.equal(await res.text(), 'live');
+  }
+  status = 0;
+  for (const path of ['/account/wallet', '/cart', '/orders', '/tracking?orderId=123', '/driver/tasks/123', '/launch', '/', '/product/abc', '/store/abc', '/wishlist', '/explore', '/account', '/driver/balance']) {
+    const redirect = await sw.load(request(path, 'navigate'));
+    const url = new URL(redirect.headers.get('location'));
+    assert.equal(url.pathname, '/offline-view');
+    assert.equal(url.searchParams.get('from'), path);
+    assert.match(await (await sw.load(request(url, 'navigate'))).text(), /sadeem-offline/);
+  }
+  for (const path of ['/checkout', '/admin', '/account/reviews', '/auth/login']) {
+    assert.equal(await (await sw.load(request(path, 'navigate'))).text(), 'offline');
+  }
 });
 
 test('only reuses public immutable Next assets', async () => {
@@ -125,4 +187,20 @@ test('only reuses public immutable Next assets', async () => {
   await sw.load(chunk);
   assert.equal(await (await sw.load(chunk)).text(), 'chunk');
   assert.equal(calls, 2);
+});
+
+test('layout assets use the network first and only fall back for images and fonts', async () => {
+  let offline = false;
+  const sw = worker(async () => {
+    if (offline) throw new Error('offline');
+    return new Response('live');
+  });
+  await sw.dispatch('install');
+  const logo = { ...request('/images/logo/v6-logo-dark.png'), destination: 'image' };
+  assert.equal(await (await sw.load(logo)).text(), 'live');
+  offline = true;
+  assert.equal(await (await sw.load(logo)).text(), 'static');
+  assert.equal(await (await sw.load({ ...request('/fonts/Almarai-Regular.ttf'), destination: 'font' })).text(), 'static');
+  assert.equal(await sw.load({ ...logo, destination: '' }), undefined);
+  assert.equal(await sw.load({ ...request('/images/products/abc.png'), destination: 'image' }), undefined);
 });

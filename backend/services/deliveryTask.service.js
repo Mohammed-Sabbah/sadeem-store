@@ -7,7 +7,7 @@ const Order = require("../models/order.model");
 const Store = require("../models/Store");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction.model");
-const { createNotification, notifyAdmins } = require("./notification.service");
+const { createNotification, notifyAdmins, notifyCustomer, notifyTaskCancelled } = require("./notification.service");
 const { roundMoney } = require("../utils/wallet");
 const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
@@ -694,7 +694,7 @@ async function startDeliveryTask({ taskId, actor }) {
         const taskOrders = await Order.find({
             _id: { $in: pendingTaskItems.map(({ orderId }) => orderId) },
         })
-            .select("_id orderGroupId")
+            .select("_id userId orderGroupId")
             .session(session)
             .lean();
         if (taskOrders.length !== pendingTaskItems.length) {
@@ -727,6 +727,13 @@ async function startDeliveryTask({ taskId, actor }) {
         );
         if (result.matchedCount !== 1) {
             throw error("Task could not be started", 409);
+        }
+        // Transfers between hubs also use IN_DELIVERY. Only the customer leg is actionable.
+        if ([DELIVERY_LEG_TYPE.LOCAL_DELIVERY, DELIVERY_LEG_TYPE.RESTAURANT_DIRECT,
+            DELIVERY_LEG_TYPE.FINAL_DELIVERY].includes(task.type)) {
+            for (const order of taskOrders) {
+                await notifyCustomer(NOTIFICATION_TYPE.ORDER_OUT_FOR_DELIVERY, order, session);
+            }
         }
         startedTask = await findTaskOrThrow(task._id, session);
         return startedTask;
@@ -783,6 +790,7 @@ async function cancelDeliveryTask({ taskId, actor }) {
         if (result.matchedCount !== 1) {
             throw error("Task could not be cancelled", 409);
         }
+        await notifyTaskCancelled(task, session);
 
         const taskOrderIds = [...new Set(
             task.items.map((item) => item.orderId.toString())
@@ -1090,6 +1098,7 @@ async function markDriverTaskOrderCancelled({
         if (terminal.matchedCount !== 1) {
             throw error("Task could not be closed after all Orders were processed", 409);
         }
+        if (allItemsCancelled) await notifyTaskCancelled(updatedTask, session);
     }
 }
 
@@ -2452,6 +2461,7 @@ async function cancelTasksForOrders({
             task.items.reduce((sum, item) => sum + item.driverEarning, 0)
         );
         await task.save({ session });
+        if (task.status === DELIVERY_TASK_STATUS.CANCELLED) await notifyTaskCancelled(task, session);
     }
 
     return [];

@@ -1,5 +1,8 @@
 'use client';
 
+import { PushSettings } from '@/features/notifications/components/PushSettings';
+
+import { ShoppingMenu } from '@/components/layout/ShoppingMenu';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useAuth, type UserAddress } from '@/context/AuthContext';
@@ -22,15 +25,12 @@ import {
   IconEdit,
   IconEye,
   IconEyeOff,
-  IconHeart,
   IconInfo,
   IconLock,
   IconLogOut,
   IconMapPin,
-  IconPackage,
   IconPlus,
   IconRotateCcw,
-  IconShoppingCart,
   IconStar,
   IconStore,
   IconTrash,
@@ -559,73 +559,13 @@ export default function AccountPage() {
 
               {/* END COLUMN (7 cols): Closed Settings-Style Menu List */}
               <div className="lg:col-span-7 space-y-5">
+                <PushSettings role="customer" />
                 {/* Group 1: Shopping */}
-                <section aria-labelledby="acc-shopping-title" className="space-y-2">
-                  <h2
-                    id="acc-shopping-title"
-                    className="text-xs font-extrabold text-[var(--brand-muted)] px-1 m-0"
-                  >
-                    التسوّق والطلبات
-                  </h2>
-                  <div className="rounded-2xl bg-white border border-[var(--brand-border)] shadow-[var(--shadow-subtle)] divide-y divide-[var(--brand-border)] overflow-hidden">
-                    <Link
-                      href="/orders"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
-                          <IconPackage size={17} aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0">
-                          <strong className="text-[13px] sm:text-sm font-bold block">طلباتي</strong>
-                          <small className="text-xs text-[var(--brand-muted)] block">
-                            {isLoadingOrders
+                <ShoppingMenu totalItems={totalItems} totalWished={totalWished} ordersLabel={isLoadingOrders
                               ? 'جارٍ التحميل...'
                               : activeOrders.length > 0
                               ? `${activeOrders.length} قيد التنفيذ · إجمالي ${totalOrdersCount}`
-                              : `سجل الطلبات والتتبع (${totalOrdersCount})`}
-                          </small>
-                        </span>
-                      </span>
-                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
-                    </Link>
-
-                    <Link
-                      href="/cart"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
-                          <IconShoppingCart size={17} aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0">
-                          <strong className="text-[13px] sm:text-sm font-bold block">سلة المشتريات</strong>
-                          <small className="text-xs text-[var(--brand-muted)] block tabular-nums">
-                            {totalItems} أصناف حالياً
-                          </small>
-                        </span>
-                      </span>
-                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
-                    </Link>
-
-                    <Link
-                      href="/wishlist"
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
-                          <IconHeart size={17} aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0">
-                          <strong className="text-[13px] sm:text-sm font-bold block">المفضلة</strong>
-                          <small className="text-xs text-[var(--brand-muted)] block tabular-nums">
-                            {totalWished} منتجات محفوظة
-                          </small>
-                        </span>
-                      </span>
-                      <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
-                    </Link>
-
+                              : `سجل الطلبات والتتبع (${totalOrdersCount})`}>
                     {user.role === 'customer' && (
                       <Link
                         href="/account/reviews"
@@ -645,8 +585,7 @@ export default function AccountPage() {
                         <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
                       </Link>
                     )}
-                  </div>
-                </section>
+                </ShoppingMenu>
 
                 {/* Group 2: Closed Expandable Account & Security Menu */}
                 <section aria-labelledby="acc-manage-title" className="space-y-2">

@@ -1,9 +1,13 @@
 'use client';
 
+import { PushSettings } from '@/features/notifications/components/PushSettings';
+
 import React, { useMemo, useState } from 'react';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { IconTruck } from '@/components/ui/icons';
 import { TaskCard } from '@/features/driver/components/TaskCard';
+import { useOfflineTasks } from '@/features/driver/queries/useOfflineTasks';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
 import { useDriverTasks } from '@/features/driver/queries/useDriverQueries';
 
 type FilterTab = 'all' | 'assigned' | 'inprogress' | 'completed' | 'failed';
@@ -18,12 +22,15 @@ const FILTER_TABS: Array<{ key: FilterTab; label: string }> = [
 
 export default function DriverTasksPage() {
   const [statusFilter, setStatusFilter] = useState<FilterTab>('all');
+  const offline = useOfflineData();
 
-  const { data: allTasksRes, isLoading, isError, refetch } = useDriverTasks({
+  const { data: liveTasks, dataUpdatedAt, isLoading, isError, refetch } = useDriverTasks({
     limit: 50,
   });
 
-  const allTasks = allTasksRes?.tasks || [];
+  const allTasksRes = offline ? { success: true, tasks: offline.tasks, message: '' } : liveTasks;
+  const allTasks = useMemo(() => allTasksRes?.tasks ?? [], [allTasksRes?.tasks]);
+  useOfflineTasks(liveTasks, dataUpdatedAt);
 
   const counts = useMemo(() => {
     let assigned = 0;
@@ -68,6 +75,8 @@ export default function DriverTasksPage() {
           </div>
         </div>
       </header>
+
+      {!offline && <PushSettings role="courier" />}
 
       {/* Cosmic Navy Filter Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">

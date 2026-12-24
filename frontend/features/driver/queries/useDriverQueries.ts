@@ -1,5 +1,6 @@
 'use client';
 
+import { useOfflineData } from '@/features/pwa/OfflineContext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -17,7 +18,11 @@ export const DRIVER_QUERY_KEYS = {
 };
 
 export function useDriverTasks(params: GetDriverTasksParams = {}) {
+  const offline = useOfflineData();
   return useQuery({
+    enabled: !offline,
+    networkMode: 'always',
+    refetchOnReconnect: 'always',
     queryKey: DRIVER_QUERY_KEYS.tasks(params),
     queryFn: () => driverService.getTasks(params),
     staleTime: 15_000,
@@ -25,16 +30,23 @@ export function useDriverTasks(params: GetDriverTasksParams = {}) {
 }
 
 export function useDriverTask(taskId: string) {
+  const offline = useOfflineData();
   return useQuery({
+    networkMode: 'always',
+    refetchOnReconnect: 'always',
     queryKey: DRIVER_QUERY_KEYS.task(taskId),
     queryFn: () => driverService.getTaskById(taskId),
-    enabled: Boolean(taskId),
+    enabled: !offline && Boolean(taskId),
     staleTime: 10_000,
   });
 }
 
 export function useDriverBalance() {
+  const offline = useOfflineData();
   return useQuery({
+    enabled: !offline,
+    networkMode: 'always',
+    refetchOnReconnect: 'always',
     queryKey: DRIVER_QUERY_KEYS.balance,
     queryFn: () => driverService.getMyBalance(),
     staleTime: 20_000,
@@ -44,6 +56,8 @@ export function useDriverBalance() {
 export function useStartDriverTask(taskId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: () => driverService.startTask(taskId),
     onSuccess: (res) => {
       if (res.success && !res.offline) {
@@ -56,6 +70,8 @@ export function useStartDriverTask(taskId: string) {
 export function useConfirmOrderPickup(taskId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (orderId: string) => driverService.confirmOrderPickup(taskId, orderId),
     onSuccess: (res) => {
       if (res.success && !res.offline) {
@@ -69,6 +85,8 @@ export function useConfirmOrderPickup(taskId: string) {
 export function useCancelUnavailableItem(taskId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (vars: {
       orderId: string;
       variantId: string;
@@ -91,6 +109,8 @@ export function useCancelUnavailableItem(taskId: string) {
 export function useCompleteDriverTask(taskId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (payload: CompleteTaskPayload) =>
       driverService.completeTask(taskId, payload),
     onSuccess: (res) => {
@@ -134,6 +154,8 @@ export function useDriverOfflineSync(options?: {
       for (const msg of result.droppedErrors) {
         callbacks.current?.onSyncError?.(msg);
       }
+    } catch {
+      callbacks.current?.onSyncError?.('تعذّرت المزامنة. أعد المحاولة عند استقرار الاتصال.');
     } finally {
       syncing.current = false;
       setIsSyncing(false);
@@ -154,6 +176,7 @@ export function useDriverOfflineSync(options?: {
       void refreshPendingCount();
     };
 
+    window.addEventListener('focus', handleQueueChange);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener(DRIVER_QUEUE_EVENT, handleQueueChange);
@@ -163,6 +186,7 @@ export function useDriverOfflineSync(options?: {
     }
 
     return () => {
+      window.removeEventListener('focus', handleQueueChange);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener(DRIVER_QUEUE_EVENT, handleQueueChange);

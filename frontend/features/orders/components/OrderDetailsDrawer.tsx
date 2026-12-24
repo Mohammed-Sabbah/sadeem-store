@@ -1,6 +1,7 @@
 'use client';
 
 import { productImageUrl } from '@/shared/lib/productImages';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Drawer } from '@/components/ui/drawer';
@@ -19,6 +20,7 @@ const formatPrice = (val: number) => {
 };
 
 export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, onClose }) => {
+  const offline = useOfflineData();
   const [copiedId, setCopiedId] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
   const { addToCart, openQuickCart } = useCart();
@@ -207,7 +209,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
           {activeItems.length > 0 && (
             <button
               type="button"
-              disabled={isReordering}
+              disabled={Boolean(offline) || isReordering}
               onClick={() => void handleReorderItems(activeItems)}
               className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer disabled:opacity-50"
             >

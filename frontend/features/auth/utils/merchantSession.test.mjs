@@ -215,7 +215,7 @@ test('provider startup/StrictMode and explicit recovery join one in-flight check
   const h = reactHarness();
   let requests = 0, release;
   const result = new Promise((resolve) => { release = resolve; });
-  const load = sourceLoader({ react: h.react, '@tanstack/react-query': h.query, '@/features/auth/services/auth.service': { authService: { getMe: () => { requests++; return result; } } } });
+  const load = sourceLoader({ react: h.react, '@tanstack/react-query': h.query, '@/features/auth/services/auth.service': { authService: { getMe: () => { requests++; return result; } } } }, { location: { pathname: '/merchant/dashboard' } });
   const provider = load('context/AuthContext.tsx').AuthProvider({ children: null });
   const first = provider.props.value.checkSession();
   h.effects[0]();
@@ -226,6 +226,19 @@ test('provider startup/StrictMode and explicit recovery join one in-flight check
   assert.equal((await first).success, true);
   await provider.props.value.checkSession();
   assert.equal(requests, 2);
+});
+
+test('offline view startup does not check the live session', () => {
+  const h = reactHarness();
+  let requests = 0;
+  const load = sourceLoader({
+    react: h.react,
+    '@tanstack/react-query': h.query,
+    '@/features/auth/services/auth.service': { authService: { getMe: () => { requests++; } } },
+  }, { location: { pathname: '/offline-view' } });
+  load('context/AuthContext.tsx').AuthProvider({ children: null });
+  h.effects[0]();
+  assert.equal(requests, 0);
 });
 
 test('a late session check cannot restore an older user after logout or account switch', async () => {

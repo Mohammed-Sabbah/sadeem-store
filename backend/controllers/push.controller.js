@@ -8,7 +8,7 @@ function action(handler, needsConfig = true) {
         const { endpoint, keys } = req.body || {};
         if (!push.validEndpoint(endpoint)) return error(res, 400, "عنوان الاشتراك غير صالح.");
         try {
-            return await handler({ endpoint, recipientId: req.user._id }, req.authFamilyId, keys, res);
+            return await handler({ endpoint, recipientId: req.user._id }, req.authFamilyId, keys, res, req.user.role);
         } catch (err) {
             // A duplicate endpoint belongs to a different seller. Never transfer it silently.
             if (err.code === 11000) return error(res, 409, "ألغِ الاشتراك السابق ثم أعد التفعيل.");
@@ -30,12 +30,12 @@ exports.unsubscribe = action(async (owner, familyId, _keys, res) => {
     return success(res, 200, { subscribed: false });
 }, false);
 
-exports.testPush = action(async (owner, familyId, _keys, res) => {
+exports.testPush = action(async (owner, familyId, _keys, res, recipientRole) => {
     const device = await Subscription.findOne({ ...owner, familyId }).lean();
     if (!device) return error(res, 404, "فعّل إشعارات الجهاز أولًا.");
     const result = await push.send(device, {
-        type: "TEST", recipientId: String(owner.recipientId), orderId: null,
-        title: "سَدِيم", message: "تم تفعيل إشعارات الطلبات على هذا الجهاز.",
+        type: "TEST", recipientRole, recipientId: String(owner.recipientId), orderId: null,
+        title: "سديم", message: "تم تفعيل الإشعارات على هذا الجهاز.",
     });
     if (result !== "sent") return error(res, 502, "تعذّر إرسال إشعار الاختبار.");
     return success(res, 200, { sent: true });

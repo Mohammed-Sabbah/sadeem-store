@@ -226,3 +226,23 @@ button, a, [role="button"], input[type="button"], input[type="submit"] {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+.offline-notice {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--z-header) + 1);
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-inline: 12px;
+  background: #fffbeb;
+  color: #451a03;
+  font-size: 12px;
+  font-weight: 700;
+}
+.offline-notice ~ #root-wrapper > header,
+.offline-notice + div > header.sticky {
+  top: 40px;
+}

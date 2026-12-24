@@ -1,11 +1,27 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import { NOTIFICATION_QUERY_KEYS } from '@/features/notifications/hooks/useNotifications';
 import { useToast } from '@/components/ui/toast';
-import { useDriverOfflineSync } from '../queries/useDriverQueries';
+import { DRIVER_QUERY_KEYS, useDriverOfflineSync } from '../queries/useDriverQueries';
 
 export function DriverSyncNotice() {
   const toast = useToast();
+  const client = useQueryClient();
+  const { user } = useAuth();
+  useEffect(() => {
+    if (!user || !('serviceWorker' in navigator)) return;
+    function onTask({ data }: MessageEvent) {
+      if (data?.recipientId !== user?.id ||
+          !['DELIVERY_TASK_ASSIGNED', 'DELIVERY_TASK_CANCELLED'].includes(data?.type)) return;
+      void client.invalidateQueries({ queryKey: DRIVER_QUERY_KEYS.all });
+      void client.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEYS.unreadCount(data.recipientId) });
+    }
+    navigator.serviceWorker.addEventListener('message', onTask);
+    return () => navigator.serviceWorker.removeEventListener('message', onTask);
+  }, [client, user]);
   const { isOnline, pendingCount, isSyncing, syncNow } = useDriverOfflineSync({
     onSynced: (count) => {
       toast.success(`تمت مزامنة ${count} إجراء معلق بنجاح`);
@@ -24,7 +40,7 @@ export function DriverSyncNotice() {
       {!isOnline && (
         <div className="rounded-xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-2">
           <span>
-            وضع عدم الاتصال — تُعرض المهام المحفوظة وتُحفظ إجراءاتك للمزامنة التلقائية.
+            أنت بدون إنترنت. افتح بوابة المندوب عند عودة الاتصال لمزامنة الإجراءات المحفوظة.
           </span>
         </div>
       )}

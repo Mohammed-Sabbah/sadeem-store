@@ -20,6 +20,8 @@ import {
 } from '@/features/driver/queries/useDriverQueries';
 import type { DeliveryTaskItem } from '@/features/driver/types/driver.types';
 import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
+import { useOfflineTasks } from '@/features/driver/queries/useOfflineTasks';
 import {
   canReportUnavailableItem,
   canStartTask,
@@ -38,11 +40,13 @@ import {
 
 export default function DriverTaskDetailsPage() {
   const params = useParams<{ id: string }>();
-  const taskId = params?.id || '';
+  const offline = useOfflineData();
+  const taskId = offline?.taskId || params?.id || '';
   const toast = useToast();
   const { regions } = useRegionCatalog();
 
-  const { data, isLoading, isError, refetch } = useDriverTask(taskId);
+  const { data, dataUpdatedAt, isLoading, isError, refetch } = useDriverTask(taskId);
+  useOfflineTasks(data, dataUpdatedAt);
   const startMutation = useStartDriverTask(taskId);
   const pickupMutation = useConfirmOrderPickup(taskId);
 
@@ -58,9 +62,9 @@ export default function DriverTaskDetailsPage() {
     );
   }
 
-  const task = data?.task;
+  const task = offline ? offline.tasks?.find(t => t._id === taskId) : data?.task;
 
-  if (isError || !data?.success || !task) {
+  if ((!offline && (isError || !data?.success)) || !task) {
     return (
       <div className="bg-[var(--brand-surface)] border border-[var(--brand-border)] rounded-[20px] p-6 text-center space-y-3 shadow-[var(--shadow-subtle)]">
         <p className="text-sm font-bold text-brand-rose">

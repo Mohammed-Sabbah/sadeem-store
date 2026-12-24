@@ -1,3 +1,4 @@
+const { notifyCustomer } = require("./notification.service");
 const DeliveryTask = require("../models/delivery.model");
 const Order = require("../models/order.model");
 const OrderGroup = require("../models/OrderGroup.model");
@@ -9,6 +10,7 @@ const {
     locationIdentityMatches,
 } = require("./deliveryTask.plan");
 const {
+    NOTIFICATION_TYPE,
     DELIVERY_LEG_STATUS,
     DELIVERY_LEG_TYPE,
     DELIVERY_LOCATION_KIND,
@@ -280,7 +282,7 @@ async function markNextLegReady(order, completedLeg, session) {
 
 async function markOrderDeliveredIfComplete(orderId, session) {
     const order = await Order.findById(orderId)
-        .select("_id status deliveryPlan.legs")
+        .select("_id userId status deliveryPlan.legs")
         .session(session)
         .lean();
     if (
@@ -304,6 +306,7 @@ async function markOrderDeliveredIfComplete(orderId, session) {
         },
         { session }
     );
+    if (result.matchedCount === 1) await notifyCustomer(NOTIFICATION_TYPE.ORDER_DELIVERED, order, session);
     return result.matchedCount === 1;
 }
 

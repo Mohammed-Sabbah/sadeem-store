@@ -29,11 +29,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return null;
   }
 
+  if (pathname === '/offline-view') return <>{children}</>;
+
+  return <StorefrontFrame pathname={pathname}>{children}</StorefrontFrame>;
+}
+
+export function StorefrontFrame({ children, pathname, offline = false }: {
+  children: React.ReactNode; pathname: string; offline?: boolean;
+}) {
   const isPortal = isIsolatedPortalPath(pathname);
   const isTransactional = isTransactionalPath(pathname);
 
   // Isolate merchant/admin/auth portals from customer storefront chrome
-  const showBottomNav = !isTransactional && !isPortal;
+  const showBottomNav = (offline || !isTransactional) && !isPortal;
   const showHeaderFooter = !isPortal;
 
   return (
@@ -67,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {showHeaderFooter && <Footer />}
 
       {/* Quick slide-up / modal cart drawer */}
-      {!isPortal && <CartQuickDrawer />}
+      {!isPortal && !offline && <CartQuickDrawer />}
 
       {/* Mobile bottom navigation */}
       {showBottomNav && <BottomNav />}

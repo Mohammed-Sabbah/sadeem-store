@@ -3,7 +3,8 @@ const Subscription = require("../models/PushSubscription.model");
 const Notification = require("../models/Notification.model");
 const RefreshToken = require("../models/refreshToken.model");
 const User = require("../models/User");
-const { STATUS, ROLE, NOTIFICATION_TYPE } = require("../constants/enums");
+const DeliveryTask = require("../models/delivery.model");
+const { STATUS, ROLE, NOTIFICATION_TYPE, NOTIFICATION_REFERENCE_MODEL, DELIVERY_TASK_STATUS } = require("../constants/enums");
 const { getSellerEligibility } = require("../middleware/auth");
 
 const { publicKey } = require("../config/push");
@@ -44,14 +45,24 @@ async function send(device, payload) {
 }
 
 async function deliver(job) {
-    const { recipientId } = job;
+    const { recipientId, recipientRole, reference } = job;
     const devices = await Subscription.find({
         recipientId, createdAt: { $lte: job.createdAt }, _id: { $nin: job.pushedDevices || [] },
     }).lean();
     if (!devices.length) return false;
-    const active = await User.exists({ _id: recipientId, role: ROLE.SELLER, status: STATUS.ACTIVE,
+    const active = await User.exists({ _id: recipientId, role: recipientRole, status: STATUS.ACTIVE,
         isDeleted: { $ne: true } });
-    if (!active || !(await getSellerEligibility(recipientId)).eligible) return false;
+    if (!active || (recipientRole === ROLE.SELLER && !(await getSellerEligibility(recipientId)).eligible)) return false;
+    if (job.type === NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED && !await DeliveryTask.exists({
+        _id: reference.id, driverId: recipientId, assignmentEventId: job.eventKey.split(":")[1],
+        status: { $in: [DELIVERY_TASK_STATUS.ASSIGNED, DELIVERY_TASK_STATUS.PENDING] },
+    })) return false;
+    const field = {
+        [NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK]: "taskId",
+        [NOTIFICATION_REFERENCE_MODEL.ORDER]: "orderId",
+        [NOTIFICATION_REFERENCE_MODEL.TRANSACTION]: "transactionId",
+    }[reference.model];
+    if (!field) return false;
 
     const results = await Promise.all(devices.map(async (device) => {
         const session = await RefreshToken.exists({
@@ -61,7 +72,7 @@ async function deliver(job) {
             await Subscription.deleteOne({ _id: device._id, familyId: device.familyId });
             return "expired";
         }
-        return send(device, { type: job.type, orderId: String(job.reference.id),
+        return send(device, { type: job.type, recipientRole, [field]: String(reference.id),
             recipientId: String(recipientId), title: job.title, message: job.message });
     }));
     const completed = devices.filter((_, i) => results[i] !== "retry").map(d => d._id);
@@ -71,7 +82,7 @@ async function deliver(job) {
 async function dispatchOne() {
     // A lease lets another process recover work after a crash, without polling uncommitted orders.
     const job = await Notification.findOneAndUpdate({
-        type: NOTIFICATION_TYPE.STORE_NEW_ORDER, pushAt: { $lte: new Date() },
+        recipientRole: { $in: [ROLE.SELLER, ROLE.DRIVER, ROLE.USER] }, pushAt: { $lte: new Date() },
     }, {
         $set: { pushAt: new Date(Date.now() + 60000) }, $inc: { pushAttempts: 1 },
     }, { new: true, sort: { pushAt: 1 }, timestamps: false }).lean();

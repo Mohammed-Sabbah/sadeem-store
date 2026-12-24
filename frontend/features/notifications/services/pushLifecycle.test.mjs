@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUSH_OWNER, releaseMerchantPush } from './pushLifecycle.ts';
+import { PUSH_OWNER, releaseDevicePush } from './pushLifecycle.ts';
 
-test('push cleanup preserves the same merchant and releases a switched or signed-out device', async t => {
+test('push cleanup preserves the same account and releases a switched or signed-out device', async t => {
   const records = new Map([[PUSH_OWNER, 'seller1']]);
   let unsubscribed = 0;
   const closed = [];
@@ -19,13 +19,13 @@ test('push cleanup preserves the same merchant and releases a switched or signed
     Object.defineProperty(globalThis, key, { configurable: true, value });
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : Reflect.deleteProperty(globalThis, key));
   }
-  await releaseMerchantPush('seller1');
+  await releaseDevicePush('seller1');
   assert.equal(unsubscribed, 0);
-  await releaseMerchantPush('seller2');
+  await releaseDevicePush('seller2');
   assert.equal(records.size, 0);
   assert.equal(unsubscribed, 1);
   assert.deepEqual(closed, ['sadeem-order-1']);
   records.set(PUSH_OWNER, 'seller2');
-  await releaseMerchantPush();
+  await releaseDevicePush();
   assert.equal(unsubscribed, 2);
 });

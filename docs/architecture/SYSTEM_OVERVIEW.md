@@ -40,7 +40,7 @@ Workflow details: [order/delivery](../business/ORDER_DELIVERY_LIFECYCLE.md), [fi
 
 - Jawwal Pay is an accepted enum but checkout explicitly responds `501`; only wallet checkout is implemented.
 - Customer return/exchange processing is NOT IMPLEMENTED in backend routes/services. The frontend `/returns` content is informational UI and conflicts with API capabilities.
-- The [Node entry point](../../backend/index.js) runs Jawwal Pay maintenance and optional merchant Web Push dispatch.
+- The [Node entry point](../../backend/index.js) runs Jawwal Pay maintenance and optional merchant, driver and customer Web Push dispatch.
 - Backend can start listening after database connection failure; database-backed requests are not thereby available.
 - Region routing uses fixed operational route constants as well as Region records. Details and limits are in [known issues](../maintenance/KNOWN_ISSUES.md).
 

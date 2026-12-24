@@ -48,6 +48,12 @@ export default function DriverBalancePage() {
         </h1>
       </header>
 
+      {data?.fromCache && (
+        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          هذا آخر رصيد محفوظ على جهازك. قد يتغيّر عند عودة الاتصال.
+        </p>
+      )}
+
       {/* Sadeem Cosmic Nebula Driver Balance Card */}
       <section className="relative overflow-hidden rounded-[22px] [background:var(--sd-brand-gradient)] text-white border border-white/15 shadow-[0_18px_38px_-14px_rgba(13,18,48,0.42)] p-6 space-y-2">
         <div

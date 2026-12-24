@@ -1,12 +1,33 @@
 const CACHE_PREFIX = 'sadeem-pwa-';
-const CACHE_NAME = CACHE_PREFIX + 'v1';
+const CACHE_NAME = CACHE_PREFIX + 'v5-' + (self.location.search || 'local');
 const OFFLINE_PAGE = '/offline.html';
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) =>
-    cache.add(new Request(OFFLINE_PAGE, { cache: 'reload', redirect: 'error' }))
-  ));
-});
+const VIEW = '/offline-view';
+const supported = /^\/(?:launch|explore|(?:product|store)\/[\w-]+|wishlist|orders|tracking|cart|account(?:\/wallet)?|driver(?:\/balance|\/tasks\/[\w-]+)?)?$/;
+const layoutAssets = [
+  '/placeholder_product.svg',
+  '/fonts/Almarai-Light.ttf', '/fonts/Almarai-Regular.ttf',
+  '/fonts/Almarai-Bold.ttf', '/fonts/Almarai-ExtraBold.ttf', '/fonts/Alexandria-Variable.ttf',
+  '/images/logo/v6-logo-dark.png', '/images/logo/v6-logo-light.png', '/images/logo/beside-light.png',
+  '/images/carousel/food-640.webp', '/images/carousel/energy-640.webp', '/images/carousel/clothes-640.webp',
+];
+
+// Preload only the static reader and its build-specific assets, without account cookies.
+async function installReader() {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.add(new Request(OFFLINE_PAGE, { cache: 'reload', redirect: 'error' }));
+  const response = await fetch(VIEW, { credentials: 'omit', cache: 'reload', redirect: 'error' });
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw Error('Offline shell unavailable');
+  const html = await response.text();
+  const assets = new Set(Array.from(html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css|woff2)(?:\?[^"]*)?)"/g), m => m[1]));
+  if (!assets.size) throw Error('Missing offline assets');
+  await cache.addAll([...assets, ...layoutAssets]);
+  await cache.put(VIEW, new Response(html.replace('<head>', '<head><meta name="sadeem-offline">'), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  }));
+}
+
+self.addEventListener('install', event => event.waitUntil(installReader()));
 
 // Keep the active version until all tabs close or the user accepts the update.
 self.addEventListener('message', (event) => {
@@ -51,8 +72,18 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
+      if (pathname === VIEW) return (await cache.match(VIEW)) || Response.error();
+      if (supported.test(pathname)) {
+        const target = new URL(VIEW, origin);
+        const id = new URL(request.url).searchParams.get('orderId');
+        const query = pathname === '/tracking' && id && /^[\w-]+$/.test(id) ? '?orderId=' + id : '';
+        target.searchParams.set('from', pathname + query);
+        return Response.redirect(target.href, 302);
+      }
       return (await cache.match(OFFLINE_PAGE)) || Response.error();
     }));
+  } else if (layoutAssets.includes(pathname) && ['font', 'image'].includes(request.destination)) {
+    event.respondWith(fetch(request).catch(async () => (await (await caches.open(CACHE_NAME)).match(pathname)) || Response.error()));
   } else if (pathname.startsWith('/_next/static/') &&
       ['script', 'style', 'font'].includes(request.destination)) {
     event.respondWith(staticAsset(event));
@@ -61,12 +92,35 @@ self.addEventListener('fetch', (event) => {
 
 const isObjectId = value => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
 
+// Build only app-owned routes. Older merchant notifications carried just orderId.
+function pushTarget({ type, recipientRole, orderId, taskId, transactionId }) {
+  if (type === 'TEST') {
+    if (recipientRole === 'driver') return '/driver';
+    if (recipientRole === 'user') return '/account';
+    if (!recipientRole || recipientRole === 'seller') return '/merchant/dashboard';
+  }
+  if (type === 'STORE_NEW_ORDER' && (!recipientRole || recipientRole === 'seller') && isObjectId(orderId)) {
+    return '/merchant/orders?orderId=' + orderId;
+  }
+  if (recipientRole === 'driver' && isObjectId(taskId)) {
+    if (type === 'DELIVERY_TASK_ASSIGNED') return '/driver/tasks/' + taskId;
+    if (type === 'DELIVERY_TASK_CANCELLED') return '/driver';
+  }
+  if (recipientRole === 'user') {
+    if (type === 'WALLET_DEPOSIT_APPROVED' && isObjectId(transactionId)) return '/account/wallet';
+    if (['ORDER_CONFIRMED', 'ORDER_PREPARING', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_CANCELLED']
+      .includes(type) && isObjectId(orderId)) return '/tracking?orderId=' + orderId;
+  }
+  return null;
+}
+
 self.addEventListener('push', (event) => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
-  if (!isObjectId(payload?.recipientId)) return;
-  const order = payload.type === 'STORE_NEW_ORDER' && isObjectId(payload.orderId);
-  if (!order && payload.type !== 'TEST') return;
+  if (!isObjectId(payload?.recipientId) || !pushTarget(payload)) return;
+  const { type, recipientRole, orderId, taskId, transactionId } = payload;
+  const order = type === 'STORE_NEW_ORDER';
+  const reference = orderId || taskId || transactionId || 'test';
 
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window' });
@@ -76,22 +130,29 @@ self.addEventListener('push', (event) => {
     await self.registration.showNotification(payload.title, {
       body: payload.message,
       lang: 'ar', dir: 'rtl', icon: '/icons/sadeem-192.png',
-      tag: order ? 'sadeem-order-' + payload.orderId : 'sadeem-push-test',
+      tag: order ? 'sadeem-order-' + orderId : 'sadeem-' + type + '-' + reference,
       silent: order && merchants.some(client => client.focused && client.visibilityState === 'visible'),
-      data: { orderId: order ? payload.orderId : null },
+      data: type === 'TEST' ? { type, recipientRole, orderId: null } : { type, recipientRole, orderId, taskId, transactionId },
     });
     if (order) {
       for (const client of merchants) client.postMessage({
         type: payload.type, orderId: payload.orderId, recipientId: payload.recipientId,
       });
+    } else if (recipientRole === 'driver' && type !== 'TEST') {
+      for (const client of windows) {
+        if (/^\/driver(\/|$)/.test(new URL(client.url).pathname)) {
+          client.postMessage({ type, taskId, recipientId: payload.recipientId });
+        }
+      }
     }
   })());
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const id = event.notification.data?.orderId;
-  const path = isObjectId(id) ? '/merchant/orders?orderId=' + id : '/merchant/dashboard';
+  const data = event.notification.data || {};
+  const path = pushTarget(data.type ? data : { ...data, type: data.orderId ? 'STORE_NEW_ORDER' : 'TEST' });
+  if (!path) return;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window' });
     const existing = windows.find(client => client.url === new URL(path, self.location.origin).href);

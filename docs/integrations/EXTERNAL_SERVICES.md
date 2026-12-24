@@ -1,10 +1,10 @@
 # External Services and Storage
 
-## Merchant Web Push
+## Web Push
 
 Use a production HTTPS frontend and a continuously running [Node server](../../backend/index.js). Generate a stable key pair once using the installed web-push CLI (`npx --no-install web-push generate-vapid-keys` in backend). Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a monitored mailto: URL or HTTPS contact) in the backend environment. Keep the private key outside source control. Missing or invalid [configuration](../../backend/config/push.js) disables push. Deployment configuration is unverified.
 
-The [dispatcher](../../backend/services/push.service.js) polls every three seconds, claims a committed job for 60 seconds, checks seller eligibility and active session families, and discards expired subscriptions on 404/410. It attempts delivery up to four times within five minutes, skipping completed devices on normal retries. A crash after provider acceptance can cause repeat delivery. Device receipt and sound depend on the OS, user permission and connectivity. The [client](../../frontend/features/notifications/services/pushLifecycle.ts) releases subscriptions on logout or account change. Test in the merchant dashboard on an opted-in device and verify a new order opens from the system notification. On iPhone use the Home Screen app.
+The [dispatcher](../../backend/services/push.service.js) polls every three seconds, claims a committed job for 60 seconds, checks the active account, matching role, session family and seller eligibility where applicable, and discards expired subscriptions on 404/410. It attempts delivery up to four times within five minutes, skipping completed devices on normal retries. A crash after provider acceptance can cause repeat delivery. Device receipt and sound depend on the OS, user permission and connectivity. The [client](../../frontend/features/notifications/services/pushLifecycle.ts) releases subscriptions on logout or account change. Use [device settings](../../frontend/features/notifications/components/PushSettings.tsx) in the merchant dashboard, driver portal or customer account. The provider receives a push with generic text and routing identifiers. The notification may appear on the lock screen. On iPhone use the Home Screen app.
 
 | Integration | Verified usage | Configuration / boundaries |
 |---|---|---|

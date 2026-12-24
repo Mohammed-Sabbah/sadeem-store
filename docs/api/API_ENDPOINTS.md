@@ -215,7 +215,7 @@ Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/
 
 ## Notifications
 
-The [push router](../../backend/routes/push.route.js) under [notifications](../../backend/routes/notification.route.js) requires an authenticated seller. The [controller](../../backend/controllers/push.controller.js) uses the current account and session family. Subscribe and test share a 12 requests per minute limit per seller. Missing configuration returns 503 on those actions.
+The [push router](../../backend/routes/push.route.js) under [notifications](../../backend/routes/notification.route.js) accepts authenticated sellers, drivers and customers. Customers can manage push subscriptions but cannot access the notification inbox. The [controller](../../backend/controllers/push.controller.js) uses the current account and session family. Subscribe and test share a 12 requests per minute limit per account. Missing configuration returns 503 on those actions.
 
 | Method | Path | Input | Success data |
 |---|---|---|---|
@@ -232,7 +232,7 @@ The [push router](../../backend/routes/push.route.js) under [notifications](../.
 
 Source: [`routes/notification.route.js`](../../backend/routes/notification.route.js), [`controllers/notification.controller.js`](../../backend/controllers/notification.controller.js), [`services/notification.service.js`](../../backend/services/notification.service.js).
 
-Notification list responses use `{ notifications, pagination: { nextCursor, hasMore } }` inside the project's direct success response envelope. Each notification exposes `_id`, `type`, `title`, `message`, `reference: { model, id }`, `isRead`, `readAt`, and `createdAt`. Supported types are `DELIVERY_TASK_ASSIGNED`, `STORE_NEW_ORDER`, `ADMIN_NEW_DEPOSIT`, `ADMIN_NEW_WITHDRAWAL`, and `ADMIN_TASK_FAILED`. Reference models are `DeliveryTask`, `Order`, and `Transaction`.
+Notification list responses use `{ notifications, pagination: { nextCursor, hasMore } }` inside the project's direct success response envelope. Each notification exposes `_id`, `type`, `title`, `message`, `reference: { model, id }`, `isRead`, `readAt`, and `createdAt`. Inbox event types include `DELIVERY_TASK_ASSIGNED`, `DELIVERY_TASK_CANCELLED`, `STORE_NEW_ORDER`, `ADMIN_NEW_DEPOSIT`, `ADMIN_NEW_WITHDRAWAL`, and `ADMIN_TASK_FAILED`. Reference models are `DeliveryTask`, `Order`, and `Transaction`. See [event definitions](../../backend/constants/enums.js) and [customer push events](../business/ORDER_DELIVERY_LIFECYCLE.md#customer-and-driver-alerts).
 
 The cursor is an opaque base64url-encoded JSON value containing `createdAt` (ISO 8601) and `id` (MongoDB ObjectId). Clients should pass `nextCursor` unchanged; unread count is returned directly as `{ unreadCount }`; mark-read is returned directly as `{ notification }`.
 

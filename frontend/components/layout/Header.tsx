@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
 import { useCart } from '@/context/CartContext';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -50,6 +51,7 @@ export function HeaderSearchInput({
   variant?: 'header' | 'hero';
   onSearch: (query: string) => void;
 }) {
+  const offline = useOfflineData();
   const [value, setValue] = useState(initialValue);
   const [debouncedQuery, setDebouncedQuery] = useState(initialValue);
   const [isOpen, setIsOpen] = useState(false);
@@ -168,6 +170,7 @@ export function HeaderSearchInput({
       >
         <button
           type="submit"
+          disabled={Boolean(offline)}
           aria-label="تنفيذ البحث"
           className="p-0 border-0 bg-transparent cursor-pointer flex items-center justify-center shrink-0 text-[var(--brand-muted)] group-focus-within:text-[var(--brand-primary)] transition-colors"
         >
@@ -175,6 +178,7 @@ export function HeaderSearchInput({
         </button>
         <input
           ref={inputRef}
+          disabled={Boolean(offline)}
           type="search"
           role="combobox"
           value={value}
@@ -188,7 +192,7 @@ export function HeaderSearchInput({
             if (!isOpen && nextVal.trim()) setIsOpen(true);
             void ensureCatalogLoaded();
           }}
-          placeholder={isHero ? 'شو حابب تطلب اليوم؟' : 'ابحث عن منتج، وجبة أو متجر...'}
+          placeholder={offline ? 'البحث متاح عند الاتصال' : isHero ? 'شو حابب تطلب اليوم؟' : 'ابحث عن منتج، وجبة أو متجر...'}
           aria-label="ابحث عن منتج أو متجر"
           aria-controls={isHero ? 'hero-search-results' : 'header-search-results'}
           aria-expanded={showDropdown}
@@ -386,13 +390,16 @@ export function HeaderSearchSync({
 }
 
 export function Header() {
-  const { totalItems, openQuickCart } = useCart();
+  const offline = useOfflineData();
+  const { totalItems: liveCount, openQuickCart } = useCart();
+  const totalItems = offline?.cart?.reduce((sum, item) => sum + item.quantity, 0) ?? liveCount;
   const { selectedAddress, openAddressModal } = useDeliveryAddress();
   const { totalWished } = useWishlist();
   const { user, isAuthenticated } = useAuth();
   const { data: walletData } = useUserWalletQuery({ enabled: Boolean(isAuthenticated) });
   const displayWalletBalance = walletData?.balance ?? user?.walletBalance ?? 0;
-  const pathname = usePathname();
+  const livePath = usePathname();
+  const pathname = offline?.path ?? livePath;
   const router = useRouter();
 
   const isHome = pathname === '/';
@@ -647,7 +654,7 @@ export function Header() {
             className="hidden min-[801px]:flex items-center gap-4 lg:gap-5 mx-auto text-[12px] font-medium text-white/95"
           >
             {DESKTOP_NAV_ITEMS.filter(
-              (item) => item.href !== '/' && (!item.requiresAuth || isAuthenticated)
+              (item) => item.href !== '/' && (!item.requiresAuth || isAuthenticated || offline)
             ).map((item) => (
               <Link
                 key={item.href}
@@ -703,9 +710,9 @@ export function Header() {
               </Link>
             ) : (
               <Link
-                href={isAuthenticated ? '/account' : '/auth/login?redirect=/account'}
+                href={offline || isAuthenticated ? '/account' : '/auth/login?redirect=/account'}
                 className="hidden min-[801px]:grid place-items-center w-[34px] h-[34px] rounded-full text-white/90 hover:text-white hover:bg-white/15 transition-colors"
-                aria-label={isAuthenticated ? `حسابي (${user?.name?.split(' ')[0] || ''})` : 'تسجيل الدخول وحسابي'}
+                aria-label={offline ? 'حسابي' : isAuthenticated ? `حسابي (${user?.name?.split(' ')[0] || ''})` : 'تسجيل الدخول وحسابي'}
                 title={isAuthenticated ? 'حسابي' : 'دخول / حسابي'}
               >
                 <IconUser size={19} aria-hidden="true" />
@@ -714,10 +721,10 @@ export function Header() {
 
             {/* V6 Glass Wallet Pill */}
             <Link
-              href={isAuthenticated ? '/account/wallet' : '/auth/login?redirect=/account/wallet'}
+              href={offline || isAuthenticated ? '/account/wallet' : '/auth/login?redirect=/account/wallet'}
               className="flex items-center gap-1.5 h-[37px] px-2.5 min-[366px]:px-3 rounded-[14px] bg-white/14 hover:bg-white/22 text-white text-[11px] min-[366px]:text-[12px] font-semibold transition-colors no-underline"
               title={isAuthenticated ? `محفظة ${SITE_BRAND.name}: ${formattedBalance}` : `محفظة ${SITE_BRAND.name}`}
-              aria-label={isAuthenticated ? `المحفظة، الرصيد ${formattedBalance}` : 'شحن المحفظة'}
+              aria-label={offline ? 'المحفظة' : isAuthenticated ? `المحفظة، الرصيد ${formattedBalance}` : 'شحن المحفظة'}
             >
               <IconWallet size={17} className="shrink-0 text-[#FFDC7A]" aria-hidden="true" />
               <bdi className="tabular-nums whitespace-nowrap">
@@ -837,12 +844,12 @@ export function Header() {
           <div className="col-start-2 min-[550px]:col-start-3 row-start-1 justify-self-end flex items-center gap-1.5 min-[801px]:gap-2 shrink-0">
             {/* Wallet Pill */}
             <Link
-              href={isAuthenticated ? '/account/wallet' : '/auth/login?redirect=/account/wallet'}
+              href={offline || isAuthenticated ? '/account/wallet' : '/auth/login?redirect=/account/wallet'}
               className={`items-center gap-1.5 h-[37px] px-2.5 min-[801px]:px-3 rounded-[14px] bg-white/14 hover:bg-white/22 text-white text-[11.5px] min-[801px]:text-[12.5px] font-semibold transition-colors no-underline ${
                 isMobileCompact ? 'hidden min-[550px]:flex' : 'flex'
               }`}
               title={isAuthenticated ? `محفظة ${SITE_BRAND.name}: ${formattedBalance}` : `محفظة ${SITE_BRAND.name}`}
-              aria-label={isAuthenticated ? `المحفظة، الرصيد ${formattedBalance}` : 'شحن المحفظة'}
+              aria-label={offline ? 'المحفظة' : isAuthenticated ? `المحفظة، الرصيد ${formattedBalance}` : 'شحن المحفظة'}
             >
               <IconWallet size={17} className="shrink-0 text-[#FFDC7A]" aria-hidden="true" />
               <bdi className="leading-none tabular-nums">
@@ -930,13 +937,13 @@ export function Header() {
               </Link>
             ) : (
               <Link
-                href={isAuthenticated ? '/account' : '/auth/login?redirect=/account'}
+                href={offline || isAuthenticated ? '/account' : '/auth/login?redirect=/account'}
                 className={`hidden min-[801px]:grid place-items-center w-[36px] h-[36px] rounded-full transition-colors ${
                   pathname?.startsWith('/account')
                     ? 'bg-white text-[#3825B9]'
                     : 'text-white/90 hover:text-white hover:bg-white/15'
                 }`}
-                aria-label={isAuthenticated ? `حسابي (${user?.name?.split(' ')[0] || ''})` : 'تسجيل الدخول وحسابي'}
+                aria-label={offline ? 'حسابي' : isAuthenticated ? `حسابي (${user?.name?.split(' ')[0] || ''})` : 'تسجيل الدخول وحسابي'}
                 title={isAuthenticated ? 'حسابي' : 'دخول / حسابي'}
               >
                 <IconUser size={19} aria-hidden="true" />
@@ -957,7 +964,7 @@ export function Header() {
         }`}
       >
         <div className="w-[91%] max-w-[var(--container-max)] mx-auto py-2 flex items-center gap-6">
-          {DESKTOP_NAV_ITEMS.filter((item) => !item.requiresAuth || isAuthenticated).map((item) => {
+          {DESKTOP_NAV_ITEMS.filter((item) => !item.requiresAuth || isAuthenticated || offline).map((item) => {
             const isActive = item.matchExact ? pathname === item.href : false;
             return (
               <Link

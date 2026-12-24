@@ -1,6 +1,8 @@
 'use client';
 
 import { productImageUrl } from '@/shared/lib/productImages';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
+import { saveOrders } from '@/features/pwa/offlinePages';
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -177,14 +179,15 @@ function buildTrackingData(
 function TrackingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const paramOrderId = searchParams.get('orderId')?.trim() || '';
+  const offline = useOfflineData();
+  const paramOrderId = offline?.orderId || searchParams.get('orderId')?.trim() || '';
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [tracking, setTracking] = useState<TrackingData | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const targetKey = isAuthenticated && paramOrderId ? `${user?.id || 'auth'}:${paramOrderId}` : null;
+  const targetKey = (offline || isAuthenticated) && paramOrderId ? `${user?.id || 'auth'}:${paramOrderId}` : null;
 
   useEffect(() => {
     if (!paramOrderId) {
@@ -192,17 +195,18 @@ function TrackingContent() {
       return;
     }
 
-    if (authLoading || !isAuthenticated || !targetKey) return;
+    if ((!offline && (authLoading || !isAuthenticated)) || !targetKey) return;
     let active = true;
 
     const loadTracking = async () => {
       try {
-        const res = await orderService.getCustomerOrders({ limit: 100 });
+        const res = offline ? { success: true, data: { orders: offline.orders } } : await orderService.getCustomerOrders({ limit: 100 });
         if (!active) return;
 
         const ordersList =
           res.success && res.data && Array.isArray(res.data.orders) ? res.data.orders : [];
 
+        if (!offline && user?.role === 'customer' && res.success && Array.isArray(res.data?.orders)) saveOrders(user.id, ordersList);
         const cleanedQuery = paramOrderId.replace(/^#/, '').trim();
         const normalizedUpper = cleanedQuery.toUpperCase();
 
@@ -227,6 +231,7 @@ function TrackingContent() {
         }
 
         // Fallback direct lookup if paramOrderId is an individual order ID beyond the first 100
+        if (offline) { setTracking(null); return; }
         const singleRes = await orderService.getOrderById(cleanedQuery);
         if (!active) return;
         if (singleRes.success && singleRes.data) {
@@ -249,9 +254,9 @@ function TrackingContent() {
     return () => {
       active = false;
     };
-  }, [authLoading, isAuthenticated, paramOrderId, router, targetKey, user]);
+  }, [authLoading, isAuthenticated, paramOrderId, router, targetKey, user, offline]);
 
-  const isLoading = !paramOrderId || authLoading || (isAuthenticated && loadedKey !== targetKey);
+  const isLoading = !paramOrderId || (!offline && authLoading) || ((offline || isAuthenticated) && loadedKey !== targetKey);
 
   if (isLoading) {
     return (
@@ -264,7 +269,7 @@ function TrackingContent() {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!offline && !isAuthenticated) {
     const redirectTarget = `/tracking?orderId=${encodeURIComponent(paramOrderId)}`;
 
     return (

@@ -1,7 +1,11 @@
 'use client';
 
+import { OfflineUnavailable } from '@/features/pwa/OfflineUnavailable';
+
 import { productImageUrl } from '@/shared/lib/productImages';
-import React, { useState, useEffect, useRef } from 'react';
+import { useOfflineData } from '@/features/pwa/OfflineContext';
+import React from 'react';
+import { useSummaryAction } from '@/features/cart/useSummaryAction';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
@@ -24,6 +28,10 @@ import {
 import { SITE_BRAND } from '@/config/siteConfig';
 
 export default function CartPage() {
+  const offline = useOfflineData();
+  const liveCart = useCart();
+  const savedItems = offline ? offline.cart ?? [] : undefined;
+  const savedTotal = savedItems?.reduce((sum, item) => sum + item.product.price * item.quantity, 0) ?? 0;
   const {
     items,
     updateQuantity,
@@ -35,41 +43,25 @@ export default function CartPage() {
     error,
     canCheckout,
     refreshCart,
-  } = useCart();
+  } = savedItems ? {
+    ...liveCart, items: savedItems, status: 'ready' as const, error: null, canCheckout: false,
+    totalItems: savedItems.reduce((sum, item) => sum + item.quantity, 0),
+    subtotal: savedTotal, grandTotal: savedTotal,
+  } : liveCart;
   const {
-    selectedAddress,
-    deliveryFee,
+    selectedAddress: liveAddress,
+    deliveryFee: liveFee,
     isCalculatingFee,
     feeCalcError,
     openAddressModal,
   } = useDeliveryAddress();
+  const selectedAddress = offline ? null : liveAddress;
+  const deliveryFee = offline ? null : liveFee;
   const { isAuthenticated } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
   const checkoutHref = isAuthenticated ? '/checkout' : '/auth/login?redirect=/checkout';
 
-  const [isDockedHidden, setIsDockedHidden] = useState(false);
-
-  const summaryBtnRef = useRef<HTMLAnchorElement | null>(null);
-
-  useEffect(() => {
-    const el = summaryBtnRef.current;
-    if (!el) return;
-    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          setIsDockedHidden(entry.isIntersecting);
-        });
-      },
-      { threshold: 0.15 }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [items.length]);
-
-
+  const { summaryRef, visible } = useSummaryAction();
 
   const handleRemove = async (
     id: string,
@@ -165,7 +157,7 @@ export default function CartPage() {
         )}
 
         {/* Main Cart Layout */}
-        {items.length > 0 ? (
+        {offline && !offline.cart ? <OfflineUnavailable>افتح السلة عند الاتصال لحفظ محتوياتها على هذا الجهاز.</OfflineUnavailable> : items.length > 0 ? (
           <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18.5rem,34%,24.5rem)] items-start gap-5 min-[801px]:gap-6">
             {/* Cart Items List */}
             <ul
@@ -280,7 +272,7 @@ export default function CartPage() {
                           <button
                             type="button"
                             aria-label="تقليل الكمية"
-                            disabled={quantity <= 1 || status !== 'ready'}
+                            disabled={Boolean(offline) || quantity <= 1 || status !== 'ready'}
                             onClick={() =>
                               updateQuantity(
                                 product.id,
@@ -300,7 +292,7 @@ export default function CartPage() {
                           <button
                             type="button"
                             aria-label="زيادة الكمية"
-                            disabled={status !== 'ready'}
+                            disabled={Boolean(offline) || status !== 'ready'}
                             onClick={() =>
                               updateQuantity(
                                 product.id,
@@ -322,6 +314,7 @@ export default function CartPage() {
                           </strong>
                           <button
                             type="button"
+                            disabled={Boolean(offline)}
                             onClick={() =>
                               handleRemove(
                                 product.id,
@@ -372,7 +365,7 @@ export default function CartPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
+                    disabled={Boolean(offline)} onClick={() => openAddressModal(selectedAddress ? 'list' : 'add')}
                     className="text-xs font-bold text-[var(--brand-primary-hover)] hover:underline bg-transparent border-0 p-0 cursor-pointer shrink-0"
                   >
                     {selectedAddress ? 'تغيير' : 'تحديد عنوان'}
@@ -392,11 +385,13 @@ export default function CartPage() {
                     {!selectedAddress ? (
                       <button
                         type="button"
-                        onClick={() => openAddressModal('add')}
+                        disabled={Boolean(offline)} onClick={() => openAddressModal('add')}
                         className="font-bold text-amber-700 hover:underline bg-transparent border-0 p-0 cursor-pointer"
                       >
                         لازم تحدد عنواناً أولاً
                       </button>
+                    ) : offline ? (
+                      'يُحدّد عند الاتصال'
                     ) : !isAuthenticated ? (
                       <span className="text-[var(--brand-muted)]">تُحسب بعد تسجيل الدخول</span>
                     ) : isCalculatingFee ? (
@@ -424,7 +419,7 @@ export default function CartPage() {
               </dl>
 
               <Link
-                ref={summaryBtnRef}
+                ref={summaryRef}
                 href={canCheckout ? checkoutHref : '#'}
                 aria-disabled={!canCheckout}
                 onClick={(event) => {
@@ -484,16 +479,14 @@ export default function CartPage() {
       </main>
 
       {/* Mobile Sticky Floating Checkout Bar (docked cleanly above BottomNav) */}
-      {items.length > 0 && (
+      {items.length > 0 && !visible && (
         <aside
-          className={`min-[801px]:hidden fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom,0px)+8px)] inset-x-3 z-[calc(var(--z-bottom-nav)-1)] rounded-[20px] bg-white/95 backdrop-blur-md border border-[var(--brand-border)] px-4 py-2.5 shadow-[0_10px_28px_rgba(13,18,48,0.12)] flex items-center justify-between transition-all duration-200 ${
-            isDockedHidden ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
-          }`}
+          className="min-[801px]:hidden fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom,0px)+8px)] inset-x-3 z-[calc(var(--z-bottom-nav)-1)] rounded-[20px] bg-white/95 backdrop-blur-md border border-[var(--brand-border)] px-4 py-2.5 shadow-[0_10px_28px_rgba(13,18,48,0.12)] flex items-center justify-between"
           aria-label="شريط متابعة الطلب السريع للجوال"
         >
           <div>
             <span className="text-[11px] text-[var(--brand-muted)] block font-bold">
-              {deliveryFee !== null
+              {offline ? 'مجموع المنتجات المحفوظ' : deliveryFee !== null
                 ? 'الإجمالي المستحق'
                 : !selectedAddress
                 ? 'مجموع المنتجات · حدّد العنوان للتوصيل'

@@ -1,5 +1,6 @@
 'use client';
 
+import { useOfflineData } from '@/features/pwa/OfflineContext';
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -32,7 +33,9 @@ function renderTabIcon(icon: MobileNavIconKey, isActive: boolean, elevated?: boo
 }
 
 export function BottomNav() {
-  const pathname = usePathname();
+  const livePath = usePathname();
+  const offline = useOfflineData();
+  const pathname = offline?.path === '/tracking' ? '/orders' : offline?.path ?? livePath;
   const { isAuthenticated } = useAuth();
   const { totalWished } = useWishlist();
   const { data: activeOrdersCount = 0 } = useActiveOrdersCountQuery({

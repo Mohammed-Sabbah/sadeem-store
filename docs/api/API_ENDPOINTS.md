@@ -202,8 +202,8 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/delivery/driver/:id/balance` | Admin | `getDriverBalance` | Driver ID |
 | GET | `/api/admin/overview` | Admin | `getAdminOverview` | Delegates to `adminOverview.service.js`; returns `metrics`, `weeklySeries` (7-day `Asia/Hebron`), `pendingStoresList`, `pendingDispatchOrders`, `failedDeliveryTasks`, `pendingAssignTasks`, `pendingWalletItems`, `recentAuditLogs` |
 | GET | `/api/admin/audit-logs` | Admin | `listAuditLogs` | Paginated `AdminAuditLog` query (`page`, `limit`, `action`, `targetModel`) |
-| GET | `/api/admin/notifications/promo-stats` | Admin | `getPromoNotificationStats` | Returns `pushEnabled`, `totalSubscribedCustomers`, and `noOrdersSubscribedCustomers` |
-| POST | `/api/admin/notifications/promo` | Admin | `sendPromoNotification` | `validatePromoCampaign`; creates `PROMO_CAMPAIGN` Web Push jobs for `all_subscribed` or `no_orders` customers and records audit log |
+| GET | `/api/admin/notifications/promo-stats` | Admin | `getPromoNotificationStats` | Returns `pushEnabled`, customer counts, and `audiences` map for customers, general stores, restaurants, and drivers |
+| POST | `/api/admin/notifications/promo` | Admin | `sendPromoNotification` | `validatePromoCampaign`; creates `PROMO_CAMPAIGN` notifications/Web Push jobs for `all_subscribed`, `no_orders`, `sellers_all`, `sellers_general`, `sellers_restaurant`, `drivers`, `specific_store` (`targetId` = Store ID), or `specific_driver` (`targetId` = User ID) and records audit log |
 
 ## Payment Accounts
 

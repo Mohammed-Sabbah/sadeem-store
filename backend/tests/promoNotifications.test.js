@@ -14,6 +14,7 @@ const Notification = require("../models/Notification.model");
 const Subscription = require("../models/PushSubscription.model");
 const RefreshToken = require("../models/refreshToken.model");
 const OrderGroup = require("../models/OrderGroup.model");
+const Store = require("../models/Store");
 const User = require("../models/User");
 const AdminAuditLog = require("../models/AdminAuditLog.model");
 const {
@@ -121,11 +122,131 @@ test("getPromoStats returns counts for all subscribed and no-order customers", a
         }),
     }));
     t.mock.method(OrderGroup, "distinct", async () => [u1]);
+    t.mock.method(Store, "find", () => ({
+        select: () => ({
+            lean: async () => [{ ownerId: u1 }],
+        }),
+    }));
 
     const stats = await getPromoStats();
     assert.equal(stats.pushEnabled, true);
     assert.equal(stats.totalSubscribedCustomers, 2);
     assert.equal(stats.noOrdersSubscribedCustomers, 1);
+    assert.equal(stats.audiences.sellers_restaurant, 1);
+    assert.equal(stats.audiences.drivers, 2);
+});
+
+test("sendPromoCampaign targets restaurants and drivers with matching recipientRole", async (t) => {
+    const sellerId = new mongoose.Types.ObjectId();
+    const driverId = new mongoose.Types.ObjectId();
+
+    t.mock.method(Subscription, "distinct", async () => [sellerId, driverId]);
+    t.mock.method(User, "find", (query) => ({
+        select: () => ({
+            lean: async () => (query.role === ROLE.SELLER ? [{ _id: sellerId }] : [{ _id: driverId }]),
+        }),
+    }));
+    t.mock.method(Store, "find", (query) => ({
+        select: () => ({
+            lean: async () => {
+                assert.equal(query.storeType, "restaurant");
+                return [{ ownerId: sellerId }];
+            },
+        }),
+    }));
+
+    const batches = [];
+    t.mock.method(Notification, "insertMany", async (docs) => {
+        batches.push(...docs);
+        return docs;
+    });
+
+    const restaurantRes = await sendPromoCampaign({
+        title: "تنبيه للمطاعم",
+        message: "تحديث ساعات العمل",
+        targetUrl: "/merchant/orders",
+        audience: PROMO_AUDIENCE.SELLERS_RESTAURANT,
+    });
+    assert.equal(restaurantRes.recipientRole, ROLE.SELLER);
+    assert.equal(restaurantRes.targetedCount, 1);
+    assert.equal(batches[0].recipientRole, ROLE.SELLER);
+
+    const driverRes = await sendPromoCampaign({
+        title: "تنبيه للمناديب",
+        message: "مكافأة توصيل اليوم",
+        targetUrl: "/driver",
+        audience: PROMO_AUDIENCE.DRIVERS,
+    });
+    assert.equal(driverRes.recipientRole, ROLE.DRIVER);
+    assert.equal(driverRes.targetedCount, 1);
+    assert.equal(batches[1].recipientRole, ROLE.DRIVER);
+});
+
+test("sendPromoCampaign targets a specific store or driver by targetId and rejects missing targets", async (t) => {
+    const storeId = new mongoose.Types.ObjectId();
+    const ownerId = new mongoose.Types.ObjectId();
+    const driverId = new mongoose.Types.ObjectId();
+
+    t.mock.method(Store, "findOne", (query) => ({
+        select: () => ({
+            lean: async () => (String(query._id) === String(storeId) ? { ownerId } : null),
+        }),
+    }));
+    t.mock.method(User, "exists", async (query) => {
+        if (query.role === ROLE.SELLER) return String(query._id) === String(ownerId);
+        if (query.role === ROLE.DRIVER) return String(query._id) === String(driverId);
+        return false;
+    });
+
+    const inserted = [];
+    t.mock.method(Notification, "insertMany", async (docs) => {
+        inserted.push(...docs);
+        return docs;
+    });
+
+    const storeRes = await sendPromoCampaign({
+        title: "تنبيه خاص للمتجر",
+        message: "يرجى مراجعة الطلبات المعلقة",
+        targetUrl: "/merchant/orders",
+        audience: PROMO_AUDIENCE.SPECIFIC_STORE,
+        targetId: String(storeId),
+    });
+    assert.equal(storeRes.targetedCount, 1);
+    assert.equal(storeRes.recipientRole, ROLE.SELLER);
+    assert.equal(String(inserted[0].recipientId), String(ownerId));
+
+    const driverRes = await sendPromoCampaign({
+        title: "تنبيه خاص للمندوب",
+        message: "تواصل مع الإدارة بخصوص المهمة",
+        targetUrl: "/driver",
+        audience: PROMO_AUDIENCE.SPECIFIC_DRIVER,
+        targetId: String(driverId),
+    });
+    assert.equal(driverRes.targetedCount, 1);
+    assert.equal(driverRes.recipientRole, ROLE.DRIVER);
+    assert.equal(String(inserted[1].recipientId), String(driverId));
+
+    await assert.rejects(
+        () =>
+            sendPromoCampaign({
+                title: "تنبيه",
+                message: "رسالة",
+                audience: PROMO_AUDIENCE.SPECIFIC_STORE,
+                targetId: String(new mongoose.Types.ObjectId()),
+            }),
+        { statusCode: 404 }
+    );
+
+    await assert.rejects(
+        () =>
+            sendPromoCampaign({
+                title: "تنبيه",
+                message: "رسالة",
+                audience: PROMO_AUDIENCE.SPECIFIC_DRIVER,
+                targetId: "not-an-id",
+            }),
+        { statusCode: 400 }
+    );
 });
 
 test("push dispatcher delivers PROMO_CAMPAIGN with promoId and targetUrl", async (t) => {

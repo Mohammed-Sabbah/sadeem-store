@@ -4,9 +4,10 @@ export type NotificationType =
   | 'STORE_NEW_ORDER'
   | 'ADMIN_NEW_DEPOSIT'
   | 'ADMIN_NEW_WITHDRAWAL'
-  | 'ADMIN_TASK_FAILED';
+  | 'ADMIN_TASK_FAILED'
+  | 'PROMO_CAMPAIGN';
 
-export type NotificationReferenceModel = 'DeliveryTask' | 'Order' | 'Transaction';
+export type NotificationReferenceModel = 'DeliveryTask' | 'Order' | 'Transaction' | 'Promo';
 
 export interface NotificationReference {
   model: NotificationReferenceModel;
@@ -18,6 +19,7 @@ export interface AppNotification {
   type: NotificationType;
   title: string;
   message: string;
+  targetUrl?: string;
   reference: NotificationReference;
   isRead: boolean;
   readAt: string | null;

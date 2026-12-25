@@ -104,6 +104,10 @@ function safePromoPath(value) {
 }
 
 function pushTarget({ type, recipientRole, orderId, taskId, transactionId, promoId, targetUrl }) {
+  if (type === 'PROMO_CAMPAIGN' && isObjectId(promoId) &&
+      ['user', 'seller', 'driver'].includes(recipientRole)) {
+    return safePromoPath(targetUrl);
+  }
   if (type === 'STORE_NEW_ORDER' && (!recipientRole || recipientRole === 'seller') && isObjectId(orderId)) {
     return '/merchant/orders?orderId=' + orderId;
   }
@@ -112,7 +116,6 @@ function pushTarget({ type, recipientRole, orderId, taskId, transactionId, promo
     if (type === 'DELIVERY_TASK_CANCELLED') return '/driver';
   }
   if (recipientRole === 'user') {
-    if (type === 'PROMO_CAMPAIGN' && isObjectId(promoId)) return safePromoPath(targetUrl);
     if (type === 'WALLET_DEPOSIT_APPROVED' && isObjectId(transactionId)) return '/account/wallet';
     if (['ORDER_CONFIRMED', 'ORDER_PREPARING', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_CANCELLED']
       .includes(type) && isObjectId(orderId)) return '/tracking?orderId=' + orderId;

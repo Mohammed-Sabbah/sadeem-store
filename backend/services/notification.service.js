@@ -3,11 +3,14 @@ const mongoose = require("mongoose");
 const Notification = require("../models/Notification.model");
 const Subscription = require("../models/PushSubscription.model");
 const OrderGroup = require("../models/OrderGroup.model");
+const Store = require("../models/Store");
 const User = require("../models/User");
 const { recordAuditLog } = require("./auditLog.service");
 const {
     ROLE,
     STATUS,
+    APPROVE_STATUS,
+    STORE_TYPE,
     ORDER_GROUP_STATUS,
     NOTIFICATION_TYPE,
     NOTIFICATION_REFERENCE_MODEL,
@@ -86,7 +89,8 @@ async function createNotification({
             type === NOTIFICATION_TYPE.WALLET_REFUND_CREDITED) &&
             (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.TRANSACTION)) ||
         (isPromo &&
-            (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.PROMO)) ||
+            (![ROLE.USER, ROLE.SELLER, ROLE.DRIVER].includes(recipientRole) ||
+                reference.model !== NOTIFICATION_REFERENCE_MODEL.PROMO)) ||
         (type.startsWith("DELIVERY_TASK_") &&
             (recipientRole !== ROLE.DRIVER || reference.model !== NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK)) ||
         (type === NOTIFICATION_TYPE.STORE_NEW_ORDER &&
@@ -187,7 +191,7 @@ async function getNotifications({ recipientId, limit = 20, cursor }) {
     const notifications = await Notification.find(filter)
         .sort({ createdAt: -1, _id: -1 })
         .limit(pageSize + 1)
-        .select("_id type title message reference isRead readAt createdAt")
+        .select("_id type title message targetUrl reference isRead readAt createdAt")
         .lean();
 
     const hasMore = notifications.length > pageSize;
@@ -220,12 +224,12 @@ async function markNotificationRead({ recipientId, notificationId }) {
         { _id: notificationId, recipientId, isRead: false },
         { $set: { isRead: true, readAt: new Date() } },
         { new: true, runValidators: true }
-    ).select("_id type title message reference isRead readAt createdAt").lean();
+    ).select("_id type title message targetUrl reference isRead readAt createdAt").lean();
     if (unread) return unread;
 
     const existing = await Notification.findOne(
         { _id: notificationId, recipientId }
-    ).select("_id type title message reference isRead readAt createdAt").lean();
+    ).select("_id type title message targetUrl reference isRead readAt createdAt").lean();
     if (!existing) {
         const err = new Error('الإشعار غير موجود.');
         err.statusCode = 404;
@@ -282,6 +286,23 @@ function notifyTaskCancelled(task, session) {
 const PROMO_AUDIENCE = {
     ALL_SUBSCRIBED: "all_subscribed",
     NO_ORDERS: "no_orders",
+    SELLERS_ALL: "sellers_all",
+    SELLERS_GENERAL: "sellers_general",
+    SELLERS_RESTAURANT: "sellers_restaurant",
+    DRIVERS: "drivers",
+    SPECIFIC_STORE: "specific_store",
+    SPECIFIC_DRIVER: "specific_driver",
+};
+
+const PROMO_AUDIENCE_ROLE = {
+    [PROMO_AUDIENCE.ALL_SUBSCRIBED]: ROLE.USER,
+    [PROMO_AUDIENCE.NO_ORDERS]: ROLE.USER,
+    [PROMO_AUDIENCE.SELLERS_ALL]: ROLE.SELLER,
+    [PROMO_AUDIENCE.SELLERS_GENERAL]: ROLE.SELLER,
+    [PROMO_AUDIENCE.SELLERS_RESTAURANT]: ROLE.SELLER,
+    [PROMO_AUDIENCE.DRIVERS]: ROLE.DRIVER,
+    [PROMO_AUDIENCE.SPECIFIC_STORE]: ROLE.SELLER,
+    [PROMO_AUDIENCE.SPECIFIC_DRIVER]: ROLE.DRIVER,
 };
 
 function normalizePromoTargetUrl(value) {
@@ -302,42 +323,137 @@ function normalizePromoTargetUrl(value) {
     return trimmed;
 }
 
-async function resolvePromoRecipients(audience = PROMO_AUDIENCE.ALL_SUBSCRIBED) {
-    const subscribedIds = await Subscription.distinct("recipientId");
-    if (!subscribedIds.length) return [];
+async function resolvePromoRecipients(audience = PROMO_AUDIENCE.ALL_SUBSCRIBED, targetId = null) {
+    const recipientRole = PROMO_AUDIENCE_ROLE[audience] || ROLE.USER;
 
-    const activeCustomers = await User.find({
+    if (audience === PROMO_AUDIENCE.SPECIFIC_STORE) {
+        if (!mongoose.Types.ObjectId.isValid(targetId)) {
+            const err = new Error("معرّف المتجر أو المطعم غير صالح.");
+            err.statusCode = 400;
+            throw err;
+        }
+        const store = await Store.findOne({
+            _id: targetId,
+            status: STATUS.ACTIVE,
+            approveStatus: APPROVE_STATUS.APPROVED,
+            isDeleted: { $ne: true },
+        })
+            .select("ownerId")
+            .lean();
+        const ownerActive = store && await User.exists({
+            _id: store.ownerId,
+            role: ROLE.SELLER,
+            status: STATUS.ACTIVE,
+            isDeleted: { $ne: true },
+        });
+        if (!store || !ownerActive) {
+            const err = new Error("المتجر أو المطعم غير موجود أو غير نشط.");
+            err.statusCode = 404;
+            throw err;
+        }
+        return { recipientIds: [store.ownerId], recipientRole: ROLE.SELLER };
+    }
+
+    if (audience === PROMO_AUDIENCE.SPECIFIC_DRIVER) {
+        if (!mongoose.Types.ObjectId.isValid(targetId)) {
+            const err = new Error("معرّف مندوب التوصيل غير صالح.");
+            err.statusCode = 400;
+            throw err;
+        }
+        const driverActive = await User.exists({
+            _id: targetId,
+            role: ROLE.DRIVER,
+            status: STATUS.ACTIVE,
+            isDeleted: { $ne: true },
+        });
+        if (!driverActive) {
+            const err = new Error("مندوب التوصيل غير موجود أو غير نشط.");
+            err.statusCode = 404;
+            throw err;
+        }
+        return { recipientIds: [new mongoose.Types.ObjectId(targetId)], recipientRole: ROLE.DRIVER };
+    }
+
+    const subscribedIds = await Subscription.distinct("recipientId");
+    if (!subscribedIds.length) return { recipientIds: [], recipientRole };
+
+    const activeUsers = await User.find({
         _id: { $in: subscribedIds },
-        role: ROLE.USER,
+        role: recipientRole,
         status: STATUS.ACTIVE,
         isDeleted: { $ne: true },
     })
         .select("_id")
         .lean();
 
-    if (!activeCustomers.length) return [];
-    if (audience !== PROMO_AUDIENCE.NO_ORDERS) {
-        return activeCustomers.map((user) => user._id);
+    if (!activeUsers.length) return { recipientIds: [], recipientRole };
+    const userIds = activeUsers.map((user) => user._id);
+
+    if (recipientRole === ROLE.USER) {
+        if (audience !== PROMO_AUDIENCE.NO_ORDERS) {
+            return { recipientIds: userIds, recipientRole };
+        }
+        const orderedUserIds = await OrderGroup.distinct("userId", {
+            userId: { $in: userIds },
+            status: { $ne: ORDER_GROUP_STATUS.CANCELLED },
+        });
+        const orderedSet = new Set(orderedUserIds.map((id) => String(id)));
+        return {
+            recipientIds: userIds.filter((id) => !orderedSet.has(String(id))),
+            recipientRole,
+        };
     }
 
-    const customerIds = activeCustomers.map((user) => user._id);
-    const orderedUserIds = await OrderGroup.distinct("userId", {
-        userId: { $in: customerIds },
-        status: { $ne: ORDER_GROUP_STATUS.CANCELLED },
-    });
-    const orderedSet = new Set(orderedUserIds.map((id) => String(id)));
-    return customerIds.filter((id) => !orderedSet.has(String(id)));
+    if (recipientRole === ROLE.SELLER) {
+        const storeFilter = {
+            ownerId: { $in: userIds },
+            status: STATUS.ACTIVE,
+            approveStatus: APPROVE_STATUS.APPROVED,
+            isDeleted: { $ne: true },
+        };
+        if (audience === PROMO_AUDIENCE.SELLERS_GENERAL) {
+            storeFilter.storeType = STORE_TYPE.GENERAL;
+        } else if (audience === PROMO_AUDIENCE.SELLERS_RESTAURANT) {
+            storeFilter.storeType = STORE_TYPE.RESTAURANT;
+        }
+        const eligibleStores = await Store.find(storeFilter).select("ownerId").lean();
+        return {
+            recipientIds: eligibleStores.map((store) => store.ownerId),
+            recipientRole,
+        };
+    }
+
+    return { recipientIds: userIds, recipientRole };
 }
 
 async function getPromoStats() {
-    const [allSubscribed, noOrdersSubscribed] = await Promise.all([
+    const [
+        allSubscribed,
+        noOrdersSubscribed,
+        sellersAll,
+        sellersGeneral,
+        sellersRestaurant,
+        drivers,
+    ] = await Promise.all([
         resolvePromoRecipients(PROMO_AUDIENCE.ALL_SUBSCRIBED),
         resolvePromoRecipients(PROMO_AUDIENCE.NO_ORDERS),
+        resolvePromoRecipients(PROMO_AUDIENCE.SELLERS_ALL),
+        resolvePromoRecipients(PROMO_AUDIENCE.SELLERS_GENERAL),
+        resolvePromoRecipients(PROMO_AUDIENCE.SELLERS_RESTAURANT),
+        resolvePromoRecipients(PROMO_AUDIENCE.DRIVERS),
     ]);
     return {
         pushEnabled: Boolean(pushEnabled),
-        totalSubscribedCustomers: allSubscribed.length,
-        noOrdersSubscribedCustomers: noOrdersSubscribed.length,
+        totalSubscribedCustomers: allSubscribed.recipientIds.length,
+        noOrdersSubscribedCustomers: noOrdersSubscribed.recipientIds.length,
+        audiences: {
+            [PROMO_AUDIENCE.ALL_SUBSCRIBED]: allSubscribed.recipientIds.length,
+            [PROMO_AUDIENCE.NO_ORDERS]: noOrdersSubscribed.recipientIds.length,
+            [PROMO_AUDIENCE.SELLERS_ALL]: sellersAll.recipientIds.length,
+            [PROMO_AUDIENCE.SELLERS_GENERAL]: sellersGeneral.recipientIds.length,
+            [PROMO_AUDIENCE.SELLERS_RESTAURANT]: sellersRestaurant.recipientIds.length,
+            [PROMO_AUDIENCE.DRIVERS]: drivers.recipientIds.length,
+        },
     };
 }
 
@@ -346,6 +462,7 @@ async function sendPromoCampaign({
     message,
     targetUrl = "/",
     audience = PROMO_AUDIENCE.ALL_SUBSCRIBED,
+    targetId = null,
     adminId,
 }) {
     const cleanTitle = typeof title === "string" ? title.trim() : "";
@@ -367,7 +484,7 @@ async function sendPromoCampaign({
     }
 
     const safeTargetUrl = normalizePromoTargetUrl(targetUrl);
-    const recipientIds = await resolvePromoRecipients(audience);
+    const { recipientIds, recipientRole } = await resolvePromoRecipients(audience, targetId);
     const campaignId = new mongoose.Types.ObjectId();
 
     if (recipientIds.length > 0) {
@@ -376,7 +493,7 @@ async function sendPromoCampaign({
         for (let i = 0; i < recipientIds.length; i += BATCH_SIZE) {
             const batch = recipientIds.slice(i, i + BATCH_SIZE).map((recipientId) => ({
                 recipientId,
-                recipientRole: ROLE.USER,
+                recipientRole,
                 type: NOTIFICATION_TYPE.PROMO_CAMPAIGN,
                 title: cleanTitle,
                 message: cleanMessage,
@@ -398,9 +515,11 @@ async function sendPromoCampaign({
             action: "SEND_PROMO_NOTIFICATION",
             targetModel: "Notification",
             targetId: campaignId,
-            summary: `إرسال إشعار تسويقي (${cleanTitle}) إلى ${recipientIds.length} مشترك`,
+            summary: `إرسال إشعار (${cleanTitle}) إلى ${recipientIds.length} مشترك (${audience})`,
             metadata: {
                 audience,
+                ...(targetId ? { targetId: String(targetId) } : {}),
+                recipientRole,
                 targetUrl: safeTargetUrl,
                 targetedCount: recipientIds.length,
                 pushEnabled: Boolean(pushEnabled),
@@ -411,6 +530,7 @@ async function sendPromoCampaign({
     return {
         campaignId: String(campaignId),
         targetedCount: recipientIds.length,
+        recipientRole,
         pushEnabled: Boolean(pushEnabled),
         audience,
         targetUrl: safeTargetUrl,

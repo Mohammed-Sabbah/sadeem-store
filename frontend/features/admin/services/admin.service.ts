@@ -1174,6 +1174,14 @@ export const adminService = {
       pushEnabled: boolean;
       totalSubscribedCustomers: number;
       noOrdersSubscribedCustomers: number;
+      audiences?: {
+        all_subscribed: number;
+        no_orders: number;
+        sellers_all: number;
+        sellers_general: number;
+        sellers_restaurant: number;
+        drivers: number;
+      };
     };
     message?: string;
   }> {
@@ -1182,6 +1190,14 @@ export const adminService = {
         pushEnabled: boolean;
         totalSubscribedCustomers: number;
         noOrdersSubscribedCustomers: number;
+        audiences?: {
+          all_subscribed: number;
+          no_orders: number;
+          sellers_all: number;
+          sellers_general: number;
+          sellers_restaurant: number;
+          drivers: number;
+        };
       }>('/api/admin/notifications/promo-stats');
       return {
         success: res.success,
@@ -1196,13 +1212,23 @@ export const adminService = {
   async sendPromoNotification(payload: {
     title: string;
     message: string;
-    audience: 'all_subscribed' | 'no_orders';
+    audience:
+      | 'all_subscribed'
+      | 'no_orders'
+      | 'sellers_all'
+      | 'sellers_general'
+      | 'sellers_restaurant'
+      | 'drivers'
+      | 'specific_store'
+      | 'specific_driver';
+    targetId?: string;
     targetUrl: string;
   }): Promise<{
     success: boolean;
     data?: {
       campaignId: string;
       targetedCount: number;
+      recipientRole?: string;
       pushEnabled: boolean;
       audience: string;
       targetUrl: string;
@@ -1213,6 +1239,7 @@ export const adminService = {
       const res = await postRequest<{
         campaignId: string;
         targetedCount: number;
+        recipientRole?: string;
         pushEnabled: boolean;
         audience: string;
         targetUrl: string;

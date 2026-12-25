@@ -43,6 +43,7 @@ async function sendPromoNotification(req, res, next) {
             message: req.body.message,
             targetUrl: req.body.targetUrl,
             audience: req.body.audience,
+            targetId: req.body.targetId,
             adminId: req.user._id,
         });
         return success(res, 201, result);

@@ -165,6 +165,15 @@ export default function NotificationBell({
   }, [isOpen, updatePosition]);
 
   const navigateToNotification = (notification: AppNotification) => {
+    if (notification.type === 'PROMO_CAMPAIGN') {
+      const target = typeof notification.targetUrl === 'string' &&
+        notification.targetUrl.startsWith('/') &&
+        !notification.targetUrl.startsWith('//')
+        ? notification.targetUrl
+        : '/';
+      router.push(target);
+      return;
+    }
     if (notification.type === 'DELIVERY_TASK_CANCELLED' && notification.reference.model === 'DeliveryTask') {
       router.push('/driver');
       return;

@@ -45,8 +45,28 @@ const validatePromoCampaign = [
         .withMessage("نص الإشعار يجب أن يكون بين 2 و 240 حرفاً"),
     body("audience")
         .optional()
-        .isIn(["all_subscribed", "no_orders"])
+        .isIn([
+            "all_subscribed",
+            "no_orders",
+            "sellers_all",
+            "sellers_general",
+            "sellers_restaurant",
+            "drivers",
+            "specific_store",
+            "specific_driver",
+        ])
         .withMessage("الفئة المستهدفة غير صالحة"),
+    body("targetId")
+        .optional({ nullable: true })
+        .isMongoId()
+        .withMessage("معرّف الجهة المستهدفة غير صالح")
+        .custom((value, { req }) => {
+            const needsTarget = ["specific_store", "specific_driver"].includes(req.body?.audience);
+            if (needsTarget && !value) {
+                throw new Error("يرجى اختيار المتجر أو المطعم أو المندوب المستهدف");
+            }
+            return true;
+        }),
     body("targetUrl")
         .optional()
         .isString()

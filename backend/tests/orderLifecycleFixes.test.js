@@ -939,3 +939,184 @@ test("pending partial refund keeps ledger pending and cancels refund entries if 
     assert.ok(createdRefunds.every((r) => r.status === TRANSACTION_STATUS.CANCELLED));
     assert.equal(updatedManyCalls.length, 1);
 });
+
+test("cancelDeliveryTask rejects admin cancellation of LOCAL_DELIVERY task after driver pickup", async (t) => {
+    const taskId = new mongoose.Types.ObjectId();
+    const fakeSession = {
+        withTransaction: async (fn) => fn(),
+        endSession: async () => {},
+    };
+    t.mock.method(mongoose, "startSession", async () => fakeSession);
+    t.mock.method(DeliveryTask, "findById", () => ({
+        session: async () => ({
+            _id: taskId,
+            type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+            status: DELIVERY_TASK_STATUS.IN_PROGRESS,
+            startedAt: new Date(),
+            items: [{
+                orderId: new mongoose.Types.ObjectId(),
+                legId: new mongoose.Types.ObjectId(),
+                outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                pickedUpAt: new Date(),
+                driverEarning: 7,
+            }],
+        }),
+    }));
+
+    await assert.rejects(
+        () => deliveryTaskService.cancelDeliveryTask({
+            taskId,
+            actor: { _id: new mongoose.Types.ObjectId(), role: ROLE.ADMIN },
+        }),
+        {
+            statusCode: 409,
+            message: "Order items cannot be cancelled after the driver confirms pickup",
+        }
+    );
+});
+
+test("cancelOrder allows Admin to cancel a READY restaurant order but rejects customer cancellation", async (t) => {
+    const adminId = new mongoose.Types.ObjectId();
+    const customerId = new mongoose.Types.ObjectId();
+    const orderGroupId = new mongoose.Types.ObjectId();
+    const orderId = new mongoose.Types.ObjectId();
+    const storeId = new mongoose.Types.ObjectId();
+    const WalletIdempotency = require("../models/WalletIdempotency");
+    const Store = require("../models/Store");
+
+    const fakeSession = {
+        withTransaction: async (fn) => fn(),
+        endSession: async () => {},
+    };
+    t.mock.method(mongoose, "startSession", async () => fakeSession);
+    t.mock.method(WalletIdempotency, "findOne", () => ({
+        session: () => ({ lean: async () => null }),
+    }));
+    t.mock.method(WalletIdempotency, "create", async (docs) => docs);
+
+    const makeOrderGroupDoc = () => ({
+        _id: orderGroupId,
+        userId: customerId,
+        storeType: "restaurant",
+        status: ORDER_GROUP_STATUS.READY,
+        paymentMethod: "wallet",
+        paymentStatus: "paid",
+        totalAmount: 50,
+    });
+    const makeOrderDoc = () => ({
+        _id: orderId,
+        orderGroupId,
+        storeId,
+        storeType: "restaurant",
+        userId: customerId,
+        status: ORDER_STATUS.READY,
+        paymentStatus: "paid",
+        subtotal: 42,
+        items: [{ variantId: new mongoose.Types.ObjectId(), status: "active", quantity: 1, subtotal: 42 }],
+        deliveryPlan: { mode: DELIVERY_MODE.RESTAURANT_DIRECT, legs: [{ _id: new mongoose.Types.ObjectId(), status: DELIVERY_LEG_STATUS.READY }] },
+        financialSnapshot: { grossEligibleAmount: 42, commissionPercentage: 7, commissionAmount: 2.94, storeNetEarnings: 39.06 },
+        async save() { return this; },
+    });
+
+    t.mock.method(OrderGroup, "findOne", () => ({
+        lean: async () => null,
+        session: async () => makeOrderGroupDoc(),
+    }));
+    t.mock.method(OrderGroup, "findOneAndUpdate", async (_filter, update) => ({
+        ...makeOrderGroupDoc(),
+        ...update.$set,
+    }));
+    t.mock.method(Order, "find", () => ({
+        select: () => ({
+            session: () => ({
+                lean: async () => [],
+            }),
+        }),
+        session: async () => [makeOrderDoc()],
+    }));
+    t.mock.method(Order, "findOneAndUpdate", async (_filter, update) => ({
+        ...makeOrderDoc(),
+        ...update.$set,
+    }));
+    t.mock.method(DeliveryTask, "findOne", () => ({
+        select: () => ({ session: () => ({ lean: async () => null }) }),
+    }));
+    t.mock.method(DeliveryTask, "find", () => ({
+        session: async () => [],
+    }));
+    t.mock.method(Transaction, "findOne", (filter) => ({
+        session: async () => {
+            if (filter?.type === TRANSACTION_TYPE.PURCHASE) {
+                return {
+                    _id: new mongoose.Types.ObjectId(),
+                    userId: customerId,
+                    walletId: new mongoose.Types.ObjectId(),
+                    amount: 50,
+                    referenceId: orderGroupId,
+                    allocations: { storeCreditBalance: 0, withdrawableBalance: 50 },
+                };
+            }
+            if (filter?.type === TRANSACTION_TYPE.STORE_EARNING) {
+                return {
+                    _id: new mongoose.Types.ObjectId(),
+                    amount: 39.06,
+                    status: TRANSACTION_STATUS.PENDING,
+                    async save() { return this; },
+                };
+            }
+            return null;
+        },
+    }));
+    t.mock.method(Transaction, "find", () => ({
+        select: () => ({ session: () => ({ lean: async () => [] }) }),
+    }));
+    t.mock.method(Transaction, "findOneAndUpdate", async () => ({ _id: new mongoose.Types.ObjectId() }));
+    t.mock.method(Transaction, "create", async (docs) => docs);
+    t.mock.method(Transaction, "updateMany", async () => ({ modifiedCount: 0 }));
+    t.mock.method(Wallet, "updateOne", async () => ({ matchedCount: 1 }));
+    t.mock.method(Store.collection, "updateOne", async () => ({ matchedCount: 1 }));
+    t.mock.method(Store, "updateOne", async () => ({ matchedCount: 1 }));
+
+    await assert.rejects(
+        () => orderService.cancelOrder({
+            user: { _id: customerId, role: ROLE.USER },
+            orderGroupId: orderGroupId.toString(),
+            idempotencyKey: "cust-cancel-ready",
+        }),
+        { statusCode: 409 }
+    );
+
+    const cancelled = await orderService.cancelOrder({
+        user: { _id: adminId, role: ROLE.ADMIN },
+        orderGroupId: orderGroupId.toString(),
+        idempotencyKey: "admin-cancel-ready",
+    });
+    assert.equal(cancelled.status, ORDER_GROUP_STATUS.CANCELLED);
+    assert.equal(cancelled.paymentStatus, "refunded");
+});
+
+test("recordDeliveryPlatformCommissionIfDelivered records 30% commission idempotently when OrderGroup is DELIVERED", async (t) => {
+    const { recordDeliveryPlatformCommissionIfDelivered } = require("../services/deliveryTask.orderProgression.service");
+    const orderGroupId = new mongoose.Types.ObjectId();
+    const created = [];
+
+    t.mock.method(OrderGroup, "findById", () => ({
+        select: () => ({
+            session: () => ({
+                lean: async () => ({ _id: orderGroupId, status: ORDER_GROUP_STATUS.DELIVERED, deliveryFee: 20 }),
+            }),
+        }),
+    }));
+    t.mock.method(Transaction, "findOne", () => ({
+        session: async () => null,
+    }));
+    t.mock.method(Transaction, "create", async (docs) => {
+        created.push(...docs);
+        return docs;
+    });
+
+    await recordDeliveryPlatformCommissionIfDelivered(orderGroupId, {});
+    assert.equal(created.length, 1);
+    assert.equal(created[0].type, TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION);
+    assert.equal(created[0].amount, 6);
+});

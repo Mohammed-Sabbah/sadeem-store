@@ -387,3 +387,98 @@ test("cancelCheckoutPayment cancels payments in otp_rejected state and releases 
     assert.equal(cancelled.status, "cancelled");
     assert.equal(released, true);
 });
+
+test("releaseExpiredJawwalReservations keeps payment unknown and preserves reservation when provider cancelPayment fails", async (t) => {
+    const paymentId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    const variantId = new mongoose.Types.ObjectId();
+
+    let paymentState = {
+        _id: paymentId,
+        userId,
+        status: "otp_sent",
+        providerStatus: "otp_sent",
+        paymentReference: "PAY-EXP-FAIL-1",
+        reservationItems: [{ variantId, productId: new mongoose.Types.ObjectId(), quantity: 2 }],
+        reservationExpiresAt: new Date(Date.now() - 60_000),
+        reservationReleasedAt: null,
+        reservationConvertedAt: null,
+    };
+    let released = false;
+
+    t.mock.method(JawwalPayment, "find", () => ({
+        sort: () => ({
+            limit: () => ({
+                lean: async () => [paymentState],
+            }),
+        }),
+    }));
+    t.mock.method(jawwalPayProvider, "getPayment", async () => ({
+        status: "otp_sent",
+        payment_reference: "PAY-EXP-FAIL-1",
+    }));
+    t.mock.method(JawwalPayment, "findOneAndUpdate", async (_filter, update) => {
+        if (update?.$set) {
+            paymentState = { ...paymentState, ...update.$set };
+        }
+        return paymentState;
+    });
+    t.mock.method(jawwalPayProvider, "cancelPayment", async () => {
+        const err = new Error("Gateway unavailable");
+        err.statusCode = 502;
+        throw err;
+    });
+    t.mock.method(JawwalPayment, "updateOne", async (_filter, update) => {
+        if (update?.$set) {
+            paymentState = { ...paymentState, ...update.$set };
+        }
+        return { acknowledged: true };
+    });
+    const Variant = require("../models/Variant");
+    t.mock.method(Variant, "findOneAndUpdate", async () => {
+        released = true;
+        return {};
+    });
+
+    const releasedIds = await jawwalPayPayment.releaseExpiredJawwalReservations({ limit: 10 });
+    assert.deepEqual(releasedIds, []);
+    assert.equal(paymentState.status, "unknown");
+    assert.equal(released, false);
+});
+
+test("initiateCheckoutPayment marks payment unknown on network or 5xx error instead of leaving it to fail prematurely", async (t) => {
+    const paymentId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    let paymentState = {
+        _id: paymentId,
+        userId,
+        status: "pending",
+        providerStatus: null,
+        paymentReference: null,
+        providerIdempotencyKey: "idemp-net-1",
+        externalReference: "idemp-net-1",
+        amount: 45,
+        mobile: "0591234567",
+        confirmClaimExpiresAt: null,
+    };
+
+    t.mock.method(JawwalPayment, "findById", (id) => {
+        if (String(id) !== String(paymentId)) return null;
+        return {
+            lean: async () => paymentState,
+            ...paymentState,
+        };
+    });
+    t.mock.method(JawwalPayment, "findOneAndUpdate", async () => paymentState);
+    t.mock.method(JawwalPayment, "updateOne", async (_filter, update) => {
+        if (update?.$set) paymentState = { ...paymentState, ...update.$set };
+        return { acknowledged: true };
+    });
+    t.mock.method(jawwalPayProvider, "createPayment", async () => {
+        throw new TypeError("fetch failed");
+    });
+
+    const result = await jawwalPayPayment.initiateCheckoutPayment(paymentId);
+    assert.equal(result.status, "unknown");
+    assert.equal(result.providerStatus, "unknown");
+});

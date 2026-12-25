@@ -310,13 +310,13 @@ const refundUnfulfillablePaidPayment = async (paymentId, settlementError) => {
 
         const wallet = await ensureUserWallet(payment.userId, session);
         const refundKey = `jawwal-auto-refund:${payment._id.toString()}`;
-        const existingRefund = await WalletTransaction.findOne({ idempotencyKey: refundKey }).session(session).lean();
-        if (!existingRefund) {
+        let refundTx = await WalletTransaction.findOne({ idempotencyKey: refundKey }).session(session).lean();
+        if (!refundTx) {
             await restoreWalletBalance({
                 userId: payment.userId,
                 storeCreditBalance: payment.amount,
             }, session);
-            await createTransaction({
+            refundTx = await createTransaction({
                 userId: payment.userId,
                 walletId: wallet._id,
                 status: TRANSACTION_STATUS.APPROVED,
@@ -326,6 +326,19 @@ const refundUnfulfillablePaidPayment = async (paymentId, settlementError) => {
                 referenceId: payment._id.toString(),
                 idempotencyKey: refundKey,
             }, session);
+        }
+        if (mongoose.Types.ObjectId.isValid(refundTx?._id)) {
+            await createNotification({
+                recipientId: payment.userId,
+                recipientRole: ROLE.USER,
+                type: NOTIFICATION_TYPE.WALLET_REFUND_CREDITED,
+                reference: {
+                    model: NOTIFICATION_REFERENCE_MODEL.TRANSACTION,
+                    id: refundTx._id,
+                },
+                eventKey: `WALLET_REFUND_CREDITED:${refundTx._id.toString()}`,
+                session,
+            });
         }
 
         await releaseJawwalReservation(payment._id, session);
@@ -516,14 +529,19 @@ const initiateCheckoutPayment = async (paymentId) => {
         }
         return payment;
     } catch (providerError) {
-        if (providerError.code === "JAWAL_PAY_TIMEOUT" || providerError.statusCode === 504) {
+        const isTransientOrAmbiguous =
+            providerError.code === "JAWAL_PAY_TIMEOUT" ||
+            providerError.statusCode === 504 ||
+            !providerError.statusCode ||
+            providerError.statusCode >= 500;
+        if (isTransientOrAmbiguous) {
             await JawwalPayment.updateOne(
                 { _id: payment._id },
                 { $set: { status: "unknown", providerStatus: "unknown", lastReconciledAt: new Date() } }
             );
             return JawwalPayment.findById(payment._id).lean();
         }
-        if (providerError.statusCode && providerError.statusCode >= 400 && providerError.statusCode < 500) {
+        if (providerError.statusCode >= 400 && providerError.statusCode < 500) {
             await JawwalPayment.updateOne(
                 { _id: payment._id },
                 {
@@ -671,6 +689,13 @@ const queryCheckoutPayment = async ({ paymentId, userId }) => {
 const cancelCheckoutPayment = async ({ paymentId, userId }) => {
     let payment = await JawwalPayment.findOne({ _id: paymentId, userId });
     if (!payment) throw error("Payment not found", 404);
+    if (["failed", "cancelled"].includes(payment.status) &&
+        (!payment.paymentReference ||
+            payment.status === "cancelled" ||
+            payment.failureCode === "settlement_unfulfillable" ||
+            payment.reservationReleasedAt)) {
+        return typeof payment.toObject === "function" ? payment.toObject() : payment;
+    }
     if (payment.paymentReference) payment = await reconcileProviderStatus(payment);
     if (payment.providerStatus === "paid" || payment.status === "paid_pending_order" || payment.status === "paid") {
         await settlePaidPayment(payment._id);
@@ -717,11 +742,13 @@ const failUnreferencedPayment = async (paymentId) => {
 };
 
 const releaseExpiredJawwalReservations = async ({ limit = 100 } = {}) => {
+    const now = new Date();
     const expiredPayments = await JawwalPayment.find({
         status: { $in: ["pending", "otp_sent", "otp_rejected", "creation_pending", "unknown"] },
         reservationReleasedAt: null,
         reservationConvertedAt: null,
-        reservationExpiresAt: { $ne: null, $lte: new Date() },
+        reservationExpiresAt: { $ne: null, $lte: now },
+        confirmClaimExpiresAt: { $not: { $gt: now } },
     })
         .sort({ reservationExpiresAt: 1 })
         .limit(limit)
@@ -731,34 +758,58 @@ const releaseExpiredJawwalReservations = async ({ limit = 100 } = {}) => {
     for (const candidate of expiredPayments) {
         try {
             let current = candidate;
-            if (current.paymentReference) {
+            if (!current.paymentReference && current.status === "unknown") {
+                current = await initiateCheckoutPayment(current._id);
+                if (["paid", "paid_pending_order"].includes(current?.status) || current?.providerStatus === "paid") {
+                    continue;
+                }
+                if (current?.status === "unknown") {
+                    continue;
+                }
+            }
+            if (current?.paymentReference) {
                 current = await reconcileProviderStatus(current);
                 if (["paid", "paid_pending_order"].includes(current?.status) || current?.providerStatus === "paid") {
                     continue;
                 }
                 if (["pending", "otp_sent", "otp_rejected"].includes(current?.status)) {
+                    let cancelFailed = false;
                     try {
                         await provider.cancelPayment(current.paymentReference);
                         current = await reconcileProviderStatus(current);
                     } catch (cancelErr) {
                         if (cancelErr?.statusCode === 409 && cancelErr?.providerCode === "payment_not_pending") {
                             current = await reconcileProviderStatus(current);
+                        } else {
+                            cancelFailed = true;
                         }
+                    }
+                    if (cancelFailed) {
+                        await JawwalPayment.updateOne(
+                            { _id: candidate._id, status: { $nin: ["paid", "paid_pending_order", "failed", "cancelled"] } },
+                            { $set: { status: "unknown", providerStatus: "unknown", lastReconciledAt: new Date() } }
+                        ).catch(() => {});
+                        continue;
                     }
                     if (["paid", "paid_pending_order"].includes(current?.status) || current?.providerStatus === "paid") {
                         continue;
                     }
                 }
+                if (!["cancelled", "failed"].includes(current?.status)) {
+                    continue;
+                }
             }
             if (current?.reservationReleasedAt || current?.reservationConvertedAt) continue;
 
             await withMongoTransaction(async (session) => {
+                const lockTime = new Date();
                 const locked = await JawwalPayment.findOneAndUpdate(
                     {
                         _id: candidate._id,
                         status: { $in: ["pending", "otp_sent", "otp_rejected", "creation_pending", "unknown"] },
                         reservationReleasedAt: null,
                         reservationConvertedAt: null,
+                        confirmClaimExpiresAt: { $not: { $gt: lockTime } },
                     },
                     {
                         $set: {

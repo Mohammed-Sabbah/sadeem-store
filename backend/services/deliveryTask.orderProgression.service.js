@@ -1,7 +1,10 @@
 const { notifyCustomer } = require("./notification.service");
+const { createTransaction } = require("./transaction.service");
+const { roundMoney } = require("../utils/wallet");
 const DeliveryTask = require("../models/delivery.model");
 const Order = require("../models/order.model");
 const OrderGroup = require("../models/OrderGroup.model");
+const Transaction = require("../models/Transaction.model");
 const {
     EXTERNAL_DELIVERY_MODES,
     getFinalDeliveryLeg,
@@ -18,6 +21,8 @@ const {
     DELIVERY_TASK_STATUS,
     ORDER_GROUP_STATUS,
     ORDER_STATUS,
+    TRANSACTION_STATUS,
+    TRANSACTION_TYPE,
 } = require("../constants/enums");
 const error = require("../utils/error");
 
@@ -353,6 +358,49 @@ async function syncOrderGroupStatus(orderGroupId, session) {
     if (groupUpdate.matchedCount !== 1) return;
 }
 
+async function recordDeliveryPlatformCommissionIfDelivered(orderGroupId, session) {
+    const group = await OrderGroup.findById(orderGroupId)
+        .select("status deliveryFee")
+        .session(session)
+        .lean();
+    if (!group || group.status !== ORDER_GROUP_STATUS.DELIVERED) return null;
+
+    const deliveryFee = roundMoney(group.deliveryFee);
+    const driverPool = roundMoney(Math.round(roundMoney(deliveryFee * 100) * 70 / 100) / 100);
+    const commissionAmount = roundMoney(deliveryFee - driverPool);
+    if (commissionAmount <= 0) return null;
+
+    const commissionKey = `platform-delivery-commission:order-group:${group._id.toString()}`;
+    const existingCommission = await Transaction.findOne({
+        type: TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION,
+        idempotencyKey: commissionKey,
+    }).session(session);
+    if (existingCommission) {
+        if (
+            roundMoney(existingCommission.amount) !== commissionAmount ||
+            existingCommission.status !== TRANSACTION_STATUS.APPROVED
+        ) {
+            throw error(
+                "Existing delivery platform commission does not match the stored fee",
+                409
+            );
+        }
+        return existingCommission;
+    }
+
+    return createTransaction({
+        userId: null,
+        amount: commissionAmount,
+        type: TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION,
+        status: TRANSACTION_STATUS.APPROVED,
+        referenceId: group._id.toString(),
+        idempotencyKey: commissionKey,
+        commissionPercentage: 30,
+        grossEligibleAmount: deliveryFee,
+        commissionAmount,
+    }, session);
+}
+
 module.exports = {
     getOrderGroupStatus,
     isWaitAllSatisfied,
@@ -364,4 +412,5 @@ module.exports = {
     markNextLegReady,
     markOrderDeliveredIfComplete,
     syncOrderGroupStatus,
+    recordDeliveryPlatformCommissionIfDelivered,
 };

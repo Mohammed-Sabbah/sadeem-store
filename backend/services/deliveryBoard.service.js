@@ -349,7 +349,13 @@ async function getDeliveryBoard({
         });
         const completedItemsCount = items.filter((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED).length;
         const canAssign = [DELIVERY_TASK_STATUS.PENDING, DELIVERY_TASK_STATUS.ASSIGNED].includes(serialized.status) && !serialized.startedAt;
-        const canCancel = activeStatuses.includes(serialized.status) && items.every((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING);
+        const canCancel =
+            activeStatuses.includes(serialized.status) &&
+            items.every((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING) &&
+            !(
+                serialized.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+                items.some((i) => Boolean(i.pickedUpAt))
+            );
         const originRegionId = serialized.origins?.[0]?.regionId || "";
         const destinationRegionId = serialized.destinations?.[0]?.regionId || "";
 

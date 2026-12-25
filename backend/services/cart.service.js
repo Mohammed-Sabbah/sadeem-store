@@ -247,6 +247,16 @@ async function writeCart(userId, body, importing = false) {
     return getCart(userId);
 }
 
+async function assertCartRevision(userId, revision, session = null) {
+    let query = Cart.findOne({ userId });
+    if (session) query = query.session(session);
+    const cart = await query.lean();
+    if (!cart || cart.revision !== revision) {
+        throw error('Cart changed. Refresh and confirm your order again.', 409);
+    }
+    return cart;
+}
+
 async function consumeCart(userId, purchased, revision, session, { ignoreRevisionMismatch = false } = {}) {
     const cart = await Cart.findOne({ userId }).session(session).lean();
     if (ignoreRevisionMismatch) {
@@ -274,4 +284,4 @@ async function consumeCart(userId, purchased, revision, session, { ignoreRevisio
     if (changed.modifiedCount !== 1) throw error('Cart changed. Refresh and confirm your order again.', 409);
 }
 
-module.exports = { getCart, writeCart, consumeCart, assertOwner, mergeItems, applyOperation, consumeItems };
+module.exports = { getCart, writeCart, consumeCart, assertCartRevision, assertOwner, mergeItems, applyOperation, consumeItems };

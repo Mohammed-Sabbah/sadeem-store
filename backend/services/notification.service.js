@@ -21,6 +21,10 @@ const notificationContent = {
     [NOTIFICATION_TYPE.ORDER_DELIVERED]: { title: "تم التسليم", message: "تم تسليم طلبك." },
     [NOTIFICATION_TYPE.ORDER_CANCELLED]: { title: "إلغاء الطلب", message: "أُلغي طلبك. راجع تفاصيل الطلب." },
     [NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED]: { title: "شحن المحفظة", message: "تم اعتماد شحن محفظتك." },
+    [NOTIFICATION_TYPE.WALLET_REFUND_CREDITED]: {
+        title: "استرداد مبلغ للمحفظة",
+        message: "تعذر إتمام طلبك بعد الدفع، وأُعيد المبلغ كاملاً إلى رصيدك في المحفظة.",
+    },
     [NOTIFICATION_TYPE.DELIVERY_TASK_ASSIGNED]: {
         title: "مهمة توصيل جديدة",
         message: "تم إسناد مهمة توصيل جديدة إليك.",
@@ -78,7 +82,8 @@ async function createNotification({
     if (
         (type.startsWith("ORDER_") &&
             (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
-        (type === NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED &&
+        ((type === NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED ||
+            type === NOTIFICATION_TYPE.WALLET_REFUND_CREDITED) &&
             (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.TRANSACTION)) ||
         (isPromo &&
             (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.PROMO)) ||

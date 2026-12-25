@@ -64,6 +64,7 @@ const {
     markNextLegReady,
     markOrderDeliveredIfComplete,
     syncOrderGroupStatus,
+    recordDeliveryPlatformCommissionIfDelivered,
 } = require("./deliveryTask.orderProgression.service");
 
 const VERIFICATION_CODES_SELECT = [
@@ -749,6 +750,15 @@ async function cancelDeliveryTask({ taskId, actor }) {
     return withMongoTransaction(async (session) => {
         let cancelledTask;
         const task = await findTaskOrThrow(taskId, session);
+        if (
+            task.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+            task.items.some(({ pickedUpAt }) => Boolean(pickedUpAt))
+        ) {
+            throw error(
+                "Order items cannot be cancelled after the driver confirms pickup",
+                409
+            );
+        }
         if (
             ![
                 DELIVERY_TASK_STATUS.PENDING,
@@ -1697,7 +1707,11 @@ async function enrichAdminTasks(rawTasks) {
             ) && !serialized.startedAt;
         const canCancel =
             activeStatuses.includes(serialized.status) &&
-            items.every((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING);
+            items.every((i) => i.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING) &&
+            !(
+                serialized.type === DELIVERY_LEG_TYPE.LOCAL_DELIVERY &&
+                items.some((i) => Boolean(i.pickedUpAt))
+            );
         const originRegionId = serialized.origins?.[0]?.regionId || "";
         const destinationRegionId = serialized.destinations?.[0]?.regionId || "";
 
@@ -2337,45 +2351,7 @@ async function completeDeliveryTask({
         }
         for (const orderGroupId of orderGroupsToCheck) {
             await syncOrderGroupStatus(orderGroupId, session);
-            const group = await OrderGroup.findById(orderGroupId)
-                .select("status deliveryFee")
-                .session(session)
-                .lean();
-            if (group && group.status === ORDER_GROUP_STATUS.DELIVERED) {
-                const deliveryFee = roundMoney(group.deliveryFee);
-                const driverPool = roundMoney(Math.round(roundMoney(deliveryFee * 100) * 70 / 100) / 100);
-                const commissionAmount = roundMoney(deliveryFee - driverPool);
-                if (commissionAmount > 0) {
-                    const commissionKey = `platform-delivery-commission:order-group:${group._id.toString()}`;
-                    const existingCommission = await Transaction.findOne({
-                        type: TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION,
-                        idempotencyKey: commissionKey,
-                    }).session(session);
-                    if (existingCommission) {
-                        if (
-                            roundMoney(existingCommission.amount) !== commissionAmount ||
-                            existingCommission.status !== TRANSACTION_STATUS.APPROVED
-                        ) {
-                            throw error(
-                                "Existing delivery platform commission does not match the stored fee",
-                                409
-                            );
-                        }
-                    } else {
-                        await createTransaction({
-                            userId: null,
-                            amount: commissionAmount,
-                            type: TRANSACTION_TYPE.DELIVERY_PLATFORM_COMMISSION,
-                            status: TRANSACTION_STATUS.APPROVED,
-                            referenceId: group._id.toString(),
-                            idempotencyKey: commissionKey,
-                            commissionPercentage: 30,
-                            grossEligibleAmount: deliveryFee,
-                            commissionAmount,
-                        }, session);
-                    }
-                }
-            }
+            await recordDeliveryPlatformCommissionIfDelivered(orderGroupId, session);
         }
         if (newlyDeliveredOrders.length > 0) {
             await completeStoreEarnings({

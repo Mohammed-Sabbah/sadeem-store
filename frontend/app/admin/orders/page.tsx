@@ -290,7 +290,11 @@ export default function AdminOrdersPage() {
         status: displayStatus,
         canCancel:
           activeGroupOrders.length > 0 &&
-          activeGroupOrders.every((o) => o.status === 'pending') &&
+          activeGroupOrders.every((o) =>
+            isRestaurant
+              ? ['pending', 'preparing', 'ready'].includes(o.status)
+              : o.status === 'pending'
+          ) &&
           !hasCompletedLeg,
         canAssignFinal: allCollected,
         createdAt: first.createdAt,

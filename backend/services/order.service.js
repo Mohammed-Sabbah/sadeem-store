@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Order = require("../models/order.model");
-const { assertOwner, consumeCart } = require("./cart.service");
+const { assertOwner, assertCartRevision, consumeCart } = require("./cart.service");
 const { withWalletIdempotency } = require("./walletIdempotency");
 const { generateOrderNumber } = require("./orderNumber.service");
 const Product = require("../models/Product")
@@ -97,6 +97,7 @@ const {
     markDriverTaskOrderCancelled,
     recalculateTaskDriverEarningsForOrderGroups,
 } = require("./deliveryTask.service");
+const { recordDeliveryPlatformCommissionIfDelivered } = require("./deliveryTask.orderProgression.service");
 const {
     createStoreEarning,
     updatePendingStoreEarning,
@@ -1358,6 +1359,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
         });
 
         if (paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
+            await assertCartRevision(userId, cartRevision, session);
             const jawwalPayment = await jawwalPayPaymentService.createJawwalPayment({
                 userId,
                 orderGroupId: null,
@@ -1436,7 +1438,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             const currentPayment = await mongoose.model("JawwalPayment")
                 .findById(checkoutResult.jawwalPaymentId)
                 .lean();
-            if (!currentPayment?.paymentReference) {
+            if (!currentPayment?.paymentReference && currentPayment?.status !== "unknown") {
                 await jawwalPayPaymentService
                     .failUnreferencedPayment(checkoutResult.jawwalPaymentId)
                     .catch(() => {});
@@ -1547,7 +1549,6 @@ const cancelOrderItem = async ({
                 if (order.status === ORDER_STATUS.IN_DELIVERY || order.status === ORDER_STATUS.PENDING) {
                     const activePickupTask = await DeliveryTask.findOne({
                         type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
-                        status: { $ne: DELIVERY_TASK_STATUS.CANCELLED },
                         items: {
                             $elemMatch: {
                                 orderId: order._id,
@@ -1734,9 +1735,12 @@ const cancelOrderItem = async ({
             ? 0
             : hasCompletedSiblingLeg
                 ? roundMoney(orderGroup.deliveryFee || 0)
-                : await calculateDeliveryFee(
-                    remainingStoreOrders,
-                    orderGroup.deliveryAddress
+                : Math.min(
+                    roundMoney(orderGroup.deliveryFee || 0),
+                    await calculateDeliveryFee(
+                        remainingStoreOrders,
+                        orderGroup.deliveryAddress
+                    )
                 );
 
         // calculate the new subtotal and amount of the order group
@@ -1748,6 +1752,7 @@ const cancelOrderItem = async ({
         orderGroup.deliveryFee = deliveryFee
         await orderGroup.save({ session })
         await syncOrderGroupStatus(orderGroup._id, session)
+        await recordDeliveryPlatformCommissionIfDelivered(orderGroup._id, session)
 
         // refund the user 
         const refundAmount = roundMoney(oldTotalAmount - totalAmount)
@@ -1970,14 +1975,31 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                 throw error("Order Not Found", 404);
             }
         }
+        const allowAdminRestaurantPreDeliveryCancel =
+            userRole === ROLE.ADMIN &&
+            existingOrderGroup.storeType === STORE_TYPE.RESTAURANT &&
+            subOrders.length === 1;
+        const allowedSubOrderStatuses = allowAdminRestaurantPreDeliveryCancel
+            ? [ORDER_STATUS.PENDING, ORDER_STATUS.PREPARING, ORDER_STATUS.READY]
+            : [ORDER_STATUS.PENDING];
+        const allowedGroupStatuses = allowAdminRestaurantPreDeliveryCancel
+            ? [
+                ORDER_GROUP_STATUS.PENDING,
+                ORDER_GROUP_STATUS.PREPARING,
+                ORDER_GROUP_STATUS.READY,
+                ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
+            ]
+            : [
+                ORDER_GROUP_STATUS.PENDING,
+                ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
+            ];
         const pendingSubOrders = subOrders.filter(
-            (order) => order.status === ORDER_STATUS.PENDING
+            (order) => allowedSubOrderStatuses.includes(order.status)
         );
         const subOrderIds = pendingSubOrders.map(({ _id }) => _id);
         const pickedUpLocalTask = subOrderIds.length > 0
             ? await DeliveryTask.findOne({
                 type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
-                status: { $ne: DELIVERY_TASK_STATUS.CANCELLED },
                 items: {
                     $elemMatch: {
                         orderId: { $in: subOrderIds },
@@ -2023,7 +2045,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
         }
         const hasNonPendingActiveOrder = subOrders.some(
             (order) =>
-                order.status !== ORDER_STATUS.PENDING &&
+                !allowedSubOrderStatuses.includes(order.status) &&
                 order.status !== ORDER_STATUS.CANCELLED
         );
         const hasCompletedLeg = subOrders.some((order) =>
@@ -2032,10 +2054,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             )
         );
         if (
-            ![
-                ORDER_GROUP_STATUS.PENDING,
-                ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
-            ].includes(existingOrderGroup.status) ||
+            !allowedGroupStatuses.includes(existingOrderGroup.status) ||
             pendingSubOrders.length === 0 ||
             hasNonPendingActiveOrder ||
             hasCompletedLeg
@@ -2055,12 +2074,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             {
                 ...orderFilters,
                 _id: orderGroupIdForCancellation,
-                status: {
-                    $in: [
-                        ORDER_GROUP_STATUS.PENDING,
-                        ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
-                    ],
-                },
+                status: { $in: allowedGroupStatuses },
             },
             {
                 $set: {
@@ -2110,7 +2124,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             const order = await Order.findOneAndUpdate(
                 {
                     _id: subOrder._id,
-                    status: ORDER_STATUS.PENDING,
+                    status: { $in: allowedSubOrderStatuses },
                 },
                 {
                     $set: {

@@ -93,7 +93,17 @@ self.addEventListener('fetch', (event) => {
 const isObjectId = value => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
 
 // Build only app-owned routes. Older merchant notifications carried just orderId.
-function pushTarget({ type, recipientRole, orderId, taskId, transactionId }) {
+function safePromoPath(value) {
+  if (typeof value !== 'string') return '/';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 200 || !trimmed.startsWith('/') || trimmed.startsWith('//') ||
+      !/^\/[a-zA-Z0-9/_\-?=&#%]*$/.test(trimmed)) {
+    return '/';
+  }
+  return trimmed;
+}
+
+function pushTarget({ type, recipientRole, orderId, taskId, transactionId, promoId, targetUrl }) {
   if (type === 'STORE_NEW_ORDER' && (!recipientRole || recipientRole === 'seller') && isObjectId(orderId)) {
     return '/merchant/orders?orderId=' + orderId;
   }
@@ -102,6 +112,7 @@ function pushTarget({ type, recipientRole, orderId, taskId, transactionId }) {
     if (type === 'DELIVERY_TASK_CANCELLED') return '/driver';
   }
   if (recipientRole === 'user') {
+    if (type === 'PROMO_CAMPAIGN' && isObjectId(promoId)) return safePromoPath(targetUrl);
     if (type === 'WALLET_DEPOSIT_APPROVED' && isObjectId(transactionId)) return '/account/wallet';
     if (['ORDER_CONFIRMED', 'ORDER_PREPARING', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_CANCELLED']
       .includes(type) && isObjectId(orderId)) return '/tracking?orderId=' + orderId;
@@ -113,9 +124,9 @@ self.addEventListener('push', (event) => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
   if (!isObjectId(payload?.recipientId) || !pushTarget(payload)) return;
-  const { type, recipientRole, orderId, taskId, transactionId } = payload;
+  const { type, recipientRole, orderId, taskId, transactionId, promoId, targetUrl } = payload;
   const order = type === 'STORE_NEW_ORDER';
-  const reference = orderId || taskId || transactionId;
+  const reference = orderId || taskId || transactionId || promoId;
 
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window' });
@@ -127,7 +138,7 @@ self.addEventListener('push', (event) => {
       lang: 'ar', dir: 'rtl', icon: '/icons/sadeem-192.png',
       tag: order ? 'sadeem-order-' + orderId : 'sadeem-' + type + '-' + reference,
       silent: order && merchants.some(client => client.focused && client.visibilityState === 'visible'),
-      data: { type, recipientRole, orderId, taskId, transactionId },
+      data: { type, recipientRole, orderId, taskId, transactionId, promoId, targetUrl },
     });
     if (order) {
       for (const client of merchants) client.postMessage({

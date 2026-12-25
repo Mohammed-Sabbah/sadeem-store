@@ -15,6 +15,7 @@ export type AdminNavSectionId =
   | 'logistics'
   | 'settings'
   | 'auditLogs'
+  | 'notifications'
   | 'finances';
 
 export interface AdminNavItem {

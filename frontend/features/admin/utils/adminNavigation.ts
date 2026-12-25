@@ -74,6 +74,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     status: 'active',
   },
   {
+    id: 'notifications',
+    label: 'الإشعارات التسويقية',
+    href: '/admin/notifications',
+    status: 'active',
+  },
+  {
     id: 'settings',
     label: 'إعدادات المنصة',
     href: '/admin/settings',

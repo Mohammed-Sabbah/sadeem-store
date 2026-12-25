@@ -61,6 +61,7 @@ async function deliver(job) {
         [NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK]: "taskId",
         [NOTIFICATION_REFERENCE_MODEL.ORDER]: "orderId",
         [NOTIFICATION_REFERENCE_MODEL.TRANSACTION]: "transactionId",
+        [NOTIFICATION_REFERENCE_MODEL.PROMO]: "promoId",
     }[reference.model];
     if (!field) return false;
 
@@ -72,8 +73,15 @@ async function deliver(job) {
             await Subscription.deleteOne({ _id: device._id, familyId: device.familyId });
             return "expired";
         }
-        return send(device, { type: job.type, recipientRole, [field]: String(reference.id),
-            recipientId: String(recipientId), title: job.title, message: job.message });
+        return send(device, {
+            type: job.type,
+            recipientRole,
+            [field]: String(reference.id),
+            recipientId: String(recipientId),
+            title: job.title,
+            message: job.message,
+            ...(job.targetUrl ? { targetUrl: job.targetUrl } : {}),
+        });
     }));
     const completed = devices.filter((_, i) => results[i] !== "retry").map(d => d._id);
     return { completed, retry: results.includes("retry") };

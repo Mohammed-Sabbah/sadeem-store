@@ -1,10 +1,14 @@
 const { publicKey: pushEnabled } = require("../config/push");
 const mongoose = require("mongoose");
 const Notification = require("../models/Notification.model");
+const Subscription = require("../models/PushSubscription.model");
+const OrderGroup = require("../models/OrderGroup.model");
 const User = require("../models/User");
+const { recordAuditLog } = require("./auditLog.service");
 const {
     ROLE,
     STATUS,
+    ORDER_GROUP_STATUS,
     NOTIFICATION_TYPE,
     NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums");
@@ -51,6 +55,9 @@ async function createNotification({
     type,
     reference,
     eventKey,
+    title,
+    message,
+    targetUrl,
     session,
 }) {
     validateObjectId(recipientId, "recipient ID");
@@ -59,7 +66,12 @@ async function createNotification({
     }
     validateObjectId(reference.id, "reference ID");
 
-    const content = notificationContent[type];
+    const isPromo = type === NOTIFICATION_TYPE.PROMO_CAMPAIGN;
+    const content = isPromo
+        ? (typeof title === "string" && title.trim() && typeof message === "string" && message.trim()
+            ? { title: title.trim(), message: message.trim() }
+            : null)
+        : notificationContent[type];
     if (!content) {
         throw new Error('نوع الإشعار غير مدعوم.');
     }
@@ -68,6 +80,8 @@ async function createNotification({
             (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
         (type === NOTIFICATION_TYPE.WALLET_DEPOSIT_APPROVED &&
             (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.TRANSACTION)) ||
+        (isPromo &&
+            (recipientRole !== ROLE.USER || reference.model !== NOTIFICATION_REFERENCE_MODEL.PROMO)) ||
         (type.startsWith("DELIVERY_TASK_") &&
             (recipientRole !== ROLE.DRIVER || reference.model !== NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK)) ||
         (type === NOTIFICATION_TYPE.STORE_NEW_ORDER &&
@@ -80,6 +94,8 @@ async function createNotification({
         throw new Error('مفتاح حدث الإشعار غير صالح.');
     }
 
+    const safeTargetUrl = isPromo ? normalizePromoTargetUrl(targetUrl) : undefined;
+
     try {
         const row = {
             recipientId,
@@ -87,6 +103,7 @@ async function createNotification({
             type,
             title: content.title,
             message: content.message,
+            ...(safeTargetUrl ? { targetUrl: safeTargetUrl } : {}),
             ...(recipientRole !== ROLE.ADMIN && pushEnabled
                 ? { pushAt: new Date(), pushAttempts: 0 } : {}),
             reference,
@@ -257,6 +274,144 @@ function notifyTaskCancelled(task, session) {
     });
 }
 
+const PROMO_AUDIENCE = {
+    ALL_SUBSCRIBED: "all_subscribed",
+    NO_ORDERS: "no_orders",
+};
+
+function normalizePromoTargetUrl(value) {
+    if (value === undefined || value === null || String(value).trim() === "") {
+        return "/";
+    }
+    const trimmed = String(value).trim();
+    if (
+        trimmed.length > 200 ||
+        !trimmed.startsWith("/") ||
+        trimmed.startsWith("//") ||
+        !/^\/[a-zA-Z0-9/_\-?=&#%]*$/.test(trimmed)
+    ) {
+        const err = new Error("رابط الوجهة غير صالح. يجب أن يكون مساراً داخلياً يبدأ بـ /.");
+        err.statusCode = 400;
+        throw err;
+    }
+    return trimmed;
+}
+
+async function resolvePromoRecipients(audience = PROMO_AUDIENCE.ALL_SUBSCRIBED) {
+    const subscribedIds = await Subscription.distinct("recipientId");
+    if (!subscribedIds.length) return [];
+
+    const activeCustomers = await User.find({
+        _id: { $in: subscribedIds },
+        role: ROLE.USER,
+        status: STATUS.ACTIVE,
+        isDeleted: { $ne: true },
+    })
+        .select("_id")
+        .lean();
+
+    if (!activeCustomers.length) return [];
+    if (audience !== PROMO_AUDIENCE.NO_ORDERS) {
+        return activeCustomers.map((user) => user._id);
+    }
+
+    const customerIds = activeCustomers.map((user) => user._id);
+    const orderedUserIds = await OrderGroup.distinct("userId", {
+        userId: { $in: customerIds },
+        status: { $ne: ORDER_GROUP_STATUS.CANCELLED },
+    });
+    const orderedSet = new Set(orderedUserIds.map((id) => String(id)));
+    return customerIds.filter((id) => !orderedSet.has(String(id)));
+}
+
+async function getPromoStats() {
+    const [allSubscribed, noOrdersSubscribed] = await Promise.all([
+        resolvePromoRecipients(PROMO_AUDIENCE.ALL_SUBSCRIBED),
+        resolvePromoRecipients(PROMO_AUDIENCE.NO_ORDERS),
+    ]);
+    return {
+        pushEnabled: Boolean(pushEnabled),
+        totalSubscribedCustomers: allSubscribed.length,
+        noOrdersSubscribedCustomers: noOrdersSubscribed.length,
+    };
+}
+
+async function sendPromoCampaign({
+    title,
+    message,
+    targetUrl = "/",
+    audience = PROMO_AUDIENCE.ALL_SUBSCRIBED,
+    adminId,
+}) {
+    const cleanTitle = typeof title === "string" ? title.trim() : "";
+    const cleanMessage = typeof message === "string" ? message.trim() : "";
+    if (cleanTitle.length < 2 || cleanTitle.length > 80) {
+        const err = new Error("عنوان الإشعار يجب أن يكون بين 2 و 80 حرفاً.");
+        err.statusCode = 400;
+        throw err;
+    }
+    if (cleanMessage.length < 2 || cleanMessage.length > 240) {
+        const err = new Error("نص الإشعار يجب أن يكون بين 2 و 240 حرفاً.");
+        err.statusCode = 400;
+        throw err;
+    }
+    if (!Object.values(PROMO_AUDIENCE).includes(audience)) {
+        const err = new Error("الفئة المستهدفة غير صالحة.");
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const safeTargetUrl = normalizePromoTargetUrl(targetUrl);
+    const recipientIds = await resolvePromoRecipients(audience);
+    const campaignId = new mongoose.Types.ObjectId();
+
+    if (recipientIds.length > 0) {
+        const now = new Date();
+        const BATCH_SIZE = 500;
+        for (let i = 0; i < recipientIds.length; i += BATCH_SIZE) {
+            const batch = recipientIds.slice(i, i + BATCH_SIZE).map((recipientId) => ({
+                recipientId,
+                recipientRole: ROLE.USER,
+                type: NOTIFICATION_TYPE.PROMO_CAMPAIGN,
+                title: cleanTitle,
+                message: cleanMessage,
+                targetUrl: safeTargetUrl,
+                ...(pushEnabled ? { pushAt: now, pushAttempts: 0 } : {}),
+                reference: {
+                    model: NOTIFICATION_REFERENCE_MODEL.PROMO,
+                    id: campaignId,
+                },
+                eventKey: `${NOTIFICATION_TYPE.PROMO_CAMPAIGN}:${campaignId}:${recipientId}`,
+            }));
+            await Notification.insertMany(batch, { ordered: false });
+        }
+    }
+
+    if (adminId) {
+        await recordAuditLog({
+            actorId: adminId,
+            action: "SEND_PROMO_NOTIFICATION",
+            targetModel: "Notification",
+            targetId: campaignId,
+            summary: `إرسال إشعار تسويقي (${cleanTitle}) إلى ${recipientIds.length} مشترك`,
+            metadata: {
+                audience,
+                targetUrl: safeTargetUrl,
+                targetedCount: recipientIds.length,
+                pushEnabled: Boolean(pushEnabled),
+            },
+        });
+    }
+
+    return {
+        campaignId: String(campaignId),
+        targetedCount: recipientIds.length,
+        pushEnabled: Boolean(pushEnabled),
+        audience,
+        targetUrl: safeTargetUrl,
+    };
+}
+
 module.exports = {
     notifyCustomer,
     notifyTaskCancelled,
@@ -265,4 +420,8 @@ module.exports = {
     getNotifications,
     getUnreadCount,
     markNotificationRead,
+    getPromoStats,
+    sendPromoCampaign,
+    normalizePromoTargetUrl,
+    PROMO_AUDIENCE,
 };

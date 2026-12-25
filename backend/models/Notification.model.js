@@ -33,6 +33,11 @@ const notificationSchema = new mongoose.Schema(
             required: true,
             trim: true,
         },
+        targetUrl: {
+            type: String,
+            trim: true,
+            default: undefined,
+        },
         reference: {
             model: {
                 type: String,

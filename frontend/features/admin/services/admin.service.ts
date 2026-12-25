@@ -1167,4 +1167,63 @@ export const adminService = {
       return { success: false, logs: [], pagination: { page: 1, limit: 30, total: 0, totalPages: 1 } };
     }
   },
+
+  async getPromoNotificationStats(): Promise<{
+    success: boolean;
+    data?: {
+      pushEnabled: boolean;
+      totalSubscribedCustomers: number;
+      noOrdersSubscribedCustomers: number;
+    };
+    message?: string;
+  }> {
+    try {
+      const res = await getRequest<{
+        pushEnabled: boolean;
+        totalSubscribedCustomers: number;
+        noOrdersSubscribedCustomers: number;
+      }>('/api/admin/notifications/promo-stats');
+      return {
+        success: res.success,
+        data: res.data,
+        message: res.message,
+      };
+    } catch (err) {
+      return { success: false, message: getErrorMessage(err, 'تعذر جلب إحصائيات المشتركين') };
+    }
+  },
+
+  async sendPromoNotification(payload: {
+    title: string;
+    message: string;
+    audience: 'all_subscribed' | 'no_orders';
+    targetUrl: string;
+  }): Promise<{
+    success: boolean;
+    data?: {
+      campaignId: string;
+      targetedCount: number;
+      pushEnabled: boolean;
+      audience: string;
+      targetUrl: string;
+    };
+    message?: string;
+  }> {
+    try {
+      const res = await postRequest<{
+        campaignId: string;
+        targetedCount: number;
+        pushEnabled: boolean;
+        audience: string;
+        targetUrl: string;
+      }>('/api/admin/notifications/promo', payload);
+      return {
+        success: res.success,
+        data: res.data,
+        message: res.message,
+      };
+    } catch (err) {
+      return { success: false, message: getErrorMessage(err, 'تعذر إرسال الإشعار التسويقي') };
+    }
+  },
 };

@@ -1,4 +1,4 @@
-const { query, param } = require("express-validator");
+const { query, param, body } = require("express-validator");
 const validateRequest = require("./validateRequest");
 
 const validateNotificationId = [
@@ -32,7 +32,38 @@ const validateNotificationList = [
     validateRequest,
 ];
 
+const validatePromoCampaign = [
+    body("title")
+        .isString()
+        .trim()
+        .isLength({ min: 2, max: 80 })
+        .withMessage("عنوان الإشعار يجب أن يكون بين 2 و 80 حرفاً"),
+    body("message")
+        .isString()
+        .trim()
+        .isLength({ min: 2, max: 240 })
+        .withMessage("نص الإشعار يجب أن يكون بين 2 و 240 حرفاً"),
+    body("audience")
+        .optional()
+        .isIn(["all_subscribed", "no_orders"])
+        .withMessage("الفئة المستهدفة غير صالحة"),
+    body("targetUrl")
+        .optional()
+        .isString()
+        .trim()
+        .isLength({ max: 200 })
+        .custom((value) => {
+            if (!value) return true;
+            if (!value.startsWith("/") || value.startsWith("//") || !/^\/[a-zA-Z0-9/_\-?=&#%]*$/.test(value)) {
+                throw new Error("رابط الوجهة يجب أن يكون مساراً داخلياً يبدأ بـ /");
+            }
+            return true;
+        }),
+    validateRequest,
+];
+
 module.exports = {
     validateNotificationId,
     validateNotificationList,
+    validatePromoCampaign,
 };

@@ -234,21 +234,6 @@ deliveryTaskSchema.index({ status: 1, completedAt: -1 });
 deliveryTaskSchema.index({ driverId: 1, createdAt: -1 });
 deliveryTaskSchema.index({ "items.orderId": 1, status: 1 });
 deliveryTaskSchema.index(
-    { "items.orderId": 1 },
-    {
-        unique: true,
-        partialFilterExpression: {
-            status: {
-                $in: [
-                    DELIVERY_TASK_STATUS.PENDING,
-                    DELIVERY_TASK_STATUS.ASSIGNED,
-                    DELIVERY_TASK_STATUS.IN_PROGRESS,
-                ],
-            },
-        },
-    }
-);
-deliveryTaskSchema.index(
     { "items.legId": 1 },
     {
         unique: true,

@@ -64,6 +64,8 @@ export interface BackendJawwalPayment {
   status: JawwalPaymentStatus;
   providerStatus?: string | null;
   providerMessage?: string | null;
+  failureCode?: string | null;
+  failureMessage?: string | null;
   remainingOtpAttempts?: number | null;
   settledAt?: string | null;
   createdAt?: string;
@@ -152,6 +154,7 @@ export interface BackendOrder {
   deliveryRegionName?: string;
   deliveryCityName?: string;
   deliveryPhone: string;
+  deliveryRecipientName?: string | null;
   deliveryPlan?: OrderDeliveryPlan;
   financialSnapshot?: OrderFinancialSnapshot | null;
   subtotal: number;

@@ -42,6 +42,7 @@ interface OrderSummaryState {
   stage: OrderStage;
   isRestaurant: boolean;
   isRefunded: boolean;
+  paymentMethod: 'wallet' | 'jawwalpay';
   customerName: string;
   address: string;
   phone: string;
@@ -153,13 +154,16 @@ function mapOrdersToSummary(
   const isRestaurant = groupOrders.some(
     (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
   );
+  const paymentMethod =
+    groupOrders.find((o) => o.orderGroup?.paymentMethod)?.orderGroup?.paymentMethod || 'wallet';
 
   return {
     orderId: gid,
     stage,
     isRestaurant,
     isRefunded: groupOrders.every((o) => o.paymentStatus === 'refunded') || stage === 'cancelled',
-    customerName: fallbackName || 'عميلنا الكريم',
+    paymentMethod,
+    customerName: first.deliveryRecipientName || fallbackName || 'عميلنا الكريم',
     address: first.deliveryAddress || 'العنوان المسجل',
     phone: first.deliveryPhone || fallbackPhone || '',
     createdAt: first.createdAt,
@@ -466,7 +470,7 @@ function OrderSuccessContent() {
               <div className="py-4 grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-1 sm:gap-4">
                 <span className="text-[var(--brand-muted)] font-medium">الدفع</span>
                 <div className="font-bold text-[var(--brand-dark)]">
-                  محفظة {SITE_BRAND.name}
+                  {summary.paymentMethod === 'jawwalpay' ? 'جوال باي (Jawwal Pay)' : `محفظة ${SITE_BRAND.name}`}
                   <span className="text-[var(--brand-trust-deep)] font-semibold ms-2">
                     ({summary.isRefunded ? 'مسترد للمحفظة' : 'مدفوع'})
                   </span>

@@ -43,7 +43,7 @@ const {
 } = require("../schemas/orderSchema")
 const { validatePaymentId, validateConfirmPayment } = require("../schemas/jawwalPaySchema")
 const jawwalPayController = require("../controllers/jawwalPay.controller")
-const { paymentLimiter, orderMutationLimiter } = require("../middleware/rateLimiter")
+const { paymentLimiter, paymentQueryLimiter, orderMutationLimiter } = require("../middleware/rateLimiter")
 
 // Get User Orders
 router.get("/", authorize(ROLE.USER), validateListOrders, getOrders)
@@ -74,7 +74,7 @@ router.post(
 router.get(
     "/jawwal-pay/payments/:paymentId",
     authorize(ROLE.USER),
-    paymentLimiter,
+    paymentQueryLimiter,
     validatePaymentId,
     jawwalPayController.getPayment
 )

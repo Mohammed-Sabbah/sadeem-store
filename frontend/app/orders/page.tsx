@@ -96,6 +96,23 @@ function isRestaurantSubOrders(subOrders: BackendOrder[]): boolean {
   );
 }
 
+function isInHubTransferTransit(activeOrders: BackendOrder[]): boolean {
+  const inDeliveryOrders = activeOrders.filter((o) => o.status === 'in_delivery');
+  if (inDeliveryOrders.length === 0) return false;
+  const hasCustomerBoundInProgress = inDeliveryOrders.some((o) => {
+    const legs = o.deliveryPlan?.legs;
+    if (!Array.isArray(legs) || legs.length === 0) return true;
+    return legs.some(
+      (leg) =>
+        leg.status === 'IN_PROGRESS' &&
+        (leg.type === 'LOCAL_DELIVERY' ||
+          leg.type === 'RESTAURANT_DIRECT' ||
+          leg.type === 'FINAL_DELIVERY')
+    );
+  });
+  return !hasCustomerBoundInProgress;
+}
+
 function resolveParcelStage(subOrders: BackendOrder[]): {
   filterBucket: 'pending' | 'delivered' | 'cancelled';
   backendStage: BackendOrder['status'];
@@ -128,6 +145,15 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
     };
   }
   if (activeOrders.some((o) => o.status === 'in_delivery')) {
+    if (isInHubTransferTransit(activeOrders)) {
+      return {
+        filterBucket: 'pending',
+        backendStage: 'collecting',
+        stageIndex: 1,
+        canCancel: false,
+        statusText: 'يجري نقل الشحنة بين مراكز التوزيع تمهيداً للتوصيل النهائي',
+      };
+    }
     return {
       filterBucket: 'pending',
       backendStage: 'in_delivery',
@@ -169,7 +195,7 @@ function resolveParcelStage(subOrders: BackendOrder[]): {
     filterBucket: 'pending',
     backendStage: 'pending',
     stageIndex: 0,
-    canCancel: !hasCancelledSubOrder && activeOrders.every((o) => o.status === 'pending'),
+    canCancel: activeOrders.length > 0 && activeOrders.every((o) => o.status === 'pending'),
     statusText: hasCancelledSubOrder
       ? 'تم إلغاء جزء من الطلب · الأصناف المتبقية قيد التجهيز'
       : isRestaurant
@@ -188,6 +214,9 @@ export default function OrdersPage() {
   const [backendOrders, setBackendOrders] = useState<BackendOrder[]>(offline?.orders ?? []);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [hasMoreOrders, setHasMoreOrders] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
 
   const [confirmCancelGroupId, setConfirmCancelGroupId] = useState<string | null>(null);
@@ -199,14 +228,16 @@ export default function OrdersPage() {
 
     let active = true;
     orderService
-      .getCustomerOrders({ limit: 100 })
+      .getCustomerOrders({ page: 1, limit: 100 })
       .then((res) => {
         if (!active) return;
         setBackendOrders(res.success && res.data && Array.isArray(res.data.orders) ? res.data.orders : []);
         setLoadedFor(res.success && Array.isArray(res.data?.orders) ? user?.id ?? null : null);
+        setCurrentPage(1);
+        setHasMoreOrders(Boolean(res.success && res.data?.pagination?.hasNextPage));
       })
       .catch(() => {
-        if (active) { setBackendOrders([]); setLoadedFor(null); }
+        if (active) { setBackendOrders([]); setLoadedFor(null); setHasMoreOrders(false); }
       })
       .finally(() => {
         if (active) setHasLoaded(true);
@@ -216,6 +247,26 @@ export default function OrdersPage() {
       active = false;
     };
   }, [authLoading, isAuthenticated, user?.id, user?.role, offline]);
+
+  const handleLoadMoreOrders = async () => {
+    if (isLoadingMore || !hasMoreOrders) return;
+    setIsLoadingMore(true);
+    try {
+      const nextPage = currentPage + 1;
+      const res = await orderService.getCustomerOrders({ page: nextPage, limit: 100 });
+      if (res.success && res.data && Array.isArray(res.data.orders)) {
+        const nextOrders = res.data.orders;
+        setBackendOrders((prev) => {
+          const seen = new Set(prev.map((o) => o._id));
+          return [...prev, ...nextOrders.filter((o) => !seen.has(o._id))];
+        });
+        setCurrentPage(nextPage);
+        setHasMoreOrders(Boolean(res.data.pagination?.hasNextPage));
+      }
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     if (!offline && !authLoading && user?.role === 'customer' && loadedFor === user.id) {
@@ -432,7 +483,7 @@ export default function OrdersPage() {
         town: parcel.subOrders[0]?.deliveryAddressDetails?.city || '',
         area: parcel.subOrders[0]?.deliveryAddressDetails?.region || '',
         detailedAddress: parcel.deliveryAddress,
-        recipientName: user?.name || 'عميلنا الكريم',
+        recipientName: parcel.subOrders[0]?.deliveryRecipientName || user?.name || 'عميلنا الكريم',
         phone: parcel.deliveryPhone,
       },
       items: flatItems,
@@ -925,6 +976,19 @@ export default function OrdersPage() {
                 </article>
               );
             })}
+            {!offline && hasMoreOrders && (
+              <div className="pt-2 flex justify-center">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  className="rounded-full"
+                  isLoading={isLoadingMore}
+                  onClick={() => void handleLoadMoreOrders()}
+                >
+                  عرض طلبات أقدم
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -13,6 +13,7 @@ const { createNotification, notifyCustomer } = require("./notification.service")
 const { createStoreEarning } = require("./storeBalance.service");
 const { restoreWalletBalance } = require("./walletService");
 const error = require("../utils/error");
+const { translateErrorMessage } = require("../utils/errorMessages");
 const { roundMoney, parsePositiveMoney } = require("../utils/wallet");
 const { normalizePalestinianPhone } = require("../utils/phone");
 const {
@@ -244,6 +245,11 @@ const updateProviderState = async (payment, data, { paidOnlyValidation = false }
     if (["paid", "paid_pending_order"].includes(payment.status) && status !== "paid") {
         return payment;
     }
+    if (payment.failureCode === "settlement_unfulfillable" ||
+        (payment.status === "cancelled" && status !== "paid") ||
+        (payment.status === "failed" && status !== "paid")) {
+        return payment;
+    }
 
     const updates = { lastReconciledAt: new Date() };
     if (reference) updates.paymentReference = String(reference);
@@ -289,6 +295,55 @@ const updateProviderState = async (payment, data, { paidOnlyValidation = false }
 function statusFromData(data) {
     return providerStatusValue(providerField(data, "status", "payment_status"));
 }
+
+const UNFULFILLABLE_SETTLEMENT_STATUS_CODES = new Set([400, 404, 409]);
+
+const refundUnfulfillablePaidPayment = async (paymentId, settlementError) => {
+    return withMongoTransaction(async (session) => {
+        const payment = await JawwalPayment.findOne({
+            _id: paymentId,
+            status: "paid_pending_order",
+            providerStatus: "paid",
+            orderGroupId: null,
+        }).session(session);
+        if (!payment) return null;
+
+        const wallet = await ensureUserWallet(payment.userId, session);
+        const refundKey = `jawwal-auto-refund:${payment._id.toString()}`;
+        const existingRefund = await WalletTransaction.findOne({ idempotencyKey: refundKey }).session(session).lean();
+        if (!existingRefund) {
+            await restoreWalletBalance({
+                userId: payment.userId,
+                storeCreditBalance: payment.amount,
+            }, session);
+            await createTransaction({
+                userId: payment.userId,
+                walletId: wallet._id,
+                status: TRANSACTION_STATUS.APPROVED,
+                type: TRANSACTION_TYPE.REFUND,
+                allocations: { storeCreditBalance: payment.amount, withdrawableBalance: 0 },
+                amount: payment.amount,
+                referenceId: payment._id.toString(),
+                idempotencyKey: refundKey,
+            }, session);
+        }
+
+        await releaseJawwalReservation(payment._id, session);
+        const rawReason = String(
+            settlementError?.message || "Order could not be fulfilled after payment"
+        );
+        const localizedReason = translateErrorMessage(rawReason) || "تعذر إتمام الطلب بعد الدفع.";
+        const failureMessage = `${localizedReason} تمت إعادة المبلغ المدفوع إلى رصيدك في محفظة سديم.`.slice(0, 500);
+        payment.status = "failed";
+        payment.failureCode = "settlement_unfulfillable";
+        payment.failureMessage = failureMessage;
+        payment.settlementClaimExpiresAt = null;
+        payment.lastSettlementError = failureMessage;
+        payment.lastSettlementAttemptAt = new Date();
+        await payment.save({ session });
+        return payment;
+    });
+};
 
 const settlePaidPayment = async (paymentId) => {
     const claimExpiresAt = new Date(Date.now() + 2 * 60 * 1000);
@@ -380,6 +435,16 @@ const settlePaidPayment = async (paymentId) => {
             return payment;
         });
     } catch (settlementError) {
+        if (UNFULFILLABLE_SETTLEMENT_STATUS_CODES.has(settlementError?.statusCode)) {
+            const refundedPayment = await refundUnfulfillablePaidPayment(paymentId, settlementError)
+                .catch((refundErr) => {
+                    console.error(`Jawwal Pay auto-refund failed for ${paymentId}:`, refundErr?.message || refundErr);
+                    return null;
+                });
+            if (refundedPayment) {
+                return refundedPayment;
+            }
+        }
         await JawwalPayment.updateOne(
             { _id: paymentId, status: { $in: ["paid_pending_order", "paid"] } },
             {
@@ -408,7 +473,32 @@ const initiateCheckoutPayment = async (paymentId) => {
     let payment = await JawwalPayment.findById(paymentId);
     if (!payment) throw error("Payment not found", 404);
     if (payment.status === "paid") return settlePaidPayment(payment._id);
+    if (["failed", "cancelled"].includes(payment.status)) {
+        return typeof payment.toObject === "function" ? payment.toObject() : payment;
+    }
     if (payment.paymentReference) return reconcileProviderStatus(payment);
+
+    const claimed = await JawwalPayment.findOneAndUpdate(
+        {
+            _id: payment._id,
+            paymentReference: null,
+            status: { $in: ["pending", "creation_pending", "unknown"] },
+            confirmClaimExpiresAt: { $not: { $gt: new Date() } },
+        },
+        { $set: { confirmClaimExpiresAt: new Date(Date.now() + 30 * 1000) } },
+        { new: true }
+    );
+    if (!claimed) {
+        const latest = await JawwalPayment.findById(paymentId);
+        if (!latest) throw error("Payment not found", 404);
+        if (latest.status === "paid") return settlePaidPayment(latest._id);
+        if (["failed", "cancelled"].includes(latest.status)) {
+            return typeof latest.toObject === "function" ? latest.toObject() : latest;
+        }
+        if (latest.paymentReference) return reconcileProviderStatus(latest);
+        throw error("Payment confirmation is already in progress", 409);
+    }
+    payment = claimed;
 
     try {
         const data = await provider.createPayment({
@@ -449,6 +539,11 @@ const initiateCheckoutPayment = async (paymentId) => {
             await withMongoTransaction((session) => releaseJawwalReservation(payment._id, session));
         }
         throw mapProviderFailureError(providerError);
+    } finally {
+        await JawwalPayment.updateOne(
+            { _id: payment._id },
+            { $set: { confirmClaimExpiresAt: null } }
+        ).catch(() => {});
     }
 };
 
@@ -458,9 +553,17 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
         userId,
     });
     if (!payment) throw error("Payment not found", 404);
-    if (payment.status === "paid") return settlePaidPayment(payment._id);
+    if (["paid", "paid_pending_order"].includes(payment.status)) return settlePaidPayment(payment._id);
     if (["failed", "cancelled"].includes(payment.status)) throw error("Payment is no longer active", 409);
     if (!payment.paymentReference) throw error("Payment has not been created by the provider", 409);
+    if (payment.status === "unknown") {
+        payment = await reconcileProviderStatus(payment);
+        if (["paid", "paid_pending_order"].includes(payment.status)) return settlePaidPayment(payment._id);
+        if (["failed", "cancelled"].includes(payment.status)) throw error("Payment is no longer active", 409);
+        if (payment.status === "unknown") {
+            throw error("Payment status is unresolved. Reconcile before confirmation.", 409);
+        }
+    }
     if (payment.confirmClaimExpiresAt && payment.confirmClaimExpiresAt > new Date()) {
         throw error("Payment confirmation is already in progress", 409);
     }
@@ -552,7 +655,16 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
 const queryCheckoutPayment = async ({ paymentId, userId }) => {
     const payment = await JawwalPayment.findOne({ _id: paymentId, userId }).lean();
     if (!payment) throw error("Payment not found", 404);
-    if (!payment.paymentReference) return initiateCheckoutPayment(payment._id);
+    if (["failed", "cancelled"].includes(payment.status) &&
+        (!payment.paymentReference ||
+            payment.status === "cancelled" ||
+            payment.failureCode === "settlement_unfulfillable" ||
+            payment.reservationReleasedAt)) {
+        return payment;
+    }
+    if (!payment.paymentReference) {
+        return initiateCheckoutPayment(payment._id);
+    }
     return reconcileProviderStatus(payment);
 };
 
@@ -576,8 +688,8 @@ const cancelCheckoutPayment = async ({ paymentId, userId }) => {
         await withMongoTransaction((session) => releaseJawwalReservation(payment._id, session));
         return JawwalPayment.findById(payment._id).lean();
     }
-    if (!["pending", "otp_sent"].includes(payment.providerStatus) &&
-        !["pending", "otp_sent"].includes(payment.status)) {
+    if (!["pending", "otp_sent", "otp_rejected"].includes(payment.providerStatus) &&
+        !["pending", "otp_sent", "otp_rejected"].includes(payment.status)) {
         throw error("Payment is not pending", 409);
     }
     try {
@@ -623,6 +735,19 @@ const releaseExpiredJawwalReservations = async ({ limit = 100 } = {}) => {
                 current = await reconcileProviderStatus(current);
                 if (["paid", "paid_pending_order"].includes(current?.status) || current?.providerStatus === "paid") {
                     continue;
+                }
+                if (["pending", "otp_sent", "otp_rejected"].includes(current?.status)) {
+                    try {
+                        await provider.cancelPayment(current.paymentReference);
+                        current = await reconcileProviderStatus(current);
+                    } catch (cancelErr) {
+                        if (cancelErr?.statusCode === 409 && cancelErr?.providerCode === "payment_not_pending") {
+                            current = await reconcileProviderStatus(current);
+                        }
+                    }
+                    if (["paid", "paid_pending_order"].includes(current?.status) || current?.providerStatus === "paid") {
+                        continue;
+                    }
                 }
             }
             if (current?.reservationReleasedAt || current?.reservationConvertedAt) continue;
@@ -672,12 +797,17 @@ const recoverPaidPendingPayments = async ({ limit = 100 } = {}) => {
 const reconcileUnknownPayments = async ({ limit = 100 } = {}) => {
     const payments = await JawwalPayment.find({
         status: "unknown",
-        paymentReference: { $ne: null },
+        reservationReleasedAt: null,
+        reservationConvertedAt: null,
     }).sort({ updatedAt: 1 }).limit(limit).lean();
     const reconciled = [];
     for (const payment of payments) {
         try {
-            reconciled.push(await reconcileProviderStatus(payment));
+            if (payment.paymentReference) {
+                reconciled.push(await reconcileProviderStatus(payment));
+            } else {
+                reconciled.push(await initiateCheckoutPayment(payment._id));
+            }
         } catch (err) {
             console.error(`Jawwal Pay unknown payment reconciliation failed for ${payment._id}:`, err?.message || err);
         }

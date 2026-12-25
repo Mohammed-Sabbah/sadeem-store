@@ -345,7 +345,7 @@ export default function DriverTaskDetailsPage() {
                     </button>
                   )}
 
-                  {canReportUnavailableItem(task) && (
+                  {canReportUnavailableItem(task) && !item.pickedUpAt && (
                     <button
                       type="button"
                       onClick={() => setCancelTaskItem(item)}

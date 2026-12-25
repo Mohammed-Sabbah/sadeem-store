@@ -410,10 +410,18 @@ const calculateOrderTotals = async ({
     if (hasRestaurant && storeOrders.length > 1) {
         throw error("Restaurant orders must contain items from one restaurant only", 400);
     }
+    if (!hasRestaurant && (
+        !DELIVERY_REGION_ORDER.includes(deliveryAddress?.region) ||
+        storeOrders.some(({ region }) => !DELIVERY_REGION_ORDER.includes(region))
+    )) {
+        throw error('التوصيل غير متاح إلى منطقة متجر أو عميل محددة.', 409);
+    }
     const now = new Date();
-    for (const storeOrder of storeOrders) {
-        // A temporary pause applies to new checkouts, including new payment attempts.
-        assertStoreIsOpen(isPaidSettlement ? { ...storeOrder, isTemporarilyPaused: false } : storeOrder, now);
+    if (!isPaidSettlement) {
+        for (const storeOrder of storeOrders) {
+            // A temporary pause and restaurant hours apply to new checkouts before payment capture.
+            assertStoreIsOpen(storeOrder, now);
+        }
     }
     const deliveryFee = await calculateDeliveryFee(storeOrders, deliveryAddress);
     const totals = calculateTotalOrdersAmount(storeOrders, deliveryFee);
@@ -917,29 +925,31 @@ const listOrders = async ({
                     },
                 },
             ]),
-            Order.aggregate([
-                { $match: { ...query, status: { $ne: ORDER_STATUS.CANCELLED } } },
-                { $group: { _id: "$orderGroupId" } },
-                {
-                    $lookup: {
-                        from: "ordergroups",
-                        localField: "_id",
-                        foreignField: "_id",
-                        as: "og",
+            query.status === ORDER_STATUS.CANCELLED
+                ? Promise.resolve([])
+                : Order.aggregate([
+                    { $match: { ...query, status: { $ne: ORDER_STATUS.CANCELLED } } },
+                    { $group: { _id: "$orderGroupId" } },
+                    {
+                        $lookup: {
+                            from: "ordergroups",
+                            localField: "_id",
+                            foreignField: "_id",
+                            as: "og",
+                        },
                     },
-                },
-                { $unwind: { path: "$og", preserveNullAndEmptyArrays: false } },
-                { $match: { "og.status": { $ne: ORDER_GROUP_STATUS.CANCELLED } } },
-                {
-                    $project: {
-                        _id: 1,
-                        deliveryFee: { $ifNull: ["$og.deliveryFee", 0] },
-                        totalAmount: { $ifNull: ["$og.totalAmount", 0] },
-                        paymentMethod: "$og.paymentMethod",
-                        status: "$og.status",
+                    { $unwind: { path: "$og", preserveNullAndEmptyArrays: false } },
+                    { $match: { "og.status": { $ne: ORDER_GROUP_STATUS.CANCELLED } } },
+                    {
+                        $project: {
+                            _id: 1,
+                            deliveryFee: { $ifNull: ["$og.deliveryFee", 0] },
+                            totalAmount: { $ifNull: ["$og.totalAmount", 0] },
+                            paymentMethod: "$og.paymentMethod",
+                            status: "$og.status",
+                        },
                     },
-                },
-            ]),
+                ]),
         ]);
 
         const regionNameById = new Map();
@@ -1400,6 +1410,12 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             const providerPayment = await jawwalPayPaymentService.initiateCheckoutPayment(
                 checkoutResult.jawwalPaymentId
             );
+            if (providerPayment?.status === "failed" || providerPayment?.status === "cancelled") {
+                throw error(
+                    providerPayment.failureMessage || "Payment is no longer active",
+                    providerPayment.failureCode ? 422 : 409
+                );
+            }
             if (providerPayment?.status === "paid" && providerPayment?.orderGroupId) {
                 const [createdOrderGroup, createdOrders] = await Promise.all([
                     OrderGroup.findById(providerPayment.orderGroupId).lean(),
@@ -1528,22 +1544,18 @@ const cancelOrderItem = async ({
                 ) {
                     throw error("Order local delivery leg is not in an eligible cancellation state", 409);
                 }
-                if (order.status === ORDER_STATUS.IN_DELIVERY) {
+                if (order.status === ORDER_STATUS.IN_DELIVERY || order.status === ORDER_STATUS.PENDING) {
                     const activePickupTask = await DeliveryTask.findOne({
                         type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
-                        status: {
-                            $in: [
-                                DELIVERY_TASK_STATUS.PENDING,
-                                DELIVERY_TASK_STATUS.ASSIGNED,
-                                DELIVERY_TASK_STATUS.IN_PROGRESS,
-                            ],
+                        status: { $ne: DELIVERY_TASK_STATUS.CANCELLED },
+                        items: {
+                            $elemMatch: {
+                                orderId: order._id,
+                                pickedUpAt: { $ne: null },
+                            },
                         },
-                        "items.orderId": order._id,
-                    }).session(session);
-                    const pickupItem = activePickupTask?.items?.find(
-                        (item) => item.orderId.toString() === order._id.toString()
-                    );
-                    if (pickupItem?.pickedUpAt) {
+                    }).select("_id").session(session).lean();
+                    if (activePickupTask) {
                         throw error(
                             "Order items cannot be cancelled after the driver confirms pickup",
                             409
@@ -1713,10 +1725,19 @@ const cancelOrderItem = async ({
                 subOrder.status !== ORDER_STATUS.CANCELLED &&
                 calculateOrderSubtotal(subOrder) > 0
         )
-        const deliveryFee = await calculateDeliveryFee(
-            remainingStoreOrders,
-            orderGroup.deliveryAddress
-        )
+        const hasCompletedSiblingLeg = remainingStoreOrders.some((subOrder) =>
+            subOrder.deliveryPlan?.legs?.some(
+                (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
+            )
+        );
+        const deliveryFee = remainingStoreOrders.length === 0
+            ? 0
+            : hasCompletedSiblingLeg
+                ? roundMoney(orderGroup.deliveryFee || 0)
+                : await calculateDeliveryFee(
+                    remainingStoreOrders,
+                    orderGroup.deliveryAddress
+                );
 
         // calculate the new subtotal and amount of the order group
         const { subtotal, totalAmount } = calculateTotalOrdersAmount(subOrders, deliveryFee)
@@ -1949,17 +1970,40 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                 throw error("Order Not Found", 404);
             }
         }
-        const subOrderIds = subOrders.map(({ _id }) => _id);
-        const sharedTasks = await DeliveryTask.find({
-            "items.orderId": { $in: subOrderIds },
-            status: {
-                $in: [
-                    DELIVERY_TASK_STATUS.PENDING,
-                    DELIVERY_TASK_STATUS.ASSIGNED,
-                    DELIVERY_TASK_STATUS.IN_PROGRESS,
-                ],
-            },
-        }).session(session);
+        const pendingSubOrders = subOrders.filter(
+            (order) => order.status === ORDER_STATUS.PENDING
+        );
+        const subOrderIds = pendingSubOrders.map(({ _id }) => _id);
+        const pickedUpLocalTask = subOrderIds.length > 0
+            ? await DeliveryTask.findOne({
+                type: DELIVERY_LEG_TYPE.LOCAL_DELIVERY,
+                status: { $ne: DELIVERY_TASK_STATUS.CANCELLED },
+                items: {
+                    $elemMatch: {
+                        orderId: { $in: subOrderIds },
+                        pickedUpAt: { $ne: null },
+                    },
+                },
+            }).select("_id").session(session).lean()
+            : null;
+        if (pickedUpLocalTask) {
+            throw error(
+                "Order items cannot be cancelled after the driver confirms pickup",
+                409
+            );
+        }
+        const sharedTasks = subOrderIds.length > 0
+            ? await DeliveryTask.find({
+                "items.orderId": { $in: subOrderIds },
+                status: {
+                    $in: [
+                        DELIVERY_TASK_STATUS.PENDING,
+                        DELIVERY_TASK_STATUS.ASSIGNED,
+                        DELIVERY_TASK_STATUS.IN_PROGRESS,
+                    ],
+                },
+            }).session(session)
+            : [];
         for (const task of sharedTasks) {
             const taskOrders = await Order.find({
                 _id: { $in: task.items.map(({ orderId }) => orderId) },
@@ -1977,12 +2021,24 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                 );
             }
         }
-        if (
-            existingOrderGroup.status !== ORDER_GROUP_STATUS.PENDING ||
-            subOrders.length === 0 ||
-            subOrders.some((order) =>
-                order.status !== ORDER_STATUS.PENDING
+        const hasNonPendingActiveOrder = subOrders.some(
+            (order) =>
+                order.status !== ORDER_STATUS.PENDING &&
+                order.status !== ORDER_STATUS.CANCELLED
+        );
+        const hasCompletedLeg = subOrders.some((order) =>
+            order.deliveryPlan?.legs?.some(
+                (leg) => leg.status === DELIVERY_LEG_STATUS.COMPLETED
             )
+        );
+        if (
+            ![
+                ORDER_GROUP_STATUS.PENDING,
+                ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
+            ].includes(existingOrderGroup.status) ||
+            pendingSubOrders.length === 0 ||
+            hasNonPendingActiveOrder ||
+            hasCompletedLeg
         ) {
             throw error(
                 "OrderGroup cancellation is not allowed in the current delivery state",
@@ -1999,7 +2055,12 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             {
                 ...orderFilters,
                 _id: orderGroupIdForCancellation,
-                status: ORDER_GROUP_STATUS.PENDING,
+                status: {
+                    $in: [
+                        ORDER_GROUP_STATUS.PENDING,
+                        ORDER_GROUP_STATUS.PARTIALLY_CANCELLED,
+                    ],
+                },
             },
             {
                 $set: {
@@ -2035,14 +2096,14 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
             }
         }
 
-        const generalStoreItems = subOrders
+        const generalStoreItems = pendingSubOrders
             .filter((order) => order.storeType !== STORE_TYPE.RESTAURANT)
             .flatMap((order) => order.items)
             .filter((item) => item.status === STATUS.ACTIVE);
         await increaseVariantsStock(generalStoreItems, session)
 
         // cancel orders 
-        for (const subOrder of subOrders) {
+        for (const subOrder of pendingSubOrders) {
             const hasStoreEarningSnapshot =
                 subOrder.financialSnapshot?.grossEligibleAmount !== undefined &&
                 subOrder.financialSnapshot?.grossEligibleAmount !== null;
@@ -2096,8 +2157,8 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
         }
 
         await cancelTasksForOrders({
-            orderIds: subOrders.map(({ _id }) => _id),
-            cancelledOrderIds: subOrders.map(({ _id }) => _id),
+            orderIds: subOrderIds,
+            cancelledOrderIds: subOrderIds,
             orderGroupId: existingOrderGroup._id,
             cancellationReason: "OrderGroup cancelled",
             session,

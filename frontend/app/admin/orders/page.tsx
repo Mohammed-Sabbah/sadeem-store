@@ -233,9 +233,28 @@ export default function AdminOrdersPage() {
         (s, o) => s + Number(o.financialSnapshot?.storeNetEarnings || 0),
         0
       );
-      const refundedAmount = groupOrders.reduce(
+      const snapshotRefunded = groupOrders.reduce(
         (s, o) => s + Number(o.financialSnapshot?.refundedEligibleAmount || 0),
         0
+      );
+      const cancelledItemsRefunded = allCancelled
+        ? groupOrders.reduce(
+            (s, o) =>
+              s +
+              (Array.isArray(o.items)
+                ? o.items.reduce(
+                    (is, it) =>
+                      is + Number(it.subtotal ?? Number(it.unitPrice || 0) * Number(it.quantity || 0)),
+                    0
+                  )
+                : 0),
+            0
+          )
+        : 0;
+      const refundedAmount = snapshotRefunded > 0 ? snapshotRefunded : cancelledItemsRefunded;
+      const activeGroupOrders = groupOrders.filter((o) => o.status !== 'cancelled');
+      const hasCompletedLeg = activeGroupOrders.some((o) =>
+        o.deliveryPlan?.legs?.some((l) => l.status === 'COMPLETED')
       );
       const itemsCount = groupOrders.reduce(
         (s, o) => s + (Array.isArray(o.items) ? o.items.length : 0),
@@ -269,7 +288,10 @@ export default function AdminOrdersPage() {
         paymentStatus: first.orderGroup?.paymentStatus,
         itemsCount,
         status: displayStatus,
-        canCancel: groupOrders.some((o) => o.status === 'pending'),
+        canCancel:
+          activeGroupOrders.length > 0 &&
+          activeGroupOrders.every((o) => o.status === 'pending') &&
+          !hasCompletedLeg,
         canAssignFinal: allCollected,
         createdAt: first.createdAt,
       };

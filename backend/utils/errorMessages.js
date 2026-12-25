@@ -182,6 +182,7 @@ const ERROR_MESSAGE_TRANSLATIONS = new Map([
     ["Payment is not pending", "عملية الدفع ليست معلقة حالياً."],
     ["Payment not found", "عملية الدفع المطلوبة غير موجودة."],
     ["Payment status is unresolved. Reconcile before cancellation.", "تعذر التحقق من حالة الدفع. لا يمكن إلغاؤه الآن؛ حاول لاحقاً أو تواصل مع الدعم."],
+    ["Payment status is unresolved. Reconcile before confirmation.", "تعذر التحقق من حالة الدفع. حدّث الحالة قبل التأكيد."],
     ["Payout amount exceeds the store's available balance", "مبلغ الدفعة أكبر من الرصيد المتاح للمتجر."],
     ["Payout amount must be greater than zero", "يجب أن يكون مبلغ الدفعة أكبر من صفر."],
     ["Pending deposit transaction not found", "طلب الإيداع المعلق غير موجود أو تمت معالجته مسبقاً."],

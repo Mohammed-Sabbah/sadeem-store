@@ -49,12 +49,18 @@ function applyOperation(items, operation) {
         ? { ...item, quantity, ...(price !== undefined && { price }) } : item);
 }
 
-function consumeItems(items, purchased) {
+function consumeItems(items, purchased, { allowMissingOrPartial = false } = {}) {
     const result = items.map(item => ({ ...item }));
     for (const item of purchased) {
         assertItem(item);
         const existing = result.find(entry => variantKey(entry.variantId) === variantKey(item.variantId));
-        if (!existing || existing.quantity < item.quantity) throw error('Cart changed. Refresh and confirm your order again.', 409);
+        if (!existing || existing.quantity < item.quantity) {
+            if (allowMissingOrPartial) {
+                if (existing) existing.quantity = 0;
+                continue;
+            }
+            throw error('Cart changed. Refresh and confirm your order again.', 409);
+        }
         existing.quantity -= item.quantity;
     }
     return result.filter(item => item.quantity > 0);
@@ -245,7 +251,7 @@ async function consumeCart(userId, purchased, revision, session, { ignoreRevisio
     const cart = await Cart.findOne({ userId }).session(session).lean();
     if (ignoreRevisionMismatch) {
         if (!cart) return;
-        const items = consumeItems(cart.items, purchased);
+        const items = consumeItems(cart.items, purchased, { allowMissingOrPartial: true });
         const changed = await Cart.updateOne(
             { userId, revision: cart.revision },
             { $set: { items }, $inc: { revision: 1 } },
@@ -256,7 +262,7 @@ async function consumeCart(userId, purchased, revision, session, { ignoreRevisio
             if (!latestCart) return;
             await Cart.updateOne(
                 { userId, revision: latestCart.revision },
-                { $set: { items: consumeItems(latestCart.items, purchased) }, $inc: { revision: 1 } },
+                { $set: { items: consumeItems(latestCart.items, purchased, { allowMissingOrPartial: true }) }, $inc: { revision: 1 } },
                 { session }
             );
         }

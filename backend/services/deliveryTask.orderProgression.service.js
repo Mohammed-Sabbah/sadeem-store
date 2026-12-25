@@ -14,6 +14,7 @@ const {
     DELIVERY_LEG_STATUS,
     DELIVERY_LEG_TYPE,
     DELIVERY_LOCATION_KIND,
+    DELIVERY_TASK_ITEM_OUTCOME,
     DELIVERY_TASK_STATUS,
     ORDER_GROUP_STATUS,
     ORDER_STATUS,
@@ -52,6 +53,14 @@ function getOrderGroupStatus(orders) {
     }
     if (activeOrders.some(({ status }) => status === ORDER_STATUS.PREPARING)) {
         return ORDER_GROUP_STATUS.PREPARING;
+    }
+    if (activeOrders.some(({ status }) => status === ORDER_STATUS.COLLECTED)) {
+        return ORDER_GROUP_STATUS.COLLECTING;
+    }
+    if (activeOrders.some(({ status }) =>
+        [ORDER_STATUS.IN_DELIVERY, ORDER_STATUS.DELIVERED].includes(status)
+    )) {
+        return ORDER_GROUP_STATUS.IN_DELIVERY;
     }
     if (activeOrders.length !== orders.length) {
         return ORDER_GROUP_STATUS.PARTIALLY_CANCELLED;
@@ -107,7 +116,7 @@ async function assertFinalDeliveryOrderGroups(taskItems, session, currentTaskId 
     for (const [orderGroupId, groupTaskItems] of itemsByOrderGroup) {
         const groupOrders = await Order.find({
             orderGroupId,
-            status: { $ne: ORDER_STATUS.CANCELLED },
+            status: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.DELIVERED] },
         })
             .select("_id")
             .session(session)
@@ -128,7 +137,17 @@ async function assertFinalDeliveryOrderGroups(taskItems, session, currentTaskId 
                     DELIVERY_TASK_STATUS.COMPLETED,
                 ],
             },
-            "items.orderId": { $in: [...groupOrderIds] },
+            items: {
+                $elemMatch: {
+                    orderId: { $in: [...groupOrderIds] },
+                    outcome: {
+                        $in: [
+                            DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+                            DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED,
+                        ],
+                    },
+                },
+            },
         };
         if (currentTaskId) existingTaskFilter._id = { $ne: currentTaskId };
 

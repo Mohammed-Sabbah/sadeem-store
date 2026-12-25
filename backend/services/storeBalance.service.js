@@ -11,6 +11,30 @@ const {
     calculateStoreCommission,
 } = require("./platformCommission.service");
 
+const syncPendingRefundTransactions = async ({
+    storeId,
+    orderId,
+    fromStatuses,
+    toStatus,
+    session,
+}) => {
+    await Transaction.updateMany(
+        {
+            storeId,
+            referenceId: orderId.toString(),
+            type: {
+                $in: [
+                    TRANSACTION_TYPE.STORE_EARNING_REFUND,
+                    TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
+                ],
+            },
+            status: { $in: fromStatuses },
+        },
+        { $set: { status: toStatus } },
+        { session }
+    );
+};
+
 const hasLegitimateZeroStoreEarning = (snapshot) => {
     if (!snapshot) return false;
     const grossEligibleAmount = snapshot.grossEligibleAmount;
@@ -216,7 +240,7 @@ const updatePendingStoreEarning = async ({ order, session }) => {
                 storeId: earning.storeId,
                 amount: netDifference,
                 type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
-                status: TRANSACTION_STATUS.APPROVED,
+                status: TRANSACTION_STATUS.PENDING,
                 referenceId: order._id.toString(),
                 idempotencyKey: refundKey,
                 commissionPercentage: nextSnapshot.commissionPercentage,
@@ -236,7 +260,7 @@ const updatePendingStoreEarning = async ({ order, session }) => {
                 userId: null,
                 amount: commissionDifference,
                 type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
-                status: TRANSACTION_STATUS.APPROVED,
+                status: TRANSACTION_STATUS.PENDING,
                 referenceId: order._id.toString(),
                 idempotencyKey: refundKey,
                 commissionPercentage: nextSnapshot.commissionPercentage,
@@ -249,14 +273,14 @@ const updatePendingStoreEarning = async ({ order, session }) => {
 
     if (earning) {
         earning.status = nextGross > 0
-            ? TRANSACTION_STATUS.PARTIALLY_REFUND
+            ? TRANSACTION_STATUS.PENDING
             : TRANSACTION_STATUS.CANCELLED;
         await earning.save({ session });
     }
 
     if (commission) {
         commission.status = nextGross > 0
-            ? TRANSACTION_STATUS.PARTIALLY_REFUND
+            ? TRANSACTION_STATUS.PENDING
             : TRANSACTION_STATUS.CANCELLED;
         await commission.save({ session });
     }
@@ -269,6 +293,9 @@ const updatePendingStoreEarning = async ({ order, session }) => {
 };
 
 const cancelPendingStoreEarning = async ({ order, session }) => {
+    if (order.financialSnapshot?.financiallyProcessedAt) {
+        throw error("Processed store earning cannot be cancelled as pending", 409);
+    }
     const earning = await Transaction.findOne({
         storeId: order.storeId,
         referenceId: order._id.toString(),
@@ -301,6 +328,13 @@ const cancelPendingStoreEarning = async ({ order, session }) => {
             commission.status = TRANSACTION_STATUS.CANCELLED;
             await commission.save({ session });
         }
+        await syncPendingRefundTransactions({
+            storeId: order.storeId,
+            orderId: order._id,
+            fromStatuses: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.APPROVED],
+            toStatus: TRANSACTION_STATUS.CANCELLED,
+            session,
+        });
 
         order.subtotal = 0;
         order.financialSnapshot = {
@@ -343,6 +377,13 @@ const cancelPendingStoreEarning = async ({ order, session }) => {
         commission.status = TRANSACTION_STATUS.CANCELLED;
         await commission.save({ session });
     }
+    await syncPendingRefundTransactions({
+        storeId: order.storeId,
+        orderId: order._id,
+        fromStatuses: [TRANSACTION_STATUS.PENDING, TRANSACTION_STATUS.APPROVED],
+        toStatus: TRANSACTION_STATUS.CANCELLED,
+        session,
+    });
 
     order.subtotal = 0;
     order.financialSnapshot = {
@@ -394,6 +435,13 @@ const completeStoreEarnings = async ({ orders, session }) => {
             }
 
             if (!snapshot.financiallyProcessedAt) {
+                await syncPendingRefundTransactions({
+                    storeId: order.storeId,
+                    orderId: order._id,
+                    fromStatuses: [TRANSACTION_STATUS.PENDING],
+                    toStatus: TRANSACTION_STATUS.APPROVED,
+                    session,
+                });
                 const processed = await Order.updateOne(
                     {
                         _id: order._id,
@@ -462,6 +510,13 @@ const completeStoreEarnings = async ({ orders, session }) => {
             commission.status = TRANSACTION_STATUS.APPROVED;
             await commission.save({ session });
         }
+        await syncPendingRefundTransactions({
+            storeId: order.storeId,
+            orderId: order._id,
+            fromStatuses: [TRANSACTION_STATUS.PENDING],
+            toStatus: TRANSACTION_STATUS.APPROVED,
+            session,
+        });
 
         const processed = await Order.updateOne(
             { _id: order._id, "financialSnapshot.financiallyProcessedAt": null },
@@ -540,7 +595,7 @@ const reverseProcessedStoreEarning = async ({
                 userId: null,
                 amount: commissionRefund,
                 type: TRANSACTION_TYPE.PLATFORM_COMMISSION_REFUND,
-                status: TRANSACTION_STATUS.APPROVED,
+                status: TRANSACTION_STATUS.PENDING,
                 referenceId: order._id.toString(),
                 idempotencyKey: key,
                 commissionPercentage: percentage,
@@ -559,7 +614,7 @@ const reverseProcessedStoreEarning = async ({
                 storeId: store._id,
                 amount: netRefund,
                 type: TRANSACTION_TYPE.STORE_EARNING_REFUND,
-                status: TRANSACTION_STATUS.APPROVED,
+                status: TRANSACTION_STATUS.PENDING,
                 referenceId: order._id.toString(),
                 idempotencyKey: key,
                 commissionPercentage: percentage,

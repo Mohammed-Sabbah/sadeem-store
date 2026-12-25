@@ -167,7 +167,7 @@ async function assertLocalDeliveryOrderGroups(taskLegs, session) {
     for (const [orderGroupId, groupTaskItems] of taskItemsByOrderGroup) {
         const groupOrders = await Order.find({
             orderGroupId,
-            status: { $ne: ORDER_STATUS.CANCELLED },
+            status: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.DELIVERED] },
         })
             .select("_id")
             .session(session)
@@ -190,8 +190,11 @@ async function assertNoActiveDeliveryTask(taskLegs, session) {
                 DELIVERY_TASK_STATUS.IN_PROGRESS,
             ],
         },
-        "items.orderId": {
-            $in: taskLegs.map(({ orderId }) => orderId),
+        items: {
+            $elemMatch: {
+                orderId: { $in: taskLegs.map(({ orderId }) => orderId) },
+                outcome: DELIVERY_TASK_ITEM_OUTCOME.PENDING,
+            },
         },
     })
         .select("_id")
@@ -1055,12 +1058,17 @@ async function markDriverTaskOrderCancelled({
         const allItemsCancelled = updatedTask.items.every(
             ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.CANCELLED
         );
+        const hasFailedItem = updatedTask.items.some(
+            ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.FAILED
+        );
         if (allItemsCancelled) {
             for (const item of updatedTask.items) item.driverEarning = 0;
         }
         const terminalStatus = allItemsCancelled
             ? DELIVERY_TASK_STATUS.CANCELLED
-            : DELIVERY_TASK_STATUS.COMPLETED;
+            : hasFailedItem
+                ? DELIVERY_TASK_STATUS.FAILED
+                : DELIVERY_TASK_STATUS.COMPLETED;
         const terminal = await DeliveryTask.updateOne(
             {
                 _id: task._id,
@@ -1090,7 +1098,13 @@ async function markDriverTaskOrderCancelled({
                             cancellationReason: "All task items were cancelled",
                             "items.$[].driverEarning": 0,
                         }
-                        : { completedAt: new Date() }),
+                        : hasFailedItem
+                            ? {
+                                completedAt: null,
+                                failedAt: new Date(),
+                                failureReason: "One or more task Orders failed",
+                            }
+                            : { completedAt: new Date() }),
                 },
             },
             { session, runValidators: true }
@@ -1098,7 +1112,22 @@ async function markDriverTaskOrderCancelled({
         if (terminal.matchedCount !== 1) {
             throw error("Task could not be closed after all Orders were processed", 409);
         }
-        if (allItemsCancelled) await notifyTaskCancelled(updatedTask, session);
+        if (allItemsCancelled) {
+            await notifyTaskCancelled(updatedTask, session);
+        } else {
+            if (hasFailedItem) {
+                await notifyAdmins({
+                    type: NOTIFICATION_TYPE.ADMIN_TASK_FAILED,
+                    reference: {
+                        model: NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK,
+                        id: task._id,
+                    },
+                    eventKeyPrefix: `admin:task-failed:${task._id.toString()}`,
+                    session,
+                });
+            }
+            await markEligibleVerificationCodesUsed(updatedTask, session);
+        }
     }
 }
 
@@ -1186,10 +1215,10 @@ async function retryFailedDeliveryTask({ taskId, actor }) {
             .select("_id deliveryPlan")
             .session(session)
             .lean();
-        if (orders.length !== orderIds.length) {
-            throw error("A failed retry Order is no longer eligible", 409);
+        if (orders.length === 0) {
+            throw error("Failed task has no eligible failed Orders", 409);
         }
-        return orderIds;
+        return orders.map(({ _id }) => _id.toString());
     });
     return createDeliveryTask({
         orderIds: retryOrderIds,
@@ -1283,7 +1312,7 @@ async function enrichDriverTasks(serializedTasks) {
     const [orders, stores, hubs] = await Promise.all([
         orderIds.size > 0
             ? Order.find({ _id: { $in: [...orderIds] } })
-                .select("orderNumber orderGroupId deliveryPhone deliveryRecipientName userId items.productTitle items.variantId items.quantity items.attributes")
+                .select("orderNumber orderGroupId deliveryPhone deliveryRecipientName userId items.productTitle items.variantId items.quantity items.status items.variantDetails")
                 .populate("userId", "name phoneNumber")
                 .lean()
             : [],
@@ -1356,12 +1385,14 @@ async function enrichDriverTasks(serializedTasks) {
                         phone: order?.deliveryPhone || order?.userId?.phoneNumber || null,
                     }
                     : null,
-                orderItems: (order?.items || []).map((oi) => ({
-                    variantId: oi.variantId ? oi.variantId.toString() : "",
-                    productTitle: oi.productTitle || "منتج",
-                    quantity: oi.quantity || 1,
-                    attributes: oi.attributes || {},
-                })),
+                orderItems: (order?.items || [])
+                    .filter((oi) => oi.status !== STATUS.IN_ACTIVE)
+                    .map((oi) => ({
+                        variantId: oi.variantId ? oi.variantId.toString() : "",
+                        productTitle: oi.productTitle || "منتج",
+                        quantity: oi.quantity || 1,
+                        attributes: parseVariantDetails(oi.variantDetails),
+                    })),
                 originDetails,
                 destinationDetails,
             };
@@ -1444,6 +1475,63 @@ async function verifyTaskCompletionCode(task, verificationCode, orderGroupId) {
         verificationCodeContext(task._id, orderGroupId)
     )) {
         throw error("Invalid verification code", 400);
+    }
+}
+
+function parseVariantDetails(raw) {
+    if (!raw) return {};
+    if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+    if (typeof raw !== "string") return {};
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+async function markEligibleVerificationCodesUsed(task, session) {
+    const taskWithCodes = await DeliveryTask.findById(task._id)
+        .select(VERIFICATION_CODES_SELECT)
+        .session(session)
+        .lean();
+    const codes = taskWithCodes?.verificationCodes || [];
+    if (!codes.length) return;
+
+    if ([DELIVERY_LEG_TYPE.COLLECTING, DELIVERY_LEG_TYPE.HUB_TRANSFER].includes(task.type)) {
+        const hasUnused = codes.some((c) => !c.orderGroupId && !c.usedAt);
+        const allDone = task.items.every(({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING);
+        const anySucceeded = task.items.some(({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED);
+        if (hasUnused && allDone && anySucceeded) {
+            await markTaskCompletionCodeUsed(task._id, null, session);
+        }
+        return;
+    }
+
+    if ([DELIVERY_LEG_TYPE.FINAL_DELIVERY, DELIVERY_LEG_TYPE.RESTAURANT_DIRECT].includes(task.type)) {
+        const orderIds = task.items.map(({ orderId }) => orderId);
+        const orders = await Order.find({ _id: { $in: orderIds } })
+            .select("_id orderGroupId")
+            .session(session)
+            .lean();
+        const groupIdByOrderId = new Map(
+            orders.map((o) => [o._id.toString(), o.orderGroupId.toString()])
+        );
+        const itemsByGroupId = new Map();
+        for (const item of task.items) {
+            const gid = groupIdByOrderId.get(item.orderId.toString());
+            if (!gid) continue;
+            if (!itemsByGroupId.has(gid)) itemsByGroupId.set(gid, []);
+            itemsByGroupId.get(gid).push(item);
+        }
+        for (const [gid, groupItems] of itemsByGroupId) {
+            const hasUnused = codes.some((c) => c.orderGroupId?.toString() === gid && !c.usedAt);
+            const allDone = groupItems.every(({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING);
+            const anySucceeded = groupItems.some(({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED);
+            if (hasUnused && allDone && anySucceeded) {
+                await markTaskCompletionCodeUsed(task._id, gid, session);
+            }
+        }
     }
 }
 
@@ -1792,6 +1880,7 @@ async function completeDeliveryTask({
         let targetTaskItems = task.items;
         let outcomes = requestedOutcomes;
         let verificationOrderGroupId = null;
+        let verificationGroupOrderIds = null;
         const requiresTaskVerification = [
             DELIVERY_LEG_TYPE.COLLECTING,
             DELIVERY_LEG_TYPE.HUB_TRANSFER,
@@ -1897,10 +1986,11 @@ async function completeDeliveryTask({
             const groupOrderIds = new Set(
                 groupOrders.map(({ _id }) => _id.toString())
             );
+            verificationGroupOrderIds = groupOrderIds;
             targetTaskItems = selectTaskItemsForOrderGroup(
                 task.items,
                 [...groupOrderIds]
-            );
+            ).filter(({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING);
             if (targetTaskItems.length === 0) {
                 throw error("OrderGroup is not part of this restaurant delivery task", 400);
             }
@@ -1939,10 +2029,11 @@ async function completeDeliveryTask({
             const groupOrderIds = new Set(
                 groupOrders.map(({ _id }) => _id.toString())
             );
+            verificationGroupOrderIds = groupOrderIds;
             targetTaskItems = selectTaskItemsForOrderGroup(
                 task.items,
                 [...groupOrderIds]
-            );
+            ).filter(({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING);
             if (targetTaskItems.length === 0) {
                 throw error("OrderGroup is not part of this final delivery task", 400);
             }
@@ -2077,7 +2168,9 @@ async function completeDeliveryTask({
                                         ? { status: ORDER_STATUS.PENDING }
                                         : item.leg.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT
                                             ? { status: ORDER_STATUS.READY }
-                                            : {}),
+                                            : item.leg.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY
+                                                ? { status: ORDER_STATUS.COLLECTED }
+                                                : {}),
                         },
                     },
                     { session, runValidators: true }
@@ -2341,19 +2434,28 @@ async function completeDeliveryTask({
             }
         }
 
-        if (
-            (requiresTaskVerification ||
-                task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY ||
+        const groupVerificationItems = verificationGroupOrderIds
+            ? updatedTask.items.filter((candidate) =>
+                verificationGroupOrderIds.has(candidate.orderId.toString())
+            )
+            : targetTaskItems;
+        const shouldMarkCodeUsed = requiresTaskVerification
+            ? updatedTask.items.every(
+                ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
+            ) && updatedTask.items.some(
+                ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+            )
+            : (task.type === DELIVERY_LEG_TYPE.FINAL_DELIVERY ||
                 task.type === DELIVERY_LEG_TYPE.RESTAURANT_DIRECT) &&
-            targetTaskItems.every((item) => {
-                const updatedItem = updatedTask.items.find(
-                    (candidate) =>
-                        candidate.orderId.toString() === item.orderId.toString()
-                );
-                return updatedItem &&
-                    updatedItem.outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED;
-            })
-        ) {
+              groupVerificationItems.length > 0 &&
+              groupVerificationItems.every(
+                  ({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING
+              ) &&
+              groupVerificationItems.some(
+                  ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
+              );
+
+        if (shouldMarkCodeUsed) {
             await markTaskCompletionCodeUsed(
                 task._id,
                 verificationOrderGroupId,
@@ -2456,12 +2558,31 @@ async function cancelTasksForOrders({
                 ? DELIVERY_TASK_STATUS.FAILED
                 : DELIVERY_TASK_STATUS.COMPLETED;
             task.completedAt = hasFailedItem ? null : (task.completedAt || new Date());
+            if (hasFailedItem) {
+                task.failedAt = task.failedAt || new Date();
+                task.failureReason = task.failureReason || "One or more task Orders failed";
+            }
         }
         task.driverEarning = roundMoney(
             task.items.reduce((sum, item) => sum + item.driverEarning, 0)
         );
         await task.save({ session });
-        if (task.status === DELIVERY_TASK_STATUS.CANCELLED) await notifyTaskCancelled(task, session);
+        if (task.status === DELIVERY_TASK_STATUS.CANCELLED) {
+            await notifyTaskCancelled(task, session);
+        } else if (task.items.every(({ outcome }) => outcome !== DELIVERY_TASK_ITEM_OUTCOME.PENDING)) {
+            if (task.status === DELIVERY_TASK_STATUS.FAILED) {
+                await notifyAdmins({
+                    type: NOTIFICATION_TYPE.ADMIN_TASK_FAILED,
+                    reference: {
+                        model: NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK,
+                        id: task._id,
+                    },
+                    eventKeyPrefix: `admin:task-failed:${task._id.toString()}`,
+                    session,
+                });
+            }
+            await markEligibleVerificationCodesUsed(task, session);
+        }
     }
 
     return [];

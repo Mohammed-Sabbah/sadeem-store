@@ -61,10 +61,16 @@ export function isJawwalPollable(status: BackendJawwalPayment['status']): boolea
     || status === 'unknown';
 }
 
+export function shouldAutoPollJawwalPayment(status: BackendJawwalPayment['status']): boolean {
+  return status === 'pending'
+    || status === 'paid_pending_order'
+    || status === 'unknown';
+}
+
 export function isJawwalTerminal(status: BackendJawwalPayment['status']): boolean {
   return status === 'paid' || status === 'failed' || status === 'cancelled';
 }
 
 export function canCancelJawwalPayment(status: BackendJawwalPayment['status']): boolean {
-  return status === 'pending' || status === 'otp_sent';
+  return status === 'pending' || status === 'otp_sent' || status === 'otp_rejected';
 }

@@ -153,7 +153,9 @@ async function getDeliveryBoard({
     for (const task of rawTasks) {
         if (activeStatuses.includes(task.status)) {
             for (const item of task.items || []) {
-                if (item.orderId) activeOrderIdsInTasks.add(item.orderId.toString());
+                if (item.orderId && item.outcome === DELIVERY_TASK_ITEM_OUTCOME.PENDING) {
+                    activeOrderIdsInTasks.add(item.orderId.toString());
+                }
             }
             if (task.driverId?._id) {
                 const dId = task.driverId._id.toString();

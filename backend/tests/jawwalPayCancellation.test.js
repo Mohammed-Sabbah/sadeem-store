@@ -272,3 +272,118 @@ test("refundJawwalOrder throws 404 instead of silently skipping when paid Jawwal
         }
     );
 });
+
+test("initiateCheckoutPayment and reconcileUnknownPayments recover unreferenced unknown payments using providerIdempotencyKey", async (t) => {
+    const paymentId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    const unknownPayment = {
+        _id: paymentId,
+        userId,
+        status: "unknown",
+        providerStatus: "unknown",
+        paymentReference: null,
+        providerIdempotencyKey: "idemp-unknown-1",
+        externalReference: "idemp-unknown-1",
+        amount: 60,
+        mobile: "0591234567",
+        confirmClaimExpiresAt: null,
+        reservationReleasedAt: null,
+        reservationConvertedAt: null,
+    };
+
+    t.mock.method(JawwalPayment, "find", () => ({
+        sort: () => ({
+            limit: () => ({
+                lean: async () => [unknownPayment],
+            }),
+        }),
+    }));
+    t.mock.method(JawwalPayment, "findById", async () => unknownPayment);
+
+    let claimedFilter = null;
+    t.mock.method(JawwalPayment, "findOneAndUpdate", async (filter, update) => {
+        if (filter?.status?.$in) {
+            claimedFilter = filter;
+            return { ...unknownPayment, confirmClaimExpiresAt: update.$set.confirmClaimExpiresAt };
+        }
+        return {
+            ...unknownPayment,
+            status: "otp_sent",
+            providerStatus: "otp_sent",
+            paymentReference: "PAY-RECOVERED-1",
+        };
+    });
+    t.mock.method(JawwalPayment, "updateOne", async () => ({ acknowledged: true }));
+    t.mock.method(jawwalPayProvider, "createPayment", async ({ idempotencyKey }) => {
+        assert.equal(idempotencyKey, "idemp-unknown-1");
+        return {
+            status: "otp_sent",
+            payment_reference: "PAY-RECOVERED-1",
+            remaining_otp_attempts: 3,
+        };
+    });
+
+    const reconciled = await jawwalPayPayment.reconcileUnknownPayments({ limit: 10 });
+    assert.ok(claimedFilter.status.$in.includes("unknown"));
+    assert.equal(reconciled.length, 1);
+    assert.equal(reconciled[0].status, "otp_sent");
+    assert.equal(reconciled[0].paymentReference, "PAY-RECOVERED-1");
+});
+
+test("cancelCheckoutPayment cancels payments in otp_rejected state and releases reservation", async (t) => {
+    const paymentId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    const variantId = new mongoose.Types.ObjectId();
+
+    let currentStatus = "otp_rejected";
+    let released = false;
+    const makePayment = () => ({
+        _id: paymentId,
+        userId,
+        status: currentStatus,
+        providerStatus: currentStatus,
+        paymentReference: "PAY-OTP-REJ-1",
+        reservationItems: [{ variantId, productId: new mongoose.Types.ObjectId(), quantity: 1 }],
+        reservationReleasedAt: released ? new Date() : null,
+        reservationConvertedAt: null,
+        async save() {
+            return this;
+        },
+    });
+
+    t.mock.method(JawwalPayment, "findOne", (filter) => {
+        if (filter?._id && Object.keys(filter).length === 1) {
+            return { session: async () => makePayment() };
+        }
+        return Promise.resolve(makePayment());
+    });
+    t.mock.method(JawwalPayment, "findById", () => ({
+        lean: async () => makePayment(),
+    }));
+    t.mock.method(jawwalPayProvider, "getPayment", async () => ({
+        status: currentStatus,
+        payment_reference: "PAY-OTP-REJ-1",
+    }));
+    t.mock.method(jawwalPayProvider, "cancelPayment", async () => {
+        currentStatus = "cancelled";
+        return { status: "cancelled", payment_reference: "PAY-OTP-REJ-1" };
+    });
+    t.mock.method(JawwalPayment, "findOneAndUpdate", async (_filter, update) => {
+        if (update?.$set?.status) currentStatus = update.$set.status;
+        return makePayment();
+    });
+    const fakeSession = {
+        withTransaction: async (fn) => fn(),
+        endSession: async () => {},
+    };
+    t.mock.method(mongoose, "startSession", async () => fakeSession);
+    const Variant = require("../models/Variant");
+    t.mock.method(Variant, "findOneAndUpdate", async () => {
+        released = true;
+        return {};
+    });
+
+    const cancelled = await jawwalPayPayment.cancelCheckoutPayment({ paymentId, userId });
+    assert.equal(cancelled.status, "cancelled");
+    assert.equal(released, true);
+});

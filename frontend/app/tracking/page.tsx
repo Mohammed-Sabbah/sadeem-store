@@ -58,7 +58,22 @@ function resolveGroupStage(orders: BackendOrder[]): BackendParcelStage {
   const activeOrders = orders.filter((o) => o.status !== 'cancelled');
   if (activeOrders.length === 0) return 'cancelled';
   if (activeOrders.every((o) => o.status === 'delivered')) return 'delivered';
-  if (activeOrders.some((o) => o.status === 'in_delivery')) return 'in_delivery';
+  if (activeOrders.some((o) => o.status === 'in_delivery')) {
+    const hasCustomerBoundInProgress = activeOrders
+      .filter((o) => o.status === 'in_delivery')
+      .some((o) => {
+        const legs = o.deliveryPlan?.legs;
+        if (!Array.isArray(legs) || legs.length === 0) return true;
+        return legs.some(
+          (leg) =>
+            leg.status === 'IN_PROGRESS' &&
+            (leg.type === 'LOCAL_DELIVERY' ||
+              leg.type === 'RESTAURANT_DIRECT' ||
+              leg.type === 'FINAL_DELIVERY')
+        );
+      });
+    return hasCustomerBoundInProgress ? 'in_delivery' : 'collecting';
+  }
   if (activeOrders.some((o) => o.status === 'ready')) return 'ready';
   if (activeOrders.some((o) => o.status === 'preparing')) return 'preparing';
   if (activeOrders.some((o) => o.status === 'collected')) return 'collected';
@@ -166,7 +181,7 @@ function buildTrackingData(
     isRestaurant,
     createdAt: first.createdAt,
     deliveredAt: groupOrders.find((o) => o.deliveredAt)?.deliveredAt,
-    customerName: fallbackUserName || 'عميلنا الكريم',
+    customerName: first.deliveryRecipientName || fallbackUserName || 'عميلنا الكريم',
     phone: first.deliveryPhone || fallbackUserPhone || '',
     address: first.deliveryAddress || 'العنوان المسجل',
     items: groupItems,

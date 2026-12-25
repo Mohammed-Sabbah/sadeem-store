@@ -119,6 +119,17 @@ const paymentLimiter = rateLimit({
     },
 });
 
+const paymentQueryLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `jawwal-query:${req.user?._id || req.ip}`,
+    handler: (req, res) => {
+        return error(res, 429, 'تم تجاوز الحد المسموح للاستعلام عن حالة الدفع، يرجى الانتظار قليلاً');
+    },
+});
+
 const orderMutationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 60,
@@ -150,6 +161,7 @@ module.exports = {
     loginAccountLimiter,
     passwordResetLimiter,
     paymentLimiter,
+    paymentQueryLimiter,
     orderMutationLimiter,
     walletMutationLimiter,
 };

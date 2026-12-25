@@ -80,13 +80,27 @@ export function resolveParcelTotals(
   fallbackDeliveryFee: number
 ): { subtotal: number; deliveryFee: number; total: number } {
   const subOrdersSubtotal = groupOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
+  const itemsOriginalSubtotal = groupOrders.reduce(
+    (sum, o) =>
+      sum +
+      (Array.isArray(o.items)
+        ? o.items.reduce(
+            (itemSum, it) =>
+              itemSum + Number(it.subtotal ?? Number(it.unitPrice || 0) * Number(it.quantity || 0)),
+            0
+          )
+        : 0),
+    0
+  );
   const group = groupOrders.find((o) => o.orderGroup && typeof o.orderGroup === 'object')?.orderGroup;
   if (group) {
     if (group.status === 'cancelled' && group.totalAmount === 0) {
+      const resolvedCancelledSubtotal =
+        subOrdersSubtotal > 0 ? subOrdersSubtotal : itemsOriginalSubtotal;
       return {
-        subtotal: subOrdersSubtotal,
+        subtotal: resolvedCancelledSubtotal,
         deliveryFee: 0,
-        total: subOrdersSubtotal,
+        total: resolvedCancelledSubtotal,
       };
     }
     const fee = typeof group.deliveryFee === 'number' ? group.deliveryFee : 0;

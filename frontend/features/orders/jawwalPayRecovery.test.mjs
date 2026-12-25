@@ -62,6 +62,13 @@ test('Jawwal poll and cancellation helpers follow backend state', () => {
     assert.equal(exports.isJawwalTerminal(status), true);
   }
   assert.equal(exports.canCancelJawwalPayment('otp_sent'), true);
+  assert.equal(exports.canCancelJawwalPayment('otp_rejected'), true);
   assert.equal(exports.canCancelJawwalPayment('unknown'), false);
   assert.equal(exports.canCancelJawwalPayment('paid_pending_order'), false);
+  for (const status of ['pending', 'paid_pending_order', 'unknown']) {
+    assert.equal(exports.shouldAutoPollJawwalPayment(status), true);
+  }
+  for (const status of ['otp_sent', 'otp_rejected', 'paid', 'failed', 'cancelled']) {
+    assert.equal(exports.shouldAutoPollJawwalPayment(status), false);
+  }
 });

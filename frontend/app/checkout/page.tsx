@@ -22,9 +22,9 @@ import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import {
   canCancelJawwalPayment,
   clearJawwalPendingCheckout,
-  isJawwalPollable,
   loadJawwalPendingCheckout,
   saveJawwalPendingCheckout,
+  shouldAutoPollJawwalPayment,
 } from '@/features/orders/jawwalPayRecovery';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import {
@@ -105,7 +105,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!jawwalSession) return;
     const st = jawwalSession.payment.status;
-    if (!isJawwalPollable(st)) return;
+    if (!shouldAutoPollJawwalPayment(st)) return;
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -134,7 +134,13 @@ export default function CheckoutPage() {
             return;
           }
           setJawwalSession((prev) => (prev ? { ...prev, payment: updated, orderGroupId: updated.orderGroupId || prev.orderGroupId } : null));
-          if (updated.status === 'failed') setJawwalError('تعذر إتمام الدفع عبر جوال باي');
+          if (updated.status === 'failed') {
+            setJawwalError(
+              updated.failureCode === 'settlement_unfulfillable'
+                ? (updated.failureMessage || 'تعذر إتمام الطلب بعد الدفع، وتمت إعادة المبلغ إلى محفظتك في سديم.')
+                : (updated.failureMessage || 'تعذر إتمام الدفع عبر جوال باي')
+            );
+          }
           if (updated.status === 'cancelled') setJawwalError('تم إلغاء عملية الدفع');
           if (updated.status === 'failed' || updated.status === 'cancelled') clearJawwalPendingCheckout();
         } else if (res.statusCode !== 429) {
@@ -142,7 +148,7 @@ export default function CheckoutPage() {
         }
       } finally {
         jawwalPollInFlightRef.current = false;
-        if (!cancelled && isJawwalPollable(jawwalSession.payment.status)) {
+        if (!cancelled && shouldAutoPollJawwalPayment(jawwalSession.payment.status)) {
           timer = setTimeout(tick, 3000);
         }
       }
@@ -214,16 +220,31 @@ export default function CheckoutPage() {
             } else {
               setJawwalSession({ orderGroupId: null, payment });
             }
+          } else if (payment.status === 'failed' || payment.status === 'cancelled') {
+            clearJawwalPendingCheckout();
+            setJawwalError(
+              payment.failureCode === 'settlement_unfulfillable'
+                ? (payment.failureMessage || 'تعذر إتمام الطلب بعد الدفع، وتمت إعادة المبلغ إلى محفظتك في سديم.')
+                : (payment.failureMessage || (payment.status === 'cancelled' ? 'تم إلغاء عملية الدفع' : 'تعذر إتمام الدفع عبر جوال باي'))
+            );
+            setJawwalSession({ orderGroupId: payment.orderGroupId, payment });
           } else {
             saveJawwalPendingCheckout({ ...pending, paymentId: payment._id });
             setJawwalSession({ orderGroupId: payment.orderGroupId, payment });
           }
+        } else if (res.statusCode && res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 408 && res.statusCode !== 429) {
+          clearJawwalPendingCheckout();
         }
         return;
       }
 
       const res = await orderService.placeOrder(pending.payload, pending.idempotencyKey);
-      if (!res.success || !res.data) return;
+      if (!res.success || !res.data) {
+        if (res.statusCode && res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 408 && res.statusCode !== 429) {
+          clearJawwalPendingCheckout();
+        }
+        return;
+      }
       const payment = res.data.order.jawwalPayment;
       if (!payment) return;
       saveJawwalPendingCheckout({ ...pending, paymentId: payment._id });
@@ -348,7 +369,12 @@ export default function CheckoutPage() {
       typeof coords.lng === 'number' &&
       Number.isFinite(coords.lng);
 
-    if (isRestaurantOrder && !hasValidCoords) {
+    const isNuseiratRestaurant =
+      isRestaurantOrder &&
+      resolvedAddress.regionId === 'central' &&
+      resolvedAddress.cityId === 'nuseirat';
+
+    if (isRestaurantOrder && !isNuseiratRestaurant && !hasValidCoords) {
       setOrderError('توصيل المطاعم يتطلب تحديد إحداثيات موقعك على الخريطة');
       submitLockRef.current = false;
       setIsSubmitting(false);
@@ -396,11 +422,23 @@ export default function CheckoutPage() {
 
     if (!res.success || !res.data) {
       if (paymentMethod === 'jawwalpay') {
-        setOrderError(
-          res.statusCode === 429
-            ? 'تم تقييد محاولات الدفع مؤقتاً، يرجى الانتظار والمحاولة لاحقاً'
-            : 'تعذر التأكد من حالة الدفع بعد انقطاع الاتصال. لن يتم بدء محاولة جديدة؛ يمكنك المحاولة مجدداً باستخدام الطلب نفسه.'
-        );
+        const isUncertainNetworkOutcome =
+          !res.statusCode ||
+          res.statusCode === 408 ||
+          res.statusCode === 500 ||
+          res.statusCode === 504;
+        if (res.statusCode === 429) {
+          setOrderError('تم تقييد محاولات الدفع مؤقتاً، يرجى الانتظار والمحاولة لاحقاً');
+        } else if (isUncertainNetworkOutcome) {
+          setOrderError(
+            'تعذر التأكد من حالة الدفع بعد انقطاع الاتصال. لن يتم بدء محاولة جديدة؛ يمكنك المحاولة مجدداً باستخدام الطلب نفسه.'
+          );
+        } else {
+          clearJawwalPendingCheckout();
+          orderIdempRef.current = null;
+          setOrderError(res.message || 'تعذر بدء الدفع عبر جوال باي، يرجى المراجعة والمحاولة مجدداً');
+          await refreshCart();
+        }
         submitLockRef.current = false;
         setIsSubmitting(false);
         return;
@@ -752,7 +790,11 @@ export default function CheckoutPage() {
                       setJawwalError(null);
                     } else if (updated.status === 'failed' || updated.status === 'cancelled') {
                       clearJawwalPendingCheckout();
-                      setJawwalError(updated.providerMessage || 'تعذر إتمام الدفع عبر جوال باي');
+                      setJawwalError(
+                        updated.failureCode === 'settlement_unfulfillable'
+                          ? (updated.failureMessage || 'تعذر إتمام الطلب بعد الدفع، وتمت إعادة المبلغ إلى محفظتك في سديم.')
+                          : (updated.failureMessage || updated.providerMessage || 'تعذر إتمام الدفع عبر جوال باي')
+                      );
                     }
                   } else if (res.statusCode === 408) {
                     const refreshed = await orderService.getJawwalPayment(jawwalSession.payment._id);

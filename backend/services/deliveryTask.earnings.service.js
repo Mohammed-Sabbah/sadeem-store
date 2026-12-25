@@ -387,6 +387,7 @@ async function recalculateTaskDriverEarningsForOrderGroups({
         status: {
             $in: [
                 DELIVERY_TASK_STATUS.PENDING,
+                DELIVERY_TASK_STATUS.ASSIGNED,
                 DELIVERY_TASK_STATUS.IN_PROGRESS,
             ],
         },
@@ -398,7 +399,10 @@ async function recalculateTaskDriverEarningsForOrderGroups({
             ({ outcome }) => outcome === DELIVERY_TASK_ITEM_OUTCOME.SUCCEEDED
         );
         if (
-            task.status === DELIVERY_TASK_STATUS.PENDING &&
+            [
+                DELIVERY_TASK_STATUS.PENDING,
+                DELIVERY_TASK_STATUS.ASSIGNED,
+            ].includes(task.status) &&
             successfulItems.length > 0
         ) {
             throw error("A pending delivery task cannot contain completed Orders", 409);

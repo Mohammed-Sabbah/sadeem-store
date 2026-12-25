@@ -1424,6 +1424,9 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 await jawwalPayPaymentService
                     .failUnreferencedPayment(checkoutResult.jawwalPaymentId)
                     .catch(() => {});
+                if (providerError.message === "Insufficient Jawwal Pay balance") {
+                    throw error(providerError.message, providerError.statusCode || 422);
+                }
                 throw error(
                     providerError.statusCode
                         ? (providerError.message && providerError.message !== "Jawwal Pay request failed"
@@ -1729,14 +1732,11 @@ const cancelOrderItem = async ({
         const refundAmount = roundMoney(oldTotalAmount - totalAmount)
         if (refundAmount > 0) {
             if (orderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
-                const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
-                    orderGroupId: orderGroup._id,
-                    userId: orderGroup.userId,
-                }).session(session);
-                if (jawwalPayment?.status === "paid") {
+                if (orderGroup.paymentStatus === PAYMENT_STATUS.PAID || orderGroup.paymentStatus === PAYMENT_STATUS.REFUNDED) {
                     await jawwalPayPaymentService.refundJawwalItemsCancellation({
                         orderGroupId: orderGroup._id,
                         userId: orderGroup.userId,
+                        externalPaymentReference: orderGroup.externalPaymentReference || null,
                         amount: refundAmount,
                         idempotencyKey: key,
                     }, session);
@@ -2020,17 +2020,12 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
         // refund order
         if (wasGroupPaid) {
             if (existingOrderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
-                const jawwalPayment = await mongoose.model("JawwalPayment").findOne({
+                await jawwalPayPaymentService.refundJawwalOrder({
                     orderGroupId: orderGroup._id,
                     userId: orderGroup.userId,
-                }).session(session);
-                if (jawwalPayment?.status === "paid") {
-                    await jawwalPayPaymentService.refundJawwalOrder({
-                        orderGroupId: orderGroup._id,
-                        userId: orderGroup.userId,
-                        idempotencyKey: key,
-                    }, session)
-                }
+                    externalPaymentReference: existingOrderGroup.externalPaymentReference || null,
+                    idempotencyKey: key,
+                }, session);
             } else {
                 await refundOrder({
                     orderGroupId: orderGroup._id,

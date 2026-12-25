@@ -96,6 +96,7 @@ router.post("/", authorize(ROLE.USER), orderMutationLimiter, validateIdempotency
 // Cancel Order
 router.patch("/:orderGroupId/cancel",
     authorize(ROLE.ADMIN, ROLE.USER, ROLE.SELLER),
+    verifySellerStoreForRestaurantAction,
     validateOrderGroupId,
     cancelOrder
 )

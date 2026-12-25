@@ -57,6 +57,7 @@ const ERROR_MESSAGE_TRANSLATIONS = new Map([
     ["Forbidden", "لا تملك صلاحية تنفيذ هذا الإجراء."],
     ["Hub not found", "مركز التوصيل المطلوب غير موجود."],
     ["Insufficient Stock", "الكمية المطلوبة غير متوفرة حالياً."],
+    ["Insufficient Jawwal Pay balance", "رصيد محفظة جوال باي غير كافٍ لإتمام العملية."],
     ["Insufficient Stock or invalid variant", "الكمية غير متوفرة أو أن خيار المنتج لم يعد صالحاً."],
     ["Insufficient available stock", "المخزون المتاح لا يكفي للكمية المطلوبة."],
     ["Insufficient withdrawable balance", "الرصيد المتاح للسحب لا يكفي لإتمام العملية."],

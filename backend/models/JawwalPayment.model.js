@@ -128,6 +128,16 @@ const jawwalPaymentSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    failureCode: {
+      type: String,
+      default: null,
+      trim: true
+    },
+    failureMessage: {
+      type: String,
+      default: null,
+      trim: true
+    },
   },
   { timestamps: true }
 );

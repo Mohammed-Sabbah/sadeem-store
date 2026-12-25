@@ -114,7 +114,10 @@ async function request(method, path, body = null, idempotencyKey = null) {
     const providerError = new Error(safeMessage);
     providerError.statusCode = response.status;
     providerError.providerStatus = data.status;
-    providerError.providerCode = data.code || data.error_code || null;
+    providerError.providerCode = data.error || data.code || data.error_code || null;
+    providerError.providerMessage = typeof data.provider_message === 'string' && data.provider_message.trim()
+      ? data.provider_message.trim()
+      : null;
     throw providerError;
   }
   return data;

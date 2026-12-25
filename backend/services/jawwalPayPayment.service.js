@@ -28,6 +28,19 @@ const {
 
 const PROVIDER_STATUSES = new Set(["pending", "otp_sent", "otp_rejected", "paid", "failed", "cancelled", "unknown"]);
 const TERMINAL_STATUSES = new Set(["failed", "cancelled"]);
+const PROVIDER_TERMINAL_FAILURE_CODES = new Set(["payment_confirm_failed", "otp_send_failed"]);
+const INSUFFICIENT_BALANCE_PATTERN = /insufficient|not enough|low balance|رصيد.*غير كاف|غير كاف.*رصيد/i;
+
+function mapProviderFailureError(providerError) {
+    if (!providerError) return providerError;
+    const providerText = [providerError.providerMessage, providerError.message]
+        .filter((part) => typeof part === "string" && part.trim())
+        .join(" ");
+    if (INSUFFICIENT_BALANCE_PATTERN.test(providerText)) {
+        return error("Insufficient Jawwal Pay balance", 422);
+    }
+    return providerError;
+}
 
 const providerStatusValue = (value) => String(value || "").toLowerCase();
 const providerField = (data, ...names) => {
@@ -247,6 +260,12 @@ const updateProviderState = async (payment, data, { paidOnlyValidation = false }
 
     if (status === "failed" || status === "cancelled") {
         updates.status = status;
+        if (status === "failed") {
+            const failureCode = providerField(data, "error", "code", "error_code");
+            const failureMessage = providerField(data, "provider_message", "message");
+            if (failureCode) updates.failureCode = String(failureCode);
+            if (failureMessage) updates.failureMessage = String(failureMessage);
+        }
     }
 
     if (status === "paid") {
@@ -417,11 +436,19 @@ const initiateCheckoutPayment = async (paymentId) => {
         if (providerError.statusCode && providerError.statusCode >= 400 && providerError.statusCode < 500) {
             await JawwalPayment.updateOne(
                 { _id: payment._id },
-                { $set: { status: "failed", providerStatus: "failed", lastReconciledAt: new Date() } }
+                {
+                    $set: {
+                        status: "failed",
+                        providerStatus: "failed",
+                        failureCode: providerError.providerCode || null,
+                        failureMessage: providerError.providerMessage || providerError.message || null,
+                        lastReconciledAt: new Date(),
+                    },
+                }
             );
             await withMongoTransaction((session) => releaseJawwalReservation(payment._id, session));
         }
-        throw providerError;
+        throw mapProviderFailureError(providerError);
     }
 };
 
@@ -497,11 +524,28 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
         );
         return JawwalPayment.findById(payment._id).lean();
     } catch (confirmError) {
-        await JawwalPayment.updateOne(
-            { _id: payment._id },
-            { $set: { confirmClaimExpiresAt: null } }
-        ).catch(() => {});
-        throw confirmError;
+        if (confirmError.statusCode === 422 && PROVIDER_TERMINAL_FAILURE_CODES.has(confirmError.providerCode)) {
+            await JawwalPayment.updateOne(
+                { _id: payment._id },
+                {
+                    $set: {
+                        status: "failed",
+                        providerStatus: "failed",
+                        failureCode: confirmError.providerCode || null,
+                        failureMessage: confirmError.providerMessage || confirmError.message || null,
+                        confirmClaimExpiresAt: null,
+                        lastReconciledAt: new Date(),
+                    },
+                }
+            ).catch(() => {});
+            await withMongoTransaction((session) => releaseJawwalReservation(payment._id, session)).catch(() => {});
+        } else {
+            await JawwalPayment.updateOne(
+                { _id: payment._id },
+                { $set: { confirmClaimExpiresAt: null } }
+            ).catch(() => {});
+        }
+        throw mapProviderFailureError(confirmError);
     }
 };
 
@@ -662,8 +706,33 @@ const ensureUserWallet = async (userId, session) => {
     );
 };
 
-const refundJawwalOrder = async ({ orderGroupId, userId, idempotencyKey }, session) => {
-    const payment = await JawwalPayment.findOne({ orderGroupId, userId, status: "paid" }).session(session);
+const findPaidJawwalPayment = async ({ orderGroupId, userId, externalPaymentReference = null }, session) => {
+    let payment = await JawwalPayment.findOne({
+        orderGroupId,
+        userId,
+        $or: [{ status: "paid" }, { providerStatus: "paid" }],
+    }).session(session);
+    if (!payment && externalPaymentReference) {
+        payment = await JawwalPayment.findOne({
+            userId,
+            $or: [{ status: "paid" }, { providerStatus: "paid" }],
+            $and: [{
+                $or: [
+                    { externalReference: externalPaymentReference },
+                    { paymentReference: externalPaymentReference },
+                ],
+            }],
+        }).session(session);
+        if (payment && !payment.orderGroupId) {
+            payment.orderGroupId = orderGroupId;
+            await payment.save({ session });
+        }
+    }
+    return payment;
+};
+
+const refundJawwalOrder = async ({ orderGroupId, userId, externalPaymentReference = null, idempotencyKey }, session) => {
+    const payment = await findPaidJawwalPayment({ orderGroupId, userId, externalPaymentReference }, session);
     if (!payment) throw error("Jawwal Pay payment not found", 404);
     const wallet = await ensureUserWallet(userId, session);
     const state = await getRefundState(payment, session);
@@ -683,8 +752,8 @@ const refundJawwalOrder = async ({ orderGroupId, userId, idempotencyKey }, sessi
     }, session);
 };
 
-const refundJawwalItemsCancellation = async ({ orderGroupId, userId, amount, idempotencyKey }, session) => {
-    const payment = await JawwalPayment.findOne({ orderGroupId, userId, status: "paid" }).session(session);
+const refundJawwalItemsCancellation = async ({ orderGroupId, userId, externalPaymentReference = null, amount, idempotencyKey }, session) => {
+    const payment = await findPaidJawwalPayment({ orderGroupId, userId, externalPaymentReference }, session);
     if (!payment) throw error("Jawwal Pay payment not found", 404);
     const refundAmount = parsePositiveMoney(amount, "Refund amount");
     const wallet = await ensureUserWallet(userId, session);

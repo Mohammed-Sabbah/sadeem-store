@@ -560,6 +560,11 @@ export default function AccountPage() {
               {/* END COLUMN (7 cols): Closed Settings-Style Menu List */}
               <div className="lg:col-span-7 space-y-5">
                 <PushSettings role="customer" />
+                {user.isInfluencer && (
+                  <Link href="/account/influencer" className="flex items-center justify-between gap-3 rounded-2xl bg-brand-primary p-5 text-white no-underline">
+                    <strong>حساب صانع المحتوى</strong><span className="text-xs">الكود والمكافآت والدفعات ←</span>
+                  </Link>
+                )}
                 {/* Group 1: Shopping */}
                 <ShoppingMenu totalItems={totalItems} totalWished={totalWished} ordersLabel={isLoadingOrders
                               ? 'جارٍ التحميل...'

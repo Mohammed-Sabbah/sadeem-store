@@ -404,7 +404,7 @@ async function buildAdminOverview() {
                     ],
                     deliveredGroups: [
                         { $match: { status: ORDER_GROUP_STATUS.DELIVERED } },
-                        { $project: { _id: 1, deliveryFee: 1, paymentMethod: 1 } },
+                        { $project: { _id: 1, deliveryFee: 1, paymentMethod: 1, couponDiscountAmount: 1 } },
                     ],
                 },
             },
@@ -668,8 +668,9 @@ async function buildAdminOverview() {
     };
 
     const deliveredOrderCommission = roundMoney(revRow.realizedCommission || 0);
+    const campaign = await require('./coupon.service').campaignCosts(deliveredGroups);
     const netPlatformProfit = roundMoney(
-        deliveredOrderCommission + deliveredDeliveryCommission - deliveredJawwalPayCommission
+        deliveredOrderCommission + deliveredDeliveryCommission - deliveredJawwalPayCommission - campaign.campaignCost
     );
 
     const walletRow = walletAgg[0] || {};
@@ -750,6 +751,7 @@ async function buildAdminOverview() {
         deliveredJawwalPayCommission,
         totalJawwalPayCommission,
         netPlatformProfit,
+        ...campaign,
         pendingPlatformCommission: roundMoney(revRow.pendingCommission || 0),
         paymentComparison,
         todayOrdersCount: Number(todayRow.count || 0),

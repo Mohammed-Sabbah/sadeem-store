@@ -10,6 +10,14 @@ test('ADMIN_NAV_ITEMS includes active wallet financial governance section', () =
   assert.equal(walletItem.status, 'active');
 });
 
+test('coupon and influencer management are available under admin', () => {
+  for (const id of ['coupons', 'influencers']) {
+    const item = ADMIN_NAV_ITEMS.find(item => item.id === id);
+    assert.equal(item?.href, '/admin/' + id);
+    assert.equal(item?.status, 'active');
+  }
+});
+
 test('ADMIN_NAV_ITEMS has valid hrefs and unique IDs', () => {
   const ids = ADMIN_NAV_ITEMS.map((item) => item.id);
   const uniqueIds = new Set(ids);

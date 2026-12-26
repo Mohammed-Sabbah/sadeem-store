@@ -2,6 +2,8 @@
 
 This documentation is a source-linked description of the current implementation, not a statement of intended product design. Confirm every consequential detail against the linked code before changing it. `UNKNOWN` means repository evidence did not establish the fact; `NOT IMPLEMENTED` means no active implementation was found in the inspected code.
 
+See [Coupons and influencer earnings](business/COUPONS.md) for checkout, accounting, indexes, rollout and verification.
+
 ## Start here
 
 | Topic | Primary reference |

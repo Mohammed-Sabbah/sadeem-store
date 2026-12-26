@@ -61,6 +61,7 @@ interface UnifiedParcel {
   canCancel: boolean;
   statusText: string;
   subtotal: number;
+  discount?: number;
   deliveryFee: number;
   total: number;
   deliveryAddress: string;
@@ -368,7 +369,7 @@ export default function OrdersPage() {
           ? activeItemsCount + cancelledItemsCount
           : activeItemsCount;
 
-      const { subtotal: resolvedSubtotal, deliveryFee, total } = resolveParcelTotals(
+      const { subtotal: resolvedSubtotal, deliveryFee, discount, total } = resolveParcelTotals(
         entry.subOrders,
         0
       );
@@ -389,6 +390,7 @@ export default function OrdersPage() {
         date: dateStr,
         ...stageMeta,
         subtotal: resolvedSubtotal,
+        discount,
         deliveryFee,
         total,
         deliveryAddress: entry.deliveryAddress,
@@ -476,6 +478,7 @@ export default function OrdersPage() {
       itemsCount: parcel.totalItemsCount,
       vendorNames: parcel.stores.map((s) => s.storeName),
       subtotal: parcel.subtotal,
+      discount: parcel.discount,
       deliveryFee: parcel.deliveryFee,
       total: parcel.total,
       paymentMethod: paymentMethodLabel,

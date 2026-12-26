@@ -60,7 +60,7 @@ export const AdminPlatformProfitSection: React.FC<AdminPlatformProfitSectionProp
                 صافي أرباح المنصة (للطلبات الناجحة فقط)
               </h3>
               <p className="text-xs text-brand-muted m-0 mt-0.5">
-                عمولة الطلبات المسلّمة + 30% من رسوم التوصيل &minus; عمولة جوال باي
+                عمولة الطلبات المسلّمة + 30% من رسوم التوصيل &minus; عمولة جوال باي &minus; تكلفة الحملات
               </p>
             </div>
           </div>
@@ -108,6 +108,11 @@ export const AdminPlatformProfitSection: React.FC<AdminPlatformProfitSectionProp
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-3 rounded-xl bg-brand-bg p-3 text-xs font-bold">
+          <span>خصومات الأكواد {formatMoney(metrics.couponDiscounts ?? 0)} ₪</span>
+          <span>صافي المكافآت {formatMoney((metrics.influencerRewards ?? 0) - (metrics.reversedRewards ?? 0))} ₪</span>
+          <strong>تكلفة الحملات {formatMoney(metrics.campaignCost ?? 0)} ₪</strong>
+        </div>
         {/* Distributed Links to Driver & Store Totals */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-brand-border/60 text-xs">
           <Link

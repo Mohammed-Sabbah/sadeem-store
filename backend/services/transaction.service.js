@@ -3,6 +3,7 @@ const {
     TRANSACTION_STATUS,
     TRANSACTION_TYPE,
     STORE_TRANSACTION_TYPE_VALUES,
+    INFLUENCER_TRANSACTION_TYPES,
 } = require("../constants/enums")
 const Transaction = require("../models/Transaction.model")
 const Order = require("../models/order.model")
@@ -118,7 +119,8 @@ async function listTransactions(query, pagination = {}, populateUser = false) {
 
 
 async function getTransactions(userId, filters = {}, pagination = {}) {
-    return listTransactions(buildTransactionQuery({ ...filters, userId }), pagination);
+    const query = buildTransactionQuery({ ...filters, userId });
+    return listTransactions({ $and: [query, { type: { $nin: INFLUENCER_TRANSACTION_TYPES } }] }, pagination);
 }
 
 async function getAllTransactions(filters = {}, pagination = {}) {

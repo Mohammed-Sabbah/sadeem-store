@@ -39,8 +39,10 @@ const { createNotification, notifyCustomer } = require("./notification.service")
 const { escapeRegex } = require("../utils")
 const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
+const coupons = require('./coupon.service');
+const { normalizeCode } = require('../utils/coupon');
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
-const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType";
+const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType couponCode couponDiscountAmount couponDiscountPercentage originalPaidAmount";
 
 const attachOrderGroupSummaries = async (orders) => {
     const orderGroupIds = [
@@ -430,12 +432,16 @@ const calculateOrderTotals = async ({
     return { orderItems, storeOrders, deliveryFee, ...totals };
 };
 
-const calculateOrderTotal = async ({ items, deliveryAddress }) => {
+const calculateOrderTotal = async ({ items, deliveryAddress, userId, couponCode }) => {
     const { subtotal, deliveryFee, totalAmount } = await calculateOrderTotals({
         items,
         deliveryAddress
     });
 
+    if (couponCode !== undefined) {
+        const discount = await coupons.priceCoupon(couponCode, userId, { subtotal, deliveryFee });
+        return { subtotal, deliveryFee, ...discount };
+    }
     return { subtotal, deliveryFee, totalAmount };
 };
 
@@ -827,6 +833,10 @@ const listOrders = async ({
                                     in: {
                                         _id: "$$group._id",
                                         subtotal: "$$group.subtotal",
+                                        couponCode: "$$group.couponCode",
+                                        originalPaidAmount: "$$group.originalPaidAmount",
+                                        couponDiscountAmount: "$$group.couponDiscountAmount",
+                                        couponDiscountPercentage: "$$group.couponDiscountPercentage",
                                         deliveryFee: "$$group.deliveryFee",
                                         totalAmount: "$$group.totalAmount",
                                         paymentMethod: "$$group.paymentMethod",
@@ -947,6 +957,7 @@ const listOrders = async ({
                             deliveryFee: { $ifNull: ["$og.deliveryFee", 0] },
                             totalAmount: { $ifNull: ["$og.totalAmount", 0] },
                             paymentMethod: "$og.paymentMethod",
+                            couponDiscountAmount: "$og.couponDiscountAmount",
                             status: "$og.status",
                         },
                     },
@@ -1022,8 +1033,9 @@ const listOrders = async ({
         const deliveredOrdersCount = Number(fin.deliveredOrdersCount || 0);
         const cancelledOrdersCount = Number(fin.cancelledOrdersCount || 0);
         const realizedPlatformCommission = Number((fin.realizedPlatformCommission || 0).toFixed(2));
+        const campaign = await coupons.campaignCosts(matchingOgRows.filter(g => g.status === ORDER_GROUP_STATUS.DELIVERED));
         const netPlatformProfit = Number(
-            (realizedPlatformCommission + deliveredDeliveryCommission - deliveredJawwalCommission).toFixed(2)
+            (realizedPlatformCommission + deliveredDeliveryCommission - deliveredJawwalCommission - campaign.campaignCost).toFixed(2)
         );
 
         adminMeta = {
@@ -1042,6 +1054,7 @@ const listOrders = async ({
                 jawwalCommissionAmount: Number(jawwalCommissionAmount.toFixed(2)),
                 deliveredJawwalCommission: Number(deliveredJawwalCommission.toFixed(2)),
                 netPlatformProfit,
+                ...campaign,
                 walletOrdersCount: walletGroups.length,
                 walletTotalAmount: Number(
                     walletGroups.reduce((s, r) => s + Number(r.totalAmount || 0), 0).toFixed(2)
@@ -1193,13 +1206,31 @@ const persistOrderGroupAndOrders = async ({
     totalAmount,
     isRestaurantOrder,
     idempotencyKey,
+    reservation = null,
+    paymentUsage = null,
     inventoryMode = "decrement",
     reservationPaymentId = null,
     session,
 }) => {
+    const groupId = new mongoose.Types.ObjectId();
+    const usage = reservation
+        ? await coupons.reserve(reservation, { orderGroupId: groupId }, session)
+        : paymentUsage;
+    if (paymentUsage) {
+        paymentUsage.orderGroupId = groupId;
+        await paymentUsage.save({ session });
+    }
     const [orderGroup] = await OrderGroup.create(
         [{
             userId,
+            _id: groupId,
+            ...(usage ? {
+                originalPaidAmount: usage.snapshot.originalTotalAmount,
+                couponUsageId: usage._id,
+                couponCode: usage.snapshot.code,
+                couponDiscountAmount: usage.snapshot.originalDiscountAmount,
+                couponDiscountPercentage: usage.snapshot.discountPercentage,
+            } : {}),
             storeType: isRestaurantOrder ? STORE_TYPE.RESTAURANT : STORE_TYPE.GENERAL,
             deliveryAddress,
             deliveryPhone,
@@ -1305,6 +1336,8 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         isPaidSettlement: true,
         reservedQuantitiesByVariantId,
     });
+    const paymentUsage = payload.couponCode ? await coupons.loadReservation(payment, prepared, session) : null;
+    if (paymentUsage) prepared.totalAmount = paymentUsage.snapshot.originalTotalAmount;
     if (roundMoney(prepared.totalAmount) !== roundMoney(payment.amount)) {
         throw error("Captured payment amount does not match current order total", 409);
     }
@@ -1326,12 +1359,14 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         idempotencyKey: idempotencyKey || payment.providerIdempotencyKey,
         inventoryMode: "reservation",
         reservationPaymentId: payment._id,
+        paymentUsage,
         session,
     });
 };
 
-const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, items, deliveryAddress, deliveryPhone, deliveryRecipientName, jawwalMobile, paymentMethod, idempotencyKey }) => {
+const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, expectedTotalAmount, couponCode, items, deliveryAddress, deliveryPhone, deliveryRecipientName, jawwalMobile, paymentMethod, idempotencyKey }) => {
     assertOwner(userId, ownerId);
+    const code = couponCode === undefined ? undefined : normalizeCode(couponCode);
     const normalizedRecipientName = typeof deliveryRecipientName === "string" && deliveryRecipientName.trim()
         ? deliveryRecipientName.trim()
         : null;
@@ -1341,6 +1376,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
         operation: "order_checkout",
         payload: {
             ownerId: String(ownerId),
+            ...(code ? { couponCode: code, expectedTotalAmount } : {}),
             cartRevision,
             expectedSubtotal,
             items,
@@ -1358,6 +1394,16 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
             session,
         });
 
+        let reservation = null;
+        if (code) {
+            const priced = await coupons.priceCoupon(code, userId, prepared, session);
+            if (expectedTotalAmount !== priced.totals.totalAmount) {
+                throw error('تغيّر إجمالي الطلب بعد الخصم. راجع الطلب وأكده مجدداً.', 409);
+            }
+            prepared.totalAmount = priced.totals.totalAmount;
+            reservation = priced.reservation;
+        }
+
         if (paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
             await assertCartRevision(userId, cartRevision, session);
             const jawwalPayment = await jawwalPayPaymentService.createJawwalPayment({
@@ -1368,6 +1414,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 idempotencyKey: key,
                 reservationItems: prepared.isRestaurantOrder ? [] : prepared.orderItems,
                 checkoutPayload: {
+                    ...(code ? { couponCode: code } : {}),
                     ownerId,
                     cartRevision,
                     expectedSubtotal,
@@ -1380,6 +1427,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
                 },
                 session,
             });
+            if (reservation) await coupons.reserve(reservation, { jawwalPaymentId: jawwalPayment._id }, session);
             return {
                 createdOrderGroup: null,
                 createdOrders: [],
@@ -1388,6 +1436,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, it
         }
 
         const persisted = await persistOrderGroupAndOrders({
+            reservation,
             userId,
             cartRevision,
             deliveryAddress,
@@ -1750,12 +1799,13 @@ const cancelOrderItem = async ({
         orderGroup.subtotal = subtotal
         orderGroup.totalAmount = totalAmount
         orderGroup.deliveryFee = deliveryFee
+        if (orderGroup.couponUsageId) await coupons.adjustGroup(orderGroup, subOrders, session);
         await orderGroup.save({ session })
         await syncOrderGroupStatus(orderGroup._id, session)
         await recordDeliveryPlatformCommissionIfDelivered(orderGroup._id, session)
 
         // refund the user 
-        const refundAmount = roundMoney(oldTotalAmount - totalAmount)
+        const refundAmount = roundMoney(oldTotalAmount - orderGroup.totalAmount)
         if (refundAmount > 0) {
             if (orderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {
                 if (orderGroup.paymentStatus === PAYMENT_STATUS.PAID || orderGroup.paymentStatus === PAYMENT_STATUS.REFUNDED) {
@@ -2085,6 +2135,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                     subtotal: 0,
                     deliveryFee: 0,
                     totalAmount: 0,
+                    ...(existingOrderGroup.couponUsageId ? { couponDiscountAmount: 0 } : {}),
                 },
             },
             { session, new: true }
@@ -2092,6 +2143,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
         if (!orderGroup)
             throw error("OrderGroup cancellation is not allowed in the current delivery state", 409)
 
+        if (existingOrderGroup.couponUsageId) await coupons.release({ orderGroupId: orderGroup._id }, session);
         // refund order
         if (wasGroupPaid) {
             if (existingOrderGroup.paymentMethod === PAYMENT_METHODS.JAWWALPAY) {

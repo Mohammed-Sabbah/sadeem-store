@@ -127,6 +127,9 @@ const transactionSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        payoutReference: { type: String, trim: true, uppercase: true, maxlength: 100, immutable: true },
+        paidAt: { type: Date, immutable: true },
+        payoutNotes: { type: String, trim: true, maxlength: 500, immutable: true },
         payoutDetails: {
             type: payoutDetailsSchema,
         },
@@ -190,5 +193,15 @@ transactionSchema.index(
         },
     }
 );
+
+transactionSchema.index({ payoutReference: 1 }, {
+    unique: true, partialFilterExpression: { type: TRANSACTION_TYPE.INFLUENCER_PAYOUT },
+});
+transactionSchema.index({ type: 1, referenceId: 1 }, {
+    unique: true, partialFilterExpression: {
+        type: { $in: [TRANSACTION_TYPE.INFLUENCER_REWARD, TRANSACTION_TYPE.INFLUENCER_REWARD_REVERSAL] },
+    },
+});
+transactionSchema.index({ userId: 1, type: 1, status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Transaction', transactionSchema);

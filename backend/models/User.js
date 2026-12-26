@@ -21,6 +21,14 @@ const userSchema = new mongoose.Schema(
             required: true,
             select: false,
         },
+        influencerProfile: {
+            type: new mongoose.Schema({
+                isActive: { type: Boolean, required: true },
+                createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+                financialRevision: { type: Number, default: 0 },
+            }, { _id: false }),
+            select: false,
+        },
         addresses: {
             type: [addressSchema],
             default: [],

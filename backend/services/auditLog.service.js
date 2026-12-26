@@ -7,18 +7,22 @@ async function recordAuditLog({
     targetId,
     summary,
     metadata = null,
+    session = null,
 }) {
     if (!actorId || !action || !targetModel || !targetId) return null;
     try {
-        return await AdminAuditLog.create({
+        const entry = {
             actorId,
             action,
             targetModel,
             targetId: String(targetId),
             summary: summary || action,
             metadata,
-        });
+        };
+        if (session) return (await AdminAuditLog.create([entry], { session }))[0];
+        return await AdminAuditLog.create(entry);
     } catch (err) {
+        if (session) throw err;
         console.error('Failed to record admin audit log:', err.message);
         return null;
     }

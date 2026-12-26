@@ -50,6 +50,7 @@ interface TrackingData {
   address: string;
   items: TrackingItem[];
   subtotal: number;
+  discount?: number;
   deliveryFee: number;
   total: number;
 }
@@ -169,7 +170,7 @@ function buildTrackingData(
     }
   }
 
-  const { subtotal, deliveryFee, total } = resolveParcelTotals(groupOrders, 0);
+  const { subtotal, deliveryFee, discount, total } = resolveParcelTotals(groupOrders, 0);
 
   const isRestaurant = groupOrders.some(
     (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
@@ -187,6 +188,7 @@ function buildTrackingData(
     items: groupItems,
     subtotal,
     deliveryFee,
+    discount,
     total,
   };
 }
@@ -664,6 +666,9 @@ function TrackingContent() {
                     {tracking.subtotal.toLocaleString('en-US')} ₪
                   </dd>
                 </div>
+                {!!tracking.discount && <div className="flex justify-between text-brand-trust">
+                  <dt>خصم الكود</dt><dd dir="ltr">−{tracking.discount.toFixed(2)} ₪</dd>
+                </div>}
                 <div className="flex justify-between text-[var(--brand-muted)]">
                   <dt>أجرة التوصيل</dt>
                   <dd className="m-0 font-bold tabular-nums text-[var(--brand-dark)]">

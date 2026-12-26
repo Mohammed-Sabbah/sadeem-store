@@ -1,0 +1,95 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { adminService } from '@/features/admin/services/admin.service';
+import { action, field, ils, InfluencerDashboard, Pages, panel, secondary, type Influencers } from '@/features/influencer/InfluencerDashboard';
+import { getOrThrow, patchOrThrow, postOrThrow } from '@/shared/lib/coreApi';
+
+const path = '/api/admin/influencers';
+
+export default function InfluencersPage() {
+  const client = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [linking, setLinking] = useState(false);
+  const [customer, setCustomer] = useState('');
+  const [selected, setSelected] = useState('');
+  const list = useQuery({
+    queryKey: ['influencers', 'list', search, page],
+    queryFn: () => getOrThrow<Influencers>(path + '?search=' + encodeURIComponent(search) + '&page=' + page),
+  });
+  const users = useQuery({
+    queryKey: ['influencers', 'lookup', customer],
+    enabled: linking && customer.trim().length >= 3,
+    queryFn: async () => {
+      const result = await adminService.getUsers({ search: customer, role: 'user', status: 'active', limit: 20 });
+      if (!result.success) throw new Error('تعذر البحث عن الحساب.');
+      return result.data;
+    },
+  });
+  const save = useMutation({
+    mutationFn: ({ userId, isActive }: { userId: string; isActive?: boolean }) =>
+      isActive === undefined ? postOrThrow(path, { userId }) : patchOrThrow(path + '/' + userId, { isActive }),
+    onSuccess: async () => {
+      if (linking) { setLinking(false); setSearch(''); setCustomer(''); setPage(1); }
+      await client.invalidateQueries({ queryKey: ['influencers'] });
+    },
+  });
+  return <div dir="rtl" className="space-y-5 font-almarai text-sm text-brand-dark">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-black">صنّاع المحتوى</h1>
+      <div className="flex gap-2">
+        <Link className={secondary} href="/admin/coupons">أكواد الخصم</Link>
+        <button className={action} onClick={() => { save.reset(); setLinking(true); }}>ربط حساب</button>
+      </div>
+    </header>
+    <input className={field} type="search" placeholder="البحث بالاسم أو الهاتف" maxLength={80} value={search}
+      onChange={e => { setSearch(e.target.value); setPage(1); }} />
+    {list.isLoading && <p>جارٍ التحميل…</p>}
+    {list.error && <p role="alert">{list.error.message}</p>}
+    {!linking && save.error && <p role="alert">{save.error.message}</p>}
+    {list.data?.total === 0 && <p>لم نجد حسابات مطابقة.</p>}
+    <div className="grid gap-4 xl:grid-cols-2">
+      {list.data?.influencers.map(owner => <article key={owner._id} className={panel}>
+        <div className="flex flex-wrap justify-between gap-2">
+          <div><h2 className="text-lg font-bold">{owner.name}</h2><bdi>{owner.phoneNumber}</bdi></div>
+          <span>{!owner.accountActive ? 'الحساب موقوف' : owner.isActive ? 'التسويق فعّال' : 'التسويق متوقف'}</span>
+        </div>
+        <div className="break-all font-bold text-brand-trust"><bdi>{owner.coupon?.code || 'دون كود فعّال'}</bdi></div>
+        <div className="grid grid-cols-2 gap-3">
+          <span>مكتمل {owner.completed} من {owner.orders}</span><span>قيد الانتظار {ils(owner.pendingRewards)}</span>
+          <span>معتمد {ils(owner.approvedRewards)}</span><strong>مستحق {ils(owner.availableBalance)}</strong>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className={action} onClick={() => setSelected(owner._id)}>السجل والدفعات</button>
+          <button className={secondary} disabled={save.isPending || (!owner.isActive && !owner.accountActive)}
+            onClick={() => save.mutate({ userId: owner._id, isActive: !owner.isActive })}>
+            {owner.isActive ? 'إيقاف التسويق' : 'تفعيل التسويق'}
+          </button>
+        </div>
+      </article>)}
+    </div>
+    <Pages total={list.data?.total ?? 0} page={page} change={setPage} />
+    <BottomSheet title="ربط حساب زبون" isOpen={linking} onClose={() => { if (!save.isPending) setLinking(false); }}>
+      <div className="space-y-4 p-4">
+        <p>للحسابات الجديدة، اطلب من الزبون التسجيل عبر صفحة <Link className="underline" href="/auth/register" target="_blank">إنشاء حساب</Link> والتحقق من هاتفه أولاً.</p>
+        <input className={field} placeholder="أدخل 3 أحرف أو أرقام على الأقل" type="search" value={customer}
+          onChange={e => setCustomer(e.target.value)} maxLength={80} />
+        {save.error && <p role="alert">{save.error.message}</p>}
+        {users.isLoading && <p>جارٍ البحث…</p>}
+        {users.error && <p role="alert">{users.error.message}</p>}
+        {customer.trim().length >= 3 && users.data?.length === 0 && <p>لم نجد حساباً مطابقاً.</p>}
+        {users.data?.map(user => <div key={user._id} className="flex flex-wrap items-center justify-between gap-2">
+          <span>{user.name} · <bdi>{user.phoneNumber}</bdi></span>
+          <button className={action} disabled={save.isPending} onClick={() => save.mutate({ userId: user._id })}>ربط الحساب</button>
+        </div>)}
+      </div>
+    </BottomSheet>
+    <BottomSheet title="التفاصيل المالية" size="xl" isOpen={!!selected} onClose={() => setSelected('')}>
+      {selected && <div className="p-4"><InfluencerDashboard key={selected} userId={selected} admin /></div>}
+    </BottomSheet>
+  </div>;
+}

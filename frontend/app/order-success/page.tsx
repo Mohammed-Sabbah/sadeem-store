@@ -48,6 +48,7 @@ interface OrderSummaryState {
   phone: string;
   createdAt: string;
   subtotal: number;
+  discount?: number;
   deliveryFee: number;
   total: number;
   stores: StoreLinkItem[];
@@ -149,7 +150,7 @@ function mapOrdersToSummary(
     }
   }
 
-  const { subtotal, deliveryFee, total } = resolveParcelTotals(groupOrders, 0);
+  const { subtotal, deliveryFee, discount, total } = resolveParcelTotals(groupOrders, 0);
   const stage = resolveGroupStage(groupOrders);
   const isRestaurant = groupOrders.some(
     (o) => o.storeType === 'restaurant' || o.storeId?.storeType === 'restaurant'
@@ -169,6 +170,7 @@ function mapOrdersToSummary(
     createdAt: first.createdAt,
     subtotal,
     deliveryFee,
+    discount,
     total,
     stores: Array.from(storeMap.values()),
     items: fetchedItems,
@@ -608,6 +610,9 @@ function OrderSuccessContent() {
                     {summary.subtotal.toLocaleString('en-US')} ₪
                   </dd>
                 </div>
+                {!!summary.discount && <div className="flex justify-between text-brand-trust">
+                  <dt>خصم الكود</dt><dd dir="ltr">−{summary.discount.toFixed(2)} ₪</dd>
+                </div>}
                 <div className="flex justify-between">
                   <dt className="text-[var(--brand-muted)]">أجرة التوصيل</dt>
                   <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums">

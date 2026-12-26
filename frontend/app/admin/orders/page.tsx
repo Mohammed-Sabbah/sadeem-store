@@ -251,7 +251,9 @@ export default function AdminOrdersPage() {
             0
           )
         : 0;
-      const refundedAmount = snapshotRefunded > 0 ? snapshotRefunded : cancelledItemsRefunded;
+      const refundedAmount = first.orderGroup?.originalPaidAmount != null
+        ? Math.max(0, first.orderGroup.originalPaidAmount - totalAmount)
+        : snapshotRefunded > 0 ? snapshotRefunded : cancelledItemsRefunded;
       const activeGroupOrders = groupOrders.filter((o) => o.status !== 'cancelled');
       const hasCompletedLeg = activeGroupOrders.some((o) =>
         o.deliveryPlan?.legs?.some((l) => l.status === 'COMPLETED')
@@ -481,7 +483,7 @@ export default function AdminOrdersPage() {
             <span className="text-[10px] text-brand-muted block tabular-nums">
               طلبات {formatMoney(summary.realizedPlatformCommission)} + توصيل{' '}
               {formatMoney(summary.deliveredDeliveryCommission ?? 0)} &minus; جوال باي{' '}
-              {formatMoney(summary.deliveredJawwalCommission ?? 0)}
+              {formatMoney(summary.deliveredJawwalCommission ?? 0)} &minus; حملات {formatMoney(summary.campaignCost ?? 0)}
             </span>
           </div>
         </div>

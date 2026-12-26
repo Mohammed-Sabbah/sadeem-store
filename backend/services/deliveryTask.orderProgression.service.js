@@ -336,15 +336,22 @@ async function markOrderDeliveredIfComplete(orderId, session) {
 
 async function syncOrderGroupStatus(orderGroupId, session) {
     const orderGroup = await OrderGroup.findById(orderGroupId)
-        .select("_id status")
+        .select("_id status userId couponUsageId paymentMethod paymentStatus totalAmount subtotal couponDiscountAmount")
         .session(session)
         .lean();
     if (!orderGroup) throw error("OrderGroup was not found", 404);
+    // Concurrent sibling completions must conflict even when neither sees a status change yet.
+    if (orderGroup.couponUsageId) {
+        await OrderGroup.updateOne({ _id: orderGroupId }, { $inc: { __v: 1 } }, { session, timestamps: false });
+    }
     const orders = await Order.find({ orderGroupId })
         .select("_id storeId status")
         .session(session)
         .lean();
     const nextStatus = getOrderGroupStatus(orders);
+    if (orderGroup.couponUsageId && nextStatus === ORDER_GROUP_STATUS.DELIVERED) {
+        await require('./coupon.service').confirmDelivered(orderGroup, session);
+    }
     if (!nextStatus || nextStatus === orderGroup.status) return;
 
     const groupUpdate = await OrderGroup.updateOne(
@@ -355,7 +362,7 @@ async function syncOrderGroupStatus(orderGroupId, session) {
         { $set: { status: nextStatus } },
         { session, runValidators: true }
     );
-    if (groupUpdate.matchedCount !== 1) return;
+    if (groupUpdate.matchedCount !== 1 && orderGroup.couponUsageId) throw error('تغيّرت حالة الطلب.', 409);
 }
 
 async function recordDeliveryPlatformCommissionIfDelivered(orderGroupId, session) {

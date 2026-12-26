@@ -10,6 +10,8 @@ export type AdminNavSectionId =
   | 'wallet'
   | 'paymentAccounts'
   | 'orders'
+  | 'coupons'
+  | 'influencers'
   | 'couriers'
   | 'customers'
   | 'logistics'
@@ -205,6 +207,10 @@ export interface AdminOverviewMetrics {
   deliveredJawwalPayCommission: number;
   totalJawwalPayCommission: number;
   netPlatformProfit: number;
+  couponDiscounts?: number;
+  influencerRewards?: number;
+  reversedRewards?: number;
+  campaignCost?: number;
   pendingPlatformCommission: number;
   paymentComparison: AdminPaymentMethodComparison;
   todayOrdersCount: number;
@@ -280,6 +286,9 @@ export interface AdminWalletTransactionItem {
     | 'store_earning_refund'
     | 'store_order_refund'
     | 'store_payout'
+    | 'influencer_reward'
+    | 'influencer_reward_reversal'
+    | 'influencer_payout'
     | 'jawwal_pay_commission';
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'partially_refund';
   amount: number;

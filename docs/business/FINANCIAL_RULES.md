@@ -10,6 +10,10 @@ Financial values are stored as JavaScript numbers, validated/rounded through [`u
 - Withdrawal request reserves funds by decrementing withdrawable balance and creates pending transaction. Full approval changes status; partial approval (less than requested amount) restores the remaining difference to withdrawable balance, creates a replacement approved withdrawal transaction, and cancels the original; rejection restores the full amount in a transaction.
 - Full/partial refunds use the purchase transaction plus approved refund history to cap cumulative refunds. For partial refunds, the implementation refunds the withdrawable allocation first, then store credit; a full refund restores the remaining original allocations.
 
+## Coupon funding and influencer payouts
+
+[Coupon discounts](COUPONS.md) reduce customer payments and refundable amounts. Store and driver bases stay gross. Net realized platform profit subtracts delivered group discounts and approved rewards, then adds approved reversals. External payouts settle the liability once. [Influencer earnings](../../backend/services/influencer.service.js) use separate Transaction types excluded from wallet history. Manual deposits reject coupon fields.
+
 ## Store balances, commission, payout
 
 - Store's embedded `{pending, available}` balance is the stored balance source for merchant dashboard/payout operations. The Transaction ledger records net earnings, platform commission, reversals/refunds and payouts.

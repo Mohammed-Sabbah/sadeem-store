@@ -28,6 +28,8 @@ export function formatDeliveryAddress(
   return [prefixParts.join(' · '), detailed].filter(Boolean).join(' — ');
 }
 
+import type { CheckoutTotals } from '../types/order.types';
+
 type RawGroup = BackendOrderGroupSummary & Pick<BackendOrder, 'storeType'>;
 type RawOrder = Omit<BackendOrder, 'orderGroup' | 'orderGroupId' | 'deliveryAddress'> & {
   orderGroup?: RawGroup | null;
@@ -60,6 +62,10 @@ function normalizeOrder(order: RawOrder): BackendOrder {
     orderGroup: rawGroup
       ? {
           _id: String(rawGroup._id || resolvedGroupId),
+          couponCode: rawGroup.couponCode,
+          couponDiscountAmount: rawGroup.couponDiscountAmount,
+          couponDiscountPercentage: rawGroup.couponDiscountPercentage,
+          originalPaidAmount: rawGroup.originalPaidAmount,
           subtotal: Number(rawGroup.subtotal || 0),
           deliveryFee: Number(rawGroup.deliveryFee || 0),
           totalAmount: Number(rawGroup.totalAmount || 0),
@@ -78,7 +84,7 @@ function normalizeOrder(order: RawOrder): BackendOrder {
 export function resolveParcelTotals(
   groupOrders: BackendOrder[],
   fallbackDeliveryFee: number
-): { subtotal: number; deliveryFee: number; total: number } {
+): { subtotal: number; deliveryFee: number; total: number; discount?: number } {
   const subOrdersSubtotal = groupOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
   const itemsOriginalSubtotal = groupOrders.reduce(
     (sum, o) =>
@@ -95,6 +101,7 @@ export function resolveParcelTotals(
   const group = groupOrders.find((o) => o.orderGroup && typeof o.orderGroup === 'object')?.orderGroup;
   if (group) {
     if (group.status === 'cancelled' && group.totalAmount === 0) {
+      if (group.couponCode) return { subtotal: 0, deliveryFee: 0, total: 0 };
       const resolvedCancelledSubtotal =
         subOrdersSubtotal > 0 ? subOrdersSubtotal : itemsOriginalSubtotal;
       return {
@@ -107,6 +114,7 @@ export function resolveParcelTotals(
     const sub = typeof group.subtotal === 'number' ? group.subtotal : subOrdersSubtotal;
     return {
       subtotal: sub,
+      discount: group.couponDiscountAmount,
       deliveryFee: fee,
       total: typeof group.totalAmount === 'number' ? group.totalAmount : sub + fee,
     };
@@ -121,6 +129,8 @@ export function resolveParcelTotals(
 
 
 export interface CreateOrderPayload {
+  couponCode?: string;
+  expectedTotalAmount?: number;
   ownerId: string;
   cartRevision: number;
   expectedSubtotal: number;
@@ -142,6 +152,7 @@ export interface CreateOrderPayload {
 }
 
 export interface CalculateOrderTotalPayload {
+  couponCode?: string;
   items: Array<{
     variantId: string;
     quantity: number;
@@ -281,21 +292,13 @@ export const orderService = {
   async calculateOrderTotal(payload: CalculateOrderTotalPayload): Promise<{
     success: boolean;
     data?: {
-      totals: {
-        subtotal: number;
-        deliveryFee: number;
-        totalAmount: number;
-      };
+      totals: CheckoutTotals;
     };
     message?: string;
   }> {
     try {
       const res = await postRequest<{
-        totals: {
-          subtotal: number;
-          deliveryFee: number;
-          totalAmount: number;
-        };
+        totals: CheckoutTotals;
       }>('/api/orders/calculate-total', payload, { timeoutMs: 25000 });
 
       if (res.success && res.data) {

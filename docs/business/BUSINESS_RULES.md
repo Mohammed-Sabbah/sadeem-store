@@ -40,6 +40,10 @@ Status vocabulary: **Implemented** means directly enforced by current route/serv
 | FIN-05 | Payouts | Store/driver payouts are admin initiated; driver balance is calculated from approved earnings less approved payouts. | Store, Transaction; `storeBalance.service.js`, `delivery.service.js` | Implemented |
 | ADMIN-01 | Administration | Admin routes manage catalog approvals, users/drivers, stores, regions, hubs, delivery earnings, promotional Web Push campaigns, and transaction review. Admins can also accept/mark restaurant Orders ready through the same guarded service used by sellers, and deactivate restaurant menu Products without deleting them. Platform order commission is configured through the backend environment. | `order.route.js`, `order.service.js`, `productRoutes.js`, `productController.js`, `admin.route.js`, `notification.service.js`; route matrix in [API reference](../api/API_ENDPOINTS.md) | Implemented |
 
+## Coupons
+
+One general code use per customer per code and one influencer code use per customer across all influencers. A reservation occupies the same slot as a completed use. Customers may combine either program with existing sale prices. Only one code applies per OrderGroup. See [rules, cancellation and payment recovery](COUPONS.md) and the [coupon service](../../backend/services/coupon.service.js).
+
 ## Conflicts and unknowns
 
 - Jawwal Pay checkout creates a pending `JawwalPayment` and settles/notifies stores only after provider `paid` confirmation; refunds for settled Jawwal Pay orders credit the user's `storeCreditBalance` because no provider refund endpoint is used.

@@ -1,0 +1,341 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { once } = require('node:events');
+
+test('isolated coupon checkout, settlements, authorizations and races', {
+    skip: process.env.TEST_COUPONS !== '1', timeout: 120000,
+}, async t => {
+    Object.assign(process.env, { JWT_SECRET: randomUUID(), MIN_FEE: '5', STORE_FEE: '0',
+        PLATFORM_COMMISSION_RATE: '7', MONGOMS_RUNTIME_DOWNLOAD: 'false', NODE_ENV: 'test' });
+    const mongoose = require('mongoose');
+    const provider = require('../services/jawwalPayProvider.service');
+    const payments = new Map();
+    t.mock.method(provider, 'createPayment', async ({ amount, externalReference }) => {
+        const payment = { amount, external_reference: externalReference, payment_reference: randomUUID(),
+            status: 'otp_sent', currency: 'ILS', provider_transaction_id: randomUUID(), payment_provider_reference: randomUUID() };
+        payments.set(payment.payment_reference, payment);
+        return payment;
+    });
+    t.mock.method(provider, 'confirmPayment', async (ref, otp) => Object.assign(payments.get(ref), { status: otp === '123456' ? 'paid' : 'otp_rejected' }));
+    t.mock.method(provider, 'getPayment', async ref => payments.get(ref));
+    t.mock.method(provider, 'cancelPayment', async ref => Object.assign(payments.get(ref), { status: 'cancelled' }));
+    const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
+    const rs = await MongoMemoryReplSet.create({ replSet: { count: 1, ip: '127.0.0.1' } });
+    t.after(async () => { await mongoose.disconnect(); await rs.stop(); });
+    const { withMongoTransaction } = require('../config/db');
+    const { issueAccessToken } = require('../utils/token');
+    const Refresh = require('../models/refreshToken.model');
+    const order = require('../services/order.service');
+    const jawwal = require('../services/jawwalPayPayment.service');
+    const coupons = require('../services/coupon.service');
+    const creators = require('../services/influencer.service');
+    const { syncOrderGroupStatus } = require('../services/deliveryTask.orderProgression.service');
+    const Usage = require('../models/CouponUsage.model');
+    const Group = require('../models/OrderGroup.model');
+    const Order = require('../models/order.model');
+    const Tx = require('../models/Transaction.model');
+    const Wallet = require('../models/Wallet');
+    const Cart = require('../models/Cart');
+    const User = require('../models/User');
+    const Store = require('../models/Store');
+    const Jawwal = require('../models/JawwalPayment.model');
+    const app = require('express')();
+    app.use(require('express').json(), require('cookie-parser')());
+    app.use('/api/admin', require('../routes/admin.route'));
+    app.use('/api/users', require('../routes/user.route'));
+    app.use('/api/orders', require('../routes/order.route'));
+    app.use('/api/transactions', require('../routes/transactions.route'));
+    app.post('/api/deposits', require('../schemas/depositSchema').validateDepositRequest, (req, res) => res.sendStatus(201));
+    app.use('/api/wallet', require('../routes/walletRoutes'));
+    app.use((e, req, res, next) => res.status(e.code === 11000 ? 409 : e.statusCode || 500).json({ error: e.message }));
+    await mongoose.connect(rs.getUri('coupon_test'));
+    await Promise.all(Object.values(mongoose.models).map(m => m.init()));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const api = async (user, path, method = 'GET', data, status = 200, key = randomUUID()) => {
+        const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
+            method, headers: { cookie: 'accessToken=' + user.token, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+            body: JSON.stringify(data),
+        });
+        const result = await res.json();
+        assert.equal(res.status, status, JSON.stringify(result));
+        return result;
+    };
+    let phone = 590000000;
+    const newUser = async (role = 'user') => {
+        const u = await User.create({ name: 'Test user', phoneNumber: '0' + phone++, password: 'test-password', role, isPhoneVerified: true });
+        const familyId = randomUUID();
+        await Refresh.create({ userId: u._id, familyId, tokenHash: randomUUID(), jti: randomUUID(), expiresAt: new Date(Date.now() + 300000) });
+        u.token = issueAccessToken(u, familyId);
+        await Wallet.create({ userId: u._id, withdrawableBalance: 500 });
+        return u;
+    };
+    const admin = await newUser('admin');
+    const creator = await newUser();
+    const other = await newUser();
+    const buyer = await newUser();
+    for (const u of [creator, other]) await api(admin, 'admin/influencers', 'POST', { userId: u._id }, 201);
+    const general = { code: ' SAVE ', discountPercentage: 10, type: 'general', isActive: true };
+    const promo = { ...general, type: 'influencer', code: 'AHMAD', fixedRewardAmount: 1, influencerId: creator._id };
+    const make = async fields => (await api(admin, 'admin/coupons', 'POST', fields, 201)).coupon;
+    await make(general);
+    await make({ ...general, code: 'OTHER' });
+    await make({ ...general, code: 'EXPIRED', expiresAt: '2020-01-01' });
+    const coupon = await make(promo);
+    await make({ ...promo, code: 'SECOND', influencerId: other._id });
+    const address = { region: 'central', city: 'nuseirat', detailedAddress: 'test street', coordinates: { lat: 31.45, lng: 34.39 } };
+    await require('../models/Region').create({ id: 'central', cities: [{ id: 'nuseirat' }] });
+    const categoryId = new mongoose.Types.ObjectId();
+    await require('../models/Category').collection.insertOne({ _id: categoryId, isActive: true });
+    const items = [];
+    const active = { status: 'active', isDeleted: false, approveStatus: 'approved' };
+    for (const price of [60, 40]) {
+        const seller = await newUser('seller');
+        const { insertedId: storeId } = await Store.collection.insertOne({ ...active, ownerId: seller._id, storeType: 'general',
+            name: 'Shop ' + price, address, balance: { pending: 0, available: 0 } });
+        const { insertedId: productId } = await require('../models/Product').collection.insertOne({ ...active, storeId, categoryId, title: 'Item' });
+        const { insertedId: variantId } = await require('../models/Variant').collection.insertOne({
+            ...active, productId, price, compareAtPrice: 90, stock: 100, reservedStock: 0 });
+        items.push({ variantId, quantity: 1 });
+    }
+    const checkout = async (user, couponCode, paymentMethod = 'wallet', basket = items) => {
+        const cart = await Cart.findOneAndUpdate({ userId: user._id }, { $set: { items: basket }, $inc: { revision: 1 } },
+            { upsert: true, new: true });
+        const quote = { items: basket, deliveryAddress: address, couponCode };
+        const totals = await order.calculateOrderTotal({ ...quote, userId: user._id });
+        return { ...quote, userId: user._id, ownerId: user._id, cartRevision: cart.revision, paymentMethod,
+            expectedSubtotal: totals.subtotal, expectedTotalAmount: couponCode ? totals.totalAmount : undefined,
+            deliveryPhone: '0591234567', idempotencyKey: randomUUID() };
+    };
+    const deliver = (groupId, orders) => withMongoTransaction(async session => {
+        await Order.updateMany({ _id: { $in: orders.map(o => o._id) } }, { $set: { status: 'delivered' } }, { session });
+        await syncOrderGroupStatus(groupId, session);
+    });
+    const cancel = (user, group) => order.cancelOrder({ user, orderGroupId: group._id, idempotencyKey: randomUUID() });
+    const oneWinner = async promises => {
+        const results = await Promise.allSettled(promises);
+        assert.equal(results.filter(r => r.status === 'fulfilled').length, 1, results.map(r => r.reason?.stack).join('\n'));
+        return results.find(r => r.status === 'fulfilled').value;
+    };
+
+    await t.test('admin guards, identity, no stacking, quote is read only', async () => {
+        await api(buyer, 'admin/coupons', 'GET', undefined, 403);
+        await api(buyer, 'users/me/influencer', 'GET', undefined, 403);
+        await api(buyer, 'users/profile', 'PATCH', { influencerProfile: { isActive: true } }, 400);
+        await api(admin, 'admin/coupons', 'POST', { ...general, code: 'save' }, 409);
+        await api(admin, 'admin/coupons', 'POST', { ...promo, code: 'DUP' }, 409);
+        const quote = { items, deliveryAddress: address, couponCode: ' ahmad ' };
+        const { totals } = await api(buyer, 'orders/calculate-total', 'POST', quote);
+        assert.equal(totals.totalAmount, 95);
+        assert.equal(totals.fixedRewardAmount, undefined);
+        await api(creator, 'orders/calculate-total', 'POST', quote, 403);
+        await api(buyer, 'orders/calculate-total', 'POST', { ...quote, couponCode: ['A','B'] }, 400);
+        await api(buyer, 'orders/calculate-total', 'POST', { ...quote, couponCode: 'EXPIRED' }, 409);
+        await api(buyer, 'orders/calculate-total', 'POST', { ...quote, discountPercentage: 100 }, 400);
+        await api(buyer, 'deposits', 'POST', { amount: 10, transferProvider: require('../constants/enums').TRANSFER_PROVIDER_VALUES[0],
+            proofImage: 'https://example.com/proof.png', couponCode: 'SAVE' }, 400);
+        const cap = await make({ ...general, code: 'CAP', minimumOrderAmount: 90, maximumDiscountAmount: 3.55 });
+        assert.equal((await api(buyer, 'orders/calculate-total', 'POST', { ...quote, couponCode: 'cap' })).totals.totalAmount, 101.45);
+        await api(buyer, 'orders/calculate-total', 'POST', { ...quote, couponCode: 'CAP', items: [items[0]] }, 409);
+        await api(admin, 'admin/coupons/' + cap._id, 'PATCH', { code: 'NEW' }, 400);
+        await api(admin, 'admin/coupons/' + cap._id, 'PATCH', { isActive: false, minimumOrderAmount: null });
+        await api(buyer, 'orders/calculate-total', 'POST', { ...quote, couponCode: 'CAP' }, 409);
+        assert.equal((await api(admin, 'admin/coupons?type=general&active=false')).total, 1);
+        assert.equal((await api(admin, 'admin/influencers')).total, 2);
+        assert.equal(await Usage.countDocuments(), 0);
+    });
+
+    await t.test('wallet rollback, general reuse, partial refund and full cancellation', async () => {
+        const data = await checkout(buyer, 'save');
+        await assert.rejects(order.createOrder({ ...data, expectedTotalAmount: 99 }));
+        await Wallet.updateOne({ userId: buyer._id }, { withdrawableBalance: 0 });
+        await assert.rejects(order.createOrder(data));
+        assert.equal(await Usage.countDocuments({ userId: buyer._id }), 0);
+        await Wallet.updateOne({ userId: buyer._id }, { withdrawableBalance: 455, storeCreditBalance: 45 });
+        const { createdOrderGroup: group, createdOrders: children } = await order.createOrder(data);
+        assert.equal(group.totalAmount, 95);
+        assert.equal(children.length, 2);
+        assert.equal((await Tx.findOne({ userId: buyer._id, type: 'purchase' })).amount, 95);
+        const child = children.find(o => o.subtotal === 40);
+        assert.equal((await Store.findById(child.storeId)).balance.pending, 37.2);
+        await order.cancelOrderItem({ orderId: child._id, variantId: String(items[1].variantId), storeId: child.storeId, actorId: admin._id });
+        assert.equal((await Group.findById(group._id)).totalAmount, 59);
+        assert.equal((await Tx.findOne({ userId: buyer._id, type: 'refund' })).amount, 36);
+        await cancel(buyer, group);
+        assert.equal((await Wallet.findOne({ userId: buyer._id })).totalBalance, 500);
+        assert.equal((await Usage.findOne({ orderGroupId: group._id })).status, 'released');
+        const retry = await order.createOrder(await checkout(buyer, 'SAVE'));
+        await deliver(retry.createdOrderGroup._id, retry.createdOrders);
+        await assert.rejects(checkout(buyer, 'save'));
+        await checkout(buyer, 'OTHER');
+        assert.equal(await Tx.countDocuments({ type: 'influencer_reward' }), 0);
+    });
+
+    await t.test('order API replay, ordinary checkout and equal driver and store bases', async () => {
+        const { calculateTaskDriverEarnings } = require('../services/deliveryTask.earnings.service');
+        const u = await newUser();
+        for (const code of [undefined, 'SAVE']) {
+            const { userId, idempotencyKey, ...data } = await checkout(u, code);
+            assert.equal(String(userId), String(u._id));
+            const request = () => api(u, 'orders', 'POST', data, 201, idempotencyKey);
+            const { order: { createdOrderGroup: group, createdOrders: children } } = await request();
+            assert.equal((await request()).order.createdOrderGroup._id, group._id);
+            assert.equal(group.totalAmount, code ? 95 : 105);
+            assert.equal(group.originalPaidAmount, code ? 95 : undefined);
+            assert.equal(children.reduce((sum, o) => sum + o.financialSnapshot.storeNetEarnings, 0), 93);
+            const earnings = await calculateTaskDriverEarnings({ successfulItems: children.map(order => ({
+                order, orderId: order._id, legId: order.deliveryPlan.legs[0]._id,
+            })) });
+            assert.equal([...earnings.values()].reduce((sum, n) => sum + n, 0), 3.5);
+            await cancel(u, group);
+        }
+    });
+
+    await t.test('partial indexes enforce independent slots under concurrent inserts', async () => {
+        const userId = new mongoose.Types.ObjectId();
+        const all = await require('../models/Coupon.model').find().lean();
+        const attempt = c => withMongoTransaction(session => coupons.reserve({ userId, couponId: c._id, type: c.type,
+            influencerId: c.influencerId, snapshot: { code: c.code, discountPercentage: 10, originalSubtotal: 100,
+                originalDeliveryFee: 5, originalDiscountAmount: 10, originalTotalAmount: 95 } },
+            { orderGroupId: new mongoose.Types.ObjectId() }, session));
+        const codes = all.filter(c => c.type === 'influencer');
+        await oneWinner(codes.map(attempt));
+        const c = all.find(row => row.type === 'general');
+        await oneWinner([attempt(c), attempt(c)]);
+    });
+
+    await t.test('concurrent checkouts reserve one payment per customer slot and cancellation frees it', async () => {
+        for (const codes of [['AHMAD', 'SECOND'], ['SAVE', 'SAVE']]) {
+            const u = await newUser();
+            const data = await checkout(u, codes[0], 'jawwalpay');
+            const winner = await oneWinner(codes.map(couponCode => order.createOrder({
+                ...data, couponCode, idempotencyKey: randomUUID(),
+            })));
+            assert.equal(await Usage.countDocuments({ userId: u._id }), 1);
+            assert.equal(await Jawwal.countDocuments({ userId: u._id }), 1);
+            await jawwal.cancelCheckoutPayment({ paymentId: winner.jawwalPayment._id, userId: u._id });
+            assert.equal(await Usage.countDocuments({ userId: u._id, status: 'released' }), 1);
+            await checkout(u, codes[1]);
+        }
+    });
+
+    await t.test('Jawwal OTP retry, snapshot, repeated settlement, actual store credit refund', async () => {
+        const u = await newUser();
+        const { jawwalPayment: pay } = await order.createOrder(await checkout(u, 'AHMAD', 'jawwalpay'));
+        assert.equal(pay.amount, 95);
+        const confirm = otp => jawwal.confirmCheckoutPayment({ paymentId: pay._id, userId: u._id, otp });
+        await confirm('000000');
+        await assert.rejects(checkout(u, 'SECOND'));
+        await coupons.saveCoupon(coupon._id, { isActive: false, fixedRewardAmount: 3, discountPercentage: 25 }, admin._id);
+        const paid = await confirm('123456');
+        assert.equal(paid.status, 'paid');
+        const group = await Group.findById(paid.orderGroupId);
+        assert.equal(group.totalAmount, 95);
+        await confirm('123456');
+        await jawwal.queryCheckoutPayment({ paymentId: pay._id, userId: u._id });
+        assert.equal(await Usage.countDocuments({ jawwalPaymentId: pay._id }), 1);
+        assert.equal((await Usage.findOne({ orderGroupId: group._id })).snapshot.fixedRewardAmount, 1);
+        await cancel(u, group);
+        assert.equal((await Wallet.findOne({ userId: u._id })).storeCreditBalance, 95);
+        await checkout(u, 'SECOND');
+        await assert.rejects(checkout(u, 'AHMAD'));
+        await coupons.saveCoupon(coupon._id, { isActive: true, fixedRewardAmount: 1, discountPercentage: 10 }, admin._id);
+    });
+
+    await t.test('unknown keeps reservation, terminal release, late capture refunded once', async () => {
+        const u = await newUser();
+        const { jawwalPayment: pay } = await order.createOrder(await checkout(u, 'SECOND', 'jawwalpay'));
+        const filter = { jawwalPaymentId: pay._id };
+        const providerState = payments.get(pay.paymentReference);
+        providerState.status = 'unknown';
+        await Jawwal.updateOne({ _id: pay._id }, { reservationExpiresAt: new Date(0) });
+        await jawwal.releaseExpiredJawwalReservations();
+        assert.equal((await Usage.findOne(filter)).status, 'reserved');
+        providerState.status = 'failed';
+        await jawwal.reconcileUnknownPayments();
+        assert.equal((await Usage.findOne(filter)).status, 'released');
+        await order.createOrder(await checkout(u, 'AHMAD'));
+        providerState.status = 'paid';
+        const late = await jawwal.queryCheckoutPayment({ paymentId: pay._id, userId: u._id });
+        assert.equal(late.failureCode, 'settlement_unfulfillable');
+        await jawwal.queryCheckoutPayment({ paymentId: pay._id, userId: u._id });
+        await jawwal.recoverPaidPendingPayments();
+        await jawwal.recoverPaidPendingPayments();
+        assert.equal(await Group.countDocuments({ userId: u._id }), 1);
+        assert.equal((await Wallet.findOne({ userId: u._id })).storeCreditBalance, 95);
+    });
+
+    await t.test('multi-store delivery, immutable reward, suspended owner, isolation and concurrent partial payouts', async () => {
+        const { createdOrderGroup: group, createdOrders } = await order.createOrder(await checkout(buyer, 'AHMAD'));
+        const filter = { type: 'influencer_reward', referenceId: String(group._id) };
+        await deliver(group._id, [createdOrders[0]]);
+        assert.equal(await Tx.countDocuments(filter), 0);
+        await coupons.saveCoupon(coupon._id, { fixedRewardAmount: 9 }, admin._id);
+        await creators.setProfile(creator._id, false, admin._id);
+        await assert.rejects(checkout(other, 'AHMAD'));
+        await Promise.all([deliver(group._id, [createdOrders[1]]), deliver(group._id, [createdOrders[1]])]);
+        await deliver(group._id, []);
+        assert.equal(await Tx.countDocuments(filter), 1);
+        const reward = await Tx.findOne(filter);
+        assert.equal(reward.amount, 1);
+        await assert.rejects(checkout(buyer, 'SECOND'));
+        await checkout(buyer, 'OTHER');
+        const view = await api(creator, 'users/me/influencer?influencerId=' + other._id);
+        assert.equal(view.influencer.availableBalance, 1);
+        assert.equal(view.usages.some(u => u.userId || u.orderGroupId || u.deliveryPhone), false);
+        const payout = { id: creator._id, actorId: admin._id, paidAt: new Date(), amount: 0.75 };
+        await oneWinner(['payout-1','payout-2'].map(payoutReference => creators.recordPayout({
+            ...payout, payoutReference, idempotencyKey: randomUUID(),
+        })));
+        const ref = (await Tx.findOne({ type: 'influencer_payout' })).payoutReference;
+        await assert.rejects(creators.recordPayout({ ...payout, amount: 0.1, payoutReference: ref, idempotencyKey: randomUUID() }));
+        const summary = await api(creator, 'users/me/influencer');
+        assert.equal(summary.influencer.availableBalance, 0.25);
+        assert.equal(summary.payoutCount, 1);
+        assert.equal((await api(creator, 'wallet/user/transactions')).total, 0);
+        assert.equal((await api(creator, 'transactions/user?type=influencer_reward')).total, 0);
+        await api(creator, 'transactions/' + reward._id, 'GET', undefined, 404);
+        assert.equal((await Wallet.findOne({ userId: creator._id })).totalBalance, 500);
+        assert.equal((await coupons.campaignCosts([group])).campaignCost, 11);
+        const path = 'admin/influencers/' + creator._id + '/payouts';
+        const body = { paidAt: new Date().toISOString(), amount: 0.2, payoutReference: 'RECEIPT-123', notes: 'Test' };
+        const key = randomUUID();
+        await api(creator, path, 'POST', body, 403);
+        const tx = await api(admin, path, 'POST', body, 201, key);
+        assert.equal((await api(admin, path, 'POST', body, 201, key)).payoutId, tx.payoutId);
+        await api(admin, path, 'POST', { ...body, payoutReference: 'another' }, 409);
+        assert.equal((await api(admin, 'admin/influencers/' + creator._id)).influencer.availableBalance, 0.05);
+        assert.equal((await api(admin, 'admin/coupons/' + coupon._id + '/usages')).usages.some(row => row.rewardApproved), true);
+    });
+
+    await t.test('different paid totals, partial cancellation with delivered sibling, correct net reporting', async () => {
+        const expected = [59, 41];
+        for (const [i, method] of ['wallet', 'jawwalpay'].entries()) {
+            const u = await newUser();
+            const result = await order.createOrder(await checkout(u, 'SECOND', method, i ? [items[1]] : items));
+            const groupId = i ? (await jawwal.confirmCheckoutPayment({ paymentId: result.jawwalPayment._id,
+                userId: u._id, otp: '123456' })).orderGroupId : result.createdOrderGroup._id;
+            const children = await Order.find({ orderGroupId: groupId });
+            const child = children.find(o => o.subtotal === 40);
+            await deliver(groupId, i ? children : children.filter(o => o.subtotal === 60));
+            if (!i) await order.cancelOrderItem({ orderId: child._id, variantId: String(items[1].variantId),
+                storeId: child.storeId, actorId: admin._id });
+            const group = await Group.findById(groupId);
+            assert.equal(group.totalAmount, expected[i]);
+            assert.equal(group.status, 'delivered');
+            assert.equal((await Tx.findOne({ type: 'influencer_reward', referenceId: String(groupId) })).amount, 1);
+            assert.equal((await coupons.campaignCosts([group])).campaignCost, i ? 5 : 7);
+        }
+        const adminOrders = await order.listOrders({ actor: admin });
+        const overview = await require('../services/adminOverview.service').buildAdminOverview();
+        for (const report of [adminOrders.summary, overview.metrics]) {
+            assert.equal(report.couponDiscounts, 30);
+            assert.equal(report.influencerRewards, 3);
+            assert.equal(report.campaignCost, 33);
+            assert.equal(report.netPlatformProfit, Number((report.realizedPlatformCommission + report.deliveredDeliveryCommission
+                - (report.deliveredJawwalCommission ?? report.deliveredJawwalPayCommission) - 33).toFixed(2)));
+        }
+    });
+});

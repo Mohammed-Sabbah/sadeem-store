@@ -54,6 +54,7 @@ export type JawwalPaymentStatus =
   | 'cancelled';
 
 export interface BackendJawwalPayment {
+  checkoutPayload?: { couponCode?: string };
   _id: string;
   userId: string;
   orderGroupId: string | null;
@@ -72,7 +73,17 @@ export interface BackendJawwalPayment {
   updatedAt?: string;
 }
 
-export interface BackendOrderGroupSummary {
+export interface CheckoutTotals {
+  subtotal: number;
+  deliveryFee: number;
+  totalAmount: number;
+  couponCode?: string;
+  couponDiscountAmount?: number;
+  couponDiscountPercentage?: number;
+  originalPaidAmount?: number;
+}
+
+export interface BackendOrderGroupSummary extends CheckoutTotals {
   _id: string;
   subtotal: number;
   deliveryFee: number;
@@ -133,6 +144,7 @@ export interface AdminOrdersFinancialSummary {
   jawwalCommissionAmount?: number;
   deliveredJawwalCommission?: number;
   netPlatformProfit?: number;
+  campaignCost?: number;
   walletOrdersCount?: number;
   walletTotalAmount?: number;
   jawwalOrdersCount?: number;
@@ -178,7 +190,7 @@ export interface BackendOrder {
   updatedAt: string;
 }
 
-export interface BackendOrderGroup {
+export interface BackendOrderGroup extends CheckoutTotals {
   _id: string;
   userId: string;
   orders: string[] | BackendOrder[];
@@ -253,6 +265,7 @@ export interface OrderTimelineStep {
 }
 
 export interface OrderDetail {
+  discount?: number;
   id: string;
   orderGroupId?: string;
   date: string;

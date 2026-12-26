@@ -48,6 +48,13 @@ test('Jawwal pending checkout survives as payment ID and idempotency context', (
   exports.saveJawwalPendingCheckout(record);
   assert.equal(exports.loadJawwalPendingCheckout().paymentId, record.paymentId);
   assert.equal(exports.loadJawwalPendingCheckout().idempotencyKey, record.idempotencyKey);
+  record.payload.couponCode = 'AHMAD';
+  record.payload.expectedTotalAmount = 49.95;
+  exports.saveJawwalPendingCheckout(record);
+  const restored = exports.loadJawwalPendingCheckout();
+  assert.equal(restored.payload.couponCode, 'AHMAD');
+  assert.equal(restored.payload.expectedTotalAmount, 49.95);
+  assert.equal(restored.idempotencyKey, record.idempotencyKey);
   exports.clearJawwalPendingCheckout();
   assert.equal(data.size, 0);
 });

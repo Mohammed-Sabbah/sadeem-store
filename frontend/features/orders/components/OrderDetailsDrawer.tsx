@@ -322,6 +322,9 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
           <span>المنتجات:</span>
           <span className="tabular-nums font-bold text-[var(--brand-dark)]">{formatPrice(order.subtotal)}</span>
         </div>
+        {!!order.discount && <div className="flex justify-between text-brand-trust">
+          <span>خصم الكود</span><bdi>−{formatPrice(order.discount)}</bdi>
+        </div>}
 
         <div className="flex items-center justify-between text-[var(--brand-muted)]">
           <span>التوصيل:</span>

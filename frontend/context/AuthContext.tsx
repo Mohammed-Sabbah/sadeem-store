@@ -33,6 +33,7 @@ export interface UserProfile {
   address?: string;
   addresses?: UserAddress[];
   role: UserRole;
+  isInfluencer?: boolean;
   status: 'active' | 'pending_approval' | 'suspended';
   isPhoneVerified?: boolean;
   mustChangePassword?: boolean;
@@ -94,6 +95,7 @@ function mapBackendUserToProfile(
     address: u.address,
     addresses: u.addresses || [],
     role: normalizeRole(u.role),
+    isInfluencer: !!u.isInfluencer,
     status: normalizeStatus(u.status),
     isPhoneVerified: u.isPhoneVerified,
     mustChangePassword: u.mustChangePassword,

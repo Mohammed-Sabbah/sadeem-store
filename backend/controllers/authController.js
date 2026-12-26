@@ -396,7 +396,9 @@ async function login(req, res, next) {
 
         return success(res, 200, {
             message: 'تم تسجيل الدخول بنجاح.',
-            user: sanitizeUser(user),
+            user: { ...sanitizeUser(user), isInfluencer: user.role === ROLE.USER && Boolean(await User.exists({
+                _id: user._id, influencerProfile: { $type: 'object' },
+            })) },
         });
     } catch (err) {
         return next(err);

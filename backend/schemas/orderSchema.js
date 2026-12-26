@@ -6,6 +6,10 @@ const {
 } = require("./addressValidator");
 const { ORDER_STATUS, ORDER_STATUS_VALUES, PAYMENT_METHODS_VALUES } = require("../constants/enums")
 
+const { normalizeCode } = require('../utils/coupon');
+const { isMoneyAmount } = require('../utils/wallet');
+const couponField = () => body('couponCode').optional().custom(normalizeCode);
+
 // Validate order ID
 const validateOrderId = [
     param("id")
@@ -25,6 +29,10 @@ const validateOrderGroupId = [
 
 // Validate order creation
 const validateCreateOrder = [
+    couponField(),
+    body('expectedTotalAmount').custom((value, { req }) => req.body?.couponCode === undefined
+        ? value === undefined : typeof value === 'number' && isMoneyAmount(value) && value > 0)
+        .withMessage('راجع إجمالي الطلب بعد الخصم.'),
     body().custom((value) => {
         if (!value || typeof value !== "object" || Array.isArray(value)) {
             throw new Error("Order data must be an object");
@@ -39,7 +47,7 @@ const validateCreateOrder = [
             "paymentMethod",
             "ownerId",
             "cartRevision",
-            "expectedSubtotal"
+            "expectedSubtotal", "couponCode", "expectedTotalAmount"
         ];
 
         if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
@@ -200,6 +208,9 @@ const validateCreateOrder = [
 ];
 
 const validateCalculateOrderTotal = [
+    couponField(),
+    body().custom(value => Object.keys(value || {}).every(k => !/coupon|discount|reward/i.test(k) || k === 'couponCode'))
+        .withMessage('أدخل كود خصم واحداً فقط.'),
     body("items")
         .isArray({ min: 1, max: 50 })
         .withMessage("An order must contain between 1 and 50 items"),

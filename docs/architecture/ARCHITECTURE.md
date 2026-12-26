@@ -81,6 +81,10 @@ For a 401 with a refresh cookie, the proxy sends the original merchant path/quer
 
 Route-specific validators use `express-validator` and commonly finish through [`backend/schemas/validateRequest.js`](../../backend/schemas/validateRequest.js). Mongoose validation and unique indexes provide additional persistence constraints. Image routes use memory-backed Multer, then check metadata and [prepare merchant images](../../backend/middleware/uploadToCloudinary.js) before uploading to Cloudinary; route limits and field names are in the [API endpoint matrix](../api/API_ENDPOINTS.md).
 
+## Coupons
+
+[Checkout](../../frontend/app/checkout/page.tsx) reuses the order API. [Coupon service](../../backend/services/coupon.service.js) owns reservation and settlement in the caller's transaction. [Influencer service](../../backend/services/influencer.service.js) uses existing authentication, Transaction, wallet idempotency and audit mechanisms. The profile adds a capability to a customer. The [shared dashboard](../../frontend/features/influencer/InfluencerDashboard.tsx) uses different admin and self-service endpoints. See the [lifecycle and deployment notes](../business/COUPONS.md).
+
 ## Transactions and errors
 
 Checkout and several wallet/delivery workflows explicitly use `mongoose.startSession()` and `session.withTransaction()`. Callers must preserve the same session through all reads/writes. `config/db.withMongoTransaction` has a fallback that invokes its callback with `null` when it detects unsupported transactions; do not assume all callers retain atomicity in that fallback. See [financial rules](../business/FINANCIAL_RULES.md).

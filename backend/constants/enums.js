@@ -36,6 +36,9 @@ const TRANSACTION_TYPE = {
     WITHDRAWAL: 'withdrawal',
     PURCHASE: 'purchase',
     REFUND: 'refund',
+    INFLUENCER_REWARD: 'influencer_reward',
+    INFLUENCER_REWARD_REVERSAL: 'influencer_reward_reversal',
+    INFLUENCER_PAYOUT: 'influencer_payout',
     DRIVER_EARNING: "driver_earning",
     DRIVER_PAYOUT: "driver_payout",
     STORE_ORDER_AMOUNT: "store_order_amount",
@@ -48,6 +51,12 @@ const TRANSACTION_TYPE = {
     STORE_PAYOUT: "store_payout",
     JAWAL_PAY_COMMISSION: "jawwal_pay_commission",
 };
+
+const INFLUENCER_TRANSACTION_TYPES = [
+    TRANSACTION_TYPE.INFLUENCER_REWARD,
+    TRANSACTION_TYPE.INFLUENCER_REWARD_REVERSAL,
+    TRANSACTION_TYPE.INFLUENCER_PAYOUT,
+];
 
 const TRANSFER_PROVIDER = {
     PALESTINE: 'palestine',
@@ -216,6 +225,7 @@ const DELIVERY_TASK_ITEM_OUTCOME_VALUES = Object.values(DELIVERY_TASK_ITEM_OUTCO
 const NOTIFICATION_TYPE_VALUES = Object.values(NOTIFICATION_TYPE)
 const NOTIFICATION_REFERENCE_MODEL_VALUES = Object.values(NOTIFICATION_REFERENCE_MODEL)
 module.exports = {
+    INFLUENCER_TRANSACTION_TYPES,
     ROLE,
     STATUS,
     APPROVE_STATUS,

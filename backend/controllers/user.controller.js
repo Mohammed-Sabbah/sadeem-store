@@ -27,6 +27,9 @@ exports.getMe = async (req, res, next) => {
         }
 
         if (req.user.role === ROLE.USER) {
+            response.user.isInfluencer = Boolean(await User.exists({
+                _id: req.user._id, influencerProfile: { $type: 'object' },
+            }));
             const wallet = await Wallet.findOne({ userId: req.user._id }).lean();
             if (wallet) {
                 response.wallet = wallet;

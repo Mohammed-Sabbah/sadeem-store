@@ -66,6 +66,7 @@ function getNavIcon(id: AdminNavSectionId, isActive: boolean) {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
         </svg>
       );
+    case 'coupons':
     case 'orders':
       return (
         <svg className={`w-5 h-5 shrink-0 ${strokeClass}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -78,6 +79,7 @@ function getNavIcon(id: AdminNavSectionId, isActive: boolean) {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M13 10V3L4 14h7v7l9-11h-7z" />
         </svg>
       );
+    case 'influencers':
     case 'customers':
       return (
         <svg className={`w-5 h-5 shrink-0 ${strokeClass}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">

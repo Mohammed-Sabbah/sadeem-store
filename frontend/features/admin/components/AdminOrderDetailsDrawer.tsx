@@ -232,6 +232,12 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                   {formatMoney(group.storeNetEarnings)}
                 </strong>
               </div>
+              {group.orders[0]?.orderGroup?.couponCode && (
+                <div className="rounded-lg bg-brand-bg/70 p-2.5 border border-brand-border/60">
+                  <span className="text-[10px] text-brand-muted block break-all">خصم {group.orders[0].orderGroup.couponCode}</span>
+                  <strong className="text-xs">{formatMoney(group.orders[0].orderGroup.couponDiscountAmount || 0)}</strong>
+                </div>
+              )}
               {group.refundedAmount > 0 && (
                 <div className="rounded-lg bg-rose-50 p-2.5 border border-rose-200">
                   <span className="text-[10px] text-rose-700 block font-bold">مبلغ مسترد</span>

@@ -29,6 +29,23 @@ After valid seller credentials and phone verification the [login handler](../../
 
 Sources: [middleware/auth.js](../../backend/middleware/auth.js), [controllers/authController.js](../../backend/controllers/authController.js), [controllers/user.controller.js](../../backend/controllers/user.controller.js).
 
+## Coupons and influencer earnings
+
+See [admin routes](../../backend/routes/admin.route.js), [user routes](../../backend/routes/user.route.js), [validation](../../backend/schemas/couponSchema.js) and [controller](../../backend/controllers/coupon.controller.js). Lists and histories use 20 rows per page. Monetary amounts are ILS numbers with at most two decimal places. The current user and login responses include an `isInfluencer` capability for customers.
+
+| Method | Path | Access | Contract |
+|---|---|---|---|
+| GET | /api/admin/coupons | Admin | search, type, active, page. Returns coupons with confirmed counts and total. |
+| POST | /api/admin/coupons | Admin | code, type, discountPercentage, optional isActive, expiresAt, minimumOrderAmount, maximumDiscountAmount. Influencer type requires influencerId and fixedRewardAmount. Returns coupon. |
+| PATCH | /api/admin/coupons/:id | Admin | Configuration fields only. Use null to clear expiry, cap or minimum. Returns coupon. |
+| GET | /api/admin/coupons/:id/usages | Admin | page. Returns usages and total, including original discount and remaining group discount. |
+| GET | /api/admin/influencers | Admin | search by phone or name, page. Returns influencers with active code, balances, counts and total. |
+| POST | /api/admin/influencers | Admin | userId of an active verified customer. Returns user. |
+| PATCH | /api/admin/influencers/:id | Admin | isActive toggles marketing. Returns user. |
+| GET | /api/admin/influencers/:id | Admin | page and payoutPage. Returns influencer, usages, total, payouts and payoutCount. |
+| POST | /api/admin/influencers/:id/payouts | Admin | Idempotency-Key, positive amount, payoutReference, ISO paidAt through now and optional notes. Returns payoutId and availableBalance. |
+| GET | /api/users/me/influencer | User with profile | Own summary and histories. Same pagination. Omits customer identifiers, payment and group links, admin identity and notes. |
+
 ## Users
 
 | Method | Path | Access | Handler | Validation |
@@ -174,9 +191,9 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
 | GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary, resolved `deliveryRegionName`/`deliveryCityName`, `statusCounts`, and financial `summary` |
-| POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | total-calculation schema; returned `deliveryFee` is a whole currency unit (half values round up) |
+| POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | Optional couponCode. Returns totals with subtotal, rounded deliveryFee, totalAmount and, if applied, couponCode, couponDiscountPercentage and couponDiscountAmount. No reservation. |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
-| POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema (supports optional `deliveryRecipientName` snapshot) |
+| POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema with optional deliveryRecipientName. When couponCode is present, expectedTotalAmount is required. The server revalidates prices and reserves atomically. |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema + payment rate limiter; validates provider paid details before the shared settlement path |
 | GET | `/api/orders/jawwal-pay/payments/:paymentId` | User | `getPayment` | Payment ownership + payment rate limiter; queries provider status and reconciles only verified paid/terminal states |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/cancel` | User | `cancelPayment` | Payment ownership + payment rate limiter; provider cancellation is allowed only for pending/OTP-sent payments |

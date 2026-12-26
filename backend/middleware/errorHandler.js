@@ -11,6 +11,10 @@ function errorHandler(err, req, res, next) {
         let message = 'القيمة المدخلة مكررة وموجودة مسبقاً في النظام.';
         if (keyPattern.phoneNumber) {
             message = 'رقم الهاتف مسجل مسبقاً.';
+        } else if (keyPattern.influencerId) {
+            message = 'يوجد كود فعّال لهذا الحساب. أوقفه قبل تفعيل كود آخر.';
+        } else if (keyPattern.payoutReference) {
+            message = 'سُجّلت دفعة بهذا المرجع سابقاً.';
         } else if (keyPattern.sku) {
             message = 'رمز الصنف (SKU) مستخدم مسبقاً في متجرك. يرجى اختيار رمز آخر.';
         } else if (keyPattern.attrKey) {

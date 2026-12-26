@@ -19,6 +19,8 @@ const validateDepositAction = [
 ];
 
 const validateDepositRequest = [
+    body().custom(value => !Object.keys(value || {}).some(key => /coupon|discount/i.test(key)))
+        .withMessage('لا يمكن استخدام أكواد الخصم لشحن المحفظة.'),
     moneyField('amount', 'Deposit amount'),
     body('transferProvider')
         .exists()

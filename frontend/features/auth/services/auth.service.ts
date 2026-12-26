@@ -27,6 +27,7 @@ export interface BackendUserDto {
   phoneNumber?: string;
   role?: 'user' | 'seller' | 'driver' | 'admin' | 'customer' | 'merchant' | 'courier';
   status?: 'active' | 'inActive' | 'pendingApproval' | 'pending_approval' | 'suspended';
+  isInfluencer?: boolean;
   isPhoneVerified?: boolean;
   mustChangePassword?: boolean;
   city?: string;

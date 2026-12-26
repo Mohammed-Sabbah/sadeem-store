@@ -70,7 +70,11 @@ function readStoredSelectedId(ownerKey: string): string {
   }
 }
 
+import type { CheckoutTotals } from '@/features/orders/types/order.types';
+import type { CalculateOrderTotalPayload } from '@/features/orders/services/order.service';
+
 interface DeliveryAddressContextValue {
+  checkoutQuote: { totals: CheckoutTotals; payload: CalculateOrderTotalPayload } | null;
   savedAddresses: SavedDeliveryAddress[];
   selectedAddress: SavedDeliveryAddress | null;
   selectAddress: (id: string) => void;
@@ -87,7 +91,7 @@ const DeliveryAddressContext = createContext<DeliveryAddressContextValue | undef
 
 export function DeliveryAddressProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, updateUser } = useAuth();
-  const { items } = useCart();
+  const { items, revision, subtotal } = useCart();
   const { regions } = useRegionCatalog();
   const ownerKey = user?.id || 'guest';
 
@@ -267,16 +271,17 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
   const feeCalculationKey = useMemo(() => {
     if (!selectedAddress || validOrderItems.length === 0) return '';
     return JSON.stringify({
-      items: validOrderItems,
+      items: validOrderItems, ownerKey, revision, subtotal,
       region: selectedAddress.governorateId,
       city: selectedAddress.cityId,
       coordinates: selectedAddress.coordinates,
     });
-  }, [selectedAddress, validOrderItems]);
+  }, [selectedAddress, validOrderItems, ownerKey, revision, subtotal]);
 
   const [calculatedFee, setCalculatedFee] = useState<{
     key: string;
-    fee: number;
+    totals: CheckoutTotals;
+    payload: CalculateOrderTotalPayload;
   } | null>(null);
   const [isCalculatingFee, setIsCalculatingFee] = useState(false);
   const [feeCalcError, setFeeCalcError] = useState<string | null>(null);
@@ -303,8 +308,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
       setIsCalculatingFee(true);
       setFeeCalcError(null);
 
-      orderService
-        .calculateOrderTotal({
+      const payload = {
           items: validOrderItems,
           deliveryAddress: {
             region: selectedAddress.governorateId,
@@ -313,12 +317,13 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
               ? { coordinates: selectedAddress.coordinates }
               : {}),
           },
-        })
+        };
+      orderService.calculateOrderTotal(payload)
         .then((res) => {
           if (!active) return;
           if (res.success && res.data?.totals && typeof res.data.totals.deliveryFee === 'number') {
             setFeeCalcError(null);
-            setCalculatedFee({ key: feeCalculationKey, fee: res.data.totals.deliveryFee });
+            setCalculatedFee({ key: feeCalculationKey, totals: res.data.totals, payload });
           } else {
             lastFeeKeyRef.current = '';
             setFeeCalcError(res.message || 'تعذر احتساب أجرة التوصيل من الخادم');
@@ -336,14 +341,13 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
 
     return () => {
       active = false;
+      if (lastFeeKeyRef.current === requestSig) lastFeeKeyRef.current = '';
       window.clearTimeout(timer);
     };
   }, [isAuthenticated, selectedAddress, validOrderItems, feeCalculationKey, feeRetryNonce]);
 
-  const deliveryFee =
-    selectedAddress && calculatedFee && calculatedFee.key === feeCalculationKey
-      ? calculatedFee.fee
-      : null;
+  const checkoutQuote = selectedAddress && calculatedFee?.key === feeCalculationKey ? calculatedFee : null;
+  const deliveryFee = checkoutQuote?.totals.deliveryFee ?? null;
 
   // Shared Address Modal state
   const [addressDrawerOpen, setAddressDrawerOpen] = useState(false);
@@ -448,6 +452,7 @@ export function DeliveryAddressProvider({ children }: { children: React.ReactNod
         selectAddress,
         addAddress,
         deliveryFee,
+        checkoutQuote,
         isCalculatingFee,
         feeCalcError,
         retryFeeCalculation,

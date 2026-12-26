@@ -1,7 +1,7 @@
 const Transaction = require("../models/Transaction.model");
 const transactionService = require("../services/transaction.service")
 const { success, error } = require("../utils/responses")
-const { ROLE } = require("../constants/enums")
+const { ROLE, INFLUENCER_TRANSACTION_TYPES } = require("../constants/enums")
 
 async function getTransactions(req, res, next) {
     try {
@@ -41,6 +41,7 @@ async function getTransaction(req, res, next) {
         };
         if (req.user.role !== ROLE.ADMIN) {
             query.userId = req.user._id;
+            query.type = { $nin: INFLUENCER_TRANSACTION_TYPES };
         }
 
         const transaction = await Transaction.findOne(query)

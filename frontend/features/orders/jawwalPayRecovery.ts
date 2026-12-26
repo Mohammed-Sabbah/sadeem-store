@@ -12,6 +12,8 @@ export interface JawwalCheckoutPayload {
   ownerId: string;
   cartRevision: number;
   expectedSubtotal: number;
+  couponCode?: string;
+  expectedTotalAmount?: number;
   items: Array<{ variantId: string; quantity: number }>;
   deliveryAddress: {
     region: string;

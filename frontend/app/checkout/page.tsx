@@ -5,7 +5,7 @@ import { useSummaryAction } from '@/features/cart/useSummaryAction';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCart } from '@/context/CartContext';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useAuth } from '@/context/AuthContext';
@@ -66,7 +66,7 @@ export default function CheckoutPage() {
   const {
     savedAddresses,
     selectedAddress: activeSelectedAddress,
-    deliveryFee: dynamicDeliveryFee,
+    checkoutQuote,
     isCalculatingFee,
     feeCalcError,
     retryFeeCalculation,
@@ -205,7 +205,7 @@ export default function CheckoutPage() {
     if (!isAuthenticated || isLoading || jawwalRecoveryStartedRef.current) return;
     jawwalRecoveryStartedRef.current = true;
     const pending = loadJawwalPendingCheckout();
-    if (!pending) return;
+    if (!pending || pending.payload.ownerId !== user?.id) return;
 
     const recover = async () => {
       if (pending.paymentId) {
@@ -264,14 +264,35 @@ export default function CheckoutPage() {
       }
     };
     void recover();
-  }, [isAuthenticated, isLoading, refreshCart, router]);
+  }, [isAuthenticated, isLoading, refreshCart, router, user?.id]);
 
-  const hasCalculatedFee = Boolean(activeSelectedAddress && dynamicDeliveryFee !== null);
-  const baseTotal = subtotal + (dynamicDeliveryFee ?? 0);
+  const [draftCode, setDraftCode] = useState('');
+  const [requestedCode, setRequestedCode] = useState('');
+  const couponQuote = useQuery({
+    queryKey: ['checkout-coupon', user?.id, revision, checkoutQuote, requestedCode],
+    enabled: !!(requestedCode && checkoutQuote && !jawwalSession && isAuthenticated && !isSubmitting),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const result = await orderService.calculateOrderTotal({ ...checkoutQuote!.payload, couponCode: requestedCode });
+      if (!result.success || result.data?.totals.couponCode !== requestedCode) {
+        throw new Error(result.message || 'تعذر تطبيق الكود. راجع طلبك.');
+      }
+      return result.data.totals;
+    },
+  });
+  const totals = requestedCode
+    ? (checkoutQuote && !couponQuote.isFetching && !couponQuote.error ? couponQuote.data : null)
+    : checkoutQuote?.totals;
+  const dynamicDeliveryFee = totals?.deliveryFee ?? null;
+  const hasCalculatedFee = Boolean(activeSelectedAddress && totals && !couponQuote.isFetching);
   const gatewayFee = 0;
-  const grandTotal = baseTotal;
-  const isWalletSufficient = walletBalance >= grandTotal;
-  const shortfallAmount = Math.max(0, grandTotal - walletBalance);
+  const grandTotal = totals?.totalAmount;
+  const totalLabel = grandTotal == null ? '—' : grandTotal.toLocaleString('en-US') + ' ₪';
+  const discount = totals?.couponDiscountAmount ?? 0;
+  const isWalletSufficient = grandTotal != null && Math.round(walletBalance * 100) >= Math.round(grandTotal * 100);
+  const shortfallAmount = Math.max(0, (grandTotal ?? 0) - walletBalance);
   const canConfirmOrder = Boolean(
     activeSelectedAddress &&
       hasCalculatedFee &&
@@ -290,7 +311,7 @@ export default function CheckoutPage() {
 
   const executeOrderPlacement = async () => {
     setOrderError(null);
-    if (!canCheckout || revision === null || !user || !activeSelectedAddress || dynamicDeliveryFee === null) {
+    if (!canCheckout || revision === null || !user || !activeSelectedAddress || dynamicDeliveryFee === null || !totals) {
       setOrderError(
         !activeSelectedAddress
           ? 'لازم تحدد عنوان التوصيل أولاً لحساب أجرة التوصيل'
@@ -385,7 +406,8 @@ export default function CheckoutPage() {
     const orderPayload = {
       ownerId: user.id,
       cartRevision: revision,
-      expectedSubtotal: subtotal,
+      expectedSubtotal: totals.subtotal,
+      ...(totals.couponCode ? { couponCode: totals.couponCode, expectedTotalAmount: totals.totalAmount } : {}),
       items: payloadItems,
       deliveryAddress: {
         region: resolvedAddress.regionId,
@@ -419,6 +441,10 @@ export default function CheckoutPage() {
 
     const submitStartedAt = Date.now();
     const res = await orderService.placeOrder(orderPayload, orderIdempRef.current.key);
+    if (!res.success && res.statusCode === 409 && requestedCode) {
+      retryFeeCalculation();
+      void couponQuote.refetch();
+    }
 
     if (!res.success || !res.data) {
       if (paymentMethod === 'jawwalpay') {
@@ -652,6 +678,9 @@ export default function CheckoutPage() {
 
             <div className="p-5 sm:p-6 space-y-4">
             <div className="p-3.5 rounded-[16px] bg-[#FAFAFD] border border-[#EEEEF4] text-xs text-[#63687C] flex items-center justify-between flex-wrap gap-2">
+              {jawwalSession.payment.checkoutPayload?.couponCode && <p className="w-full font-bold text-brand-trust">
+                كود الخصم <bdi>{jawwalSession.payment.checkoutPayload.couponCode}</bdi>
+              </p>}
               <div>
                 تم إرسال رمز التحقق إلى:{' '}
                 <bdi className="font-extrabold text-[#151731]" dir="ltr">
@@ -972,7 +1001,7 @@ export default function CheckoutPage() {
               <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] px-3.5 py-1.5 text-xs font-extrabold text-[#4936D7] tabular-nums">
                 <span>{totalPieces} {totalPieces === 1 ? 'قطعة' : 'قطع'}</span>
                 <span aria-hidden="true">·</span>
-                <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+                <bdi>{totalLabel}</bdi>
               </div>
             </div>
           </div>
@@ -1190,11 +1219,41 @@ export default function CheckoutPage() {
             </span>
           </div>
 
+          <form className="rounded-2xl border border-brand-border bg-brand-bg p-3 space-y-2 text-sm"
+            onSubmit={e => {
+              e.preventDefault();
+              if (isSubmitting) return;
+              setOrderError(null);
+              if (requestedCode) {
+                setRequestedCode('');
+                setDraftCode('');
+              } else setRequestedCode(draftCode.trim().toUpperCase());
+            }}>
+            <label className="font-bold" htmlFor="coupon">كود الخصم</label>
+            <div className="flex gap-2">
+              <input id="coupon" dir="ltr" maxLength={40} autoComplete="off" placeholder="SADEEM10"
+                className="min-w-0 flex-1 rounded-xl border border-brand-border bg-white px-3 py-2 uppercase"
+                disabled={isSubmitting || !!requestedCode} value={requestedCode || draftCode}
+                onChange={e => setDraftCode(e.target.value)} />
+              <button disabled={isSubmitting || (!requestedCode && (!draftCode.trim() || !checkoutQuote))}
+                className="rounded-xl bg-brand-primary px-4 text-white font-bold disabled:opacity-50">
+                {requestedCode ? 'إزالة' : 'تطبيق'}
+              </button>
+            </div>
+            <div aria-live="polite">
+              {requestedCode && (couponQuote.isFetching ? 'جارٍ التحقق من الكود…' : couponQuote.error
+                ? <span className="text-rose-700">{couponQuote.error.message}</span>
+                : totals?.couponCode && <span className="text-brand-trust">تم تطبيق خصم {totals.couponDiscountPercentage}%</span>)}
+            </div>
+          </form>
           <dl className="m-0 grid gap-2.5 text-[13px] sm:text-sm">
+            {discount > 0 && <div className="flex justify-between text-brand-trust font-bold">
+              <dt>خصم {totals?.couponCode}</dt><dd><bdi>−{discount.toFixed(2)} ₪</bdi></dd>
+            </div>}
             <div className="flex items-baseline justify-between">
               <dt className="text-[var(--brand-muted)]">مجموع المنتجات</dt>
               <dd className="m-0 font-bold text-[var(--brand-dark)] tabular-nums">
-                <bdi>{subtotal.toLocaleString('en-US')} ₪</bdi>
+                <bdi>{(totals?.subtotal ?? subtotal).toLocaleString('en-US')} ₪</bdi>
               </dd>
             </div>
 
@@ -1233,7 +1292,7 @@ export default function CheckoutPage() {
                 {dynamicDeliveryFee !== null ? 'الإجمالي المستحق' : 'مجموع المنتجات (قبل التوصيل)'}
               </dt>
               <dd className="m-0 text-xl sm:text-[22px] font-black text-[#4936D7] tabular-nums">
-                <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+                <bdi>{totalLabel}</bdi>
               </dd>
             </div>
           </dl>
@@ -1341,7 +1400,7 @@ export default function CheckoutPage() {
             )}
 
             {/* Wallet Shortfall Helper */}
-            {paymentMethod === 'wallet' && !isWalletSufficient && (
+            {paymentMethod === 'wallet' && grandTotal != null && !isWalletSufficient && (
               <div className="p-3 rounded-[10px] bg-[var(--brand-rose-soft)] border border-[var(--brand-rose-border)] space-y-1.5 text-xs">
                 <p className="m-0 text-[var(--brand-rose)] font-bold">
                   رصيد محفظة {SITE_BRAND.name} أقل من الإجمالي بـ{' '}
@@ -1403,7 +1462,7 @@ export default function CheckoutPage() {
                 ? 'جارٍ حساب التوصيل...'
                 : dynamicDeliveryFee === null
                 ? 'بانتظار حساب التوصيل...'
-                : `تأكيد الدفع (${grandTotal.toLocaleString('en-US')} ₪)`}
+                : `تأكيد الدفع (${totalLabel})`}
             </span>
           </Button>
 
@@ -1468,7 +1527,7 @@ export default function CheckoutPage() {
         >
           <span className="text-[11px] text-[var(--brand-muted)] block font-bold">الإجمالي المستحق</span>
           <span className="text-base font-extrabold text-[var(--brand-dark)] inline-flex items-center gap-1.5 tabular-nums">
-            <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+            <bdi>{totalLabel}</bdi>
             <span className="text-[11px] font-bold text-[var(--brand-primary-hover)] bg-[var(--brand-primary-soft)] px-2 py-0.5 rounded-[6px] inline-flex items-center gap-0.5">
               <span>التفاصيل</span>
               <IconChevronDown size={11} className="rotate-180" aria-hidden="true" />
@@ -1564,7 +1623,7 @@ export default function CheckoutPage() {
           <div className="flex justify-between text-[var(--brand-dark)]">
             <span>مجموع المنتجات ({totalPieces}):</span>
             <strong className="tabular-nums">
-              <bdi>{subtotal.toLocaleString('en-US')} ₪</bdi>
+              <bdi>{(totals?.subtotal ?? subtotal).toLocaleString('en-US')} ₪</bdi>
             </strong>
           </div>
           <div className="flex justify-between text-[var(--brand-dark)]">
@@ -1581,6 +1640,9 @@ export default function CheckoutPage() {
               )}
             </strong>
           </div>
+          {discount > 0 && <div className="flex justify-between text-brand-trust font-bold">
+            <span>خصم {totals?.couponCode}</span><bdi>−{discount.toFixed(2)} ₪</bdi>
+          </div>}
           {gatewayFee > 0 && (
             <div className="flex justify-between text-[var(--brand-primary-hover)] font-bold">
               <span>رسوم البوابة (3%):</span>
@@ -1595,7 +1657,7 @@ export default function CheckoutPage() {
               {dynamicDeliveryFee !== null ? 'الإجمالي المستحق' : 'مجموع المنتجات (قبل التوصيل)'}
             </span>
             <strong className="text-xl font-extrabold text-[var(--brand-dark)] tabular-nums">
-              <bdi>{grandTotal.toLocaleString('en-US')} ₪</bdi>
+              <bdi>{totalLabel}</bdi>
             </strong>
           </div>
 

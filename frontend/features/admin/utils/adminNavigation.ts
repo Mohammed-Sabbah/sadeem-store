@@ -55,6 +55,8 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     href: '/admin/payment-accounts',
     status: 'active',
   },
+  { id: 'coupons', label: 'أكواد الخصم', href: '/admin/coupons', status: 'active' },
+  { id: 'influencers', label: 'صنّاع المحتوى', href: '/admin/influencers', status: 'active' },
   {
     id: 'couriers',
     label: 'مناديب التوصيل',

@@ -6,6 +6,7 @@ const Store = require("../models/Store");
 const Wallet = require("../models/Wallet");
 const WalletTransaction = require("../models/Transaction.model");
 const Variant = require("../models/Variant");
+const coupons = require('./coupon.service');
 const provider = require("./jawwalPayProvider.service");
 const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
@@ -210,9 +211,13 @@ const convertJawwalReservation = async ({
     return payment;
 };
 
-const releaseJawwalReservation = async (paymentId, session) => {
+const releaseJawwalReservation = async (paymentId, session, refunding = false) => {
     const payment = await JawwalPayment.findOne({ _id: paymentId }).session(session);
     if (!payment || payment.reservationReleasedAt || payment.reservationConvertedAt) return payment;
+    if (payment.checkoutPayload?.couponCode) {
+        if (!refunding && !TERMINAL_STATUSES.has(payment.status)) return payment;
+        await coupons.release({ jawwalPaymentId: payment._id, orderGroupId: null }, session);
+    }
     for (const item of payment.reservationItems || []) {
         await Variant.findOneAndUpdate(
             {
@@ -242,7 +247,7 @@ const updateProviderState = async (payment, data, { paidOnlyValidation = false }
     const { status, reference } = validateProviderResponse(payment, data, {
         requirePaid: statusFromData(data) === "paid" || paidOnlyValidation,
     });
-    if (["paid", "paid_pending_order"].includes(payment.status) && status !== "paid") {
+    if (payment.settledAt || ["paid", "paid_pending_order"].includes(payment.status)) {
         return payment;
     }
     if (payment.failureCode === "settlement_unfulfillable" ||
@@ -282,10 +287,15 @@ const updateProviderState = async (payment, data, { paidOnlyValidation = false }
     }
 
     const updated = await JawwalPayment.findOneAndUpdate(
-        { _id: payment._id },
+        {
+            _id: payment._id, settledAt: null, failureCode: { $ne: 'settlement_unfulfillable' },
+            status: { $nin: status === 'paid' ? ['paid', 'paid_pending_order'] :
+                ['paid', 'paid_pending_order', 'failed', 'cancelled'] },
+        },
         { $set: updates },
         { new: true }
     );
+    if (!updated) return JawwalPayment.findById(payment._id);
     if (TERMINAL_STATUSES.has(status)) {
         await withMongoTransaction((session) => releaseJawwalReservation(updated._id, session));
     }
@@ -341,7 +351,7 @@ const refundUnfulfillablePaidPayment = async (paymentId, settlementError) => {
             });
         }
 
-        await releaseJawwalReservation(payment._id, session);
+        await releaseJawwalReservation(payment._id, session, true);
         const rawReason = String(
             settlementError?.message || "Order could not be fulfilled after payment"
         );
@@ -482,6 +492,9 @@ const reconcileProviderStatus = async (payment) => {
     return updated;
 };
 
+// Never let a delayed provider error overwrite a captured or already terminal payment.
+const unresolved = payment => ({ _id: payment._id, status: { $nin: ['paid', 'paid_pending_order', 'failed', 'cancelled'] } });
+
 const initiateCheckoutPayment = async (paymentId) => {
     let payment = await JawwalPayment.findById(paymentId);
     if (!payment) throw error("Payment not found", 404);
@@ -498,7 +511,9 @@ const initiateCheckoutPayment = async (paymentId) => {
             status: { $in: ["pending", "creation_pending", "unknown"] },
             confirmClaimExpiresAt: { $not: { $gt: new Date() } },
         },
-        { $set: { confirmClaimExpiresAt: new Date(Date.now() + 30 * 1000) } },
+        // If the process stops during creation, recover by the provider idempotency key.
+        { $set: { confirmClaimExpiresAt: new Date(Date.now() + 30 * 1000),
+            ...(payment.checkoutPayload?.couponCode ? { status: 'unknown' } : {}) } },
         { new: true }
     );
     if (!claimed) {
@@ -523,7 +538,6 @@ const initiateCheckoutPayment = async (paymentId) => {
         });
         payment = await updateProviderState(payment, data);
         if (statusFromData(data) === "paid") {
-            payment = await updateProviderState(payment, data, { paidOnlyValidation: true });
             await settlePaidPayment(payment._id);
             payment = await JawwalPayment.findById(payment._id).lean();
         }
@@ -536,14 +550,14 @@ const initiateCheckoutPayment = async (paymentId) => {
             providerError.statusCode >= 500;
         if (isTransientOrAmbiguous) {
             await JawwalPayment.updateOne(
-                { _id: payment._id },
+                unresolved(payment),
                 { $set: { status: "unknown", providerStatus: "unknown", lastReconciledAt: new Date() } }
             );
             return JawwalPayment.findById(payment._id).lean();
         }
         if (providerError.statusCode >= 400 && providerError.statusCode < 500) {
             await JawwalPayment.updateOne(
-                { _id: payment._id },
+                unresolved(payment),
                 {
                     $set: {
                         status: "failed",
@@ -589,6 +603,7 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
         {
             _id: payment._id,
             userId,
+            status: { $in: ['pending', 'otp_sent', 'otp_rejected'] },
             confirmClaimExpiresAt: { $not: { $gt: new Date() } },
         },
         { $set: { confirmClaimExpiresAt: new Date(Date.now() + 30 * 1000) } },
@@ -607,7 +622,7 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
                     confirmData = statusData;
                 } catch {
                     await JawwalPayment.updateOne(
-                        { _id: payment._id },
+                        unresolved(payment),
                         { $set: { status: "unknown", providerStatus: "unknown", confirmClaimExpiresAt: null } }
                     );
                     return JawwalPayment.findById(payment._id).lean();
@@ -629,7 +644,7 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
                 });
             } catch {
                 await JawwalPayment.updateOne(
-                    { _id: payment._id },
+                    unresolved(payment),
                     { $set: { status: "unknown", providerStatus: "unknown" } }
                 );
                 payment = await JawwalPayment.findById(payment._id).lean();
@@ -647,7 +662,7 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
     } catch (confirmError) {
         if (confirmError.statusCode === 422 && PROVIDER_TERMINAL_FAILURE_CODES.has(confirmError.providerCode)) {
             await JawwalPayment.updateOne(
-                { _id: payment._id },
+                unresolved(payment),
                 {
                     $set: {
                         status: "failed",
@@ -673,6 +688,12 @@ const confirmCheckoutPayment = async ({ paymentId, userId, otp }) => {
 const queryCheckoutPayment = async ({ paymentId, userId }) => {
     const payment = await JawwalPayment.findOne({ _id: paymentId, userId }).lean();
     if (!payment) throw error("Payment not found", 404);
+    // A later provider lookup can confirm capture after a terminal release.
+    // Never recreate the coupon or refund a previously compensated payment.
+    if (payment.checkoutPayload?.couponCode && payment.paymentReference && payment.reservationReleasedAt &&
+        TERMINAL_STATUSES.has(payment.status) && payment.failureCode !== 'settlement_unfulfillable') {
+        return reconcileProviderStatus(payment);
+    }
     if (["failed", "cancelled"].includes(payment.status) &&
         (!payment.paymentReference ||
             payment.status === "cancelled" ||
@@ -707,7 +728,8 @@ const cancelCheckoutPayment = async ({ paymentId, userId }) => {
             throw error("Payment status is unresolved. Reconcile before cancellation.", 409);
         }
         await JawwalPayment.updateOne(
-            { _id: payment._id },
+            { ...unresolved(payment), paymentReference: null, providerStatus: { $ne: 'unknown' },
+                status: { $in: ['pending', 'creation_pending'] }, confirmClaimExpiresAt: { $not: { $gt: new Date() } } },
             { $set: { status: "cancelled", providerStatus: "cancelled" } }
         );
         await withMongoTransaction((session) => releaseJawwalReservation(payment._id, session));
@@ -731,7 +753,8 @@ const cancelCheckoutPayment = async ({ paymentId, userId }) => {
 const failUnreferencedPayment = async (paymentId) => {
     return withMongoTransaction(async (session) => {
         const payment = await JawwalPayment.findOne({ _id: paymentId }).session(session);
-        if (!payment || payment.paymentReference) return payment;
+        if (!payment || payment.paymentReference || payment.status === 'unknown' ||
+            payment.confirmClaimExpiresAt > new Date()) return payment;
         if (["paid", "paid_pending_order"].includes(payment.status)) return payment;
         payment.status = "failed";
         payment.providerStatus = payment.providerStatus || "failed";
@@ -739,6 +762,17 @@ const failUnreferencedPayment = async (paymentId) => {
         await releaseJawwalReservation(payment._id, session);
         return payment;
     });
+};
+
+// Repair an interruption between a terminal provider write and the stock/coupon transaction.
+const releaseTerminalCouponReservations = async ({ limit = 100 } = {}) => {
+    const rows = await JawwalPayment.find({
+        status: { $in: ['failed', 'cancelled'] }, orderGroupId: null,
+        'checkoutPayload.couponCode': { $exists: true }, reservationReleasedAt: null, reservationConvertedAt: null,
+    }).select('_id').limit(limit).lean();
+    for (const row of rows) {
+        await withMongoTransaction(session => releaseJawwalReservation(row._id, session));
+    }
 };
 
 const releaseExpiredJawwalReservations = async ({ limit = 100 } = {}) => {
@@ -965,6 +999,7 @@ module.exports = {
     settlePaidPayment,
     recoverPaidPendingPayments,
     reconcileUnknownPayments,
+    releaseTerminalCouponReservations,
     releaseExpiredJawwalReservations,
     failUnreferencedPayment,
     convertJawwalReservation,

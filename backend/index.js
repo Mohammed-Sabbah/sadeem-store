@@ -40,6 +40,7 @@ async function startServer() {
     const {
         recoverPaidPendingPayments,
         reconcileUnknownPayments,
+        releaseTerminalCouponReservations,
         releaseExpiredJawwalReservations,
     } = require('./services/jawwalPayPayment.service');
 
@@ -51,6 +52,7 @@ async function startServer() {
             await recoverPaidPendingPayments({ limit: 100 });
             await reconcileUnknownPayments({ limit: 100 });
             await releaseExpiredJawwalReservations({ limit: 100 });
+            await releaseTerminalCouponReservations({ limit: 100 });
         } catch (error) {
             console.error('Jawwal Pay maintenance failed:', error.message);
         } finally {

@@ -7,6 +7,24 @@ import { getRequest, postRequest } from '@/shared/lib/coreApi';
 import { PUSH_OWNER, releaseDevicePush } from '../services/pushLifecycle';
 
 const path = '/api/notifications/push';
+const SYNC_KEY = 'sadeem:push-synced';
+
+function hasSyncedInSession(account: string, endpoint: string) {
+  try {
+    return sessionStorage.getItem(SYNC_KEY) === `${account}:${endpoint}`;
+  } catch {
+    return false;
+  }
+}
+
+function markSyncedInSession(account: string, endpoint?: string) {
+  try {
+    if (endpoint) sessionStorage.setItem(SYNC_KEY, `${account}:${endpoint}`);
+    else sessionStorage.removeItem(SYNC_KEY);
+  } catch {
+    // Storage may be unavailable in restricted browser contexts.
+  }
+}
 
 function applicationServerKey(key: string) {
   const binary = atob(key.replace(/-/g, '+').replace(/_/g, '/'));
@@ -59,9 +77,31 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
       const registration = await navigator.serviceWorker.ready;
       if (!active) return;
       const current = await registration.pushManager.getSubscription();
-      if (current && active && localStorage.getItem(PUSH_OWNER) === account) {
-        const result = await postRequest(path, current.toJSON());
-        if (active && result.success) setSubscription(current);
+      if (current && active && Notification.permission === 'granted') {
+        let owner: string | null = null;
+        try { owner = localStorage.getItem(PUSH_OWNER); } catch {}
+        if (owner === account) {
+          setSubscription(current);
+          if (!hasSyncedInSession(account, current.endpoint)) {
+            const result = await postRequest(path, current.toJSON());
+            if (!active) return;
+            if (result.success) {
+              markSyncedInSession(account, current.endpoint);
+            } else if (result.statusCode === 409) {
+              try { localStorage.removeItem(PUSH_OWNER); } catch {}
+              markSyncedInSession(account);
+              setSubscription(null);
+            }
+          }
+        } else if (!owner) {
+          const result = await postRequest(path, current.toJSON());
+          if (!active) return;
+          if (result.success) {
+            try { localStorage.setItem(PUSH_OWNER, account); } catch {}
+            markSyncedInSession(account, current.endpoint);
+            setSubscription(current);
+          }
+        }
       }
       if (active) setKey(publicKey);
     }
@@ -97,11 +137,13 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
           if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
           throw new Error();
         }
+        markSyncedInSession(account, next.endpoint);
         setSubscription(next);
       } else if (subscription) {
         const result = await postRequest(path + '/remove', { endpoint: subscription.endpoint });
         if (!result.success) throw new Error();
         if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
+        markSyncedInSession(account);
         setSubscription(null);
       }
     } catch {

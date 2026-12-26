@@ -147,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setVerifiedMerchant(null);
           }
         } else {
-          if (res.statusCode === 401 || res.statusCode === 403) void syncDeviceOwner();
+          if (res.statusCode === 401) syncOfflineOwner();
           setDriverStorageOwner(null);
           setUser(null);
           setVerifiedMerchant(null);

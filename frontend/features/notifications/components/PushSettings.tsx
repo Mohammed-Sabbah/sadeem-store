@@ -4,32 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getRequest, postRequest } from '@/shared/lib/coreApi';
-import { PUSH_OWNER, releaseDevicePush } from '../services/pushLifecycle';
+import {
+  PUSH_OWNER,
+  applicationServerKey,
+  hasSyncedPushInSession,
+  markSyncedPushInSession,
+  releaseDevicePush,
+  setPushPreference,
+} from '../services/pushLifecycle';
 
 const path = '/api/notifications/push';
-const SYNC_KEY = 'sadeem:push-synced';
-
-function hasSyncedInSession(account: string, endpoint: string) {
-  try {
-    return sessionStorage.getItem(SYNC_KEY) === `${account}:${endpoint}`;
-  } catch {
-    return false;
-  }
-}
-
-function markSyncedInSession(account: string, endpoint?: string) {
-  try {
-    if (endpoint) sessionStorage.setItem(SYNC_KEY, `${account}:${endpoint}`);
-    else sessionStorage.removeItem(SYNC_KEY);
-  } catch {
-    // Storage may be unavailable in restricted browser contexts.
-  }
-}
-
-function applicationServerKey(key: string) {
-  const binary = atob(key.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(binary, char => char.charCodeAt(0));
-}
 
 const topics = {
   merchant: { title: 'إشعارات الطلبات', description: 'تلقَّ إشعارًا عند وصول طلب جديد حتى لو كان سديم مغلقًا.' },
@@ -82,14 +66,14 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
         try { owner = localStorage.getItem(PUSH_OWNER); } catch {}
         if (owner === account) {
           setSubscription(current);
-          if (!hasSyncedInSession(account, current.endpoint)) {
+          if (!hasSyncedPushInSession(account, current.endpoint)) {
             const result = await postRequest(path, current.toJSON());
             if (!active) return;
             if (result.success) {
-              markSyncedInSession(account, current.endpoint);
+              markSyncedPushInSession(account, current.endpoint);
             } else if (result.statusCode === 409) {
               try { localStorage.removeItem(PUSH_OWNER); } catch {}
-              markSyncedInSession(account);
+              markSyncedPushInSession(account);
               setSubscription(null);
             }
           }
@@ -98,7 +82,7 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
           if (!active) return;
           if (result.success) {
             try { localStorage.setItem(PUSH_OWNER, account); } catch {}
-            markSyncedInSession(account, current.endpoint);
+            markSyncedPushInSession(account, current.endpoint);
             setSubscription(current);
           }
         }
@@ -137,13 +121,15 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
           if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
           throw new Error();
         }
-        markSyncedInSession(account, next.endpoint);
+        markSyncedPushInSession(account, next.endpoint);
+        setPushPreference(account, true);
         setSubscription(next);
       } else if (subscription) {
         const result = await postRequest(path + '/remove', { endpoint: subscription.endpoint });
         if (!result.success) throw new Error();
         if (localStorage.getItem(PUSH_OWNER) === account) await releaseDevicePush();
-        markSyncedInSession(account);
+        markSyncedPushInSession(account);
+        setPushPreference(account, false);
         setSubscription(null);
       }
     } catch {

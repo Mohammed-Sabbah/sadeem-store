@@ -1,5 +1,51 @@
+import { getRequest, postRequest } from '@/shared/lib/coreApi';
+
 // Keep the legacy marker name to preserve existing seller subscriptions across updates.
 export const PUSH_OWNER = 'sadeem:merchant-push-owner';
+const PUSH_ENDPOINT = '/api/notifications/push';
+const PUSH_SYNC_KEY = 'sadeem:push-synced';
+const PUSH_PREF_PREFIX = 'sadeem:push-pref:';
+
+let restoreInFlight: { accountId: string; promise: Promise<void> } | null = null;
+
+export function applicationServerKey(key: string) {
+  const binary = atob(key.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+export function hasSyncedPushInSession(account: string, endpoint: string) {
+  try {
+    return sessionStorage.getItem(PUSH_SYNC_KEY) === `${account}:${endpoint}`;
+  } catch {
+    return false;
+  }
+}
+
+export function markSyncedPushInSession(account: string, endpoint?: string) {
+  try {
+    if (endpoint) sessionStorage.setItem(PUSH_SYNC_KEY, `${account}:${endpoint}`);
+    else sessionStorage.removeItem(PUSH_SYNC_KEY);
+  } catch {
+    // Storage may be unavailable in restricted browser contexts.
+  }
+}
+
+export function getPushPreference(account: string) {
+  try {
+    return localStorage.getItem(PUSH_PREF_PREFIX + account) === 'enabled';
+  } catch {
+    return false;
+  }
+}
+
+export function setPushPreference(account: string, enabled: boolean) {
+  try {
+    if (enabled) localStorage.setItem(PUSH_PREF_PREFIX + account, 'enabled');
+    else localStorage.removeItem(PUSH_PREF_PREFIX + account);
+  } catch {
+    // Storage may be unavailable in restricted browser contexts.
+  }
+}
 
 export async function releaseDevicePush(nextUserId?: string) {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -7,6 +53,7 @@ export async function releaseDevicePush(nextUserId?: string) {
     const previous = localStorage.getItem(PUSH_OWNER);
     if (!previous || previous === nextUserId) return;
     localStorage.removeItem(PUSH_OWNER);
+    markSyncedPushInSession(previous);
     const registration = await navigator.serviceWorker.getRegistration('/');
     if (!registration || localStorage.getItem(PUSH_OWNER)) return;
     const subscription = await registration.pushManager.getSubscription();
@@ -20,4 +67,71 @@ export async function releaseDevicePush(nextUserId?: string) {
   } catch {
     // A missing registration or blocked storage must never prevent logout.
   }
+}
+
+export function restoreDevicePush(accountId: string): Promise<void> {
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    typeof window === 'undefined' ||
+    !('Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator) ||
+    Notification.permission !== 'granted' ||
+    !getPushPreference(accountId)
+  ) {
+    return Promise.resolve();
+  }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !window.matchMedia('(display-mode: standalone)').matches) {
+    return Promise.resolve();
+  }
+  if (restoreInFlight?.accountId === accountId) {
+    return restoreInFlight.promise;
+  }
+
+  const promise = (async () => {
+    try {
+      if (localStorage.getItem(PUSH_OWNER) === accountId) return;
+      const config = await getRequest<{ publicKey: string | null }>(PUSH_ENDPOINT, { cache: 'no-store' });
+      const publicKey = config.data?.publicKey;
+      if (!publicKey || !getPushPreference(accountId)) return;
+
+      const registration = await navigator.serviceWorker.ready;
+      if (localStorage.getItem(PUSH_OWNER) === accountId) return;
+
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        const res = await postRequest(PUSH_ENDPOINT, existing.toJSON());
+        if (res.success) {
+          localStorage.setItem(PUSH_OWNER, accountId);
+          markSyncedPushInSession(accountId, existing.endpoint);
+          return;
+        }
+        if (res.statusCode !== 409) return;
+        await existing.unsubscribe();
+      }
+
+      localStorage.setItem(PUSH_OWNER, accountId);
+      const next = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey(publicKey),
+      });
+      if (localStorage.getItem(PUSH_OWNER) !== accountId) {
+        await next.unsubscribe();
+        return;
+      }
+      const saved = await postRequest(PUSH_ENDPOINT, next.toJSON());
+      if (!saved.success) {
+        if (localStorage.getItem(PUSH_OWNER) === accountId) await releaseDevicePush();
+        return;
+      }
+      markSyncedPushInSession(accountId, next.endpoint);
+    } catch {
+      // Background restore must never interrupt login or navigation.
+    } finally {
+      if (restoreInFlight?.accountId === accountId) restoreInFlight = null;
+    }
+  })();
+
+  restoreInFlight = { accountId, promise };
+  return promise;
 }

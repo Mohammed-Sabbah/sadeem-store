@@ -6,7 +6,7 @@ import { authService, type BackendUserDto, type UserResponse } from '@/features/
 import { clearDriverCache, setDriverStorageOwner } from '@/features/driver/services/driverStorage';
 import type { ServiceResult } from '@/shared/types/api.types';
 import { syncOfflineOwner } from '@/features/pwa/offlinePages';
-import { releaseDevicePush } from '@/features/notifications/services/pushLifecycle';
+import { releaseDevicePush, restoreDevicePush } from '@/features/notifications/services/pushLifecycle';
 
 export type UserRole = 'customer' | 'merchant' | 'seller' | 'courier' | 'admin';
 
@@ -56,7 +56,9 @@ export interface AuthContextType {
 function syncDeviceOwner(profile?: UserProfile) {
   const nextId = profile?.status === 'active' && profile.role !== 'admin' ? profile.id : undefined;
   syncOfflineOwner(nextId, profile?.role);
-  return releaseDevicePush(nextId);
+  return releaseDevicePush(nextId).then(() => {
+    if (nextId) void restoreDevicePush(nextId);
+  });
 }
 
 function normalizeRole(role?: string): UserRole {

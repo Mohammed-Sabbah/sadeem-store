@@ -111,13 +111,25 @@ async function request(method, path, body = null, idempotencyKey = null) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const safeMessage = typeof data.message === 'string' ? data.message : 'Jawwal Pay request failed';
+    const providerCode = data.error || data.code || data.error_code || null;
+    const providerMessage = typeof data.provider_message === 'string' && data.provider_message.trim()
+      ? data.provider_message.trim()
+      : null;
+    console.warn('[jawwal-pay] provider error', {
+      method,
+      path,
+      status: response.status,
+      error: providerCode,
+      message: typeof data.message === 'string' ? data.message : null,
+      providerMessage,
+      requestId: data.request_id || null,
+      rawResponse: data,
+    });
     const providerError = new Error(safeMessage);
     providerError.statusCode = response.status;
     providerError.providerStatus = data.status;
-    providerError.providerCode = data.error || data.code || data.error_code || null;
-    providerError.providerMessage = typeof data.provider_message === 'string' && data.provider_message.trim()
-      ? data.provider_message.trim()
-      : null;
+    providerError.providerCode = providerCode;
+    providerError.providerMessage = providerMessage;
     throw providerError;
   }
   return data;

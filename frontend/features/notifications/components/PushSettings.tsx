@@ -6,10 +6,12 @@ import { useAuth } from '@/context/AuthContext';
 import { getRequest, postRequest } from '@/shared/lib/coreApi';
 import {
   PUSH_OWNER,
+  PUSH_UPDATED_EVENT,
   applicationServerKey,
   hasSyncedPushInSession,
   markSyncedPushInSession,
   releaseDevicePush,
+  restoreDevicePush,
   setPushPreference,
 } from '../services/pushLifecycle';
 
@@ -58,6 +60,8 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
         setHelp('اسمح بإشعارات سديم من إعدادات الجهاز أو المتصفح، ثم أعد تحميل الصفحة.');
         return;
       }
+      await restoreDevicePush(account);
+      if (!active) return;
       const registration = await navigator.serviceWorker.ready;
       if (!active) return;
       const current = await registration.pushManager.getSubscription();
@@ -92,7 +96,18 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
     if (process.env.NODE_ENV === 'production') {
       void load().catch(() => { if (active) setHelp('تعذّر التحقق من إعدادات الإشعارات. أعد تحميل الصفحة.'); });
     }
-    return () => { active = false; mounted.current = false; };
+    function handleUpdated(event: Event) {
+      const detail = (event as CustomEvent<{ accountId?: string }>).detail;
+      if (detail?.accountId === account && process.env.NODE_ENV === 'production') {
+        void load().catch(() => {});
+      }
+    }
+    window.addEventListener(PUSH_UPDATED_EVENT, handleUpdated);
+    return () => {
+      active = false;
+      mounted.current = false;
+      window.removeEventListener(PUSH_UPDATED_EVENT, handleUpdated);
+    };
   }, [account]);
 
   async function run(action: 'enable' | 'disable') {

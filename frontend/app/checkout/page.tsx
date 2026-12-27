@@ -814,7 +814,10 @@ export default function CheckoutPage() {
                     }
                     setJawwalSession({ ...jawwalSession, payment: updated });
                     if (updated.status === 'otp_rejected') {
-                      setJawwalError(updated.providerMessage || 'رمز التحقق غير صحيح، يرجى المحاولة مرة أخرى');
+                      const remaining = typeof updated.remainingOtpAttempts === 'number'
+                        ? ` (المحاولات المتبقية: ${updated.remainingOtpAttempts})`
+                        : '';
+                      setJawwalError(`رمز التحقق (OTP) غير صحيح أو تعذر الخصم لعدم كفاية الرصيد${remaining}`);
                     } else if (updated.status === 'paid_pending_order') {
                       setJawwalError(null);
                     } else if (updated.status === 'failed' || updated.status === 'cancelled') {
@@ -822,7 +825,9 @@ export default function CheckoutPage() {
                       setJawwalError(
                         updated.failureCode === 'settlement_unfulfillable'
                           ? (updated.failureMessage || 'تعذر إتمام الطلب بعد الدفع، وتمت إعادة المبلغ إلى محفظتك في سديم.')
-                          : (updated.failureMessage || updated.providerMessage || 'تعذر إتمام الدفع عبر جوال باي')
+                          : updated.status === 'cancelled' && updated.remainingOtpAttempts === 0
+                            ? 'تم إلغاء العملية لتجاوز الحد الأقصى لمحاولات رمز التحقق (OTP).'
+                            : (updated.failureMessage || updated.providerMessage || 'تعذر إتمام الدفع عبر جوال باي')
                       );
                     }
                   } else if (res.statusCode === 408) {

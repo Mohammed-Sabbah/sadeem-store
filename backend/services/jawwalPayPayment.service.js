@@ -41,6 +41,9 @@ function mapProviderFailureError(providerError) {
     if (INSUFFICIENT_BALANCE_PATTERN.test(providerText)) {
         return error("Insufficient Jawwal Pay balance", 422);
     }
+    if (providerError.statusCode === 422 && providerError.providerCode === "payment_confirm_failed") {
+        return error("Jawwal Pay confirmation failed", 422);
+    }
     return providerError;
 }
 
@@ -277,6 +280,17 @@ const updateProviderState = async (payment, data, { paidOnlyValidation = false }
             if (failureCode) updates.failureCode = String(failureCode);
             if (failureMessage) updates.failureMessage = String(failureMessage);
         }
+    }
+
+    if (["failed", "otp_rejected", "unknown", "cancelled"].includes(status)) {
+        console.warn("[jawwal-pay] provider state", {
+            paymentId: String(payment._id),
+            status,
+            failureCode: updates.failureCode || null,
+            failureMessage: updates.failureMessage || providerField(data, "provider_message", "message") || null,
+            remainingOtpAttempts: updates.remainingOtpAttempts ?? null,
+            rawResponse: data,
+        });
     }
 
     if (status === "paid") {

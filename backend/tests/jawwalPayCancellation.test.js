@@ -273,6 +273,47 @@ test("refundJawwalOrder throws 404 instead of silently skipping when paid Jawwal
     );
 });
 
+test("confirmCheckoutPayment falls back to translated 422 message on unrecognized payment_confirm_failed", async (t) => {
+    const paymentId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+
+    t.mock.method(JawwalPayment, "findOne", async () => ({
+        _id: paymentId,
+        userId,
+        status: "otp_sent",
+        paymentReference: "PAY-ABC2",
+        confirmClaimExpiresAt: null,
+    }));
+    t.mock.method(JawwalPayment, "findOneAndUpdate", async () => ({
+        _id: paymentId,
+        userId,
+        status: "otp_sent",
+        paymentReference: "PAY-ABC2",
+    }));
+    t.mock.method(JawwalPayment, "updateOne", async () => ({ acknowledged: true }));
+
+    const err = new Error("Provider failed to confirm payment");
+    err.statusCode = 422;
+    err.providerCode = "payment_confirm_failed";
+    err.providerMessage = "ERR_901_UNKNOWN_GATEWAY_REASON";
+    t.mock.method(jawwalPayProvider, "confirmPayment", async () => {
+        throw err;
+    });
+
+    await assert.rejects(
+        () => jawwalPayPayment.confirmCheckoutPayment({ paymentId, userId, otp: "12345" }),
+        (thrown) => {
+            assert.equal(thrown.statusCode, 422);
+            assert.equal(thrown.message, "Jawwal Pay confirmation failed");
+            assert.equal(
+                translateErrorMessage(thrown.message),
+                "تعذر إتمام الدفع عبر جوال باي. يرجى التأكد من توفر رصيد كافٍ في محفظتك والمحاولة مرة أخرى."
+            );
+            return true;
+        }
+    );
+});
+
 test("initiateCheckoutPayment and reconcileUnknownPayments recover unreferenced unknown payments using providerIdempotencyKey", async (t) => {
     const paymentId = new mongoose.Types.ObjectId();
     const userId = new mongoose.Types.ObjectId();

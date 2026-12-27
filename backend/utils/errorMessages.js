@@ -76,6 +76,7 @@ const ERROR_MESSAGE_TRANSLATIONS = new Map([
     ["Invalid user ID", "معرّف المستخدم غير صالح."],
     ["Invalid verification code", "رمز التحقق غير صحيح أو منتهي الصلاحية."],
     ["Invalid wishlist item", "بيانات أحد المنتجات في قائمة الأمنيات غير صالحة."],
+    ["Jawwal Pay confirmation failed", "تعذر إتمام الدفع عبر جوال باي. يرجى التأكد من توفر رصيد كافٍ في محفظتك والمحاولة مرة أخرى."],
     ["Jawwal Pay paid outcome is invalid", "تعذر التحقق من نتيجة الدفع. تحقق من حالة العملية لدى جوال باي."],
     ["Jawwal Pay paid response is missing required verification fields", "تعذر التحقق من الدفع لعدم اكتمال بيانات العملية لدى جوال باي."],
     ["Jawwal Pay payment is not confirmed paid", "لم يؤكد جوال باي إتمام الدفع بعد."],

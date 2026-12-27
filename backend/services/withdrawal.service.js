@@ -1,6 +1,10 @@
 const crypto = require("crypto");
 const WalletTransaction = require("../models/Transaction.model");
-const { createTransaction, updateTransaction } = require("./transaction.service");
+const {
+    assertNoPendingUserTransaction,
+    createPendingUserTransaction,
+    updateTransaction,
+} = require("./transaction.service");
 const { parsePositiveMoney, roundMoney } = require("../utils/wallet");
 const {
     decreaseWalletBalance,
@@ -11,6 +15,8 @@ const { TRANSACTION_TYPE, TRANSACTION_STATUS, BALANCE_TYPE, NOTIFICATION_TYPE, N
 const { notifyAdmins } = require("./notification.service");
 const error = require("../utils/error");
 const { withWalletIdempotency } = require("./walletIdempotency");
+
+const PENDING_WITHDRAWAL_ERROR = "You already have a pending withdrawal request";
 
 const createWithdrawal = async ({
     userId,
@@ -30,6 +36,11 @@ const createWithdrawal = async ({
         payload: { amount: withdrawalAmount, payoutDetails },
     }, async (session, key) => {
         const wallet = await getEligibleWallet(userId, session);
+        await assertNoPendingUserTransaction({
+            userId,
+            type: TRANSACTION_TYPE.WITHDRAWAL,
+            message: PENDING_WITHDRAWAL_ERROR,
+        }, session);
         if (wallet.withdrawableBalance < withdrawalAmount) {
             throw error("Insufficient withdrawable balance", 409);
         }
@@ -43,7 +54,7 @@ const createWithdrawal = async ({
             .createHash("sha256")
             .update(`${userId}:${key}`)
             .digest("hex")}`;
-        const tx = await createTransaction({
+        const tx = await createPendingUserTransaction({
             walletId: wallet._id,
             userId,
             amount: withdrawalAmount,
@@ -53,7 +64,7 @@ const createWithdrawal = async ({
             payoutDetails,
             createdBy: userId,
             idempotencyKey: transactionKey,
-        }, session);
+        }, PENDING_WITHDRAWAL_ERROR, session);
         await notifyAdmins({
             type: NOTIFICATION_TYPE.ADMIN_NEW_WITHDRAWAL,
             reference: { model: NOTIFICATION_REFERENCE_MODEL.TRANSACTION, id: tx._id },

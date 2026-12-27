@@ -4,6 +4,7 @@ const imageFolder = "proofImages"
 
 // Controller
 const {
+    ensureNoPendingDeposit,
     createDepositRequest,
     approveDepositRequest,
     rejectDepositRequest
@@ -32,6 +33,7 @@ router.post('/',
     validateIdempotencyKey,
     upload.single('proofImage'),
     validateDepositRequest,
+    ensureNoPendingDeposit,
     uploadToCloudinary(imageFolder),
     createDepositRequest
 );

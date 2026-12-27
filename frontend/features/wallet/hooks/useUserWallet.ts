@@ -118,6 +118,10 @@ export function useUserWalletOperations() {
         });
       } else {
         toast.error(res.message || 'تعذر إرسال طلب الشحن');
+        queryClient.invalidateQueries({
+          queryKey: ['user', 'wallet'],
+          refetchType: 'all',
+        });
       }
     },
     onError: () => {
@@ -147,6 +151,10 @@ export function useUserWalletOperations() {
         });
       } else {
         toast.error(res.message || 'تعذر تقديم طلب السحب');
+        queryClient.invalidateQueries({
+          queryKey: ['user', 'wallet'],
+          refetchType: 'all',
+        });
       }
     },
     onError: () => {

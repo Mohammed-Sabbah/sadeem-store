@@ -452,6 +452,49 @@ const createTransaction = async (transactionData, session = null) => {
     return transaction;
 };
 
+const PENDING_USER_REQUEST_TYPES = new Set([
+    TRANSACTION_TYPE.DEPOSIT,
+    TRANSACTION_TYPE.WITHDRAWAL,
+]);
+
+function isPendingTransactionDuplicateError(err) {
+    if (!err || err.code !== 11000) return false;
+    const pattern = err.keyPattern || {};
+    const keyValue = err.keyValue || {};
+    return (
+        (pattern.userId === 1 && pattern.type === 1) ||
+        (keyValue.userId !== undefined && PENDING_USER_REQUEST_TYPES.has(keyValue.type))
+    );
+}
+
+async function assertNoPendingUserTransaction({ userId, type, message }, session = null) {
+    const query = Transaction.findOne({
+        userId,
+        type,
+        status: TRANSACTION_STATUS.PENDING,
+    });
+    const existing = session ? await query.session(session) : await query;
+    if (existing) {
+        throw error(message, 409);
+    }
+}
+
+async function createPendingUserTransaction(transactionData, duplicateMessage, session = null) {
+    await assertNoPendingUserTransaction({
+        userId: transactionData.userId,
+        type: transactionData.type,
+        message: duplicateMessage,
+    }, session);
+    try {
+        return await module.exports.createTransaction(transactionData, session);
+    } catch (err) {
+        if (isPendingTransactionDuplicateError(err)) {
+            throw error(duplicateMessage, 409);
+        }
+        throw err;
+    }
+}
+
 const updateTransaction = async ({ transactionId, updates, query = {} }, session) => {
     if (
         Object.prototype.hasOwnProperty.call(updates, "amount") ||
@@ -476,6 +519,9 @@ const updateTransaction = async ({ transactionId, updates, query = {} }, session
 
 module.exports = {
     createTransaction,
+    assertNoPendingUserTransaction,
+    createPendingUserTransaction,
+    isPendingTransactionDuplicateError,
     updateTransaction,
     getTransactions,
     getAllTransactions,

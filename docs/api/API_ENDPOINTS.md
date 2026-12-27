@@ -175,10 +175,10 @@ Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controller
 | PATCH | `/api/transactions/:id/cancel` | User | `cancelTransaction` | Transaction ID |
 | GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters (`status`, comma-separated `type`, `search`, `createdFrom`, `createdTo`, `offset`, `limit`); populates `userId`/`storeId`/`verifiedBy` and returns `summary` |
 | GET | `/api/transactions/:id` | Authenticated owner or admin | `getTransaction` | Transaction ID; handler scopes non-admin to owner |
-| POST | `/api/deposits/` | User | `createDepositRequest` | multipart `proofImage`, deposit schema, Cloudinary |
+| POST | `/api/deposits/` | User | `createDepositRequest` | `Idempotency-Key`, multipart `proofImage`, deposit schema, pre-upload pending check (`409` if user already has a `pending` deposit), Cloudinary |
 | PATCH | `/api/deposits/:id/approve` | Admin | `approveDepositRequest` | deposit approval schema |
 | PATCH | `/api/deposits/:id/reject` | Admin | `rejectDepositRequest` | deposit action schema |
-| POST | `/api/withdrawals/` | User | `createWithdrawalRequest` | withdrawal schema |
+| POST | `/api/withdrawals/` | User | `createWithdrawalRequest` | `Idempotency-Key`, withdrawal schema (`409` if user already has a `pending` withdrawal) |
 | PATCH | `/api/withdrawals/:id/approve` | Admin | `approveWithdrawalRequest` | withdrawal action schema |
 | PATCH | `/api/withdrawals/:id/reject` | Admin | `rejectWithdrawalRequest` | withdrawal action schema |
 

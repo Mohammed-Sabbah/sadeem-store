@@ -4,12 +4,18 @@ const { notifyAdmins, notifyCustomer } = require("./notification.service");
 const WalletTransaction = require("../models/Transaction.model");
 const { parsePositiveMoney } = require("../utils/wallet");
 const error = require("../utils/error");
-const { createTransaction, updateTransaction } = require("./transaction.service");
+const {
+    createTransaction,
+    createPendingUserTransaction,
+    updateTransaction,
+} = require("./transaction.service");
 const {
     getEligibleWallet,
     increaseWalletBalance,
 } = require("./walletService");
 const { withWalletIdempotency } = require("./walletIdempotency");
+
+const PENDING_DEPOSIT_ERROR = "You already have a pending deposit request";
 
 const createDeposit = async ({
     userId,
@@ -46,7 +52,7 @@ const createDeposit = async ({
             .update(`${userId}:${key}`)
             .digest("hex")}`;
 
-        const tx = await createTransaction({
+        const tx = await createPendingUserTransaction({
             userId: wallet.userId,
             walletId: wallet._id,
             amount: pureAmount,
@@ -58,7 +64,7 @@ const createDeposit = async ({
             createdBy: userId,
             referenceId: normalizedReferenceId,
             idempotencyKey: transactionKey,
-        }, session);
+        }, PENDING_DEPOSIT_ERROR, session);
         await notifyAdmins({
             type: NOTIFICATION_TYPE.ADMIN_NEW_DEPOSIT,
             reference: { model: NOTIFICATION_REFERENCE_MODEL.TRANSACTION, id: tx._id },

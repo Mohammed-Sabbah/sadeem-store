@@ -120,6 +120,45 @@ function groupTransactionsByPeriod(list: WalletTransactionItem[]): TransactionPe
   return Array.from(map.entries()).map(([label, items]) => ({ label, items }));
 }
 
+function PendingRequestNotice({
+  transaction,
+  kindLabel,
+  onInspect,
+}: {
+  transaction: WalletTransactionItem;
+  kindLabel: string;
+  onInspect: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 space-y-2.5"
+    >
+      <div className="flex items-start gap-2.5">
+        <IconClock size={16} className="text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="space-y-1 text-xs">
+          <strong className="block font-bold text-[#78350F]">
+            لديك طلب {kindLabel} معلق حالياً بقيمة{' '}
+            <span className="tabular-nums">{transaction.amount.toFixed(2)} ₪</span>
+          </strong>
+          <p className="m-0 text-[#92400E] leading-relaxed">
+            لا يمكن إنشاء طلب {kindLabel} جديد قبل أن تقوم الإدارة بالموافقة على الطلب الحالي أو رفضه، أو بعد إلغائه من التفاصيل.
+          </p>
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={onInspect}
+        className="w-full"
+      >
+        عرض تفاصيل الطلب المعلق
+      </Button>
+    </div>
+  );
+}
+
 function WalletContent() {
   const searchParams = useSearchParams();
   const initialAction = searchParams.get('action');
@@ -134,6 +173,14 @@ function WalletContent() {
   const pendingTransactions = useMemo(
     () => transactions.filter((t) => t.status === 'pending'),
     [transactions]
+  );
+  const pendingDeposit = useMemo(
+    () => pendingTransactions.find((t) => t.type === 'deposit') ?? null,
+    [pendingTransactions]
+  );
+  const pendingWithdrawal = useMemo(
+    () => pendingTransactions.find((t) => t.type === 'withdrawal') ?? null,
+    [pendingTransactions]
   );
   const hasPending = pendingTransactions.length > 0;
 
@@ -257,6 +304,7 @@ function WalletContent() {
 
   const handleDepositSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pendingDeposit) return;
     const amt = parseFloat(depositAmount);
     if (Number.isNaN(amt) || amt <= 0 || !proofFile || !selectedDepositAccount) return;
 
@@ -289,6 +337,7 @@ function WalletContent() {
 
   const handleWithdrawSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pendingWithdrawal) return;
     const amt = parseFloat(withdrawAmount);
     if (Number.isNaN(amt) || amt <= 0 || amt > withdrawableBalance) return;
     const accountNumber = resolvedWithdrawFields.accountNumber.trim();
@@ -612,7 +661,7 @@ function WalletContent() {
             form="deposit-form"
             size="lg"
             isLoading={isSubmittingDeposit}
-            disabled={isSubmittingDeposit || isCompressing || !proofFile || !selectedDepositAccount}
+            disabled={Boolean(pendingDeposit) || isSubmittingDeposit || isCompressing || !proofFile || !selectedDepositAccount}
             className="w-full rounded-full"
           >
             إرسال طلب الشحن
@@ -620,6 +669,16 @@ function WalletContent() {
         }
       >
         <div className="space-y-4">
+          {pendingDeposit && (
+            <PendingRequestNotice
+              transaction={pendingDeposit}
+              kindLabel="شحن"
+              onInspect={() => {
+                setActiveForm('none');
+                setInspectedTransaction(pendingDeposit);
+              }}
+            />
+          )}
           <DepositAccountSelector
             accounts={publicPaymentAccounts}
             selectedAccountId={selectedDepositAccount?._id ?? null}
@@ -788,6 +847,7 @@ function WalletContent() {
             size="lg"
             isLoading={isSubmittingWithdrawal}
             disabled={
+              Boolean(pendingWithdrawal) ||
               isSubmittingWithdrawal ||
               parseFloat(withdrawAmount) <= 0 ||
               parseFloat(withdrawAmount) > withdrawableBalance ||
@@ -801,6 +861,16 @@ function WalletContent() {
         }
       >
         <div className="space-y-4">
+          {pendingWithdrawal && (
+            <PendingRequestNotice
+              transaction={pendingWithdrawal}
+              kindLabel="سحب"
+              onInspect={() => {
+                setActiveForm('none');
+                setInspectedTransaction(pendingWithdrawal);
+              }}
+            />
+          )}
           <PaymentRailSelector
             selectedRail={withdrawRail}
             onSelect={setWithdrawRail}

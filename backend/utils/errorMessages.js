@@ -269,6 +269,8 @@ const ERROR_MESSAGE_TRANSLATIONS = new Map([
     ["Wishlist changed. Refresh and try again.", "تغيرت قائمة الأمنيات. حدّثها ثم حاول مرة أخرى."],
     ["Wishlist revision is required", "تعذر تحديث قائمة الأمنيات. حدّثها ثم حاول مرة أخرى."],
     ["Withdrawal amount must be greater than zero", "يجب أن يكون مبلغ السحب أكبر من صفر."],
+    ["You already have a pending deposit request", "لديك طلب شحن معلق قيد المراجعة حالياً. انتظر حتى تتم الموافقة عليه أو رفضه قبل إنشاء طلب جديد."],
+    ["You already have a pending withdrawal request", "لديك طلب سحب معلق قيد المراجعة حالياً. انتظر حتى تتم الموافقة عليه أو رفضه قبل إنشاء طلب جديد."],
     ["You dont have enough balance", "رصيدك غير كافٍ لإتمام العملية."],
     ["Zero store earning could not be marked as processed", "تعذر إتمام تسوية أرباح المتجر. حاول مرة أخرى."],
     ["isActive filter must be a boolean", "قيمة تصفية حالة التفعيل غير صالحة."],

@@ -203,5 +203,15 @@ transactionSchema.index({ type: 1, referenceId: 1 }, {
     },
 });
 transactionSchema.index({ userId: 1, type: 1, status: 1, createdAt: -1 });
+transactionSchema.index(
+    { userId: 1, type: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            type: { $in: [TRANSACTION_TYPE.DEPOSIT, TRANSACTION_TYPE.WITHDRAWAL] },
+            status: TRANSACTION_STATUS.PENDING,
+        },
+    }
+);
 
 module.exports = mongoose.model('Transaction', transactionSchema);

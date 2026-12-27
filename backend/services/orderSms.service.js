@@ -2,9 +2,11 @@ const OrderSms = require('../models/OrderSms.model');
 const Store = require('../models/Store');
 const User = require('../models/User');
 const { ROLE, STATUS, APPROVE_STATUS } = require('../constants/enums');
-const { findActiveAdmins } = require('./notification.service');
 const { normalizePalestinianPhone } = require('../utils/phone');
 const sms = require('../utils/sms');
+
+const DEFAULT_ORDER_ADMIN_PHONE =
+    process.env.ORDER_ADMIN_PHONE?.trim() || '0566487087';
 
 function singleLine(value) {
     return value.replace(/\s+/g, ' ').trim();
@@ -22,39 +24,40 @@ async function queueOrderSms(group, stores, session) {
         ].join('\n'),
     }));
 
-    const admins = await findActiveAdmins(session);
-    if (admins.length) {
-        const buyer = await User.findById(group.userId).select('name').session(session).lean();
-        const names = stores.map(store => singleLine(store.storeName || 'متجر')).join('، ');
-        const message = `طلب جديد من ${names} للزبون ${singleLine(buyer?.name || 'غير معروف')}`;
-        for (const admin of admins) {
-            jobs.push({ orderGroupId: group._id, recipientId: admin._id, role: ROLE.ADMIN, message });
-        }
-    }
+    const buyer = await User.findById(group.userId).select('name').session(session).lean();
+    const names = stores.map(store => singleLine(store.storeName || 'متجر')).join('، ');
+    const message = `طلب جديد من ${names} للزبون ${singleLine(buyer?.name || 'غير معروف')}`;
+    jobs.push({ orderGroupId: group._id, role: ROLE.ADMIN, message });
     await OrderSms.insertMany(jobs, { session });
 }
 
 async function recipientPhone(job) {
+    if (job.role === ROLE.ADMIN) {
+        // Older checkouts could queue one job per admin. Select only one per group.
+        if (job.recipientId) {
+            const first = await OrderSms.findOne({ orderGroupId: job.orderGroupId, role: ROLE.ADMIN })
+                .sort({ recipientId: 1 }).select('_id').lean();
+            if (!job._id.equals(first?._id)) return null;
+        }
+        return normalizePalestinianPhone(DEFAULT_ORDER_ADMIN_PHONE);
+    }
     const account = await User.findOne({
         _id: job.recipientId,
         role: job.role,
         status: STATUS.ACTIVE,
         isDeleted: { $ne: true },
-        ...(job.role === ROLE.SELLER ? { isPhoneVerified: true } : {}),
+        isPhoneVerified: true,
     }).select('phoneNumber').lean();
     const phone = normalizePalestinianPhone(account?.phoneNumber);
     if (!phone) return null;
-    if (job.role === ROLE.SELLER) {
-        const ownsStore = await Store.exists({
-            _id: job.storeId,
-            ownerId: job.recipientId,
-            status: STATUS.ACTIVE,
-            approveStatus: APPROVE_STATUS.APPROVED,
-            isDeleted: { $ne: true },
-        });
-        if (!ownsStore) return null;
-    }
-    return phone;
+    const ownsStore = await Store.exists({
+        _id: job.storeId,
+        ownerId: job.recipientId,
+        status: STATUS.ACTIVE,
+        approveStatus: APPROVE_STATUS.APPROVED,
+        isDeleted: { $ne: true },
+    });
+    return ownsStore ? phone : null;
 }
 
 async function submit(message, phone) {

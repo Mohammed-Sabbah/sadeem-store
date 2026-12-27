@@ -540,7 +540,6 @@ async function sendPromoCampaign({
 }
 
 module.exports = {
-    findActiveAdmins,
     notifyCustomer,
     notifyTaskCancelled,
     createNotification,

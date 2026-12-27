@@ -121,11 +121,10 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         return results.find(r => r.status === 'fulfilled').value;
     };
 
-    await t.test('order SMS snapshots every store and active admin once across concurrent workers', async t => {
+    await t.test('order SMS targets each seller and only the designated admin across concurrent workers', async t => {
         const { dispatchOne } = require('../services/orderSms.service');
-        const second = await newUser('admin');
-        const inactive = await newUser('admin');
-        await User.updateOne({ _id: inactive._id }, { isDeleted: true });
+        process.env.ORDER_ADMIN_PHONE = ' 0561234567 ';
+        t.after(() => { delete process.env.ORDER_ADMIN_PHONE; });
         const sent = t.mock.method(require('../utils/sms'), 'sendSms', async () => ({ status: 'success' }));
         const customer = await newUser();
         const request = await checkout(customer);
@@ -133,7 +132,10 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const { createdOrderGroup: group } = await order.createOrder(request);
         await order.createOrder(request);
         const jobs = await OrderSms.find({ orderGroupId: group._id });
-        assert.equal(jobs.length, 4);
+        assert.equal(jobs.length, 3);
+        assert.deepEqual(jobs.filter(job => job.role === 'admin').map(job => job.recipientId), [undefined]);
+        // Simulate a pending job queued before the single-recipient rule.
+        await OrderSms.create({ orderGroupId: group._id, recipientId: admin._id, role: 'admin', message: 'legacy' });
         assert.equal(sent.mock.callCount(), 0);
         for (const job of jobs.filter(job => job.role === 'seller')) {
             assert.equal(job.message, 'طلب جديد من سديم:\n1 * Item');
@@ -142,16 +144,14 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         while (await dispatchOne()) {
             await Promise.all([dispatchOne(), dispatchOne()]);
         }
-        assert.equal(sent.mock.callCount(), 4);
-        for (const recipient of [admin, second]) {
-            const calls = sent.mock.calls.filter(call => call.arguments[1] === recipient.phoneNumber);
-            assert.equal(calls.length, 1);
-            assert.equal(calls[0].arguments[0], 'طلب جديد من Shop 60، Shop 40 للزبون Test user');
-        }
-        assert.equal(await OrderSms.countDocuments({ status: 'accepted', message: { $exists: false } }), 4);
+        assert.equal(sent.mock.callCount(), 3);
+        const calls = sent.mock.calls.filter(call => call.arguments[1] === '0561234567');
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].arguments[0], 'طلب جديد من Shop 60، Shop 40 للزبون Test user');
+        assert.ok(await OrderSms.exists({ recipientId: admin._id, status: 'skipped' }));
+        assert.equal(await OrderSms.countDocuments({ status: 'accepted', message: { $exists: false } }), 3);
         await cancel(customer, group);
         assert.equal(await dispatchOne(), false);
-        await User.updateOne({ _id: second._id }, { status: 'inActive' });
     });
 
     await t.test('restaurant SMS keeps every line, rolls back with checkout and isolates uncertain sends', async t => {
@@ -179,6 +179,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         await dispatchOne();
         assert.equal(await dispatchOne(), false);
         assert.equal(sent.mock.callCount(), 2);
+        assert.ok(sent.mock.calls.some(call => call.arguments[1] === '0566487087'));
         const sellerCall = sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber);
         assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n1 * فرشوحة شاورما\n2 * فرشوحة شاورما\n3 * فرشوحة شاورما\n4 * فرشوحة شاورما\n5 * فرشوحة شاورما');
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'seller', status: 'unknown' }));

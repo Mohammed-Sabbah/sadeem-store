@@ -1,0 +1,119 @@
+const OrderSms = require('../models/OrderSms.model');
+const Store = require('../models/Store');
+const User = require('../models/User');
+const { ROLE, STATUS, APPROVE_STATUS } = require('../constants/enums');
+const { findActiveAdmins } = require('./notification.service');
+const { normalizePalestinianPhone } = require('../utils/phone');
+const sms = require('../utils/sms');
+
+function singleLine(value) {
+    return value.replace(/\s+/g, ' ').trim();
+}
+
+async function queueOrderSms(group, stores, session) {
+    const jobs = stores.map(store => ({
+        orderGroupId: group._id,
+        recipientId: store.ownerId,
+        role: ROLE.SELLER,
+        storeId: store.storeId,
+        message: [
+            'طلب جديد من سديم:',
+            ...store.items.map(item => `${item.quantity} * ${singleLine(item.productTitle)}`),
+        ].join('\n'),
+    }));
+
+    const admins = await findActiveAdmins(session);
+    if (admins.length) {
+        const buyer = await User.findById(group.userId).select('name').session(session).lean();
+        const names = stores.map(store => singleLine(store.storeName || 'متجر')).join('، ');
+        const message = `طلب جديد من ${names} للزبون ${singleLine(buyer?.name || 'غير معروف')}`;
+        for (const admin of admins) {
+            jobs.push({ orderGroupId: group._id, recipientId: admin._id, role: ROLE.ADMIN, message });
+        }
+    }
+    await OrderSms.insertMany(jobs, { session });
+}
+
+async function recipientPhone(job) {
+    const account = await User.findOne({
+        _id: job.recipientId,
+        role: job.role,
+        status: STATUS.ACTIVE,
+        isDeleted: { $ne: true },
+        ...(job.role === ROLE.SELLER ? { isPhoneVerified: true } : {}),
+    }).select('phoneNumber').lean();
+    const phone = normalizePalestinianPhone(account?.phoneNumber);
+    if (!phone) return null;
+    if (job.role === ROLE.SELLER) {
+        const ownsStore = await Store.exists({
+            _id: job.storeId,
+            ownerId: job.recipientId,
+            status: STATUS.ACTIVE,
+            approveStatus: APPROVE_STATUS.APPROVED,
+            isDeleted: { $ne: true },
+        });
+        if (!ownsStore) return null;
+    }
+    return phone;
+}
+
+async function submit(message, phone) {
+    try {
+        const result = await sms.sendSms(message, phone, { allowDevFallback: false });
+        if (result.status === 'success') {
+            return { status: 'accepted', providerMessageId: result.messageId };
+        }
+        if (result.code && result.code !== 'u') {
+            return { status: 'failed', reason: String(result.code) };
+        }
+    } catch {
+        // A network error may occur after the provider accepted the message.
+    }
+    return { status: 'unknown', reason: 'unconfirmed_submission' };
+}
+
+async function dispatchOne() {
+    const job = await OrderSms.findOne({ status: 'queued' }).sort({ createdAt: 1 }).lean();
+    if (!job) return false;
+    const phone = await recipientPhone(job);
+    // Only one worker can cross the submission boundary. Never replay an ambiguous send.
+    const claim = await OrderSms.updateOne(
+        { _id: job._id, status: 'queued' },
+        { $set: { status: 'sending' }, $unset: { message: 1 } }
+    );
+    if (!claim.modifiedCount) return true;
+    const outcome = phone
+        ? await submit(job.message, phone)
+        : { status: 'skipped', reason: 'ineligible_recipient' };
+    await OrderSms.updateOne({ _id: job._id, status: 'sending' }, { $set: outcome });
+    if (outcome.status !== 'accepted') {
+        console.warn('[order-sms]', String(job._id), outcome.status, outcome.reason);
+    }
+    return true;
+}
+
+function startDispatcher() {
+    let busy = false;
+    async function run() {
+        if (busy) return;
+        busy = true;
+        try {
+            // A process can exit between submitting a message and saving its receipt.
+            await OrderSms.updateMany(
+                { status: 'sending', updatedAt: { $lt: new Date(Date.now() - 5 * 60 * 1000) } },
+                { $set: { status: 'unknown', reason: 'interrupted_submission' } }
+            );
+            for (let i = 0; i < 25; i++) {
+                if (!await dispatchOne()) break;
+            }
+        } catch {
+            console.warn('[order-sms] Dispatch interrupted. Queued jobs will resume.');
+        } finally {
+            busy = false;
+        }
+    }
+    void run();
+    return setInterval(run, 3000).unref();
+}
+
+module.exports = { queueOrderSms, dispatchOne, startDispatcher };

@@ -29,6 +29,10 @@ stateDiagram-v2
 
 Order statuses are persisted lowercase. Each delivery plan leg separately uses `PENDING`, `READY`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`. Task statuses are `pending`, `assigned`, `inprogress`, `completed`, `failed`, `cancelled`; task item outcomes are `pending`, `succeeded`, `failed`, `cancelled`.
 
+## New order SMS
+
+[Order persistence](../../backend/services/order.service.js) queues [SMS jobs](../../backend/services/orderSms.service.js) in the checkout transaction when a wallet purchase or verified Jawwal Pay settlement creates orders. Each store owner gets all of that store's quantities and product titles, one line per item. Each active, nondeleted administrator gets one summary per OrderGroup with the participating store names and the buyer's account name. The delivery recipient may be a different person. SMS scheduling is independent of Web Push. Existing-group settlement, status changes and replays create no additional SMS jobs.
+
 ## Customer and driver alerts
 
 With Web Push configured, the [notification service](../../backend/services/notification.service.js) records each customer event once per type and child Order ID within the caller’s transaction. [Wallet checkout and finalized paid orders](../../backend/services/order.service.js) record `ORDER_CONFIRMED`. The [existing-group Jawwal Pay path](../../backend/services/jawwalPayPayment.service.js) checks for a non-cancelled group and a paid pending child. Starting a payment alone sends no confirmation.

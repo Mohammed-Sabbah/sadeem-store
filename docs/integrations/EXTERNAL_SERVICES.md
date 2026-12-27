@@ -6,6 +6,12 @@ Web Analytics uses default page view tracking. Speed Insights uses the [default 
 
 The [root layout](../../frontend/app/layout.tsx) mounts [both clients](../../frontend/components/VercelMetrics.tsx) only when Vercel sets `VERCEL_ENV=production`. Enable each tool in the Vercel project dashboard and redeploy. The event URL filter removes queries and fragments and masks private product and driver task IDs. Public store and product paths remain distinguishable. Dashboard activation and live data collection are unverified.
 
+## Order SMS
+
+Run the persistent [Node entry point](../../backend/index.js) with the existing [Hi5SMS configuration](../../backend/utils/sms.js). The [Netlify HTTP handler](../../backend/netlify/functions/api.js) requires a separate running worker for dispatch. The [order SMS service](../../backend/services/orderSms.service.js) polls every three seconds. It checks active accounts and valid mobile numbers, plus verified phone and current ownership of an active approved store for sellers. Missing credentials fail the job without logging customer or order text. Long messages use the full text. Provider length limits and billing are unverified.
+
+The worker claims each queued job atomically. Provider acceptance records `accepted`, an explicit rejection records `failed`, and an ineligible recipient records `skipped`. Unconfirmed sends, including jobs stuck in `sending` for five minutes after interruption, become `unknown`. Check provider records before considering any manual resend. The worker never automatically repeats a submission. Acceptance is distinct from handset delivery.
+
 ## Web Push
 
 Use a production HTTPS frontend and a continuously running [Node server](../../backend/index.js). Generate a stable key pair once using the installed web-push CLI (`npx --no-install web-push generate-vapid-keys` in backend). Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a monitored mailto: URL or HTTPS contact) in the backend environment. Keep the private key outside source control. Missing or invalid [configuration](../../backend/config/push.js) disables push. Deployment configuration is unverified.

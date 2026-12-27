@@ -36,6 +36,7 @@ const {
 const { ROLE } = require("../constants/enums")
 const { withMongoTransaction } = require("../config/db");
 const { createNotification, notifyCustomer } = require("./notification.service");
+const { queueOrderSms } = require("./orderSms.service");
 const { escapeRegex } = require("../utils")
 const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
@@ -308,7 +309,7 @@ const divideByStore = async (items, session) => {
         isDeleted: false,
         approveStatus: APPROVE_STATUS.APPROVED,
     })
-        .select("_id ownerId storeType openingTime closingTime isTemporarilyPaused address.region address.coordinates")
+        .select("_id name ownerId storeType openingTime closingTime isTemporarilyPaused address.region address.coordinates")
         .session(session)
         .lean();
 
@@ -341,6 +342,7 @@ const divideByStore = async (items, session) => {
                 closingTime: store.closingTime,
                 isTemporarilyPaused: store.isTemporarilyPaused,
                 ownerId: store.ownerId,
+                storeName: store.name,
             }
         ])
     );
@@ -1304,6 +1306,7 @@ const persistOrderGroupAndOrders = async ({
         ignoreRevisionMismatch: inventoryMode === "reservation",
     });
 
+    await queueOrderSms(orderGroup, plannedStoreOrders, session);
     return { createdOrderGroup: orderGroup, createdOrders: subOrders };
 };
 

@@ -34,6 +34,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
     const Usage = require('../models/CouponUsage.model');
     const Group = require('../models/OrderGroup.model');
     const Order = require('../models/order.model');
+    const OrderSms = require('../models/OrderSms.model');
     const Tx = require('../models/Transaction.model');
     const Wallet = require('../models/Wallet');
     const Cart = require('../models/Cart');
@@ -119,6 +120,70 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(results.filter(r => r.status === 'fulfilled').length, 1, results.map(r => r.reason?.stack).join('\n'));
         return results.find(r => r.status === 'fulfilled').value;
     };
+
+    await t.test('order SMS snapshots every store and active admin once across concurrent workers', async t => {
+        const { dispatchOne } = require('../services/orderSms.service');
+        const second = await newUser('admin');
+        const inactive = await newUser('admin');
+        await User.updateOne({ _id: inactive._id }, { isDeleted: true });
+        const sent = t.mock.method(require('../utils/sms'), 'sendSms', async () => ({ status: 'success' }));
+        const customer = await newUser();
+        const request = await checkout(customer);
+        request.deliveryRecipientName = 'Different recipient';
+        const { createdOrderGroup: group } = await order.createOrder(request);
+        await order.createOrder(request);
+        const jobs = await OrderSms.find({ orderGroupId: group._id });
+        assert.equal(jobs.length, 4);
+        assert.equal(sent.mock.callCount(), 0);
+        for (const job of jobs.filter(job => job.role === 'seller')) {
+            assert.equal(job.message, 'طلب جديد من سديم:\n1 * Item');
+            assert.ok(await Store.exists({ _id: job.storeId, ownerId: job.recipientId }));
+        }
+        while (await dispatchOne()) {
+            await Promise.all([dispatchOne(), dispatchOne()]);
+        }
+        assert.equal(sent.mock.callCount(), 4);
+        for (const recipient of [admin, second]) {
+            const calls = sent.mock.calls.filter(call => call.arguments[1] === recipient.phoneNumber);
+            assert.equal(calls.length, 1);
+            assert.equal(calls[0].arguments[0], 'طلب جديد من Shop 60، Shop 40 للزبون Test user');
+        }
+        assert.equal(await OrderSms.countDocuments({ status: 'accepted', message: { $exists: false } }), 4);
+        await cancel(customer, group);
+        assert.equal(await dispatchOne(), false);
+        await User.updateOne({ _id: second._id }, { status: 'inActive' });
+    });
+
+    await t.test('restaurant SMS keeps every line, rolls back with checkout and isolates uncertain sends', async t => {
+        const { queueOrderSms, dispatchOne } = require('../services/orderSms.service');
+        const seller = await newUser('seller');
+        const restaurant = {
+            storeId: new mongoose.Types.ObjectId(), ownerId: seller._id, storeName: 'مطعم سديم',
+            items: Array.from({ length: 5 }, (_, i) => ({ quantity: i + 1, productTitle: 'فرشوحة شاورما' })),
+        };
+        await Store.collection.insertOne({ ...active, _id: restaurant.storeId, ownerId: seller._id,
+            name: restaurant.storeName, storeType: 'restaurant', address });
+        const group = { _id: new mongoose.Types.ObjectId(), userId: buyer._id };
+        const enqueue = session => queueOrderSms(group, [restaurant], session);
+        await assert.rejects(withMongoTransaction(async session => {
+            await enqueue(session);
+            throw new Error('rollback');
+        }), /rollback/);
+        assert.equal(await OrderSms.countDocuments({ orderGroupId: group._id }), 0);
+        await withMongoTransaction(enqueue);
+        const sent = t.mock.method(require('../utils/sms'), 'sendSms', async (text, phone) => {
+            if (phone === seller.phoneNumber) throw new Error('timeout');
+            return { status: 'success', messageId: 'receipt' };
+        });
+        await dispatchOne();
+        await dispatchOne();
+        assert.equal(await dispatchOne(), false);
+        assert.equal(sent.mock.callCount(), 2);
+        const sellerCall = sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber);
+        assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n1 * فرشوحة شاورما\n2 * فرشوحة شاورما\n3 * فرشوحة شاورما\n4 * فرشوحة شاورما\n5 * فرشوحة شاورما');
+        assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'seller', status: 'unknown' }));
+        assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'admin', providerMessageId: 'receipt' }));
+    });
 
     await t.test('admin guards, identity, no stacking, quote is read only', async () => {
         await api(buyer, 'admin/coupons', 'GET', undefined, 403);
@@ -222,11 +287,13 @@ test('isolated coupon checkout, settlements, authorizations and races', {
     });
 
     await t.test('Jawwal OTP retry, snapshot, repeated settlement, actual store credit refund', async () => {
+        const before = await OrderSms.countDocuments();
         const u = await newUser();
         const { jawwalPayment: pay } = await order.createOrder(await checkout(u, 'AHMAD', 'jawwalpay'));
         assert.equal(pay.amount, 95);
         const confirm = otp => jawwal.confirmCheckoutPayment({ paymentId: pay._id, userId: u._id, otp });
         await confirm('000000');
+        assert.equal(await OrderSms.countDocuments(), before);
         await assert.rejects(checkout(u, 'SECOND'));
         await coupons.saveCoupon(coupon._id, { isActive: false, fixedRewardAmount: 3, discountPercentage: 25 }, admin._id);
         const paid = await confirm('123456');
@@ -235,6 +302,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(group.totalAmount, 95);
         await confirm('123456');
         await jawwal.queryCheckoutPayment({ paymentId: pay._id, userId: u._id });
+        assert.equal(await OrderSms.countDocuments({ orderGroupId: group._id }), 3);
         assert.equal(await Usage.countDocuments({ jawwalPaymentId: pay._id }), 1);
         assert.equal((await Usage.findOne({ orderGroupId: group._id })).snapshot.fixedRewardAmount, 1);
         await cancel(u, group);

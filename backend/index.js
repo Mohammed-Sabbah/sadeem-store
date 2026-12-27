@@ -62,6 +62,7 @@ async function startServer() {
 
     void runJawwalMaintenance();
     const pushTimer = require('./services/push.service').startDispatcher();
+    const smsTimer = require('./services/orderSms.service').startDispatcher();
     let maintenanceTimer = null;
     const jawwalMaintenanceIntervalMs = Number(
         process.env.JAWWAL_PAY_MAINTENANCE_INTERVAL_MS || 2 * 60 * 1000
@@ -90,6 +91,7 @@ async function startServer() {
             maintenanceTimer = null;
         }
         clearInterval(pushTimer);
+        clearInterval(smsTimer);
 
         const forceExitTimer = setTimeout(() => {
             console.error('Graceful shutdown timed out; forcing exit.');

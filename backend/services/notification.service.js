@@ -238,15 +238,17 @@ async function markNotificationRead({ recipientId, notificationId }) {
     return existing;
 }
 
+function findActiveAdmins(session = null) {
+    return User.find({
+        role: ROLE.ADMIN,
+        status: STATUS.ACTIVE,
+        isDeleted: { $ne: true },
+    }).select("_id").session(session).lean();
+}
+
 async function notifyAdmins({ type, reference, eventKeyPrefix, session = null }) {
     try {
-        const admins = await User.find({
-            role: ROLE.ADMIN,
-            status: STATUS.ACTIVE,
-            isDeleted: { $ne: true },
-        })
-            .select("_id")
-            .lean();
+        const admins = await findActiveAdmins(session);
         await Promise.all(
             admins.map((admin) =>
                 createNotification({
@@ -538,6 +540,7 @@ async function sendPromoCampaign({
 }
 
 module.exports = {
+    findActiveAdmins,
     notifyCustomer,
     notifyTaskCancelled,
     createNotification,

@@ -225,7 +225,7 @@ function parseSendSmsPayload(payload) {
  * Sends an SMS message through the configured Hi5SMS-compatible HTTP API
  * using api_key, apiLink, and sender name.
  */
-async function sendSms(message, sendTo) {
+async function sendSms(message, sendTo, { allowDevFallback = true } = {}) {
     const normalizedRecipients = normalizeRecipients(sendTo);
     if (!normalizedRecipients) {
         return {
@@ -242,10 +242,11 @@ async function sendSms(message, sendTo) {
     }
 
     const config = getSmsConfig();
-    const check = validateSmsConfig(config, { requireSender: true, allowDevFallback: true });
+    const check = validateSmsConfig(config, { requireSender: true, allowDevFallback });
     if (!check.ok) {
         return {
             status: 'error',
+            code: 'configuration',
             data: check.error,
         };
     }

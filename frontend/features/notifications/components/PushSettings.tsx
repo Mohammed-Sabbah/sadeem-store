@@ -69,6 +69,7 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
         let owner: string | null = null;
         try { owner = localStorage.getItem(PUSH_OWNER); } catch {}
         if (owner === account) {
+          setPushPreference(account, true);
           setSubscription(current);
           if (!hasSyncedPushInSession(account, current.endpoint)) {
             const result = await postRequest(path, current.toJSON());
@@ -86,6 +87,7 @@ function DeviceSettings({ account, role }: { account: string; role: PushRole }) 
           if (!active) return;
           if (result.success) {
             try { localStorage.setItem(PUSH_OWNER, account); } catch {}
+            setPushPreference(account, true);
             markSyncedPushInSession(account, current.endpoint);
             setSubscription(current);
           }

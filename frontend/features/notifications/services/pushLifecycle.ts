@@ -8,6 +8,7 @@ const PUSH_PREF_PREFIX = 'sadeem:push-pref:';
 
 let restoreInFlight: { accountId: string; promise: Promise<void> } | null = null;
 let releaseInFlight: Promise<void> | null = null;
+let authGeneration = 0;
 
 export function applicationServerKey(key: string) {
   const binary = atob(key.replace(/-/g, '+').replace(/_/g, '/'));
@@ -61,6 +62,7 @@ export function releaseDevicePush(nextUserId?: string) {
   const run = (async () => {
     try {
       const previous = localStorage.getItem(PUSH_OWNER);
+      if (!nextUserId || (previous && previous !== nextUserId)) authGeneration++;
       if (!previous || previous === nextUserId) return;
       localStorage.removeItem(PUSH_OWNER);
       markSyncedPushInSession(previous);
@@ -104,20 +106,23 @@ export function restoreDevicePush(accountId: string): Promise<void> {
     return restoreInFlight.promise;
   }
 
+  const generation = authGeneration;
   const promise = (async () => {
     try {
       if (releaseInFlight) await releaseInFlight;
-      if (localStorage.getItem(PUSH_OWNER) === accountId) return;
-      const config = await getRequest<{ publicKey: string | null }>(PUSH_ENDPOINT, { cache: 'no-store' });
-      const publicKey = config.data?.publicKey;
-      if (!publicKey || !getPushPreference(accountId)) return;
+      if (generation !== authGeneration || !getPushPreference(accountId)) return;
 
       const registration = await navigator.serviceWorker.ready;
-      if (localStorage.getItem(PUSH_OWNER) === accountId) return;
+      if (generation !== authGeneration) return;
 
       const existing = await registration.pushManager.getSubscription();
       if (existing) {
+        const currentOwner = localStorage.getItem(PUSH_OWNER);
+        if (currentOwner === accountId && hasSyncedPushInSession(accountId, existing.endpoint)) {
+          return;
+        }
         const res = await postRequest(PUSH_ENDPOINT, existing.toJSON());
+        if (generation !== authGeneration) return;
         if (res.success) {
           localStorage.setItem(PUSH_OWNER, accountId);
           markSyncedPushInSession(accountId, existing.endpoint);
@@ -126,22 +131,27 @@ export function restoreDevicePush(accountId: string): Promise<void> {
         }
         if (res.statusCode !== 409) return;
         await existing.unsubscribe();
+        if (generation !== authGeneration) return;
       }
 
-      localStorage.setItem(PUSH_OWNER, accountId);
+      const config = await getRequest<{ publicKey: string | null }>(PUSH_ENDPOINT, { cache: 'no-store' });
+      const publicKey = config.data?.publicKey;
+      if (!publicKey || generation !== authGeneration || !getPushPreference(accountId)) return;
+
       const next = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: applicationServerKey(publicKey),
       });
-      if (localStorage.getItem(PUSH_OWNER) !== accountId) {
+      if (generation !== authGeneration) {
         await next.unsubscribe();
         return;
       }
       const saved = await postRequest(PUSH_ENDPOINT, next.toJSON());
-      if (!saved.success) {
-        if (localStorage.getItem(PUSH_OWNER) === accountId) await releaseDevicePush();
+      if (!saved.success || generation !== authGeneration) {
+        if (!saved.success) await next.unsubscribe().catch(() => {});
         return;
       }
+      localStorage.setItem(PUSH_OWNER, accountId);
       markSyncedPushInSession(accountId, next.endpoint);
       notifyPushUpdated(accountId);
     } catch {

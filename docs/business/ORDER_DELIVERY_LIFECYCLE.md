@@ -65,8 +65,19 @@ Item/group cancellation may change OrderGroup subtotal, delivery fee, total and 
 
 After item cancellation, delivery fees are recalculated only for remaining active Store orders when no remaining sibling active Order in the `OrderGroup` has already completed a delivery leg (otherwise `deliveryFee` is preserved so previously approved `DRIVER_EARNING` allocations remain consistent with the 70%/30% split). Checkout store points and persisted populated Store addresses are both accepted, so a restaurant or general Store's address format does not change cancellation behavior.
 
+## Return and exchange workflow
+
+Implemented in [`returnRequest.service.js`](../../backend/services/returnRequest.service.js) and [`returnRequest.route.js`](../../backend/routes/returnRequest.route.js) (`/api/returns`):
+
+- **Eligibility**: Only `DELIVERED` orders from `general` stores within `PlatformSetting.returnWindowHours` (default `24` hours) when `returnsEnabled` is `true`. `restaurant` orders are excluded from returns, exchanges, and post-delivery compensation.
+- **Lifecycle**: `requested` → `merchant_approved` / `merchant_disputed` → `approved` / `rejected` (admin decision) → `pickup_in_progress` → `inspected` → `completed` (transactional settlement via `completeReturnRequest`).
+- **Delivery fee & fault allocation**:
+  - `faultParty = 'merchant'`: Customer pays `0` delivery deduction; Sadeem waives its `30%` delivery share; merchant pays only the driver's `70%` share (`RETURN_DELIVERY_CHARGE` via `deductStoreReturnDeliveryCharge`).
+  - `faultParty = 'customer'`: Customer bears `100%` of the return/exchange delivery fee (`70%` driver / `30%` platform).
+- **Coupons & exchanges**: Net item refunds are capped at the proportional coupon-adjusted paid amount (`netPaidItemsAmount`). Exchanges settle price differences against the customer wallet and update store pending earnings and variant stock inside the same MongoDB transaction.
+
 ## Nonexistent workflows / unknowns
 
-No backend return/exchange state machine was found. No third-party carrier integration, ETA tracking service or background retry worker was found. The frontend tracking page contains display data, not proof of live tracking integration.
+No third-party carrier integration, ETA tracking service or background retry worker was found. The frontend tracking page contains display data, not proof of live tracking integration.
 
 Restaurant Orders use the existing seller lifecycle endpoints and shared `updateRestaurantOrderStatus` service: `PENDING → PREPARING` on accept, then `PREPARING → READY`. READY creates the existing restaurant direct-delivery task in the same transaction. Admins may invoke these same transitions; the service still requires a paid restaurant Order and valid prior status. The admin order list is `/api/orders/admin`; it includes restaurant/customer references, order-item snapshots, OrderGroup totals, delivery data, and status counts.

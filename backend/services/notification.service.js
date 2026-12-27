@@ -48,6 +48,22 @@ const notificationContent = {
         title: "فشل مهمة توصيل",
         message: "انتهت مهمة توصيل بوجود طلبات فاشلة تحتاج إعادة محاولة.",
     },
+    [NOTIFICATION_TYPE.RETURN_REQUEST_CREATED]: {
+        title: "طلب ترجيع / استبدال جديد",
+        message: "تم تقديم طلب ترجيع أو استبدال جديد بانتظار المراجعة.",
+    },
+    [NOTIFICATION_TYPE.RETURN_REQUEST_UPDATED]: {
+        title: "تحديث طلب الترجيع / الاستبدال",
+        message: "طرأ تحديث جديد على حالة طلب الترجيع أو الاستبدال.",
+    },
+    [NOTIFICATION_TYPE.RETURN_REQUEST_COMPLETED]: {
+        title: "اكتمال الترجيع / الاستبدال",
+        message: "تم اعتماد التسوية المالية وإغلاق طلب الترجيع أو الاستبدال.",
+    },
+    [NOTIFICATION_TYPE.RETURN_REQUEST_REJECTED]: {
+        title: "رفض طلب الترجيع / الاستبدال",
+        message: "تمت مراجعة طلب الترجيع أو الاستبدال ورفضه. راجع التفاصيل.",
+    },
 };
 
 function validateObjectId(value, label) {
@@ -95,6 +111,9 @@ async function createNotification({
             (recipientRole !== ROLE.DRIVER || reference.model !== NOTIFICATION_REFERENCE_MODEL.DELIVERY_TASK)) ||
         (type === NOTIFICATION_TYPE.STORE_NEW_ORDER &&
             (recipientRole !== ROLE.SELLER || reference.model !== NOTIFICATION_REFERENCE_MODEL.ORDER)) ||
+        (type.startsWith("RETURN_REQUEST_") &&
+            (![ROLE.USER, ROLE.SELLER, ROLE.ADMIN].includes(recipientRole) ||
+                reference.model !== NOTIFICATION_REFERENCE_MODEL.RETURN_REQUEST)) ||
         (type.startsWith("ADMIN_") && recipientRole !== ROLE.ADMIN)
     ) {
         throw new Error('بيانات مستلم الإشعار أو مرجعه غير متوافقة.');

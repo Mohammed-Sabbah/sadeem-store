@@ -178,6 +178,7 @@ app.use('/api/wishlist', require('./routes/wishlist.route'));
 app.use('/api/reviews', require('./routes/review.route'));
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/payment-accounts', require('./routes/paymentAccount.route'));
+app.use('/api/returns', require('./routes/returnRequest.route'));
 
 app.use(notFound);
 app.use(errorHandler);

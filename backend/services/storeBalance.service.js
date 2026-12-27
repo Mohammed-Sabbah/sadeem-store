@@ -728,12 +728,73 @@ const createStorePayout = async ({ storeId, amount, adminId, idempotencyKey }) =
     });
 };
 
+const deductStoreReturnDeliveryCharge = async ({
+    storeId,
+    amount,
+    returnRequestId,
+    idempotencyKey,
+    session,
+}) => {
+    const chargeAmount = parsePositiveMoney(amount, "Return delivery charge");
+    if (chargeAmount === 0) return null;
+
+    const existing = await Transaction.findOne({ idempotencyKey }).session(session);
+    if (existing) return existing;
+
+    const store = await Store.findOne({ _id: storeId, isDeleted: false })
+        .select("ownerId balance")
+        .session(session);
+    if (!store) throw error("Store not found", 404);
+    await ensureStoreBalanceObject(storeId, session);
+
+    const currentPending = typeof store.balance === "number" ? 0 : roundMoney(store.balance?.pending || 0);
+    const currentAvailable = typeof store.balance === "number"
+        ? roundMoney(store.balance)
+        : roundMoney(store.balance?.available || 0);
+
+    const fromPending = roundMoney(Math.min(chargeAmount, Math.max(0, currentPending)));
+    const fromAvailable = roundMoney(chargeAmount - fromPending);
+
+    if (fromAvailable > currentAvailable) {
+        throw error("رصيد المتجر غير كافٍ لخصم رسوم توصيل الإرجاع.", 409);
+    }
+
+    const updateResult = await Store.updateOne(
+        {
+            _id: storeId,
+            "balance.pending": { $gte: fromPending },
+            "balance.available": { $gte: fromAvailable },
+        },
+        {
+            $inc: {
+                "balance.pending": -fromPending,
+                "balance.available": -fromAvailable,
+            },
+        },
+        { session }
+    );
+    if (updateResult.matchedCount !== 1) {
+        throw error("تعذر خصم رسوم توصيل الإرجاع من رصيد المتجر.", 409);
+    }
+
+    return createTransaction({
+        userId: store.ownerId,
+        storeId: store._id,
+        amount: chargeAmount,
+        type: TRANSACTION_TYPE.RETURN_DELIVERY_CHARGE,
+        status: TRANSACTION_STATUS.APPROVED,
+        referenceId: String(returnRequestId),
+        idempotencyKey,
+    }, session);
+};
+
 module.exports = {
     createStoreEarning,
     updatePendingStoreEarning,
     cancelPendingStoreEarning,
     completeStoreEarnings,
     reverseProcessedStoreEarning,
+    deductStoreReturnDeliveryCharge,
     getStoreBalance,
     createStorePayout,
 };

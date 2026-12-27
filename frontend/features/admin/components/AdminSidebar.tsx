@@ -73,6 +73,12 @@ function getNavIcon(id: AdminNavSectionId, isActive: boolean) {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
         </svg>
       );
+    case 'returns':
+      return (
+        <svg className={`w-5 h-5 shrink-0 ${strokeClass}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M3 10h10a4 4 0 014 4v2m0 0l-3-3m3 3l3-3M3 10l3-3m-3 3l3 3" />
+        </svg>
+      );
     case 'couriers':
       return (
         <svg className={`w-5 h-5 shrink-0 ${strokeClass}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">

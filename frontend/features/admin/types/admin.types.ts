@@ -10,6 +10,7 @@ export type AdminNavSectionId =
   | 'wallet'
   | 'paymentAccounts'
   | 'orders'
+  | 'returns'
   | 'coupons'
   | 'influencers'
   | 'couriers'

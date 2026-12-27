@@ -97,12 +97,12 @@ export default function PolicyPage() {
 
             <section id="returns" className="scroll-mt-24 space-y-2.5 border-t border-[var(--brand-border)] pt-7">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                2. الاستبدال والاسترجاع
+                2. الاستبدال والاسترجاع والضمان
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                تتوفر مهلة استبدال لمدة 3 أيام وفق{' '}
+                تتوفر مهلة استرجاع واستبدال لمدة <strong>24 ساعة فقط</strong> من وقت التسليم لطلبات المتاجر العامة (لا تشمل طلبات المطاعم والأطعمة)، وتُعتمد من الإدارة مع تحمّل رسوم التوصيل حسب الطرف المسؤول وفق{' '}
                 <Link href="/returns" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
-                  سياسة الاستبدال والاسترجاع
+                  سياسة الاستبدال والاسترجاع والضمان
                 </Link>
                 .
               </p>
@@ -117,7 +117,7 @@ export default function PolicyPage() {
                 <Link href="/account/wallet" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
                   محفظة {SITE_BRAND.name}
                 </Link>
-                . وفي حال إلغاء طلب قيد التجهيز أو اعتماد إرجاع منتج، يُعاد المبلغ بالكامل تلقائياً إلى رصيد المحفظة دون خصم أي رسوم إضافية.
+                . وفي حال إلغاء طلب قيد التجهيز أو اعتماد إرجاع منتج، يُعاد صافي المبلغ المستحق إلى رصيد المحفظة (دون خصم أي رسوم توصيل على الزبون إذا كان الخطأ من المتجر، حيث يتحمل المتجر أجر السائق فقط بنسبة 70%).
               </p>
             </section>
 

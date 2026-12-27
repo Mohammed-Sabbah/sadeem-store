@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { adminService } from '@/features/admin/services/admin.service';
+import { returnRequestService } from '@/features/returns/services/returnRequest.service';
 import {
   ADMIN_QUERY_KEYS,
   useAdminDeliveryEarningsConfigQuery,
@@ -43,6 +44,25 @@ export default function AdminSettingsPage() {
   const toast = useToast();
 
   const { data: earningsData, isLoading: isLoadingEarnings } = useAdminDeliveryEarningsConfigQuery();
+  const { data: returnSettings } = useQuery({
+    queryKey: ['returns', 'settings'],
+    queryFn: () => returnRequestService.getSettings(),
+  });
+  const [returnsEnabledDraft, setReturnsEnabledDraft] = useState<boolean | null>(null);
+  const [returnWindowDraft, setReturnWindowDraft] = useState<string | null>(null);
+
+  const effectiveReturnsEnabled = returnsEnabledDraft ?? returnSettings?.returnsEnabled ?? true;
+  const effectiveReturnWindow = returnWindowDraft ?? String(returnSettings?.returnWindowHours ?? 24);
+
+  const returnSettingsMutation = useMutation({
+    mutationFn: (payload: { returnsEnabled?: boolean; returnWindowHours?: number }) =>
+      returnRequestService.updateSettings(payload),
+    onSuccess: () => {
+      toast.success('تم حفظ إعدادات الاستبدال والترجيع بنجاح');
+      void queryClient.invalidateQueries({ queryKey: ['returns', 'settings'] });
+    },
+    onError: (err: Error) => toast.error(err.message || 'تعذر حفظ إعدادات الترجيع'),
+  });
 
   const [stageOverrides, setStageOverrides] = useState<Record<string, Record<string, string>>>({});
 
@@ -207,6 +227,55 @@ export default function AdminSettingsPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="bg-brand-card rounded-2xl border border-brand-border p-5 space-y-4">
+        <div className="border-b border-brand-border/60 pb-3">
+          <h2 className="text-sm font-black text-brand-dark m-0">إعدادات الاستبدال والترجيع</h2>
+          <p className="text-xs text-brand-muted mt-1 m-0">
+            تحديد مهلة الترجيع للمتاجر العامة (الافتراضي 24 ساعة من التسليم؛ المطاعم غير مشمولة بالترجيع).
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-4 items-end">
+          <label className="flex items-center gap-2.5 text-xs font-bold text-brand-dark cursor-pointer">
+            <input
+              type="checkbox"
+              checked={effectiveReturnsEnabled}
+              onChange={(e) => setReturnsEnabledDraft(e.target.checked)}
+              className="w-4 h-4 accent-brand-primary"
+            />
+            تفعيل استقبال طلبات الاستبدال والترجيع
+          </label>
+
+          <div>
+            <label className="block text-xs font-bold text-brand-dark mb-1">مهلة الترجيع والاستبدال (بالساعات)</label>
+            <input
+              type="number"
+              min={1}
+              max={720}
+              value={effectiveReturnWindow}
+              onChange={(e) => setReturnWindowDraft(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-brand-border bg-brand-surface text-xs font-bold"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={returnSettingsMutation.isPending}
+            onClick={() =>
+              returnSettingsMutation.mutate({
+                returnsEnabled: effectiveReturnsEnabled,
+                returnWindowHours: Number(effectiveReturnWindow) || 24,
+              })
+            }
+            className="h-9 px-5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-black cursor-pointer"
+          >
+            حفظ إعدادات الترجيع
+          </button>
         </div>
       </section>
     </div>

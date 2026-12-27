@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ClipboardList, Clock, ExternalLink, Home, LayoutGrid, ListTree, LogOut, Store, Wallet } from 'lucide-react';
+import { ClipboardList, Clock, ExternalLink, Home, LayoutGrid, ListTree, LogOut, RotateCcw, Store, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useMerchantContext } from '../context/MerchantContext';
 import { PENDING_ORDERS_QUERY, useMerchantOrders } from '../queries/useMerchantOrders';
@@ -16,6 +16,7 @@ const LINKS = [
   { title: 'المنتجات والمخزون', href: '/merchant/products', icon: LayoutGrid },
   { title: 'أقسام المتجر', href: '/merchant/sections', icon: ListTree },
   { title: 'طلبات المتجر', href: '/merchant/orders', icon: ClipboardList },
+  { title: 'الاستبدال والترجيع', href: '/merchant/returns', icon: RotateCcw },
   { title: 'المحفظة والمستحقات', href: '/merchant/wallet', icon: Wallet },
   { title: 'بيانات المتجر', href: '/merchant/store-details', icon: Store },
 ];

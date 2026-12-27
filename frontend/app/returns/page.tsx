@@ -69,52 +69,78 @@ export default function ReturnsPage() {
             <div className="p-6 sm:p-10 space-y-8">
             <header className="border-b border-[var(--brand-border)] pb-6 space-y-1.5">
               <h1 className="font-alexandria text-xl sm:text-2xl font-bold text-[var(--brand-dark)] m-0">
-                سياسة الاستبدال والاسترجاع
+                سياسة الاستبدال والاسترجاع والضمان
               </h1>
               <p className="text-xs sm:text-sm text-[var(--brand-muted)] m-0">
-                شروط الإرجاع والاستبدال وآلية استرداد المبالغ إلى محفظتك.
+                شروط الإرجاع والاستبدال خلال 24 ساعة، تحمّل رسوم التوصيل، وآلية استرداد المبالغ إلى محفظتك.
               </p>
             </header>
 
             <section className="space-y-2.5">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                الاستبدال خلال 3 أيام
+                1. الاستبدال والاسترجاع خلال 24 ساعة (المتاجر العامة)
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                بعد استلام الطلب، يمكنك تقديم طلب الاستبدال خلال 3 أيام من تاريخ التسليم عبر صفحة طلباتي أو التواصل مع إدارة المنصة، بشرط توفر الشروط التالية:
+                بعد استلام الطلب من المتاجر العامة، يمكنك تقديم طلب ترجيع أو استبدال خلال <strong>24 ساعة فقط</strong> من وقت التسليم عبر صفحة{' '}
+                <Link href="/orders" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
+                  طلباتي
+                </Link>
+                ، بشرط توفر الشروط التالية:
               </p>
               <ul className="m-0 pr-5 pt-1 space-y-1.5 text-sm text-[var(--brand-dark)]/85 leading-[1.8]">
-                <li>أن يكون المنتج غير مستخدم وبحالته وتغليفه الأصلي.</li>
-                <li>إرفاق رقم الطلب كما يظهر في صفحة{' '}
-                  <Link href="/orders" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
-                    طلباتي
-                  </Link>
-                  .
+                <li>أن يكون المنتج غير مستخدم وبحالته وتغليفه الأصلي الكامل.</li>
+                <li>إرفاق صور واضحة توضح حالة المنتج وسبب الطلب (إلزامي في حالات التلف أو الخطأ).</li>
+                <li>تُراجَع جميع الطلبات وتُعتمد من إدارة المنصة بعد الاطلاع على الأدلة ورأي التاجر لضمان حق الطرفين.</li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                2. من يتحمل رسوم التوصيل عند الترجيع أو الاستبدال؟
+              </h2>
+              <ul className="m-0 pr-5 space-y-2 text-sm text-[var(--brand-dark)]/85 leading-[1.8]">
+                <li>
+                  <strong>إذا كان الخطأ من المتجر</strong> (منتج تالف، مختلف عن الوصف، أو مقاس/نوع خاطئ):
+                  لا يتحمل الزبون أي رسوم توصيل للاسترجاع أو الاستبدال ويسترد حقه كاملاً. في هذه الحالة يُخصم من التاجر أجر مشوار السائق فقط (70% من رسوم التوصيل وتذهب مباشرة للسائق)، وتتنازل {SITE_BRAND.name} عن حصتها (30%) دعماً للتسوية العادلة.
+                </li>
+                <li>
+                  <strong>إذا كان الطلب برغبة الزبون</strong> (تغيير الرأي أو اختيار مقاس آخر رغم مطابقة المنتج للمواصفات):
+                  يتحمل الزبون رسوم توصيل الإرجاع أو الاستبدال كاملة (تُخصم من المبلغ المسترد عند الترجيع، أو تُدفع مع فرق السعر عند الاستبدال).
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                الحالات التي لا يشملها الإرجاع
+                3. آلية الاستبدال
+              </h2>
+              <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
+                يُعالج الاستبدال كإرجاع للقطعة السابقة وإصدار طلب بالقطعة البديلة من نفس المتجر. إذا كان البديل أعلى سعراً يدفع الزبون فرق السعر من المحفظة، وإذا كان أقل سعراً يُعاد الفرق إلى المحفظة. وفي حال كان الاستبدال بسبب خطأ التاجر، لا يدفع الزبون رسوم التوصيل ويُخصم أجر السائق (70%) من المتجر.
+              </p>
+            </section>
+
+            <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
+              <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
+                4. الحالات التي لا يشملها الإرجاع أو التعويض
               </h2>
               <ul className="m-0 pr-5 space-y-1.5 text-sm text-[var(--brand-dark)]/85 leading-[1.8]">
+                <li><strong>طلبات المطاعم والأطعمة:</strong> لا تخضع للترجيع أو الاستبدال أو التعويض المالي بعد التسليم نهائياً.</li>
                 <li>المنتجات الاستهلاكية أو المفتوحة أو التي تم استخدامها بعد الاستلام.</li>
                 <li>الأضرار الناتجة عن سوء الاستخدام أو التلف بعد التسليم.</li>
-                <li>الطلبات التي مرّ على تسليمها أكثر من 3 أيام.</li>
+                <li>الطلبات التي مرّ على تسليمها أكثر من 24 ساعة.</li>
               </ul>
             </section>
 
             <section className="space-y-2.5 border-t border-[var(--brand-border)] pt-7">
               <h2 className="font-alexandria text-base sm:text-lg font-bold text-[var(--brand-dark)] m-0">
-                استرداد المبلغ للمحفظة
+                5. استرداد المبلغ للمحفظة والكوبونات
               </h2>
               <p className="text-sm text-[var(--brand-dark)]/85 leading-[1.8] m-0">
-                عند إلغاء طلب قيد التجهيز من صفحة طلباتي أو اعتماد إرجاع منتج، يُعاد المبلغ المدفوع كاملاً فوراً إلى رصيدك في{' '}
+                عند إلغاء طلب قيد التجهيز أو اعتماد إرجاع منتج بعد فحصه، يُعاد صافي المبلغ المدفوع فعلياً (بعد خصم أي كوبون مستخدم ورسوم التوصيل إن كانت على الزبون) تلقائياً إلى رصيدك في{' '}
                 <Link href="/account/wallet" className="text-[var(--brand-primary-hover)] font-bold hover:underline">
                   المحفظة
                 </Link>
-                ، ويمكنك استخدامه في طلبات جديدة أو طلب سحبه نقداً.
+                . كما يُحتجز صافي ربح المتجر في الرصيد المعلّق لمدة 24 ساعة بعد التسليم لحماية حق الزبون في الترجيع.
               </p>
             </section>
 

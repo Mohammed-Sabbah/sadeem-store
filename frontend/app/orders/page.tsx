@@ -16,6 +16,7 @@ import { walletService } from '@/features/wallet/services/wallet.service';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/types/order.types';
 import { OrderDetailsDrawer } from '@/features/orders/components/OrderDetailsDrawer';
+import { CustomerReturnModal } from '@/features/returns/components/CustomerReturnModal';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -219,6 +220,7 @@ export default function OrdersPage() {
   const [hasMoreOrders, setHasMoreOrders] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
+  const [returnModalSubOrders, setReturnModalSubOrders] = useState<BackendOrder[] | null>(null);
 
   const [confirmCancelGroupId, setConfirmCancelGroupId] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -974,6 +976,17 @@ export default function OrdersPage() {
                           إلغاء الطلب
                         </Button>
                       )}
+
+                      {!offline && isDelivered && !isRestaurantSubOrders(parcel.subOrders) && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="w-full rounded-full"
+                          onClick={() => setReturnModalSubOrders(parcel.subOrders)}
+                        >
+                          طلب ترجيع / استبدال (24 ساعة)
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -1038,6 +1051,12 @@ export default function OrdersPage() {
           </p>
         </div>
       </BottomSheet>
+      {returnModalSubOrders && (
+        <CustomerReturnModal
+          subOrders={returnModalSubOrders}
+          onClose={() => setReturnModalSubOrders(null)}
+        />
+      )}
     </div>
   );
 }

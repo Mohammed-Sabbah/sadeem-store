@@ -26,6 +26,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     status: 'active',
   },
   {
+    id: 'returns',
+    label: 'الاستبدال والترجيع',
+    href: '/admin/returns',
+    status: 'active',
+  },
+  {
     id: 'stores',
     label: 'المتاجر',
     href: '/admin/stores',

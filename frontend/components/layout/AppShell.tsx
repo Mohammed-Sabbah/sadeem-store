@@ -66,8 +66,11 @@ export function StorefrontFrame({ children, pathname, offline = false }: {
       {/* Universal Sadeem consumer header */}
       {showHeaderFooter && <Header />}
 
-      {/* Main page content */}
-      <div id="main-content" className="flex-1 w-full flex flex-col">
+      {/* Match HomePage's min-h-screen while its route fallback is visible. */}
+      <div
+        id="main-content"
+        className={`flex-1 w-full flex flex-col${pathname === '/' && !offline ? ' min-h-screen' : ''}`}
+      >
         {children}
       </div>
 

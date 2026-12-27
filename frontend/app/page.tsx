@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { HeroSlider } from '@/components/home/HeroSlider';
+import { homeSettled } from '@/features/pwa/startup';
 import { PromoHighlightBanner } from '@/components/home/PromoHighlightBanner';
 import { CategoryStrip } from '@/components/home/CategoryStrip';
 import { MealsStrip } from '@/components/home/MealsStrip';
@@ -97,6 +98,10 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLoading) window.dispatchEvent(new Event(homeSettled));
+  }, [isLoading]);
 
   const showCategoriesBand = isLoading || categories.length > 0;
   const showBudgetBand = isLoading || products.some((p) => p.inStock);

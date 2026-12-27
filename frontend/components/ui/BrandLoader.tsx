@@ -29,7 +29,7 @@ export function BrandLoader({
         <div className="relative w-14 h-14 rounded-2xl bg-white border border-[var(--brand-primary-border)] shadow-[var(--shadow-subtle)] flex items-center justify-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/images/logo/mark-light.png"
+            src="/optimized/mark-light.webp"
             alt={SITE_BRAND.name}
             width={34}
             height={34}

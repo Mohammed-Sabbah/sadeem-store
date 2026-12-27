@@ -2,7 +2,8 @@
 
 @font-face {
   font-family: 'Almarai';
-  src: url('/fonts/Almarai-Light.ttf') format('truetype');
+  src: url('/optimized/Almarai-Light.woff2') format('woff2'),
+       url('/fonts/Almarai-Light.ttf') format('truetype');
   font-weight: 300;
   font-style: normal;
   font-display: swap;
@@ -10,7 +11,8 @@
 
 @font-face {
   font-family: 'Almarai';
-  src: url('/fonts/Almarai-Regular.ttf') format('truetype');
+  src: url('/optimized/Almarai-Regular.woff2') format('woff2'),
+       url('/fonts/Almarai-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -18,7 +20,8 @@
 
 @font-face {
   font-family: 'Almarai';
-  src: url('/fonts/Almarai-Bold.ttf') format('truetype');
+  src: url('/optimized/Almarai-Bold.woff2') format('woff2'),
+       url('/fonts/Almarai-Bold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -26,7 +29,8 @@
 
 @font-face {
   font-family: 'Almarai';
-  src: url('/fonts/Almarai-ExtraBold.ttf') format('truetype');
+  src: url('/optimized/Almarai-ExtraBold.woff2') format('woff2'),
+       url('/fonts/Almarai-ExtraBold.ttf') format('truetype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
@@ -34,7 +38,8 @@
 
 @font-face {
   font-family: 'Alexandria';
-  src: url('/fonts/Alexandria-Variable.ttf') format('truetype');
+  src: url('/optimized/Alexandria-Variable.woff2') format('woff2'),
+       url('/fonts/Alexandria-Variable.ttf') format('truetype');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { isTransactionalPath } from '@/config/siteConfig';
 import { activateWaitingWorker, checkInterval, fetchVersion } from './appUpdate';
+import { schedulePwaStartup } from './startup';
 
 export function ServiceWorkerRegistration() {
   const pathname = usePathname();
@@ -35,7 +36,10 @@ export function ServiceWorkerRegistration() {
       if (registration.current?.waiting) offer();
     }
 
-    if ('serviceWorker' in navigator) {
+    let registering = false;
+    function register() {
+      if (registering || !('serviceWorker' in navigator)) return;
+      registering = true;
       navigator.serviceWorker.register('/sw.js?v=' + process.env.NEXT_PUBLIC_SADEEM_BUILD, { scope: '/', updateViaCache: 'none' })
         .then((reg) => {
           if (disposed) return;
@@ -43,15 +47,17 @@ export function ServiceWorkerRegistration() {
           reg.addEventListener('updatefound', trackWorker);
           trackWorker();
         })
-        .catch((error) => console.warn('Sadeem service worker registration failed', error));
+        .catch((error) => console.warn('Sadeem service worker registration failed', error))
+        .finally(() => { registering = false; });
     }
 
     async function check() {
       if (checking || document.hidden || !navigator.onLine) return;
       checking = true;
       const reg = registration.current;
-      if (reg?.waiting) offer();
-      else if (reg && !reg.installing) void reg.update().catch(() => {});
+      if (!reg) register();
+      else if (reg.waiting) offer();
+      else if (!reg.installing) void reg.update().catch(() => {});
       try {
         if (await fetchVersion() !== process.env.NEXT_PUBLIC_SADEEM_BUILD) offer();
       } catch {
@@ -61,12 +67,17 @@ export function ServiceWorkerRegistration() {
       }
     }
 
-    void check();
-    const timer = window.setInterval(check, checkInterval);
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('online', check);
+    let timer: number | undefined;
+    const cancelStartup = schedulePwaStartup(() => {
+      register();
+      void check();
+      timer = window.setInterval(check, checkInterval);
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('online', check);
+    });
     return () => {
       disposed = true;
+      cancelStartup();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('online', check);

@@ -1,13 +1,14 @@
 const CACHE_PREFIX = 'sadeem-pwa-';
-const CACHE_NAME = CACHE_PREFIX + 'v5-' + (self.location.search || 'local');
+const CACHE_NAME = CACHE_PREFIX + 'v6-' + (self.location.search || 'local');
 const OFFLINE_PAGE = '/offline.html';
 
 const VIEW = '/offline-view';
 const supported = /^\/(?:launch|explore|(?:product|store)\/[\w-]+|wishlist|orders|tracking|cart|account(?:\/wallet)?|driver(?:\/balance|\/tasks\/[\w-]+)?)?$/;
 const layoutAssets = [
   '/placeholder_product.svg',
-  '/fonts/Almarai-Light.ttf', '/fonts/Almarai-Regular.ttf',
-  '/fonts/Almarai-Bold.ttf', '/fonts/Almarai-ExtraBold.ttf', '/fonts/Alexandria-Variable.ttf',
+  '/optimized/Almarai-Light.woff2', '/optimized/Almarai-Regular.woff2',
+  '/optimized/Almarai-Bold.woff2', '/optimized/Almarai-ExtraBold.woff2', '/optimized/Alexandria-Variable.woff2',
+  '/optimized/mark-light.webp',
   '/images/logo/v6-logo-dark.png', '/images/logo/v6-logo-light.png', '/images/logo/beside-light.png',
   '/images/carousel/food-640.webp', '/images/carousel/energy-640.webp', '/images/carousel/clothes-640.webp',
 ];
@@ -15,13 +16,20 @@ const layoutAssets = [
 // Preload only the static reader and its build-specific assets, without account cookies.
 async function installReader() {
   const cache = await caches.open(CACHE_NAME);
-  await cache.add(new Request(OFFLINE_PAGE, { cache: 'reload', redirect: 'error' }));
-  const response = await fetch(VIEW, { credentials: 'omit', cache: 'reload', redirect: 'error' });
+  const background = { credentials: 'omit', priority: 'low', redirect: 'error' };
+  await cache.add(new Request(OFFLINE_PAGE, { ...background, cache: 'reload' }));
+  const response = await fetch(VIEW, { ...background, cache: 'reload' });
   if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw Error('Offline shell unavailable');
   const html = await response.text();
   const assets = new Set(Array.from(html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css|woff2)(?:\?[^"]*)?)"/g), m => m[1]));
   if (!assets.size) throw Error('Missing offline assets');
-  await cache.addAll([...assets, ...layoutAssets]);
+  // Cache the same WebP logo responses used by image requests, under the
+  // original URL so offline pages can continue to use the shared header.
+  const requests = [...assets, ...layoutAssets].map(path => new Request(path, {
+    ...background,
+    headers: path.startsWith('/images/logo/') ? { Accept: 'image/webp,image/*' } : undefined,
+  }));
+  await cache.addAll(requests);
   await cache.put(VIEW, new Response(html.replace('<head>', '<head><meta name="sadeem-offline">'), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   }));

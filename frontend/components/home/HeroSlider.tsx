@@ -280,6 +280,7 @@ export function HeroSlider({ products = [], isLoading = false }: HeroSliderProps
                   key={slide.id}
                   src={slide.image}
                   alt={slide.imageAlt}
+                  fetchPriority={safeIndex === 0 ? 'high' : 'auto'}
                   loading={safeIndex === 0 ? 'eager' : 'lazy'}
                   decoding="async"
                   onError={() =>

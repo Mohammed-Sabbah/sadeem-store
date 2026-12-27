@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf
 const origin = 'https://sadeem.shop';
 const request = (path, mode = 'cors') => ({ url: new URL(path, origin).href, method: 'GET', mode });
 
-function worker(fetch, overrides = {}) {
+function worker(fetch, overrides = {}, inspectInstall = () => {}) {
   const events = {};
   const saved = new Map();
   const deleted = [];
@@ -15,7 +15,11 @@ function worker(fetch, overrides = {}) {
   const cache = {
     add: async ({ url }) => saved.set(new URL(url).pathname, new Response('offline')),
     match: async (key) => saved.get(key.url ?? key)?.clone(),
-    addAll: async keys => keys.forEach(key => saved.set(key, new Response('static'))),
+    addAll: async keys => keys.forEach(key => {
+      inspectInstall(key);
+      const path = new URL(key.url ?? key, origin).pathname;
+      saved.set(path, new Response('static'));
+    }),
     put: async (key, response) => saved.set(key.url ?? key, response),
   };
   vm.runInNewContext(source, {
@@ -113,15 +117,31 @@ test('driver and customer push open only validated local destinations', async ()
 });
 
 test('installs only public shell and fallback, waits for consent, and purges legacy Sadeem caches', async () => {
-  const sw = worker();
+  const sw = worker(undefined, {}, key => {
+    assert.equal(key.credentials, 'omit');
+    assert.equal(key.redirect, 'error');
+    if (key.url.includes('/images/logo/')) assert.match(key.headers.get('Accept'), /image\/webp/);
+  });
   await sw.dispatch('install');
   for (const key of ['/offline.html', '/_next/static/app.js', '/placeholder_product.svg', '/offline-view',
-    '/fonts/Almarai-Regular.ttf', '/images/logo/v6-logo-dark.png']) assert.ok(sw.saved.has(key), key);
+    '/optimized/Almarai-Regular.woff2', '/optimized/Alexandria-Variable.woff2',
+    '/optimized/mark-light.webp', '/images/logo/v6-logo-dark.png']) assert.ok(sw.saved.has(key), key);
+  assert.equal(sw.saved.has('/fonts/Almarai-Regular.ttf'), false);
   assert.equal(sw.skipped(), false);
   await sw.dispatch('message', { data: { type: 'SKIP_WAITING' } });
   assert.equal(sw.skipped(), true);
   await sw.dispatch('activate');
   assert.deepEqual(sw.deleted, ['sadeem-driver-pwa-v2', 'sadeem-pwa-v0']);
+});
+
+test('a missing dependency rejects installation before the offline reader is published', async () => {
+  const sw = worker(undefined, {}, key => {
+    if (key.url.endsWith('/optimized/Almarai-Regular.woff2')) throw Error('interrupted');
+  });
+  await assert.rejects(sw.dispatch('install'), /interrupted/);
+  assert.equal(sw.saved.has('/offline-view'), false);
+  assert.equal(sw.skipped(), false);
+  assert.deepEqual(sw.deleted, []);
 });
 
 test('bypasses APIs, writes, product images, RSC and other origins', async () => {
@@ -198,7 +218,8 @@ test('layout assets use the network first and only fall back for images and font
   assert.equal(await (await sw.load(logo)).text(), 'live');
   offline = true;
   assert.equal(await (await sw.load(logo)).text(), 'static');
-  assert.equal(await (await sw.load({ ...request('/fonts/Almarai-Regular.ttf'), destination: 'font' })).text(), 'static');
+  assert.equal(await (await sw.load({ ...request('/optimized/Almarai-Regular.woff2'), destination: 'font' })).text(), 'static');
+  assert.equal(await (await sw.load({ ...request('/optimized/mark-light.webp'), destination: 'image' })).text(), 'static');
   assert.equal(await sw.load({ ...logo, destination: '' }), undefined);
   assert.equal(await sw.load({ ...request('/images/products/abc.png'), destination: 'image' }), undefined);
 });

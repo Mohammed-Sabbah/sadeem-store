@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import { prepareAssets } from "./scripts/prepareAssets";
 import { randomUUID } from "node:crypto";
 import { normalizeBackendOrigin } from "./shared/lib/backendOrigin";
 
@@ -40,13 +42,27 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${BACKEND_URL}/api/:path*`,
-      },
-    ];
+    return {
+      // Keep existing logo URLs (including the offline cache keys) intact.
+      beforeFiles: ['beside-light', 'v6-logo-dark', 'v6-logo-light'].map(name => ({
+        source: `/images/logo/${name}.png`,
+        destination: `/optimized/${name}.webp`,
+        has: [{ type: 'header' as const, key: 'accept', value: '.*image/webp.*' }],
+      })),
+      afterFiles: [
+        {
+          source: '/api/:path*',
+          destination: `${BACKEND_URL}/api/:path*`,
+        },
+      ],
+      fallback: [],
+    };
   },
 };
 
-export default nextConfig;
+export default async function config(phase: string) {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
+    await prepareAssets();
+  }
+  return nextConfig;
+}

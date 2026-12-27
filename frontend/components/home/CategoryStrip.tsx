@@ -67,7 +67,7 @@ export function CategoryStrip({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/images/logo/mark-light.png"
+                  src="/optimized/mark-light.webp"
                   alt="كل الأقسام"
                   className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
                 />

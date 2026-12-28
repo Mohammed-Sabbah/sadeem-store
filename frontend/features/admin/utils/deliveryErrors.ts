@@ -1,6 +1,7 @@
 export function mapDeliveryErrorMessage(statusCode?: number, rawMessage?: string): string {
   const msg = (rawMessage || '').toLowerCase();
 
+  if (statusCode === 409 && msg.includes('موعد')) return msg;
   if (statusCode === 403) {
     return 'ليس لديك صلاحية تنفيذ هذا الإجراء.';
   }

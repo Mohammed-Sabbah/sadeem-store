@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React, { useEffect, useState } from 'react';
 import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import Image from 'next/image';
@@ -31,6 +32,28 @@ export interface AdminOrderGroupView {
   canCancel: boolean;
   canAssignFinal: boolean;
   createdAt: string;
+}
+
+export function DispatchLink({ group, className, children }: {
+  group: AdminOrderGroupView;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const timing = group.orders[0]?.orderGroup;
+  const scheduled = timing?.orderTiming === 'scheduled';
+  const at = Date.parse(timing?.scheduledAt || '');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!scheduled || !Number.isFinite(at) || now >= at) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, at - Date.now()));
+    return () => clearTimeout(timer);
+  }, [at, scheduled, now]);
+
+  if (!group.pendingOrderIds.length && !group.canAssignFinal) return null;
+  if (scheduled && (!(now >= at) || group.paymentStatus !== 'paid')) {
+    return <button type="button" className={className + ' opacity-50 cursor-not-allowed'} disabled>{children}</button>;
+  }
+  return <Link href="/admin/delivery" className={className}>{children}</Link>;
 }
 
 interface AdminOrderDetailsDrawerProps {
@@ -150,6 +173,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             <p className="text-[11px] text-brand-muted m-0">
               تاريخ الطلب: {new Date(group.createdAt).toLocaleString('ar-EG')}
             </p>
+            <OrderTimingBadge timing={group.orders[0]?.orderGroup} dispatch={group.orders[0]?.status === 'ready'} />
           </div>
           <button
             type="button"
@@ -434,14 +458,9 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
               );
             })}
 
-          {(group.pendingOrderIds.length > 0 || group.canAssignFinal) && (
-            <Link
-              href="/admin/delivery"
-              className="flex-1 min-h-[42px] px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold inline-flex items-center justify-center no-underline"
-            >
-              إسناد في لوحة التوصيل
-            </Link>
-          )}
+          <DispatchLink group={group} className="flex-1 min-h-[42px] px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold inline-flex items-center justify-center no-underline">
+            إسناد في لوحة التوصيل
+          </DispatchLink>
 
           {group.canCancel &&
             (confirmCancel ? (

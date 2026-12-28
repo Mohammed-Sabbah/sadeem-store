@@ -1,3 +1,4 @@
+import type { OrderTiming } from '@/features/orders/types/order.types';
 import type { BackendAddress } from '@/features/auth/services/auth.service';
 
 export type AdminNavSectionId =
@@ -100,7 +101,7 @@ export interface AdminWeeklySeriesPoint {
   revenue: number;
 }
 
-export interface AdminOverviewPendingOrder {
+export interface AdminOverviewPendingOrder extends OrderTiming {
   _id: string;
   orderNumber?: string;
   orderGroupId?: string;
@@ -356,7 +357,7 @@ export interface AdminDeliveryTask {
   orderIds?: Array<
     string | { _id: string; storeId?: { _id?: string; name?: string } | string; subtotal?: number; status?: string }
   >;
-  items?: Array<{
+  items?: Array<OrderTiming & {
     orderId?: string | { _id: string };
     orderGroupId?: string;
     orderNumber?: string;
@@ -401,7 +402,7 @@ export interface AdminDeliveryTask {
   canCancel?: boolean;
 }
 
-export interface BoardReadyOrder {
+export interface BoardReadyOrder extends OrderTiming {
   orderId: string;
   orderNumber: string;
   orderGroupId: string;

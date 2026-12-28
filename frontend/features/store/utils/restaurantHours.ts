@@ -7,6 +7,8 @@ export interface StoreHoursShape {
   isOpen?: boolean | null;
 }
 
+export const BUSINESS_TIME_ZONE = 'Asia/Gaza';
+
 const TIME_HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export function getStoreType(storeType?: string | null): StoreType {
@@ -30,7 +32,7 @@ export function parseTimeToMinutes(timeStr?: string | null): number | null {
 export function getGazaCurrentMinutes(now: Date = new Date()): number {
   try {
     const formatter = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Gaza',
+      timeZone: BUSINESS_TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,

@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { productImageUrl } from '@/shared/lib/productImages';
 import { useOfflineData } from '@/features/pwa/OfflineContext';
 import React, { useState } from 'react';
@@ -131,6 +132,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
         )
       }
     >
+      <OrderTimingBadge timing={order.subOrders?.[0]?.orderGroup} />
       {/* Quick Order Reference Copy Strip */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--brand-bg)] border border-[var(--brand-border-subtle)]">
         <span className="text-[11px] font-bold text-[var(--brand-muted)]">المرجع:</span>

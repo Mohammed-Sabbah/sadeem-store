@@ -445,6 +445,7 @@ const settlePaidPayment = async (paymentId) => {
                             recipientId: store.ownerId,
                             recipientRole: ROLE.SELLER,
                             type: NOTIFICATION_TYPE.STORE_NEW_ORDER,
+                            orderGroup,
                             reference: { model: NOTIFICATION_REFERENCE_MODEL.ORDER, id: order._id },
                             eventKey: `STORE_NEW_ORDER:${order._id.toString()}`,
                             session,

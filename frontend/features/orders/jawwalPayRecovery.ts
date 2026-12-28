@@ -1,4 +1,4 @@
-import type { BackendJawwalPayment } from './types/order.types';
+import type { BackendJawwalPayment, OrderTiming } from './types/order.types';
 
 export const JAWAL_PAY_RECOVERY_KEY = 'sadeem_jawwal_pending_checkout';
 
@@ -8,7 +8,7 @@ export interface JawwalPendingCheckout {
   paymentId: string | null;
 }
 
-export interface JawwalCheckoutPayload {
+export interface JawwalCheckoutPayload extends OrderTiming {
   ownerId: string;
   cartRevision: number;
   expectedSubtotal: number;

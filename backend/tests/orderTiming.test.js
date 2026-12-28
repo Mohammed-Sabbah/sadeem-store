@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeTiming, validateTiming, deliveryTimingBlock, timingSummary,
+    timingMessage, deliveryWaitingSince } = require('../utils/orderTiming');
+
+const now = new Date('2026-12-28T18:00:00Z');
+const restaurant = { storeType: 'restaurant', openingTime: '18:00', closingTime: '02:00' };
+const max = 48 * 3600000;
+const scheduled = ms => ({ orderTiming: 'scheduled', scheduledAt: new Date(+now + ms).toISOString() });
+const check = ms => validateTiming(normalizeTiming(scheduled(ms)), [restaurant], now);
+
+test('legacy, explicit immediate and historical reads default to immediate without a gate', () => {
+    const immediate = { orderTiming: 'immediate', scheduledAt: null };
+    assert.deepEqual(normalizeTiming({}), immediate);
+    assert.deepEqual(normalizeTiming(immediate), immediate);
+    assert.deepEqual(timingSummary({}), immediate);
+    assert.equal(deliveryTimingBlock({}, now), null);
+    assert.match(timingMessage({}), /فوري/);
+    for (const store of [restaurant, { storeType: 'general' }]) validateTiming(immediate, [store], now);
+});
+
+test('absolute instants only, with no contradictory mode, rollover or implicit timezone', () => {
+    for (const at of [null, undefined, '', 1, {}, false, 'invalid', '2026-02-30T15:00:00Z',
+        '2026-02-01', '2026-01-01T12:00:00', '2026-01-01T24:00:00Z']) {
+        assert.throws(() => normalizeTiming({ orderTiming: 'scheduled', scheduledAt: at }), { statusCode: 400 });
+    }
+    for (const orderTiming of [null, 'future', 'immediate', undefined, ['scheduled']]) {
+        assert.throws(() => normalizeTiming({ ...scheduled(1000), orderTiming }), { statusCode: 400 });
+    }
+    assert.deepEqual(normalizeTiming({ orderTiming: 'scheduled', scheduledAt: '2026-12-28T20:00:01+02:00' }), scheduled(1000));
+});
+
+test('strictly future, inclusive 48 elapsed hours, no minimum delay, overnight close excluded', () => {
+    for (const ms of [-1, 0]) assert.throws(() => check(ms), /المستقبل/);
+    for (const ms of [1, 5 * 3600000, max]) check(ms);
+    for (const ms of [max + 1, max + 1000]) assert.throws(() => check(ms), /48/);
+    assert.throws(() => check(6 * 3600000), /خارج/);
+    for (const stores of [[{}], [restaurant, {}], [restaurant, restaurant]]) {
+        assert.throws(() => validateTiming(scheduled(1000), stores, now), /المطاعم/);
+    }
+});
+
+test('invalid persisted data fails closed, exact due time is eligible and waiting starts at due time', () => {
+    for (const scheduledAt of [undefined, null, 'wrong', new Date(NaN)]) {
+        assert.equal(deliveryTimingBlock({ orderTiming: 'scheduled', scheduledAt }, now).code, 'INVALID_ORDER_SCHEDULE');
+    }
+    const group = { orderTiming: 'scheduled', scheduledAt: now };
+    const early = new Date(+now - 1000);
+    const late = new Date(+now + 1000);
+    const block = deliveryTimingBlock(group, early);
+    assert.equal(block.code, 'SCHEDULED_ORDER_NOT_DUE');
+    assert.equal(block.details.scheduledAt, now.toISOString());
+    assert.equal(deliveryTimingBlock(group, now), null);
+    assert.equal(deliveryTimingBlock(group, late), null);
+    assert.equal(deliveryWaitingSince({ updatedAt: early }, group), now);
+    assert.equal(deliveryWaitingSince({ updatedAt: late }, group), late);
+});
+
+test('Arabic alerts use Gaza in winter and summer with safe malformed fallback', () => {
+    const message = scheduledAt => timingMessage({ orderTiming: 'scheduled', scheduledAt });
+    assert.match(message('2026-12-29T15:00:00Z'), /الثلاثاء.*29.*ديسمبر.*2026.*5:00/s);
+    assert.match(message('2026-07-29T15:00:00Z'), /6:00/);
+    for (const at of [undefined, null, 'bad']) assert.doesNotMatch(message(at), /null|Invalid|undefined/);
+});
+
+test('HTTP delivery conflict carries only the trusted schedule and error code', t => {
+    const handler = require('../middleware/errorHandler');
+    t.mock.method(console, 'error', () => {});
+    const res = { status(code) { assert.equal(code, 409); return this; }, json(body) { return body; } };
+    const group = { orderTiming: 'scheduled', scheduledAt: new Date(+now + 1000) };
+    const body = handler(deliveryTimingBlock(group, now), {}, res);
+    assert.equal(body.code, 'SCHEDULED_ORDER_NOT_DUE');
+    assert.deepEqual(body.details, { scheduledAt: group.scheduledAt.toISOString() });
+    assert.match(body.msg, /قبل الموعد/);
+});

@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React from 'react';
 import { Check, Clock, Truck, X } from 'lucide-react';
 import type { AdminDeliveryTask } from '../../types/admin.types';
@@ -162,6 +163,7 @@ export const DispatchTasksColumn: React.FC<DispatchTasksColumnProps> = ({
                         <span className="truncate">
                           {it.orderNumber || `#${String(it.orderId).slice(-5)}`} ·{' '}
                           {it.storeName || 'متجر'} &larr; {it.customerName || 'زبون'}
+                          <OrderTimingBadge timing={it} />
                         </span>
                         {it.outcome === 'succeeded' ? (
                           <Check className="w-3.5 h-3.5 text-brand-trust shrink-0" />

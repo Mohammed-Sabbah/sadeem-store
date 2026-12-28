@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { useEffect, useRef, useState } from 'react';
 import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import { Button } from '@/components/ui/button';
@@ -135,6 +136,7 @@ export default function MerchantOrderDetail({ id, onClose }: { id: string; onClo
       </div> : <div ref={detailBody} tabIndex={-1} className="space-y-4">
         {feedback && <p role={feedback.type === 'error' ? 'alert' : 'status'} className="m-0 rounded-lg border border-brand-border bg-brand-surface-alt p-3 text-xs">{feedback.message}</p>}
         {detail.isFetching && <p role="status" className="m-0 text-xs text-brand-muted">جارٍ التحديث…</p>}
+        <OrderTimingBadge timing={order.orderGroup} />
         <section aria-labelledby="order-items-heading">
           <h2 id="order-items-heading" className="m-0 text-sm font-black text-brand-dark">أصناف الطلب</h2>
           <ul className="m-0 mt-1 list-none divide-y divide-brand-border p-0">

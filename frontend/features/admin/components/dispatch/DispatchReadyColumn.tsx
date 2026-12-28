@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React, { useState, useMemo } from 'react';
 import { Lock, Package } from 'lucide-react';
 import type { BoardReadyOrder } from '../../types/admin.types';
@@ -230,9 +231,10 @@ export const DispatchReadyColumn: React.FC<DispatchReadyColumnProps> = ({
                             {ord.originRegionName ? ` (${ord.originRegionName})` : ''} &larr;{' '}
                             {ord.destinationCity || ord.destinationRegionName || ord.destinationRegionId}
                           </span>
-                          <span className={`shrink-0 tabular-nums ${waitColor}`}>{wait.text}</span>
+                          <span className={`shrink-0 tabular-nums ${waitColor}`}>{!ord.canSelect && ord.orderTiming === 'scheduled' ? 'بانتظار الموعد' : wait.text}</span>
                         </div>
 
+                        <OrderTimingBadge timing={ord} />
                         {/* Subtotal, items count & group hint */}
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
                           {typeof ord.subtotal === 'number' && ord.subtotal > 0 && (

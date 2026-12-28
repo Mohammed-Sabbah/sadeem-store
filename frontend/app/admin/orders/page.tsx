@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,6 +24,7 @@ import { useToast } from '@/components/ui/toast';
 import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 import {
   AdminOrderDetailsDrawer,
+  DispatchLink,
   type AdminOrderGroupView,
 } from '@/features/admin/components/AdminOrderDetailsDrawer';
 
@@ -681,6 +683,7 @@ export default function AdminOrdersPage() {
                       </span>
                     </div>
 
+                    <OrderTimingBadge timing={group.orders[0]?.orderGroup} dispatch={group.orders[0]?.status === 'ready'} />
                     <div className="text-xs text-brand-dark font-bold flex items-center flex-wrap gap-2">
                       <span>{group.customerName}</span>
                       {group.phone && (
@@ -739,14 +742,9 @@ export default function AdminOrdersPage() {
                       التفاصيل المالية والطلبات
                     </button>
 
-                    {(group.pendingOrderIds.length > 0 || group.canAssignFinal) && (
-                      <Link
-                        href="/admin/delivery"
-                        className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors"
-                      >
-                        إسناد للتوصيل
-                      </Link>
-                    )}
+                    <DispatchLink group={group} className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors">
+                      إسناد للتوصيل
+                    </DispatchLink>
 
                     {group.canCancel &&
                       (isConfirmCancel ? (

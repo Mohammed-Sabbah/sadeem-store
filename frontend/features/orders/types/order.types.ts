@@ -53,8 +53,13 @@ export type JawwalPaymentStatus =
   | 'failed'
   | 'cancelled';
 
+export interface OrderTiming {
+  orderTiming?: 'immediate' | 'scheduled';
+  scheduledAt?: string | null;
+}
+
 export interface BackendJawwalPayment {
-  checkoutPayload?: { couponCode?: string };
+  checkoutPayload?: OrderTiming & { couponCode?: string };
   _id: string;
   userId: string;
   orderGroupId: string | null;
@@ -73,7 +78,7 @@ export interface BackendJawwalPayment {
   updatedAt?: string;
 }
 
-export interface CheckoutTotals {
+export interface CheckoutTotals extends OrderTiming {
   subtotal: number;
   deliveryFee: number;
   totalAmount: number;

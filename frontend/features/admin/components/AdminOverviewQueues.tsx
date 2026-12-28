@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -228,6 +229,7 @@ export const AdminDispatchQueueCard: React.FC<AdminDispatchQueueCardProps> = ({
                     <span className="font-bold text-brand-dark truncate">
                       {ord.storeId?.name || 'متجر'}
                     </span>
+                    <OrderTimingBadge timing={ord} />
                     {typeMeta && (
                       <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${typeMeta.cls}`}>
                         {typeMeta.label}

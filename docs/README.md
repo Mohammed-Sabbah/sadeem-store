@@ -15,6 +15,7 @@ See [Coupons and influencer earnings](business/COUPONS.md) for checkout, account
 | Mongo models, relations, indexes | [Database overview](database/DATABASE_OVERVIEW.md) |
 | Verified rules by domain | [Business rules](business/BUSINESS_RULES.md) |
 | Checkout, order, and delivery states | [Order and delivery workflow](business/ORDER_DELIVERY_LIFECYCLE.md) |
+| Restaurant scheduling, payment recovery and dispatch | [Scheduled orders](business/SCHEDULED_ORDERS.md) |
 | Balances, commissions, refunds, payouts | [Financial rules](business/FINANCIAL_RULES.md) |
 | Route registration and authorization | [API endpoints](api/API_ENDPOINTS.md) |
 | API conventions and limits | [API overview](api/API_OVERVIEW.md) |
@@ -38,4 +39,4 @@ The older [backend API draft](../backend/docs/API_DOCS.md) is retained for histo
 
 ## Scope and verification
 
-The repository is a two-package monorepo. The backend is CommonJS JavaScript with Express 4 and Mongoose 8. The frontend is TypeScript/React with Next.js App Router. A [manual local category migration](development/TESTING_DEPLOYMENT.md#local-category-migration) is available. The [Node entry point](../backend/index.js) runs payment maintenance and optional merchant, driver and customer Web Push dispatch. The backend runs focused tests with `npm test`. The frontend has selected test files and runs them directly with Node. Deployment topology and production environment values are UNKNOWN. See [testing and deployment](development/TESTING_DEPLOYMENT.md).
+The repository is a two-package monorepo. The backend is CommonJS JavaScript with Express 4 and Mongoose 8. The frontend is TypeScript/React with Next.js App Router. A [manual local category migration](development/TESTING_DEPLOYMENT.md#local-category-migration) is available. The [Node entry point](../backend/index.js) runs payment maintenance, deferred restaurant dispatch and optional merchant, driver and customer Web Push dispatch. The backend runs focused tests with `npm test`. The frontend has selected test files and runs them directly with Node. Deployment topology and production environment values are UNKNOWN. See [testing and deployment](development/TESTING_DEPLOYMENT.md).

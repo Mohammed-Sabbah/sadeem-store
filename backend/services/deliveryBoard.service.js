@@ -1,3 +1,5 @@
+const OrderGroup = require('../models/OrderGroup.model');
+const { timingSummary, deliveryTimingBlock, scheduledPaymentBlock, deliveryWaitingSince } = require('../utils/orderTiming');
 const DeliveryTask = require("../models/delivery.model");
 const Order = require("../models/order.model");
 const Hub = require("../models/Hub.model");
@@ -108,7 +110,7 @@ async function getDeliveryBoard({
             },
         })
             .select(
-                "orderNumber orderGroupId storeId storeType userId status subtotal items deliveryPhone deliveryAddress deliveryPlan createdAt updatedAt"
+                "orderNumber orderGroupId storeId storeType userId status paymentStatus subtotal items deliveryPhone deliveryAddress deliveryPlan createdAt updatedAt"
             )
             .populate("storeId", "name address")
             .populate("userId", "name phoneNumber")
@@ -145,7 +147,25 @@ async function getDeliveryBoard({
     const resolveCityName = (cityId, regionId) =>
         cityNameById.get(cityId) || regionNameById.get(regionId) || cityId || "";
 
-    const orderById = new Map(orders.map((o) => [o._id.toString(), o]));
+    // Include orders from completed/failed tasks outside the open-order query.
+    const openIds = new Set(orders.map(o => String(o._id)));
+    const missingIds = rawTasks.flatMap(t => (t.items || []).map(i => i.orderId)).filter(id => !openIds.has(String(id)));
+    const taskOrders = missingIds.length
+        ? await Order.find({ _id: { $in: missingIds } }).select('orderNumber orderGroupId').lean()
+        : [];
+    const allOrders = orders.concat(taskOrders);
+    const groups = await OrderGroup.find({ _id: { $in: allOrders.map(o => o.orderGroupId) } })
+        .select('orderTiming scheduledAt status paymentStatus').lean();
+    const groupMap = new Map(groups.map(g => [String(g._id), g]));
+    const getGroup = ord => groupMap.get(String(ord?.orderGroupId));
+    const blocked = ord => {
+        const group = getGroup(ord);
+        const block = scheduledPaymentBlock(group, ord) || deliveryTimingBlock(group, now);
+        return block?.code === 'SCHEDULED_ORDER_NOT_DUE'
+            ? 'يمكن إنشاء مهمة التوصيل ابتداءً من الموعد المحدد للطلب'
+            : block?.message || null;
+    };
+    const orderById = new Map(allOrders.map((o) => [o._id.toString(), o]));
     const activeOrderIdsInTasks = new Set();
     const activeTaskCountByDriver = new Map();
     const incomingTransferByOrderId = new Map();
@@ -193,7 +213,7 @@ async function getDeliveryBoard({
     const selectedLegEntries = [];
     for (const selId of selectedOrderIds) {
         const ord = orderById.get(String(selId));
-        if (!ord) continue;
+        if (!ord || blocked(ord)) continue;
         const readyLeg = ord.deliveryPlan?.legs?.find((l) => l.status === DELIVERY_LEG_STATUS.READY);
         if (!readyLeg) continue;
         if (!isOrderEligibleForTaskType(ord.status, readyLeg.type)) continue;
@@ -229,8 +249,8 @@ async function getDeliveryBoard({
         const activeGroupOrders = groupOrders.filter((g) => g.status !== ORDER_STATUS.CANCELLED);
         const hasCancelledOrder = groupOrders.some((g) => g.status === ORDER_STATUS.CANCELLED);
 
-        let canSelect = true;
-        let blockedReason = null;
+        let blockedReason = blocked(ord);
+        let canSelect = !blockedReason;
         const missingStores = [];
 
         if (
@@ -306,7 +326,8 @@ async function getDeliveryBoard({
             destinationRegionName: resolveRegionName(destinationRegionId),
             destinationCity: resolveCityName(destinationCityId, destinationRegionId),
             detailedAddress: ord.deliveryAddress?.detailedAddress || "",
-            waitingSince: ord.updatedAt || ord.createdAt,
+            ...timingSummary(getGroup(ord)),
+            waitingSince: deliveryWaitingSince(ord, getGroup(ord)),
             requiresFullGroup,
             groupOrderIds,
             groupProgress: {
@@ -331,6 +352,7 @@ async function getDeliveryBoard({
             const cityId = ord?.deliveryAddress?.city || "";
             return {
                 orderId: item.orderId?.toString(),
+                ...timingSummary(getGroup(ord)),
                 orderGroupId: ord?.orderGroupId?.toString() || "",
                 orderNumber: ord?.orderNumber || `#${String(item.orderId).slice(-5)}`,
                 storeName: ord?.storeId?.name || "متجر",
@@ -418,12 +440,12 @@ async function getDeliveryBoard({
         failed: failedTasks.length,
         delayed: inProgressTasksAll.filter((t) => t.startedAt && now.getTime() - new Date(t.startedAt).getTime() > DELAYED_MS).length,
         unstarted: pendingTasksAll.filter((t) => t.status === DELIVERY_TASK_STATUS.ASSIGNED && t.assignedAt && now.getTime() - new Date(t.assignedAt).getTime() > UNSTARTED_MS).length,
-        incompleteGroup: readyOrdersAll.filter((o) => !o.canSelect).length,
+        incompleteGroup: readyOrdersAll.filter((o) => !o.canSelect && o.legType === DELIVERY_LEG_TYPE.FINAL_DELIVERY).length,
     };
 
     const readyOrders = readyOrdersAll
         .filter(matchesSearchOrder)
-        .filter((o) => !attention || (attention === "incomplete_group" && !o.canSelect));
+        .filter((o) => !attention || (attention === "incomplete_group" && !o.canSelect && o.legType === DELIVERY_LEG_TYPE.FINAL_DELIVERY));
 
     const pendingTasks = pendingTasksAll
         .filter(matchesSearchTask)

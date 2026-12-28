@@ -6,6 +6,10 @@ function errorHandler(err, req, res, next) {
         return next(err);
     }
 
+    if (['SCHEDULED_ORDER_NOT_DUE', 'INVALID_ORDER_SCHEDULE'].includes(err.code)) {
+        return error(res, 409, err.message, err.code, err.details);
+    }
+
     if (err.code === 11000) {
         const keyPattern = err.keyPattern || {};
         let message = 'القيمة المدخلة مكررة وموجودة مسبقاً في النظام.';

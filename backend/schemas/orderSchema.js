@@ -8,6 +8,11 @@ const { ORDER_STATUS, ORDER_STATUS_VALUES, PAYMENT_METHODS_VALUES } = require(".
 
 const { normalizeCode } = require('../utils/coupon');
 const { isMoneyAmount } = require('../utils/wallet');
+const { normalizeTiming } = require('../utils/orderTiming');
+const timingFields = () => body().custom(value => {
+    normalizeTiming(value || {});
+    return true;
+});
 const couponField = () => body('couponCode').optional().custom(normalizeCode);
 
 // Validate order ID
@@ -30,6 +35,7 @@ const validateOrderGroupId = [
 // Validate order creation
 const validateCreateOrder = [
     couponField(),
+    timingFields(),
     body('expectedTotalAmount').custom((value, { req }) => req.body?.couponCode === undefined
         ? value === undefined : typeof value === 'number' && isMoneyAmount(value) && value > 0)
         .withMessage('راجع إجمالي الطلب بعد الخصم.'),
@@ -41,6 +47,7 @@ const validateCreateOrder = [
         const allowedFields = [
             "items",
             "deliveryAddress",
+            "orderTiming", "scheduledAt",
             "deliveryPhone",
             "deliveryRecipientName",
             "jawwalMobile",
@@ -209,6 +216,7 @@ const validateCreateOrder = [
 
 const validateCalculateOrderTotal = [
     couponField(),
+    timingFields(),
     body().custom(value => Object.keys(value || {}).every(k => !/coupon|discount|reward/i.test(k) || k === 'couponCode'))
         .withMessage('أدخل كود خصم واحداً فقط.'),
     body("items")

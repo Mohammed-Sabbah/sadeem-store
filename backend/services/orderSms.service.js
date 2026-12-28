@@ -1,3 +1,4 @@
+const { timingMessage } = require('../utils/orderTiming');
 const OrderSms = require('../models/OrderSms.model');
 const Store = require('../models/Store');
 const User = require('../models/User');
@@ -13,6 +14,7 @@ function singleLine(value) {
 }
 
 async function queueOrderSms(group, stores, session) {
+    const timing = timingMessage(group);
     const jobs = stores.map(store => ({
         orderGroupId: group._id,
         recipientId: store.ownerId,
@@ -21,13 +23,14 @@ async function queueOrderSms(group, stores, session) {
         message: [
             'طلب جديد من سديم:',
             ...store.items.map(item => `${item.quantity} * ${singleLine(item.productTitle)}`),
+            timing,
         ].join('\n'),
     }));
 
     const buyer = await User.findById(group.userId).select('name').session(session).lean();
     const names = stores.map(store => singleLine(store.storeName || 'متجر')).join('، ');
     const message = `طلب جديد من ${names} للزبون ${singleLine(buyer?.name || 'غير معروف')}`;
-    jobs.push({ orderGroupId: group._id, role: ROLE.ADMIN, message });
+    jobs.push({ orderGroupId: group._id, role: ROLE.ADMIN, message: message + '\n' + timing });
     await OrderSms.insertMany(jobs, { session });
 }
 

@@ -97,7 +97,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const seller = await newUser('seller');
         const { insertedId: storeId } = await Store.collection.insertOne({ ...active, ownerId: seller._id, storeType: 'general',
             name: 'Shop ' + price, address, balance: { pending: 0, available: 0 } });
-        const { insertedId: productId } = await require('../models/Product').collection.insertOne({ ...active, storeId, categoryId, title: 'Item' });
+        const { insertedId: productId } = await require('../models/Product').collection.insertOne({ ...active, storeId, categoryId, title: price === 60 ? 'حقيبة' : 'قلم' });
         const { insertedId: variantId } = await require('../models/Variant').collection.insertOne({
             ...active, productId, price, compareAtPrice: 90, stock: 100, reservedStock: 0 });
         items.push({ variantId, quantity: 1 });
@@ -137,8 +137,9 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         await OrderSms.create({ orderGroupId: group._id, recipientId: admin._id, role: 'admin', message: 'legacy' });
         assert.equal(sent.mock.callCount(), 0);
         for (const job of jobs.filter(job => job.role === 'seller')) {
-            assert.equal(job.message, 'طلب جديد من سديم:\n1 * Item\n⚡ نوع الطلب: فوري');
-            assert.ok(await Store.exists({ _id: job.storeId, ownerId: job.recipientId }));
+            const store = await Store.findOne({ _id: job.storeId, ownerId: job.recipientId });
+            const title = store.name === 'Shop 60' ? 'حقيبة' : 'قلم';
+            assert.equal(job.message, 'طلب جديد من سديم:\n1 × ' + title + '\n⚡ نوع الطلب: فوري');
         }
         while (await dispatchOne()) {
             await Promise.all([dispatchOne(), dispatchOne()]);
@@ -146,7 +147,11 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(sent.mock.callCount(), 3);
         const calls = sent.mock.calls.filter(call => call.arguments[1] === '0561234567');
         assert.equal(calls.length, 1);
-        assert.equal(calls[0].arguments[0], 'طلب جديد من Shop 60، Shop 40 للزبون Test user\n⚡ نوع الطلب: فوري');
+        assert.equal(calls[0].arguments[0], 'طلب جديد للزبون Test user\nShop 60:\n1 × حقيبة\nShop 40:\n1 × قلم\n⚡ نوع الطلب: فوري');
+        for (const job of jobs.filter(job => job.role === 'seller')) {
+            const seller = await User.findById(job.recipientId);
+            assert.equal(sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber).arguments[0], job.message);
+        }
         assert.ok(await OrderSms.exists({ recipientId: admin._id, status: 'skipped' }));
         assert.equal(await OrderSms.countDocuments({ status: 'accepted', message: { $exists: false } }), 3);
         await cancel(customer, group);
@@ -158,7 +163,8 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const seller = await newUser('seller');
         const restaurant = {
             storeId: new mongoose.Types.ObjectId(), ownerId: seller._id, storeName: 'مطعم سديم',
-            items: Array.from({ length: 5 }, (_, i) => ({ quantity: i + 1, productTitle: 'فرشوحة شاورما' })),
+            items: ['فرشوحة شاورما', 'بطاطا', 'عصير\nبرتقال', 'سلطة', 'مياه']
+                .map((productTitle, i) => ({ quantity: i + 1, productTitle })),
         };
         await Store.collection.insertOne({ ...active, _id: restaurant.storeId, ownerId: seller._id,
             name: restaurant.storeName, storeType: 'restaurant', address });
@@ -178,9 +184,11 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         await dispatchOne();
         assert.equal(await dispatchOne(), false);
         assert.equal(sent.mock.callCount(), 2);
-        assert.ok(sent.mock.calls.some(call => call.arguments[1] === '0561234567'));
+        const adminCall = sent.mock.calls.find(call => call.arguments[1] === '0561234567');
         const sellerCall = sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber);
-        assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n1 * فرشوحة شاورما\n2 * فرشوحة شاورما\n3 * فرشوحة شاورما\n4 * فرشوحة شاورما\n5 * فرشوحة شاورما\n⚡ نوع الطلب: فوري');
+        const lines = '1 × فرشوحة شاورما\n2 × بطاطا\n3 × عصير برتقال\n4 × سلطة\n5 × مياه\n⚡ نوع الطلب: فوري';
+        assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n' + lines);
+        assert.equal(adminCall.arguments[0], 'طلب جديد من مطعم سديم للزبون Test user\n' + lines);
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'seller', status: 'unknown' }));
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'admin', providerMessageId: 'receipt' }));
     });
@@ -500,7 +508,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.match(alerts[0].message, /مجدول/);
         const sms = await OrderSms.find({ orderGroupId: group._id });
         assert.equal(sms.length, 2);
-        for (const job of sms) assert.match(job.message, /مجدول.*الموعد المحدد/s);
+        for (const job of sms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
         for (const [actor, path] of [[u, 'orders'], [seller, 'orders/store'], [admin, 'orders/admin?sortBy=totalAmount&limit=100']]) {
             const data = await api(actor, path);
             const entry = data.orders.orders.find(o => o._id === id);
@@ -522,7 +530,9 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const settled = await Group.findById(paid.orderGroupId);
         assert.equal(settled.scheduledAt.toISOString(), preview.scheduledAt);
         assert.equal(settled.orderTiming, 'scheduled');
-        assert.equal(await OrderSms.countDocuments({ orderGroupId: settled._id }), 2);
+        const paidSms = await OrderSms.find({ orderGroupId: settled._id });
+        assert.equal(paidSms.length, 2);
+        for (const job of paidSms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
         const undo = () => order.cancelOrder({ user: u, orderGroupId: settled._id });
         await undo();
         await undo();

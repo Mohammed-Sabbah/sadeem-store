@@ -32,16 +32,27 @@ function WalletContent() {
           <p className="m-0">تعذر تحميل رصيد المتجر.</p>
           <Button variant="secondary" onClick={() => void balance.refetch()}>إعادة المحاولة</Button>
         </div> : <>
-          <dl className="m-0 grid grid-cols-1 gap-4 sm:grid-cols-2" aria-label="ملخص رصيد المتجر">
+          <dl className="m-0 grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="ملخص رصيد المتجر">
             <div>
               <dt className="text-xs font-bold text-brand-muted">المتاح للتسوية</dt>
               <dd className="m-0 mt-1 text-3xl font-black tabular-nums text-brand-dark">{walletMoney(balance.data.available)}</dd>
-              <dd className="m-0 mt-1 text-xs leading-5 text-brand-muted">صافي أرباح الطلبات المسلّمة، جاهز للتنسيق مع الإدارة لاستلامه.</dd>
+              <dd className="m-0 mt-1 text-xs leading-5 text-brand-muted">صافي أرباح الطلبات المحررة بعد فترة الحماية، جاهز للتنسيق مع الإدارة لاستلامه.</dd>
             </div>
             <div>
-              <dt className="text-xs font-bold text-brand-muted">بانتظار التسليم</dt>
+              <dt className="text-xs font-bold text-brand-muted">بانتظار التحرير / التوصيل</dt>
               <dd className="m-0 mt-1 text-2xl font-black tabular-nums text-brand-dark">{walletMoney(balance.data.pending)}</dd>
-              <dd className="m-0 mt-1 text-xs leading-5 text-brand-muted">صافي مستحقات الطلبات الجارية، ينتقل للمتاح فور إتمام التسليم.</dd>
+              <dd className="m-0 mt-1 text-xs leading-5 text-brand-muted">مستحقات الطلبات الجارية أو المحجوزة مؤقتاً لفترة حماية الاستبدال والترجيع قبل انتقالها للمتاح.</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-bold text-brand-muted">مديونية التسويات</dt>
+              <dd className={`m-0 mt-1 text-2xl font-black tabular-nums ${(balance.data.debt ?? 0) > 0 ? 'text-rose-600' : 'text-brand-dark'}`}>
+                {walletMoney(balance.data.debt ?? 0)}
+              </dd>
+              <dd className="m-0 mt-1 text-xs leading-5 text-brand-muted">
+                {(balance.data.debt ?? 0) > 0
+                  ? 'فرق رسوم توصيل أو تعويضات معتمدة؛ يُخصم تلقائياً من الأرباح المحررة القادمة.'
+                  : 'لا توجد أي مديونية معلّقة على المتجر حالياً.'}
+              </dd>
             </div>
           </dl>
           {balance.isFetching && <p role="status" className="m-0 mt-3 text-xs text-brand-muted">جارٍ التحديث…</p>}

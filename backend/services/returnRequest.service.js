@@ -13,7 +13,6 @@ const { roundMoney } = require("../utils/wallet");
 const {
     ROLE,
     STATUS,
-    APPROVE_STATUS,
     STORE_TYPE,
     ORDER_STATUS,
     TRANSACTION_TYPE,
@@ -23,14 +22,18 @@ const {
     RETURN_REQUEST_TYPE,
     RETURN_REQUEST_STATUS,
     RETURN_FAULT_PARTY,
+    RETURN_REASON_VALUES,
     NOTIFICATION_TYPE,
     NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums");
+const { withMongoTransaction } = require("../config/db");
 const { createTransaction } = require("./transaction.service");
 const {
     updatePendingStoreEarning,
     reverseProcessedStoreEarning,
-    deductStoreReturnDeliveryCharge,
+    deductStoreChargeWithDebt,
+    creditStoreAvailableWithDebtOffset,
+    releaseEligibleStoreEarnings,
     ensureStoreBalanceObject,
 } = require("./storeBalance.service");
 const { createNotification } = require("./notification.service");
@@ -45,6 +48,8 @@ const OPEN_RETURN_STATUSES = [
     RETURN_REQUEST_STATUS.INSPECTED,
 ];
 
+const getOrderItemKey = (item) => String(item?._id || item?.variantId || "");
+
 const getPlatformSettings = async () => {
     let settings = await PlatformSetting.findOne({ key: "global" }).lean();
     if (!settings) {
@@ -52,14 +57,25 @@ const getPlatformSettings = async () => {
             key: "global",
             returnsEnabled: true,
             returnWindowHours: 24,
+            earningHoldHours: 36,
             driverDeliverySharePercentage: 70,
         });
         settings = settings.toObject();
     }
-    return settings;
+    return {
+        returnsEnabled: settings.returnsEnabled ?? true,
+        returnWindowHours: settings.returnWindowHours ?? 24,
+        earningHoldHours: settings.earningHoldHours ?? 36,
+        driverDeliverySharePercentage: settings.driverDeliverySharePercentage ?? 70,
+    };
 };
 
-const updatePlatformSettings = async ({ adminId, returnsEnabled, returnWindowHours }) => {
+const updatePlatformSettings = async ({
+    adminId,
+    returnsEnabled,
+    returnWindowHours,
+    earningHoldHours,
+}) => {
     const update = { updatedBy: adminId };
     if (typeof returnsEnabled === "boolean") {
         update.returnsEnabled = returnsEnabled;
@@ -67,16 +83,37 @@ const updatePlatformSettings = async ({ adminId, returnsEnabled, returnWindowHou
     if (returnWindowHours !== undefined) {
         const parsedHours = Number(returnWindowHours);
         if (!Number.isInteger(parsedHours) || parsedHours < 1 || parsedHours > 720) {
-            throw error("مدة السماح للترجيع يجب أن تكون رقماً صحيحاً بين 1 و 720 ساعة.", 400);
+            throw error("مدة السماح للترجيع والاستبدال للزبون يجب أن تكون رقماً صحيحاً بين 1 و 720 ساعة.", 400);
         }
         update.returnWindowHours = parsedHours;
     }
+    if (earningHoldHours !== undefined) {
+        const parsedHold = Number(earningHoldHours);
+        if (!Number.isInteger(parsedHold) || parsedHold < 0 || parsedHold > 720) {
+            throw error("مدة حجز أرباح المتاجر يجب أن تكون رقماً صحيحاً بين 0 و 720 ساعة.", 400);
+        }
+        update.earningHoldHours = parsedHold;
+    }
 
-    return PlatformSetting.findOneAndUpdate(
+    const saved = await PlatformSetting.findOneAndUpdate(
         { key: "global" },
-        { $set: update, $setOnInsert: { key: "global", driverDeliverySharePercentage: 70 } },
+        {
+            $set: update,
+            $setOnInsert: {
+                key: "global",
+                driverDeliverySharePercentage: 70,
+                earningHoldHours: 36,
+            },
+        },
         { new: true, upsert: true }
     ).lean();
+
+    return {
+        returnsEnabled: saved.returnsEnabled ?? true,
+        returnWindowHours: saved.returnWindowHours ?? 24,
+        earningHoldHours: saved.earningHoldHours ?? 36,
+        driverDeliverySharePercentage: saved.driverDeliverySharePercentage ?? 70,
+    };
 };
 
 const generateReturnNumber = () => {
@@ -90,46 +127,95 @@ const generateReturnNumber = () => {
 
 const calculateFinancialBreakdown = ({
     type,
-    faultParty,
-    netPaidItemsAmount,
-    grossItemsAmount,
-    baseDeliveryFee,
+    faultParty = RETURN_FAULT_PARTY.MERCHANT,
+    liabilityParty = "merchant",
+    netPaidItemsAmount = 0,
+    grossItemsAmount = 0,
+    baseDeliveryFee = 0,
     exchangeNewItemsAmount = 0,
+    compensationAmount = 0,
+    customRefundAmount = undefined,
     driverSharePercentage = 70,
     commissionPercentage = 7,
     refundTarget = "storeCredit",
 }) => {
-    const safeFee = roundMoney(Math.max(0, Number(baseDeliveryFee) || 0));
+    const safeFee = type === RETURN_REQUEST_TYPE.COMPENSATION
+        ? 0
+        : roundMoney(Math.max(0, Number(baseDeliveryFee) || 0));
     const driverDeliveryShare = roundMoney(safeFee * (driverSharePercentage / 100));
-    const isMerchantFault = faultParty === RETURN_FAULT_PARTY.MERCHANT;
 
-    // When merchant is at fault, Sadeem waives its 30% delivery cut; merchant pays only driver's 70% share.
-    const platformDeliveryShare = isMerchantFault ? 0 : roundMoney(safeFee - driverDeliveryShare);
-    const customerDeliveryDeduction = isMerchantFault ? 0 : safeFee;
-    const merchantDeliveryDeduction = isMerchantFault ? driverDeliveryShare : 0;
+    let platformDeliveryShare = 0;
+    let customerDeliveryDeduction = 0;
+    let merchantDeliveryDeduction = 0;
 
+    if (faultParty === RETURN_FAULT_PARTY.MERCHANT) {
+        // Store at fault: Sadeem waives 30% delivery cut; store pays driver's 70% share.
+        platformDeliveryShare = 0;
+        customerDeliveryDeduction = 0;
+        merchantDeliveryDeduction = driverDeliveryShare;
+    } else if (faultParty === RETURN_FAULT_PARTY.CUSTOMER) {
+        // Customer at fault: customer pays 100% delivery (70% driver + 30% platform).
+        platformDeliveryShare = roundMoney(safeFee - driverDeliveryShare);
+        customerDeliveryDeduction = safeFee;
+        merchantDeliveryDeduction = 0;
+    } else {
+        // Platform absorbs delivery cost.
+        platformDeliveryShare = 0;
+        customerDeliveryDeduction = 0;
+        merchantDeliveryDeduction = 0;
+    }
+
+    if (type === RETURN_REQUEST_TYPE.COMPENSATION) {
+        const safeComp = roundMoney(Math.max(0, Number(compensationAmount) || 0));
+        return {
+            grossItemsAmount: 0,
+            netPaidItemsAmount: 0,
+            baseDeliveryFee: 0,
+            driverDeliveryShare: 0,
+            platformDeliveryShare: 0,
+            customerDeliveryDeduction: 0,
+            merchantDeliveryDeduction: 0,
+            exchangeNewItemsAmount: 0,
+            exchangePriceDifference: 0,
+            customerRefundAmount: safeComp,
+            storeNetDeduction: liabilityParty === "merchant" ? safeComp : 0,
+            platformCommissionReversed: 0,
+            refundTarget,
+        };
+    }
+
+    const safeGross = roundMoney(Math.max(0, Number(grossItemsAmount) || 0));
+    const safeNet = roundMoney(Math.max(0, Number(netPaidItemsAmount) || 0));
     const exchangeNewTotal = type === RETURN_REQUEST_TYPE.EXCHANGE
         ? roundMoney(Math.max(0, Number(exchangeNewItemsAmount) || 0))
         : 0;
     const exchangePriceDifference = type === RETURN_REQUEST_TYPE.EXCHANGE
-        ? roundMoney(exchangeNewTotal - netPaidItemsAmount)
+        ? roundMoney(exchangeNewTotal - safeNet)
         : 0;
 
     let customerRefundAmount = 0;
     if (type === RETURN_REQUEST_TYPE.RETURN) {
-        customerRefundAmount = Math.max(0, roundMoney(netPaidItemsAmount - customerDeliveryDeduction));
+        customerRefundAmount =
+            customRefundAmount !== undefined && customRefundAmount !== null && customRefundAmount !== ""
+                ? roundMoney(Math.max(0, Number(customRefundAmount) || 0))
+                : Math.max(0, roundMoney(safeNet - customerDeliveryDeduction));
     } else if (exchangePriceDifference < 0) {
-        customerRefundAmount = Math.max(0, roundMoney(Math.abs(exchangePriceDifference) - customerDeliveryDeduction));
+        customerRefundAmount = Math.max(
+            0,
+            roundMoney(Math.abs(exchangePriceDifference) - customerDeliveryDeduction)
+        );
     }
 
     const commissionCalc = calculateStoreCommission({
-        grossEligibleAmount: grossItemsAmount,
+        grossEligibleAmount: safeGross,
         commissionPercentage,
     });
+    const reverseStoreItemEarnings =
+        type === RETURN_REQUEST_TYPE.EXCHANGE || liabilityParty === "merchant";
 
     return {
-        grossItemsAmount: roundMoney(grossItemsAmount),
-        netPaidItemsAmount: roundMoney(netPaidItemsAmount),
+        grossItemsAmount: safeGross,
+        netPaidItemsAmount: safeNet,
         baseDeliveryFee: safeFee,
         driverDeliveryShare,
         platformDeliveryShare,
@@ -138,402 +224,438 @@ const calculateFinancialBreakdown = ({
         exchangeNewItemsAmount: exchangeNewTotal,
         exchangePriceDifference,
         customerRefundAmount,
-        storeNetDeduction: roundMoney(commissionCalc.storeNetEarnings + merchantDeliveryDeduction),
-        platformCommissionReversed: roundMoney(commissionCalc.commissionAmount),
+        storeNetDeduction: roundMoney(
+            (reverseStoreItemEarnings ? commissionCalc.storeNetEarnings : 0) +
+                merchantDeliveryDeduction
+        ),
+        platformCommissionReversed: reverseStoreItemEarnings
+            ? roundMoney(commissionCalc.commissionAmount)
+            : 0,
         refundTarget,
     };
 };
 
-const createReturnRequest = async ({
-    userId,
-    orderId,
-    type,
-    reason,
-    customerNote = "",
-    items = [],
-    exchangeItems = [],
-    images = [],
-}) => {
-    const settings = await getPlatformSettings();
-    if (!settings.returnsEnabled) {
-        throw error("خدمة الترجيع والاستبدال متوقفة حالياً من الإدارة.", 403);
+const lookupOrdersForSettlement = async ({ query = "" } = {}) => {
+    const trimmed = String(query || "").trim();
+    const filter = {
+        status: ORDER_STATUS.DELIVERED,
+        storeType: { $ne: STORE_TYPE.RESTAURANT },
+    };
+
+    if (trimmed) {
+        const cleaned = trimmed.replace(/^#/, "").trim();
+        const orClauses = [{ orderNumber: new RegExp(cleaned.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }];
+        if (mongoose.Types.ObjectId.isValid(cleaned)) {
+            orClauses.push({ _id: cleaned });
+            orClauses.push({ orderGroupId: cleaned });
+        } else if (/^[a-f0-9]{4,24}$/i.test(cleaned)) {
+            orClauses.push({
+                $expr: {
+                    $regexMatch: {
+                        input: { $toString: "$orderGroupId" },
+                        regex: `${cleaned}$`,
+                        options: "i",
+                    },
+                },
+            });
+            orClauses.push({
+                $expr: {
+                    $regexMatch: {
+                        input: { $toString: "$_id" },
+                        regex: `${cleaned}$`,
+                        options: "i",
+                    },
+                },
+            });
+        }
+        filter.$or = orClauses;
     }
 
+    const orders = await Order.find(filter)
+        .sort({ deliveredAt: -1, createdAt: -1 })
+        .limit(trimmed ? 15 : 20)
+        .populate("userId", "name phoneNumber")
+        .populate("storeId", "name storeType balance")
+        .lean();
+
+    if (orders.length === 0) return [];
+
+    const orderIds = orders.map((o) => o._id);
+    const groupIds = [...new Set(orders.map((o) => String(o.orderGroupId)).filter(Boolean))];
+
+    const [groups, existingRequests] = await Promise.all([
+        OrderGroup.find({ _id: { $in: groupIds } })
+            .select("subtotal deliveryFee totalAmount couponCode couponDiscountAmount")
+            .lean(),
+        ReturnRequest.find({
+            orderId: { $in: orderIds },
+            status: { $in: [...OPEN_RETURN_STATUSES, RETURN_REQUEST_STATUS.COMPLETED] },
+        })
+            .select("orderId returnNumber type status items financialBreakdown createdAt settledAt")
+            .lean(),
+    ]);
+
+    const groupMap = new Map(groups.map((g) => [String(g._id), g]));
+    const settlementsByOrder = new Map();
+    for (const req of existingRequests) {
+        const key = String(req.orderId);
+        if (!settlementsByOrder.has(key)) settlementsByOrder.set(key, []);
+        settlementsByOrder.get(key).push(req);
+    }
+
+    return orders.map((order) => {
+        const settlements = settlementsByOrder.get(String(order._id)) || [];
+        const claimedQtyMap = new Map();
+        for (const s of settlements) {
+            for (const it of s.items || []) {
+                const keys = [...new Set([it.orderItemId, it.variantId].filter(Boolean).map(String))];
+                for (const k of keys) {
+                    claimedQtyMap.set(k, (claimedQtyMap.get(k) || 0) + (Number(it.quantity) || 0));
+                }
+            }
+        }
+
+        const itemQuotas = (order.items || [])
+            .filter((it) => it.status !== STATUS.IN_ACTIVE && Boolean(it._id || it.variantId))
+            .map((it) => {
+                const itemId = getOrderItemKey(it);
+                const lookupKeys = [...new Set([it._id, it.variantId].filter(Boolean).map(String))];
+                const alreadyClaimedQty =
+                    lookupKeys.map((k) => claimedQtyMap.get(k)).find((v) => v !== undefined) || 0;
+                const remainingEligibleQty = Math.max(0, Number(it.quantity || 0) - alreadyClaimedQty);
+                return {
+                    itemId,
+                    productId: it.productId,
+                    variantId: it.variantId,
+                    productTitle: it.productTitle,
+                    variantDetails: it.variantDetails || "",
+                    image: it.image || null,
+                    unitPrice: it.unitPrice,
+                    purchasedQty: it.quantity,
+                    alreadyClaimedQty,
+                    remainingEligibleQty,
+                };
+            });
+
+        return {
+            ...order,
+            orderGroup: groupMap.get(String(order.orderGroupId)) || null,
+            existingSettlements: settlements,
+            itemQuotas,
+        };
+    });
+};
+
+const toggleOrderEarningHold = async ({ adminId, orderId, frozen, reason = "" }) => {
     if (!mongoose.Types.ObjectId.isValid(String(orderId))) {
         throw error("معرّف الطلب غير صالح.", 400);
     }
-    if (!Array.isArray(items) || items.length === 0) {
-        throw error("يجب تحديد صنف واحد على الأقل للترجيع أو الاستبدال.", 400);
+    const order = await Order.findById(orderId);
+    if (!order) throw error("الطلب غير موجود.", 404);
+    if (order.status !== ORDER_STATUS.DELIVERED) {
+        throw error("يمكن تجميد حجز أرباح الطلبات المسلمة فقط.", 400);
+    }
+    if (order.financialSnapshot?.financiallyProcessedAt) {
+        throw error("تم تحرير أرباح هذا الطلب مسبقاً إلى الرصيد المتاح.", 409);
     }
 
-    const order = await Order.findOne({ _id: orderId, userId }).lean();
-    if (!order) {
-        throw error("الطلب غير موجود.", 404);
-    }
-    if (order.storeType === STORE_TYPE.RESTAURANT) {
-        throw error("طلبات المطاعم والأطعمة لا تخضع للترجيع أو الاستبدال أو التعويض بعد التسليم.", 400);
-    }
-    if (order.status !== ORDER_STATUS.DELIVERED || !order.deliveredAt) {
-        throw error("يمكن تقديم طلب الترجيع أو الاستبدال فقط بعد تسليم الطلب.", 400);
-    }
-
-    const windowMs = (settings.returnWindowHours || 24) * 3600 * 1000;
-    const elapsedMs = Date.now() - new Date(order.deliveredAt).getTime();
-    if (elapsedMs > windowMs) {
-        throw error(`انتهت مهلة الـ ${settings.returnWindowHours || 24} ساعة المسموحة لطلب الترجيع أو الاستبدال.`, 400);
-    }
-
-    const orderGroup = await OrderGroup.findById(order.orderGroupId).lean();
-    if (!orderGroup) {
-        throw error("مجموعة الطلب غير موجودة.", 404);
-    }
-
-    // Proportional coupon discount ratio across the order group
-    const groupSubtotal = Number(orderGroup.subtotal || 0);
-    const couponDiscount = Number(orderGroup.couponDiscountAmount || 0);
-    const discountRatio = groupSubtotal > 0 && couponDiscount > 0
-        ? Math.min(1, couponDiscount / groupSubtotal)
-        : 0;
-
-    const existingOpen = await ReturnRequest.find({
-        orderId: order._id,
-        status: { $in: OPEN_RETURN_STATUSES },
-    }).lean();
-    const openItemIds = new Set(
-        existingOpen.flatMap((req) => req.items.map((it) => String(it.orderItemId)))
-    );
-
-    const resolvedItems = [];
-    let grossItemsAmount = 0;
-    let netPaidItemsAmount = 0;
-
-    for (const reqItem of items) {
-        const orderItem = order.items.find(
-            (oi) => String(oi._id) === String(reqItem.orderItemId) && oi.status === STATUS.ACTIVE
-        );
-        if (!orderItem) {
-            throw error("أحد الأصناف المحددة غير موجود أو ملغى.", 400);
-        }
-        if (openItemIds.has(String(orderItem._id))) {
-            throw error("يوجد طلب ترجيع أو استبدال مفتوح مسبقاً على هذا الصنف.", 409);
-        }
-
-        const qty = Number(reqItem.quantity || orderItem.quantity);
-        if (!Number.isInteger(qty) || qty < 1 || qty > orderItem.quantity) {
-            throw error("كمية الترجيع غير صالحة.", 400);
-        }
-
-        const gross = roundMoney(orderItem.unitPrice * qty);
-        const netPaid = roundMoney(gross * (1 - discountRatio));
-        grossItemsAmount = roundMoney(grossItemsAmount + gross);
-        netPaidItemsAmount = roundMoney(netPaidItemsAmount + netPaid);
-
-        resolvedItems.push({
-            orderItemId: orderItem._id,
-            productId: orderItem.productId,
-            variantId: orderItem.variantId,
-            productTitle: orderItem.productTitle,
-            variantDetails: orderItem.variantDetails || "",
-            image: orderItem.image || null,
-            quantity: qty,
-            unitPrice: orderItem.unitPrice,
-            grossAmount: gross,
-            netPaidAmount: netPaid,
-        });
-    }
-
-    const resolvedExchangeItems = [];
-    let exchangeNewItemsAmount = 0;
-    if (type === RETURN_REQUEST_TYPE.EXCHANGE) {
-        if (!Array.isArray(exchangeItems) || exchangeItems.length === 0) {
-            throw error("يجب تحديد الصنف البديل عند طلب الاستبدال.", 400);
-        }
-        for (const ex of exchangeItems) {
-            const variant = await Variant.findOne({
-                _id: ex.variantId,
-                isDeleted: false,
-                status: STATUS.ACTIVE,
-            }).populate("productId", "title storeId status approveStatus isDeleted").lean();
-            if (!variant || !variant.productId || variant.productId.isDeleted) {
-                throw error("الصنف البديل غير متاح.", 404);
-            }
-            if (String(variant.productId.storeId) !== String(order.storeId)) {
-                throw error("يجب أن يكون الصنف البديل من نفس المتجر.", 400);
-            }
-            const exQty = Number(ex.quantity || 1);
-            if (!Number.isInteger(exQty) || exQty < 1 || variant.stock < exQty) {
-                throw error("الكمية المطلوبة من الصنف البديل غير متوفرة في المخزون.", 409);
-            }
-            const exSubtotal = roundMoney(variant.price * exQty);
-            exchangeNewItemsAmount = roundMoney(exchangeNewItemsAmount + exSubtotal);
-            resolvedExchangeItems.push({
-                productId: variant.productId._id,
-                variantId: variant._id,
-                productTitle: variant.productId.title,
-                variantDetails: ex.variantDetails || "",
-                quantity: exQty,
-                unitPrice: variant.price,
-                subtotal: exSubtotal,
-            });
-        }
-    }
-
-    const store = await Store.findById(order.storeId).select("ownerId").lean();
-    const commissionPct = order.financialSnapshot?.commissionPercentage ?? 7;
-
-    const previewBreakdown = calculateFinancialBreakdown({
-        type,
-        faultParty: RETURN_FAULT_PARTY.CUSTOMER,
-        netPaidItemsAmount,
-        grossItemsAmount,
-        baseDeliveryFee: Number(orderGroup.deliveryFee || 0),
-        exchangeNewItemsAmount,
-        driverSharePercentage: settings.driverDeliverySharePercentage || 70,
-        commissionPercentage: commissionPct,
-    });
-
-    const created = await ReturnRequest.create({
-        returnNumber: generateReturnNumber(),
-        orderId: order._id,
-        orderGroupId: order.orderGroupId,
-        storeId: order.storeId,
-        userId,
-        type,
-        status: RETURN_REQUEST_STATUS.REQUESTED,
-        reason,
-        customerNote: String(customerNote || "").trim(),
-        images: Array.isArray(images) ? images.slice(0, 5) : [],
-        items: resolvedItems,
-        exchangeItems: resolvedExchangeItems,
-        financialBreakdown: previewBreakdown,
-        deliveredAtSnapshot: order.deliveredAt,
-    });
-
-    if (store?.ownerId) {
-        await createNotification({
-            recipientId: store.ownerId,
-            recipientRole: ROLE.SELLER,
-            type: NOTIFICATION_TYPE.RETURN_REQUEST_CREATED,
-            reference: { model: NOTIFICATION_REFERENCE_MODEL.RETURN_REQUEST, id: created._id },
-            eventKey: `RETURN_REQUEST_CREATED:${created._id}`,
-        }).catch(() => null);
-    }
-
-    return created;
-};
-
-const respondToReturnRequest = async ({ sellerId, returnRequestId, decision, note = "" }) => {
-    const store = await Store.findOne({ ownerId: sellerId, isDeleted: false }).select("_id").lean();
-    if (!store) throw error("المتجر غير موجود.", 404);
-
-    const request = await ReturnRequest.findOne({ _id: returnRequestId, storeId: store._id });
-    if (!request) throw error("طلب الترجيع غير موجود.", 404);
-
-    if (request.status !== RETURN_REQUEST_STATUS.REQUESTED) {
-        throw error("لا يمكن تعديل رد المتجر في هذه المرحلة.", 409);
-    }
-    if (!["approved", "disputed"].includes(decision)) {
-        throw error("قرار المتجر غير صالح.", 400);
-    }
-
-    request.merchantResponse = {
-        status: decision,
-        note: String(note || "").trim(),
-        respondedAt: new Date(),
-        respondedBy: sellerId,
+    order.financialSnapshot = {
+        ...(order.financialSnapshot?.toObject?.() || order.financialSnapshot || {}),
+        earningHoldFrozen: Boolean(frozen),
+        earningHoldReason: Boolean(frozen)
+            ? String(reason || "مراجعة طلب عبر الواتساب من الإدارة").trim()
+            : "",
     };
-    request.status = decision === "approved"
-        ? RETURN_REQUEST_STATUS.MERCHANT_APPROVED
-        : RETURN_REQUEST_STATUS.MERCHANT_DISPUTED;
+    await order.save();
 
-    await request.save();
-    return request;
+    if (!frozen && order.financialSnapshot?.earningReleaseAt && new Date(order.financialSnapshot.earningReleaseAt) <= new Date()) {
+        await releaseEligibleStoreEarnings({ storeId: order.storeId, limit: 20 }).catch(() => null);
+    }
+
+    const updated = await Order.findById(order._id)
+        .select("_id orderNumber storeId financialSnapshot")
+        .lean();
+    return { order: updated, updatedBy: adminId };
 };
 
-const confirmReturnInspection = async ({ actorId, actorRole, returnRequestId, passed, note = "" }) => {
-    const query = { _id: returnRequestId };
-    if (actorRole === ROLE.SELLER) {
-        const store = await Store.findOne({ ownerId: actorId, isDeleted: false }).select("_id").lean();
-        if (!store) throw error("المتجر غير موجود.", 404);
-        query.storeId = store._id;
-    }
-
-    const request = await ReturnRequest.findOne(query);
-    if (!request) throw error("طلب الترجيع غير موجود.", 404);
-
-    if (![RETURN_REQUEST_STATUS.APPROVED, RETURN_REQUEST_STATUS.PICKUP_IN_PROGRESS].includes(request.status)) {
-        throw error("لا يمكن تسجيل الفحص في الحالة الحالية للطلب.", 409);
-    }
-
-    request.inspection = {
-        status: passed ? "passed" : "failed",
-        note: String(note || "").trim(),
-        inspectedAt: new Date(),
-        inspectedBy: actorId,
-    };
-    if (passed) {
-        request.status = RETURN_REQUEST_STATUS.INSPECTED;
-    }
-    await request.save();
-    return request;
-};
-
-const reviewReturnRequest = async ({
+const executeAdminSettlement = async ({
     adminId,
-    returnRequestId,
-    action,
-    faultParty,
-    baseDeliveryFee,
+    type,
+    orderId,
+    reason = null,
+    items = [],
+    exchangeItems = [],
+    restoreStock = true,
+    liabilityParty = "merchant",
+    faultParty = RETURN_FAULT_PARTY.MERCHANT,
+    baseDeliveryFee = 0,
     driverId = null,
     refundTarget = "storeCredit",
+    customRefundAmount = undefined,
+    compensationAmount = 0,
     note = "",
+    idempotencyKey = "",
 }) => {
-    const request = await ReturnRequest.findById(returnRequestId);
-    if (!request) throw error("طلب الترجيع غير موجود.", 404);
-
-    if (![
-        RETURN_REQUEST_STATUS.REQUESTED,
-        RETURN_REQUEST_STATUS.MERCHANT_APPROVED,
-        RETURN_REQUEST_STATUS.MERCHANT_DISPUTED,
-    ].includes(request.status)) {
-        throw error("لا يمكن مراجعة الطلب في حالته الحالية.", 409);
+    if (![RETURN_REQUEST_TYPE.RETURN, RETURN_REQUEST_TYPE.EXCHANGE, RETURN_REQUEST_TYPE.COMPENSATION].includes(type)) {
+        throw error("نوع التسوية غير صالح (ترجيع أو استبدال أو تعويض).", 400);
+    }
+    if (!mongoose.Types.ObjectId.isValid(String(orderId))) {
+        throw error("معرّف الطلب غير صالح.", 400);
+    }
+    if (![RETURN_FAULT_PARTY.MERCHANT, RETURN_FAULT_PARTY.CUSTOMER, RETURN_FAULT_PARTY.PLATFORM].includes(faultParty)) {
+        throw error("تحديد الطرف المسؤول غير صالح.", 400);
+    }
+    if (!["merchant", "platform"].includes(liabilityParty)) {
+        throw error("جهة التحمل المالي غير صالحة.", 400);
+    }
+    if (!["storeCredit", "withdrawable"].includes(refundTarget)) {
+        throw error("جهة الاسترداد للمحفظة غير صالحة.", 400);
     }
 
-    if (action === "reject") {
-        request.status = RETURN_REQUEST_STATUS.REJECTED;
-        request.adminDecision = {
-            faultParty: faultParty || null,
-            note: String(note || "").trim(),
-            decidedAt: new Date(),
-            decidedBy: adminId,
-        };
-        await request.save();
-
-        await createNotification({
-            recipientId: request.userId,
-            recipientRole: ROLE.USER,
-            type: NOTIFICATION_TYPE.RETURN_REQUEST_REJECTED,
-            reference: { model: NOTIFICATION_REFERENCE_MODEL.RETURN_REQUEST, id: request._id },
-            eventKey: `RETURN_REQUEST_REJECTED:${request._id}`,
-        }).catch(() => null);
-
-        return request;
+    const cleanIdemp = String(idempotencyKey || "").trim() || null;
+    if (cleanIdemp) {
+        const existingByKey = await ReturnRequest.findOne({ idempotencyKey: cleanIdemp }).lean();
+        if (existingByKey) return existingByKey;
     }
 
-    if (action !== "approve") {
-        throw error("إجراء المراجعة غير صالح.", 400);
-    }
-    if (![RETURN_FAULT_PARTY.MERCHANT, RETURN_FAULT_PARTY.CUSTOMER].includes(faultParty)) {
-        throw error("يجب تحديد الطرف المسؤول (المتجر أو الزبون).", 400);
-    }
-
-    if (driverId) {
-        const driver = await User.findOne({ _id: driverId, role: ROLE.DRIVER, status: STATUS.ACTIVE }).lean();
-        if (!driver) throw error("السائق المحدد غير موجود أو غير نشط.", 404);
-        request.driverId = driver._id;
-    }
-
-    const order = await Order.findById(request.orderId).lean();
-    const settings = await getPlatformSettings();
-    const commissionPct = order?.financialSnapshot?.commissionPercentage ?? 7;
-
-    request.financialBreakdown = calculateFinancialBreakdown({
-        type: request.type,
-        faultParty,
-        netPaidItemsAmount: request.financialBreakdown.netPaidItemsAmount,
-        grossItemsAmount: request.financialBreakdown.grossItemsAmount,
-        baseDeliveryFee: baseDeliveryFee !== undefined ? baseDeliveryFee : request.financialBreakdown.baseDeliveryFee,
-        exchangeNewItemsAmount: request.financialBreakdown.exchangeNewItemsAmount,
-        driverSharePercentage: settings.driverDeliverySharePercentage || 70,
-        commissionPercentage: commissionPct,
-        refundTarget,
-    });
-
-    request.adminDecision = {
-        faultParty,
-        note: String(note || "").trim(),
-        decidedAt: new Date(),
-        decidedBy: adminId,
-    };
-    request.status = request.driverId
-        ? RETURN_REQUEST_STATUS.PICKUP_IN_PROGRESS
-        : RETURN_REQUEST_STATUS.APPROVED;
-
-    await request.save();
-
-    await createNotification({
-        recipientId: request.userId,
-        recipientRole: ROLE.USER,
-        type: NOTIFICATION_TYPE.RETURN_REQUEST_UPDATED,
-        reference: { model: NOTIFICATION_REFERENCE_MODEL.RETURN_REQUEST, id: request._id },
-        eventKey: `RETURN_REQUEST_APPROVED:${request._id}`,
-    }).catch(() => null);
-
-    return request;
-};
-
-const completeReturnRequest = async ({ adminId, returnRequestId }) => {
     const session = await mongoose.startSession();
-    let resultRequest;
+    let settledDoc;
 
     try {
         await session.withTransaction(async () => {
-            const request = await ReturnRequest.findById(returnRequestId).session(session);
-            if (!request) throw error("طلب الترجيع غير موجود.", 404);
-
-            if (request.status === RETURN_REQUEST_STATUS.COMPLETED && request.settledAt) {
-                resultRequest = request;
-                return;
-            }
-            if (![
-                RETURN_REQUEST_STATUS.APPROVED,
-                RETURN_REQUEST_STATUS.PICKUP_IN_PROGRESS,
-                RETURN_REQUEST_STATUS.INSPECTED,
-            ].includes(request.status)) {
-                throw error("الطلب غير جاهز للاعتماد المالي.", 409);
-            }
-
-            const order = await Order.findById(request.orderId).session(session);
-            if (!order) throw error("الطلب الأصلي غير موجود.", 404);
-
-            const fb = request.financialBreakdown;
-
-            // 1. Customer wallet settlement
-            if (fb.customerRefundAmount > 0) {
-                const wallet = await Wallet.findOne({ userId: request.userId }).session(session);
-                if (!wallet) throw error("محفظة الزبون غير موجودة.", 404);
-
-                const targetField = fb.refundTarget === "withdrawable" ? "withdrawableBalance" : "storeCreditBalance";
-                const balanceType = fb.refundTarget === "withdrawable" ? BALANCE_TYPE.WITHDRAWABLE : BALANCE_TYPE.STORE_CREDIT;
-                await Wallet.updateOne(
-                    { _id: wallet._id },
-                    { $inc: { [targetField]: fb.customerRefundAmount } },
-                    { session }
-                );
-
-                const refundTxKey = `return-refund:${request._id}`;
-                if (!await Transaction.exists({ idempotencyKey: refundTxKey }).session(session)) {
-                    await createTransaction({
-                        walletId: wallet._id,
-                        userId: request.userId,
-                        amount: fb.customerRefundAmount,
-                        type: TRANSACTION_TYPE.REFUND,
-                        balanceType,
-                        status: TRANSACTION_STATUS.APPROVED,
-                        createdBy: adminId,
-                        referenceId: request._id.toString(),
-                        idempotencyKey: refundTxKey,
-                    }, session);
+            if (cleanIdemp) {
+                const insideTxExisting = await ReturnRequest.findOne({ idempotencyKey: cleanIdemp }).session(session);
+                if (insideTxExisting) {
+                    settledDoc = insideTxExisting;
+                    return;
                 }
             }
 
-            // If exchange and customer owes difference + delivery fee
-            const customerOwes = request.type === RETURN_REQUEST_TYPE.EXCHANGE
-                ? roundMoney(Math.max(0, fb.exchangePriceDifference) + fb.customerDeliveryDeduction)
+            const order = await Order.findById(orderId).session(session);
+            if (!order) throw error("الطلب غير موجود.", 404);
+            if (order.storeType === STORE_TYPE.RESTAURANT) {
+                throw error("طلبات المطاعم والأطعمة لا تخضع للترجيع أو الاستبدال أو التعويض بعد التسليم.", 400);
+            }
+            if (order.status !== ORDER_STATUS.DELIVERED) {
+                throw error("يمكن تنفيذ التسوية فقط للطلبات المسلمة.", 400);
+            }
+
+            const orderGroup = await OrderGroup.findById(order.orderGroupId).session(session).lean();
+            if (!orderGroup) throw error("مجموعة الطلب غير موجودة.", 404);
+
+            if (driverId) {
+                const driver = await User.findOne({
+                    _id: driverId,
+                    role: ROLE.DRIVER,
+                    status: STATUS.ACTIVE,
+                }).session(session).lean();
+                if (!driver) throw error("السائق المحدد غير موجود أو غير نشط.", 404);
+            }
+
+            const settings = await getPlatformSettings();
+            const commissionPct = order.financialSnapshot?.commissionPercentage ?? 7;
+
+            let resolvedItems = [];
+            let grossItemsAmount = 0;
+            let netPaidItemsAmount = 0;
+            let resolvedExchangeItems = [];
+            let exchangeNewItemsAmount = 0;
+
+            if (type !== RETURN_REQUEST_TYPE.COMPENSATION) {
+                if (!Array.isArray(items) || items.length === 0) {
+                    throw error("يجب تحديد صنف واحد على الأقل للتنفيذ.", 400);
+                }
+
+                const existingClaimed = await ReturnRequest.find({
+                    orderId: order._id,
+                    status: { $in: [...OPEN_RETURN_STATUSES, RETURN_REQUEST_STATUS.COMPLETED] },
+                }).session(session).lean();
+
+                const openItemIds = new Set();
+                const claimedQtyByItemId = new Map();
+                for (const req of existingClaimed) {
+                    const isOpen = OPEN_RETURN_STATUSES.includes(req.status);
+                    for (const it of req.items || []) {
+                        const keys = [...new Set([it.orderItemId, it.variantId].filter(Boolean).map(String))];
+                        for (const key of keys) {
+                            if (isOpen) openItemIds.add(key);
+                            claimedQtyByItemId.set(key, (claimedQtyByItemId.get(key) || 0) + (Number(it.quantity) || 0));
+                        }
+                    }
+                }
+
+                const groupSubtotal = Number(orderGroup.subtotal || 0);
+                const couponDiscount = Number(orderGroup.couponDiscountAmount || 0);
+                const discountRatio = groupSubtotal > 0 && couponDiscount > 0
+                    ? Math.min(1, couponDiscount / groupSubtotal)
+                    : 0;
+
+                for (const reqItem of items) {
+                    const targetId = String(reqItem.orderItemId || reqItem.variantId || "");
+                    const orderItem = order.items.find(
+                        (oi) =>
+                            oi.status === STATUS.ACTIVE &&
+                            Boolean(targetId) &&
+                            (String(oi._id || "") === targetId || String(oi.variantId || "") === targetId)
+                    );
+                    if (!orderItem) throw error("أحد الأصناف المحددة غير موجود أو ملغى.", 400);
+
+                    const itemKey = getOrderItemKey(orderItem);
+                    if (openItemIds.has(itemKey)) {
+                        throw error("يوجد طلب مفتوح مسبقاً على هذا الصنف.", 409);
+                    }
+                    const alreadyClaimed = claimedQtyByItemId.get(itemKey) || 0;
+                    const remainingQty = Math.max(0, orderItem.quantity - alreadyClaimed);
+                    if (remainingQty <= 0) {
+                        throw error("تم إرجاع أو استبدال كامل كمية هذا الصنف مسبقاً.", 409);
+                    }
+
+                    const qty = Number(reqItem.quantity || remainingQty);
+                    if (!Number.isInteger(qty) || qty < 1 || qty > remainingQty) {
+                        throw error("الكمية المحددة غير صالحة أو تتجاوز المتبقي من الصنف.", 400);
+                    }
+
+                    const gross = roundMoney(orderItem.unitPrice * qty);
+                    const netPaid = roundMoney(gross * (1 - discountRatio));
+                    grossItemsAmount = roundMoney(grossItemsAmount + gross);
+                    netPaidItemsAmount = roundMoney(netPaidItemsAmount + netPaid);
+
+                    resolvedItems.push({
+                        orderItemId: orderItem._id || orderItem.variantId,
+                        productId: orderItem.productId,
+                        variantId: orderItem.variantId,
+                        productTitle: orderItem.productTitle,
+                        variantDetails: orderItem.variantDetails || "",
+                        image: orderItem.image || null,
+                        quantity: qty,
+                        unitPrice: orderItem.unitPrice,
+                        grossAmount: gross,
+                        netPaidAmount: netPaid,
+                    });
+                }
+            }
+
+            if (type === RETURN_REQUEST_TYPE.EXCHANGE) {
+                if (!Array.isArray(exchangeItems) || exchangeItems.length === 0) {
+                    throw error("يجب تحديد الصنف البديل عند تنفيذ الاستبدال.", 400);
+                }
+                for (const ex of exchangeItems) {
+                    const variant = await Variant.findOne({
+                        _id: ex.variantId,
+                        isDeleted: false,
+                        status: STATUS.ACTIVE,
+                    }).populate("productId", "title storeId status approveStatus isDeleted").session(session).lean();
+
+                    if (!variant || !variant.productId || variant.productId.isDeleted) {
+                        throw error("الصنف البديل غير متاح.", 404);
+                    }
+                    if (String(variant.productId.storeId) !== String(order.storeId)) {
+                        throw error("يجب أن يكون الصنف البديل من نفس المتجر.", 400);
+                    }
+                    const exQty = Number(ex.quantity || 1);
+                    if (!Number.isInteger(exQty) || exQty < 1 || variant.stock < exQty) {
+                        throw error(`الكمية المطلوبة من الصنف البديل (${variant.productId.title}) غير متوفرة بالمخزون.`, 409);
+                    }
+                    const exSubtotal = roundMoney(variant.price * exQty);
+                    exchangeNewItemsAmount = roundMoney(exchangeNewItemsAmount + exSubtotal);
+                    resolvedExchangeItems.push({
+                        productId: variant.productId._id,
+                        variantId: variant._id,
+                        productTitle: variant.productId.title,
+                        variantDetails: ex.variantDetails || "",
+                        quantity: exQty,
+                        unitPrice: variant.price,
+                        subtotal: exSubtotal,
+                    });
+                }
+            }
+
+            if (type === RETURN_REQUEST_TYPE.COMPENSATION) {
+                const parsedComp = roundMoney(Number(compensationAmount) || 0);
+                if (parsedComp <= 0) {
+                    throw error("مبلغ التعويض يجب أن يكون أكبر من صفر.", 400);
+                }
+            }
+
+            const breakdown = calculateFinancialBreakdown({
+                type,
+                faultParty,
+                liabilityParty,
+                netPaidItemsAmount,
+                grossItemsAmount,
+                baseDeliveryFee,
+                exchangeNewItemsAmount,
+                compensationAmount,
+                customRefundAmount,
+                driverSharePercentage: settings.driverDeliverySharePercentage || 70,
+                commissionPercentage: commissionPct,
+                refundTarget,
+            });
+
+            const normalizedReason = RETURN_REASON_VALUES.includes(reason) ? reason : null;
+            const now = new Date();
+            const createdArr = await ReturnRequest.create(
+                [{
+                    returnNumber: generateReturnNumber(),
+                    orderId: order._id,
+                    orderGroupId: order.orderGroupId,
+                    storeId: order.storeId,
+                    userId: order.userId,
+                    driverId: driverId || null,
+                    type,
+                    status: RETURN_REQUEST_STATUS.COMPLETED,
+                    reason: normalizedReason,
+                    customerNote: "",
+                    items: resolvedItems,
+                    exchangeItems: resolvedExchangeItems,
+                    restoreStock: Boolean(restoreStock),
+                    liabilityParty,
+                    adminDecision: {
+                        faultParty: type === RETURN_REQUEST_TYPE.COMPENSATION ? null : faultParty,
+                        note: String(note || "").trim(),
+                        decidedAt: now,
+                        decidedBy: adminId,
+                    },
+                    financialBreakdown: breakdown,
+                    settledAt: now,
+                    deliveredAtSnapshot: order.deliveredAt || now,
+                    idempotencyKey: cleanIdemp,
+                }],
+                { session }
+            );
+            const settlement = createdArr[0];
+
+            // 1. Customer wallet credit / debit
+            if (breakdown.customerRefundAmount > 0) {
+                const wallet = await Wallet.findOne({ userId: order.userId }).session(session);
+                if (!wallet) throw error("محفظة الزبون غير موجودة.", 404);
+
+                const targetField = refundTarget === "withdrawable" ? "withdrawableBalance" : "storeCreditBalance";
+                const balanceType = refundTarget === "withdrawable" ? BALANCE_TYPE.WITHDRAWABLE : BALANCE_TYPE.STORE_CREDIT;
+                await Wallet.updateOne(
+                    { _id: wallet._id },
+                    { $inc: { [targetField]: breakdown.customerRefundAmount } },
+                    { session }
+                );
+                await createTransaction({
+                    walletId: wallet._id,
+                    userId: order.userId,
+                    amount: breakdown.customerRefundAmount,
+                    type: TRANSACTION_TYPE.REFUND,
+                    balanceType,
+                    status: TRANSACTION_STATUS.APPROVED,
+                    createdBy: adminId,
+                    referenceId: settlement._id.toString(),
+                    idempotencyKey: `return-refund:${settlement._id}`,
+                }, session);
+            }
+
+            const customerOwes = type === RETURN_REQUEST_TYPE.EXCHANGE
+                ? roundMoney(Math.max(0, breakdown.exchangePriceDifference + breakdown.customerDeliveryDeduction))
                 : 0;
             if (customerOwes > 0) {
                 const wallet = await Wallet.findOne({
-                    userId: request.userId,
+                    userId: order.userId,
                     status: WALLET_STATUS.ACTIVE,
                     isFrozen: false,
                 }).session(session);
@@ -560,124 +682,140 @@ const completeReturnRequest = async ({ adminId, returnRequestId }) => {
                 if (deductRes.matchedCount !== 1) {
                     throw error("تعذر خصم فرق الاستبدال من محفظة الزبون.", 409);
                 }
+                await createTransaction({
+                    walletId: wallet._id,
+                    userId: order.userId,
+                    amount: customerOwes,
+                    type: TRANSACTION_TYPE.PURCHASE,
+                    status: TRANSACTION_STATUS.APPROVED,
+                    createdBy: adminId,
+                    referenceId: settlement._id.toString(),
+                    idempotencyKey: `return-exchange-diff:${settlement._id}`,
+                    allocations: {
+                        storeCreditBalance: fromCredit,
+                        withdrawableBalance: fromWithdrawable,
+                    },
+                }, session);
+            }
 
-                const purchaseTxKey = `return-exchange-diff:${request._id}`;
-                if (!await Transaction.exists({ idempotencyKey: purchaseTxKey }).session(session)) {
-                    await createTransaction({
-                        walletId: wallet._id,
-                        userId: request.userId,
-                        amount: customerOwes,
-                        type: TRANSACTION_TYPE.PURCHASE,
-                        status: TRANSACTION_STATUS.APPROVED,
-                        createdBy: adminId,
-                        referenceId: request._id.toString(),
-                        idempotencyKey: purchaseTxKey,
-                        allocations: {
-                            storeCreditBalance: fromCredit,
-                            withdrawableBalance: fromWithdrawable,
-                        },
-                    }, session);
+            // 2. Store balance settlements
+            const shouldReverseStoreItems =
+                (type === RETURN_REQUEST_TYPE.EXCHANGE ||
+                    (type === RETURN_REQUEST_TYPE.RETURN && liabilityParty === "merchant")) &&
+                breakdown.grossItemsAmount > 0;
+
+            if (shouldReverseStoreItems) {
+                const snapshot = order.financialSnapshot;
+                const currentGross = roundMoney(snapshot?.grossEligibleAmount ?? order.subtotal);
+                const alreadyRefunded = roundMoney(snapshot?.refundedEligibleAmount || 0);
+                const remainingGross = Math.max(0, roundMoney(currentGross - alreadyRefunded));
+                const nextGross = Math.max(0, roundMoney(remainingGross - breakdown.grossItemsAmount));
+
+                if (!snapshot?.financiallyProcessedAt) {
+                    await updatePendingStoreEarning({
+                        order,
+                        nextGrossEligibleAmount: nextGross,
+                        session,
+                    });
+                    if (nextGross === 0) {
+                        order.financialSnapshot.financiallyProcessedAt = now;
+                    }
+                } else {
+                    await reverseProcessedStoreEarning({
+                        order,
+                        refundedEligibleAmount: breakdown.grossItemsAmount,
+                        nextGrossEligibleAmount: nextGross,
+                        session,
+                    });
                 }
             }
 
-            // 2. Store earning reversal for returned items
-            const snapshot = order.financialSnapshot;
-            const currentGross = roundMoney(snapshot?.grossEligibleAmount ?? order.subtotal);
-            const nextGross = Math.max(0, roundMoney(currentGross - fb.grossItemsAmount));
-            const storeRefundKey = `return-store-refund:${request._id}`;
-            const commissionRefundKey = `return-commission-refund:${request._id}`;
-
-            if (!snapshot?.financiallyProcessedAt) {
-                await updatePendingStoreEarning({
-                    order,
-                    nextGrossEligibleAmount: nextGross,
-                    refundedGrossAmount: fb.grossItemsAmount,
-                    storeRefundIdempotencyKey: storeRefundKey,
-                    commissionRefundIdempotencyKey: commissionRefundKey,
-                    session,
-                });
-            } else {
-                await reverseProcessedStoreEarning({
-                    order,
-                    refundGrossAmount: fb.grossItemsAmount,
-                    nextGrossEligibleAmount: nextGross,
-                    storeRefundIdempotencyKey: storeRefundKey,
-                    commissionRefundIdempotencyKey: commissionRefundKey,
-                    session,
-                });
-            }
-
-            // For exchange, credit store pending balance for the new replacement items
-            if (request.type === RETURN_REQUEST_TYPE.EXCHANGE && fb.exchangeNewItemsAmount > 0) {
+            // Credit replacement item earnings to Store (settling any debt first, remainder to available)
+            if (type === RETURN_REQUEST_TYPE.EXCHANGE && breakdown.exchangeNewItemsAmount > 0) {
                 const store = await Store.findById(order.storeId).select("ownerId").session(session);
                 await ensureStoreBalanceObject(order.storeId, session);
-                const pct = snapshot?.commissionPercentage ?? 7;
                 const newCalc = calculateStoreCommission({
-                    grossEligibleAmount: fb.exchangeNewItemsAmount,
-                    commissionPercentage: pct,
+                    grossEligibleAmount: breakdown.exchangeNewItemsAmount,
+                    commissionPercentage: commissionPct,
                 });
                 if (newCalc.storeNetEarnings > 0) {
-                    await Store.updateOne(
-                        { _id: order.storeId },
-                        { $inc: { "balance.pending": newCalc.storeNetEarnings } },
-                        { session }
-                    );
-                    const exEarningKey = `return-exchange-earning:${request._id}`;
-                    if (!await Transaction.exists({ idempotencyKey: exEarningKey }).session(session)) {
-                        await createTransaction({
-                            userId: store.ownerId,
-                            storeId: order.storeId,
-                            amount: newCalc.storeNetEarnings,
-                            type: TRANSACTION_TYPE.STORE_EARNING,
-                            status: TRANSACTION_STATUS.PENDING,
-                            referenceId: order._id.toString(),
-                            idempotencyKey: exEarningKey,
-                            commissionPercentage: pct,
-                            grossEligibleAmount: fb.exchangeNewItemsAmount,
-                            commissionAmount: newCalc.commissionAmount,
-                            storeNetEarnings: newCalc.storeNetEarnings,
-                        }, session);
-                    }
-                }
-            }
-
-            // 3. Deduct 70% driver delivery share from merchant if merchant is at fault
-            if (fb.merchantDeliveryDeduction > 0) {
-                await deductStoreReturnDeliveryCharge({
-                    storeId: order.storeId,
-                    amount: fb.merchantDeliveryDeduction,
-                    returnRequestId: request._id,
-                    idempotencyKey: `return-merchant-delivery:${request._id}`,
-                    session,
-                });
-            }
-
-            // 4. Credit driver earning (70% share) if a driver was assigned
-            if (request.driverId && fb.driverDeliveryShare > 0) {
-                const driverTxKey = `return-driver-earning:${request._id}`;
-                if (!await Transaction.exists({ idempotencyKey: driverTxKey }).session(session)) {
+                    await creditStoreAvailableWithDebtOffset({
+                        storeId: order.storeId,
+                        amount: newCalc.storeNetEarnings,
+                        pendingDecrement: 0,
+                        referenceId: settlement._id.toString(),
+                        idempotencyKey: `return-exchange-debt-offset:${settlement._id}`,
+                        note: `تسوية ذمم تلقائية من صافي أرباح البديل (${settlement.returnNumber})`,
+                        session,
+                    });
                     await createTransaction({
-                        userId: request.driverId,
-                        amount: fb.driverDeliveryShare,
-                        type: TRANSACTION_TYPE.DRIVER_EARNING,
+                        userId: store.ownerId,
+                        storeId: order.storeId,
+                        amount: newCalc.storeNetEarnings,
+                        type: TRANSACTION_TYPE.STORE_EARNING,
                         status: TRANSACTION_STATUS.APPROVED,
-                        createdBy: adminId,
-                        referenceId: request._id.toString(),
-                        idempotencyKey: driverTxKey,
+                        referenceId: order._id.toString(),
+                        idempotencyKey: `return-exchange-earning:${settlement._id}`,
+                        commissionPercentage: commissionPct,
+                        grossEligibleAmount: breakdown.exchangeNewItemsAmount,
+                        commissionAmount: newCalc.commissionAmount,
+                        storeNetEarnings: newCalc.storeNetEarnings,
+                        payoutNotes: `أرباح بديل استبدال (${settlement.returnNumber})`,
                     }, session);
                 }
             }
 
-            // 5. Restore stock for returned items (and deduct stock for exchange items)
-            for (const item of request.items) {
-                await Variant.updateOne(
-                    { _id: item.variantId },
-                    { $inc: { stock: item.quantity } },
-                    { session }
-                );
+            // Compensation charge on merchant (with automatic debt fallback)
+            if (type === RETURN_REQUEST_TYPE.COMPENSATION && liabilityParty === "merchant" && breakdown.customerRefundAmount > 0) {
+                await deductStoreChargeWithDebt({
+                    storeId: order.storeId,
+                    amount: breakdown.customerRefundAmount,
+                    transactionType: TRANSACTION_TYPE.STORE_COMPENSATION_CHARGE,
+                    returnRequestId: settlement._id,
+                    idempotencyKey: `return-compensation-charge:${settlement._id}`,
+                    note: String(note || "").trim() || `تعويض للزبون عن الطلب ${order.orderNumber || order._id}`,
+                    session,
+                });
             }
-            if (request.type === RETURN_REQUEST_TYPE.EXCHANGE) {
-                for (const exItem of request.exchangeItems) {
+
+            // Return / exchange delivery charge on merchant (with automatic debt fallback)
+            if (breakdown.merchantDeliveryDeduction > 0) {
+                await deductStoreChargeWithDebt({
+                    storeId: order.storeId,
+                    amount: breakdown.merchantDeliveryDeduction,
+                    transactionType: TRANSACTION_TYPE.RETURN_DELIVERY_CHARGE,
+                    returnRequestId: settlement._id,
+                    idempotencyKey: `return-merchant-delivery:${settlement._id}`,
+                    note: String(note || "").trim() || `رسوم توصيل (${settlement.returnNumber})`,
+                    session,
+                });
+            }
+
+            // 3. Driver earning credit if driver assigned
+            if (driverId && breakdown.driverDeliveryShare > 0) {
+                await createTransaction({
+                    userId: driverId,
+                    amount: breakdown.driverDeliveryShare,
+                    type: TRANSACTION_TYPE.DRIVER_EARNING,
+                    status: TRANSACTION_STATUS.APPROVED,
+                    createdBy: adminId,
+                    referenceId: settlement._id.toString(),
+                    idempotencyKey: `return-driver-earning:${settlement._id}`,
+                }, session);
+            }
+
+            // 4. Stock updates
+            if (restoreStock && type !== RETURN_REQUEST_TYPE.COMPENSATION) {
+                for (const item of resolvedItems) {
+                    await Variant.updateOne(
+                        { _id: item.variantId },
+                        { $inc: { stock: item.quantity } },
+                        { session }
+                    );
+                }
+            }
+            if (type === RETURN_REQUEST_TYPE.EXCHANGE) {
+                for (const exItem of resolvedExchangeItems) {
                     const dec = await Variant.updateOne(
                         { _id: exItem.variantId, stock: { $gte: exItem.quantity } },
                         { $inc: { stock: -exItem.quantity } },
@@ -689,26 +827,59 @@ const completeReturnRequest = async ({ adminId, returnRequestId }) => {
                 }
             }
 
-            request.status = RETURN_REQUEST_STATUS.COMPLETED;
-            request.settledAt = new Date();
-            await request.save({ session });
+            // Unfreeze hold on the order after settlement if no open legacy returns remain
+            if (order.financialSnapshot?.earningHoldFrozen) {
+                order.financialSnapshot.earningHoldFrozen = false;
+                order.financialSnapshot.earningHoldReason = "";
+            }
+            await order.save({ session });
 
             await createNotification({
-                recipientId: request.userId,
+                recipientId: order.userId,
                 recipientRole: ROLE.USER,
                 type: NOTIFICATION_TYPE.RETURN_REQUEST_COMPLETED,
-                reference: { model: NOTIFICATION_REFERENCE_MODEL.RETURN_REQUEST, id: request._id },
-                eventKey: `RETURN_REQUEST_COMPLETED:${request._id}`,
+                reference: { model: NOTIFICATION_REFERENCE_MODEL.RETURN_REQUEST, id: settlement._id },
+                eventKey: `RETURN_REQUEST_COMPLETED:${settlement._id}`,
                 session,
-            });
+            }).catch(() => null);
 
-            resultRequest = request;
+            settledDoc = settlement;
         });
     } finally {
         await session.endSession();
     }
 
-    return resultRequest;
+    return settledDoc;
+};
+
+const closeLegacyReturnRequest = async ({ adminId, returnRequestId, note = "" }) => {
+    const request = await ReturnRequest.findById(returnRequestId);
+    if (!request) throw error("السجل غير موجود.", 404);
+    if (!OPEN_RETURN_STATUSES.includes(request.status)) {
+        throw error("لا يمكن إغلاق هذا السجل في حالته الحالية.", 409);
+    }
+
+    request.status = RETURN_REQUEST_STATUS.REJECTED;
+    request.adminDecision = {
+        faultParty: request.adminDecision?.faultParty || null,
+        note: String(note || "").trim() || "تم الإغلاق من الإدارة",
+        decidedAt: new Date(),
+        decidedBy: adminId,
+    };
+    await request.save();
+
+    await Order.updateOne(
+        { _id: request.orderId, "financialSnapshot.earningHoldFrozen": true },
+        {
+            $set: {
+                "financialSnapshot.earningHoldFrozen": false,
+                "financialSnapshot.earningHoldReason": "",
+            },
+        }
+    ).catch(() => null);
+
+    await releaseEligibleStoreEarnings({ storeId: request.storeId, limit: 20 }).catch(() => null);
+    return request;
 };
 
 const listReturnRequests = async ({ filter = {}, page = 1, limit = 20 }) => {
@@ -722,8 +893,8 @@ const listReturnRequests = async ({ filter = {}, page = 1, limit = 20 }) => {
             .skip(skip)
             .limit(safeLimit)
             .populate("userId", "name phoneNumber")
-            .populate("storeId", "name storeType")
-            .populate("orderId", "orderNumber total subtotal deliveredAt")
+            .populate("storeId", "name storeType balance")
+            .populate("orderId", "orderNumber total subtotal deliveredAt financialSnapshot")
             .populate("driverId", "name phoneNumber")
             .lean(),
         ReturnRequest.countDocuments(filter),
@@ -745,10 +916,9 @@ module.exports = {
     getPlatformSettings,
     updatePlatformSettings,
     calculateFinancialBreakdown,
-    createReturnRequest,
-    respondToReturnRequest,
-    confirmReturnInspection,
-    reviewReturnRequest,
-    completeReturnRequest,
+    lookupOrdersForSettlement,
+    toggleOrderEarningHold,
+    executeAdminSettlement,
+    closeLegacyReturnRequest,
     listReturnRequests,
 };

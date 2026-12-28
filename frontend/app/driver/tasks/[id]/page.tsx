@@ -249,10 +249,10 @@ export default function DriverTaskDetailsPage() {
                     {item.originDetails?.storePhone && (
                       <a
                         href={`tel:${item.originDetails.storePhone}`}
-                        className="inline-flex items-center gap-1 text-brand-primary font-bold hover:underline"
+                        className="inline-flex items-center gap-1.5 text-sm font-extrabold font-mono tracking-wide text-brand-primary hover:underline no-underline"
                         dir="ltr"
                       >
-                        <IconPhone size={12} />
+                        <IconPhone size={15} />
                         <span>{item.originDetails.storePhone}</span>
                       </a>
                     )}

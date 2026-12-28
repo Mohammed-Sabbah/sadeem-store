@@ -40,6 +40,7 @@ export interface AdminStoreOwner {
 export interface AdminStoreBalance {
   pending?: number;
   available?: number;
+  debt?: number;
 }
 
 export interface AdminStoreItem {
@@ -285,6 +286,9 @@ export interface AdminWalletTransactionItem {
     | 'platform_commission_refund'
     | 'delivery_platform_commission'
     | 'store_earning_refund'
+    | 'return_delivery_charge'
+    | 'store_compensation_charge'
+    | 'store_debt_settlement'
     | 'store_order_refund'
     | 'store_payout'
     | 'influencer_reward'
@@ -317,6 +321,7 @@ export interface AdminWalletTransactionItem {
 export interface AdminBalanceSummary {
   pending: number;
   available: number;
+  debt?: number;
 }
 
 export interface AdminUserItem {

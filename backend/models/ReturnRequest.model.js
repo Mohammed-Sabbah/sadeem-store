@@ -156,8 +156,8 @@ const returnRequestSchema = new mongoose.Schema(
         },
         reason: {
             type: String,
-            enum: RETURN_REASON_VALUES,
-            required: true,
+            enum: [...RETURN_REASON_VALUES, null],
+            default: null,
         },
         customerNote: {
             type: String,
@@ -171,12 +171,20 @@ const returnRequestSchema = new mongoose.Schema(
         },
         items: {
             type: [returnItemSchema],
-            required: true,
-            validate: [(val) => Array.isArray(val) && val.length > 0, "At least one return item is required"],
+            default: [],
         },
         exchangeItems: {
             type: [exchangeItemSchema],
             default: [],
+        },
+        restoreStock: {
+            type: Boolean,
+            default: true,
+        },
+        liabilityParty: {
+            type: String,
+            enum: ["merchant", "platform"],
+            default: "merchant",
         },
         merchantResponse: {
             status: {
@@ -207,6 +215,11 @@ const returnRequestSchema = new mongoose.Schema(
             note: { type: String, trim: true, maxlength: 1000, default: "" },
             decidedAt: { type: Date, default: null },
             decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        },
+        idempotencyKey: {
+            type: String,
+            trim: true,
+            default: null,
         },
         driverId: {
             type: mongoose.Schema.Types.ObjectId,
@@ -247,6 +260,15 @@ const returnRequestSchema = new mongoose.Schema(
 returnRequestSchema.index({ orderId: 1, status: 1 });
 returnRequestSchema.index({ storeId: 1, status: 1, createdAt: -1 });
 returnRequestSchema.index({ userId: 1, createdAt: -1 });
+returnRequestSchema.index(
+    { idempotencyKey: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            idempotencyKey: { $type: "string", $gt: "" },
+        },
+    }
+);
 
 const ReturnRequest = mongoose.model("ReturnRequest", returnRequestSchema);
 

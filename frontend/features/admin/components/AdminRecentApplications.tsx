@@ -101,9 +101,19 @@ export const AdminRecentApplications: React.FC<AdminRecentApplicationsProps> = (
                   <div className="flex items-center gap-2 text-xs text-brand-muted flex-wrap">
                     <span>المالك: {ownerName}</span>
                     <span className="text-brand-border">&bull;</span>
-                    <span dir="ltr" className="font-mono text-brand-dark">
-                      {ownerPhone}
-                    </span>
+                    {store.ownerId?.phoneNumber ? (
+                      <a
+                        href={`tel:${store.ownerId.phoneNumber}`}
+                        dir="ltr"
+                        className="text-sm font-extrabold font-mono tracking-wide text-brand-dark hover:text-brand-primary no-underline"
+                      >
+                        {ownerPhone}
+                      </a>
+                    ) : (
+                      <span dir="ltr" className="text-sm font-bold font-mono text-brand-muted">
+                        {ownerPhone}
+                      </span>
+                    )}
                     {store.createdAt && (
                       <>
                         <span className="text-brand-border">&bull;</span>

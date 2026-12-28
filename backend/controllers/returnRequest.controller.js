@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Store = require("../models/Store");
 const ReturnRequest = require("../models/ReturnRequest.model");
 const returnService = require("../services/returnRequest.service");
+const { getStoreBalance } = require("../services/storeBalance.service");
 const { ROLE } = require("../constants/enums");
 const error = require("../utils/error");
 
@@ -17,27 +18,15 @@ exports.updateSettings = asyncHandler(async (req, res) => {
         adminId: req.user._id,
         returnsEnabled: req.body.returnsEnabled,
         returnWindowHours: req.body.returnWindowHours,
+        earningHoldHours: req.body.earningHoldHours,
     });
     res.status(200).json({ status: "success", data: settings });
-});
-
-exports.createReturnRequest = asyncHandler(async (req, res) => {
-    const request = await returnService.createReturnRequest({
-        userId: req.user._id,
-        orderId: req.body.orderId,
-        type: req.body.type,
-        reason: req.body.reason,
-        customerNote: req.body.customerNote,
-        items: req.body.items,
-        exchangeItems: req.body.exchangeItems,
-        images: req.body.images,
-    });
-    res.status(201).json({ status: "success", data: request });
 });
 
 exports.getMyReturnRequests = asyncHandler(async (req, res) => {
     const filter = { userId: req.user._id };
     if (req.query.status) filter.status = req.query.status;
+    if (req.query.type) filter.type = req.query.type;
     if (req.query.orderId && mongoose.Types.ObjectId.isValid(String(req.query.orderId))) {
         filter.orderId = req.query.orderId;
     }
@@ -55,34 +44,17 @@ exports.getStoreReturnRequests = asyncHandler(async (req, res) => {
 
     const filter = { storeId: store._id };
     if (req.query.status) filter.status = req.query.status;
+    if (req.query.type) filter.type = req.query.type;
 
-    const result = await returnService.listReturnRequests({
-        filter,
-        page: req.query.page,
-        limit: req.query.limit,
-    });
-    res.status(200).json({ status: "success", ...result });
-});
-
-exports.respondToReturnRequest = asyncHandler(async (req, res) => {
-    const updated = await returnService.respondToReturnRequest({
-        sellerId: req.user._id,
-        returnRequestId: req.params.id,
-        decision: req.body.decision,
-        note: req.body.note,
-    });
-    res.status(200).json({ status: "success", data: updated });
-});
-
-exports.confirmInspection = asyncHandler(async (req, res) => {
-    const updated = await returnService.confirmReturnInspection({
-        actorId: req.user._id,
-        actorRole: req.user.role,
-        returnRequestId: req.params.id,
-        passed: Boolean(req.body.passed),
-        note: req.body.note,
-    });
-    res.status(200).json({ status: "success", data: updated });
+    const [result, balance] = await Promise.all([
+        returnService.listReturnRequests({
+            filter,
+            page: req.query.page,
+            limit: req.query.limit,
+        }),
+        getStoreBalance(store._id),
+    ]);
+    res.status(200).json({ status: "success", ...result, storeBalance: balance });
 });
 
 exports.getAdminReturnRequests = asyncHandler(async (req, res) => {
@@ -101,18 +73,66 @@ exports.getAdminReturnRequests = asyncHandler(async (req, res) => {
     res.status(200).json({ status: "success", ...result });
 });
 
+exports.lookupOrdersForSettlement = asyncHandler(async (req, res) => {
+    const orders = await returnService.lookupOrdersForSettlement({
+        query: req.query.query || "",
+    });
+    res.status(200).json({ status: "success", data: orders });
+});
+
+exports.toggleOrderEarningHold = asyncHandler(async (req, res) => {
+    const result = await returnService.toggleOrderEarningHold({
+        adminId: req.user._id,
+        orderId: req.params.orderId,
+        frozen: Boolean(req.body.frozen),
+        reason: req.body.reason,
+    });
+    res.status(200).json({ status: "success", data: result });
+});
+
+exports.executeAdminSettlement = asyncHandler(async (req, res) => {
+    const settled = await returnService.executeAdminSettlement({
+        adminId: req.user._id,
+        type: req.body.type,
+        orderId: req.body.orderId,
+        reason: req.body.reason,
+        items: req.body.items,
+        exchangeItems: req.body.exchangeItems,
+        restoreStock: req.body.restoreStock !== undefined ? Boolean(req.body.restoreStock) : true,
+        liabilityParty: req.body.liabilityParty || "merchant",
+        faultParty: req.body.faultParty || "merchant",
+        baseDeliveryFee: req.body.baseDeliveryFee,
+        driverId: req.body.driverId || null,
+        refundTarget: req.body.refundTarget || "storeCredit",
+        customRefundAmount: req.body.customRefundAmount,
+        compensationAmount: req.body.compensationAmount,
+        note: req.body.note,
+        idempotencyKey: req.get("Idempotency-Key") || req.body.idempotencyKey,
+    });
+    res.status(201).json({ status: "success", data: settled });
+});
+
+exports.closeLegacyReturnRequest = asyncHandler(async (req, res) => {
+    const closed = await returnService.closeLegacyReturnRequest({
+        adminId: req.user._id,
+        returnRequestId: req.params.id,
+        note: req.body.note,
+    });
+    res.status(200).json({ status: "success", data: closed });
+});
+
 exports.getReturnRequestById = asyncHandler(async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
-        throw error("معرّف طلب الترجيع غير صالح.", 400);
+        throw error("معرّف التسوية غير صالح.", 400);
     }
     const request = await ReturnRequest.findById(req.params.id)
         .populate("userId", "name phoneNumber")
-        .populate("storeId", "name storeType")
-        .populate("orderId", "orderNumber subtotal deliveredAt items")
+        .populate("storeId", "name storeType balance")
+        .populate("orderId", "orderNumber subtotal deliveredAt items financialSnapshot")
         .populate("driverId", "name phoneNumber")
         .lean();
 
-    if (!request) throw error("طلب الترجيع غير موجود.", 404);
+    if (!request) throw error("السجل غير موجود.", 404);
 
     if (req.user.role === ROLE.USER && String(request.userId?._id || request.userId) !== String(req.user._id)) {
         throw error("غير مصرح بالوصول لهذا الطلب.", 403);
@@ -125,26 +145,4 @@ exports.getReturnRequestById = asyncHandler(async (req, res) => {
     }
 
     res.status(200).json({ status: "success", data: request });
-});
-
-exports.reviewReturnRequest = asyncHandler(async (req, res) => {
-    const updated = await returnService.reviewReturnRequest({
-        adminId: req.user._id,
-        returnRequestId: req.params.id,
-        action: req.body.action,
-        faultParty: req.body.faultParty,
-        baseDeliveryFee: req.body.baseDeliveryFee,
-        driverId: req.body.driverId,
-        refundTarget: req.body.refundTarget,
-        note: req.body.note,
-    });
-    res.status(200).json({ status: "success", data: updated });
-});
-
-exports.completeReturnRequest = asyncHandler(async (req, res) => {
-    const completed = await returnService.completeReturnRequest({
-        adminId: req.user._id,
-        returnRequestId: req.params.id,
-    });
-    res.status(200).json({ status: "success", data: completed });
 });

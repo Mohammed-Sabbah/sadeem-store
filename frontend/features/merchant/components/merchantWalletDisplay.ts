@@ -4,6 +4,9 @@ export const transactionTypeLabels: Record<string, string> = {
   store_earning: 'مستحقات طلب',
   store_payout: 'دفعة تسوية',
   store_earning_refund: 'استرداد مستحقات',
+  return_delivery_charge: 'رسوم توصيل إرجاع/استبدال',
+  store_compensation_charge: 'خصم تعويض عميل',
+  store_debt_settlement: 'سداد مديونية متجر تلقائي',
   platform_commission: 'عمولة المنصة',
   platform_commission_refund: 'استرداد عمولة',
   store_order_amount: 'مبلغ طلب',
@@ -21,8 +24,14 @@ export const transactionStatusLabels: Record<string, string> = {
 
 // Money leaving the store balance is negative; platform commission rows are
 // informational counterparts of the net earning, so they carry no sign.
-const negativeTypes = new Set(['store_payout', 'store_earning_refund', 'store_order_refund']);
-const positiveTypes = new Set(['store_earning', 'store_order_amount']);
+const negativeTypes = new Set([
+  'store_payout',
+  'store_earning_refund',
+  'store_order_refund',
+  'return_delivery_charge',
+  'store_compensation_charge',
+]);
+const positiveTypes = new Set(['store_earning', 'store_order_amount', 'store_debt_settlement']);
 
 export function walletTransactionSign(type: string) {
   if (negativeTypes.has(type)) return '-';

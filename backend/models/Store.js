@@ -23,6 +23,11 @@ const storeBalanceSchema = new mongoose.Schema(
             default: 0,
             min: 0,
         },
+        debt: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
     },
     { _id: false }
 );
@@ -161,7 +166,10 @@ storeSchema.pre('init', function (document) {
         document.balance = {
             pending: 0,
             available: document.balance,
+            debt: 0,
         };
+    } else if (document.balance && typeof document.balance === 'object' && document.balance.debt === undefined) {
+        document.balance.debt = 0;
     }
 });
 

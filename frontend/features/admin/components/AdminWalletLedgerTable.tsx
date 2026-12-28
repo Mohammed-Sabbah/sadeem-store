@@ -69,6 +69,8 @@ const DEBIT_TYPES = new Set([
   'store_payout',
   'driver_payout',
   'store_earning_refund',
+  'return_delivery_charge',
+  'store_compensation_charge',
   'store_order_refund',
   'platform_commission_refund',
   'jawwal_pay_commission',
@@ -93,6 +95,9 @@ const TYPE_META: Record<
   store_payout: { label: 'تحويل لمستحقات متجر', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
   driver_payout: { label: 'تحويل لمستحقات سائق', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
   store_earning_refund: { label: 'عكس أرباح متجر', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+  return_delivery_charge: { label: 'رسوم توصيل إرجاع/استبدال', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
+  store_compensation_charge: { label: 'خصم تعويض عميل (متجر)', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+  store_debt_settlement: { label: 'سداد مديونية متجر', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
   store_order_refund: { label: 'عكس طلب متجر', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
   platform_commission_refund: { label: 'عكس عمولة منصة', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
   store_order_amount: { label: 'قيمة طلب (مرجعي)', badgeClass: 'bg-slate-50 text-slate-500 border-slate-200' },
@@ -112,6 +117,9 @@ const TYPE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'store_payout', label: 'تحويل لمستحقات متجر' },
   { value: 'driver_payout', label: 'تحويل لمستحقات سائق' },
   { value: 'store_earning_refund', label: 'عكس أرباح متجر' },
+  { value: 'return_delivery_charge', label: 'رسوم توصيل إرجاع/استبدال' },
+  { value: 'store_compensation_charge', label: 'خصم تعويض عميل (متجر)' },
+  { value: 'store_debt_settlement', label: 'سداد مديونية متجر' },
   { value: 'platform_commission_refund', label: 'عكس عمولة منصة' },
 ];
 

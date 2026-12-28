@@ -43,6 +43,7 @@ async function startServer() {
         releaseTerminalCouponReservations,
         releaseExpiredJawwalReservations,
     } = require('./services/jawwalPayPayment.service');
+    const { releaseEligibleStoreEarnings } = require('./services/storeBalance.service');
 
     let jawwalMaintenanceRunning = false;
     const runJawwalMaintenance = async () => {
@@ -60,10 +61,25 @@ async function startServer() {
         }
     };
 
+    let earningReleaseRunning = false;
+    const runStoreEarningRelease = async () => {
+        if (earningReleaseRunning) return;
+        earningReleaseRunning = true;
+        try {
+            await releaseEligibleStoreEarnings({ limit: 100 });
+        } catch (error) {
+            console.error('Store earning release failed:', error.message);
+        } finally {
+            earningReleaseRunning = false;
+        }
+    };
+
     void runJawwalMaintenance();
+    void runStoreEarningRelease();
     const pushTimer = require('./services/push.service').startDispatcher();
     const smsTimer = require('./services/orderSms.service').startDispatcher();
     let maintenanceTimer = null;
+    let earningReleaseTimer = null;
     const jawwalMaintenanceIntervalMs = Number(
         process.env.JAWWAL_PAY_MAINTENANCE_INTERVAL_MS || 2 * 60 * 1000
     );
@@ -73,6 +89,17 @@ async function startServer() {
         }, jawwalMaintenanceIntervalMs);
         if (typeof maintenanceTimer.unref === 'function') {
             maintenanceTimer.unref();
+        }
+    }
+    const earningReleaseIntervalMs = Number(
+        process.env.EARNING_RELEASE_INTERVAL_MS || 5 * 60 * 1000
+    );
+    if (Number.isFinite(earningReleaseIntervalMs) && earningReleaseIntervalMs > 0) {
+        earningReleaseTimer = setInterval(() => {
+            void runStoreEarningRelease();
+        }, earningReleaseIntervalMs);
+        if (typeof earningReleaseTimer.unref === 'function') {
+            earningReleaseTimer.unref();
         }
     }
 
@@ -89,6 +116,10 @@ async function startServer() {
         if (maintenanceTimer) {
             clearInterval(maintenanceTimer);
             maintenanceTimer = null;
+        }
+        if (earningReleaseTimer) {
+            clearInterval(earningReleaseTimer);
+            earningReleaseTimer = null;
         }
         clearInterval(pushTimer);
         clearInterval(smsTimer);

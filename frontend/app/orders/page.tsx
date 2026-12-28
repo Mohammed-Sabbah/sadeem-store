@@ -6,7 +6,7 @@ import { productImageUrl } from '@/shared/lib/productImages';
 import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { useOfflineData } from '@/features/pwa/OfflineContext';
 import { saveOrders } from '@/features/pwa/offlinePages';
@@ -14,9 +14,16 @@ import { orderService, resolveParcelTotals } from '@/features/orders/services/or
 import { CUSTOMER_ORDERS_KEYS } from '@/features/orders/hooks/useActiveOrdersIndicator';
 import { walletService } from '@/features/wallet/services/wallet.service';
 import { generateIdempotencyKey } from '@/shared/lib/coreApi';
+import { MessageCircle } from 'lucide-react';
 import type { BackendOrder, OrderDetail, OrderItem } from '@/features/orders/types/order.types';
 import { OrderDetailsDrawer } from '@/features/orders/components/OrderDetailsDrawer';
-import { CustomerReturnModal } from '@/features/returns/components/CustomerReturnModal';
+import { RETURN_QUERY_KEYS, returnRequestService } from '@/features/returns/services/returnRequest.service';
+import {
+  buildReturnWhatsAppMessage,
+  getRefId,
+  getReturnEligibility,
+} from '@/features/returns/utils/returnCalculations';
+import { getAdminPhoneHref, getAdminWhatsAppHref } from '@/shared/config/contact';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -220,7 +227,23 @@ export default function OrdersPage() {
   const [hasMoreOrders, setHasMoreOrders] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
-  const [returnModalSubOrders, setReturnModalSubOrders] = useState<BackendOrder[] | null>(null);
+  const [nowMs] = useState(() => Date.now());
+
+  const { data: returnSettings } = useQuery({
+    queryKey: RETURN_QUERY_KEYS.settings,
+    queryFn: () => returnRequestService.getSettings(),
+    staleTime: 60_000,
+    enabled: !offline,
+  });
+
+  const { data: myReturnsData } = useQuery({
+    queryKey: RETURN_QUERY_KEYS.my,
+    queryFn: () => returnRequestService.getMyReturnRequests({ limit: 100 }),
+    staleTime: 20_000,
+    enabled: Boolean(!offline && isAuthenticated),
+  });
+
+  const myReturns = useMemo(() => myReturnsData?.requests || [], [myReturnsData]);
 
   const [confirmCancelGroupId, setConfirmCancelGroupId] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -636,9 +659,19 @@ export default function OrdersPage() {
               متابعة طلباتك وحالة التوصيل خطوة بخطوة
             </p>
           </div>
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)] text-xs font-bold tabular-nums">
-            {parcels.length} طلب
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {!offline && isAuthenticated && myReturns.length > 0 && (
+              <Link
+                href="/account/returns"
+                className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-[var(--brand-border)] hover:border-[var(--brand-primary)] text-[var(--brand-dark)] text-xs font-bold no-underline transition-colors tabular-nums"
+              >
+                طلبات الاستبدال والترجيع ({myReturns.length}) ←
+              </Link>
+            )}
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFEDFF] border border-[#D8D4F9] text-[var(--brand-primary)] text-xs font-bold tabular-nums">
+              {parcels.length} طلب
+            </span>
+          </div>
         </header>
 
         {/* V6 Segmented Status Filter Pills + Search */}
@@ -977,16 +1010,81 @@ export default function OrdersPage() {
                         </Button>
                       )}
 
-                      {!offline && isDelivered && !isRestaurantSubOrders(parcel.subOrders) && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="w-full rounded-full"
-                          onClick={() => setReturnModalSubOrders(parcel.subOrders)}
-                        >
-                          طلب ترجيع / استبدال (24 ساعة)
-                        </Button>
-                      )}
+                      {!offline && isDelivered && !isRestaurantSubOrders(parcel.subOrders) && (() => {
+                        const orderIdSet = new Set(parcel.subOrders.map((o) => String(o._id)));
+                        const parcelReturns = myReturns.filter((r) =>
+                          orderIdSet.has(getRefId(r.orderId))
+                        );
+                        const parcelReturnInfo = getReturnEligibility({
+                          orders: parcel.subOrders,
+                          settings: returnSettings,
+                          nowMs,
+                        });
+                        const canOpenReturn =
+                          !parcelReturnInfo.isDisabledByPlatform &&
+                          parcelReturnInfo.eligibleOrders.length > 0;
+                        const whatsAppMsg = canOpenReturn
+                          ? buildReturnWhatsAppMessage({
+                              orderGroupId: parcel.orderGroupId,
+                              subOrders: parcelReturnInfo.eligibleOrders,
+                              remainingLabel: parcelReturnInfo.remainingLabel,
+                            })
+                          : '';
+                        const whatsAppHref = whatsAppMsg ? getAdminWhatsAppHref(whatsAppMsg) : null;
+                        const phoneHref = getAdminPhoneHref() || SITE_BRAND.adminPhoneHref;
+
+                        return (
+                          <div className="space-y-2">
+                            {canOpenReturn ? (
+                              <div className="space-y-1.5">
+                                <span className="text-[11px] font-bold text-[var(--brand-muted)] block text-center">
+                                  مهلة التواصل: {parcelReturnInfo.remainingLabel || `خلال ${parcelReturnInfo.windowHours} ساعة`}
+                                </span>
+                                {whatsAppHref ? (
+                                  <a
+                                    href={whatsAppHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full min-h-[36px] px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors no-underline"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    <span>تواصل واتساب للاستبدال أو الترجيع</span>
+                                  </a>
+                                ) : phoneHref ? (
+                                  <a
+                                    href={phoneHref}
+                                    className="w-full min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors no-underline"
+                                  >
+                                    <span>تواصل مع الإدارة للاستبدال أو الترجيع</span>
+                                  </a>
+                                ) : (
+                                  <Link
+                                    href="/returns"
+                                    className="w-full min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[var(--brand-dark)] text-xs font-extrabold inline-flex items-center justify-center no-underline"
+                                  >
+                                    سياسة الاستبدال والترجيع
+                                  </Link>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="w-full text-center px-3 py-2 rounded-full bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[11px] font-bold text-[var(--brand-muted)]">
+                                {parcelReturnInfo.isDisabledByPlatform
+                                  ? 'خدمة الاستبدال والترجيع متوقفة حالياً'
+                                  : `انتهت مهلة التواصل للاستبدال أو الترجيع (${parcelReturnInfo.windowHours} ساعة)`}
+                              </div>
+                            )}
+
+                            {parcelReturns.length > 0 && (
+                              <Link
+                                href="/account/returns"
+                                className="block w-full text-center text-[11px] font-extrabold text-[var(--brand-primary-hover)] hover:underline no-underline"
+                              >
+                                متابعة {parcelReturns.length} تسوية مسجلة ←
+                              </Link>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </article>
@@ -1051,12 +1149,6 @@ export default function OrdersPage() {
           </p>
         </div>
       </BottomSheet>
-      {returnModalSubOrders && (
-        <CustomerReturnModal
-          subOrders={returnModalSubOrders}
-          onClose={() => setReturnModalSubOrders(null)}
-        />
-      )}
     </div>
   );
 }

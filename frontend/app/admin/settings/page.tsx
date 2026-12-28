@@ -50,12 +50,14 @@ export default function AdminSettingsPage() {
   });
   const [returnsEnabledDraft, setReturnsEnabledDraft] = useState<boolean | null>(null);
   const [returnWindowDraft, setReturnWindowDraft] = useState<string | null>(null);
+  const [earningHoldDraft, setEarningHoldDraft] = useState<string | null>(null);
 
   const effectiveReturnsEnabled = returnsEnabledDraft ?? returnSettings?.returnsEnabled ?? true;
   const effectiveReturnWindow = returnWindowDraft ?? String(returnSettings?.returnWindowHours ?? 24);
+  const effectiveEarningHold = earningHoldDraft ?? String(returnSettings?.earningHoldHours ?? 36);
 
   const returnSettingsMutation = useMutation({
-    mutationFn: (payload: { returnsEnabled?: boolean; returnWindowHours?: number }) =>
+    mutationFn: (payload: { returnsEnabled?: boolean; returnWindowHours?: number; earningHoldHours?: number }) =>
       returnRequestService.updateSettings(payload),
     onSuccess: () => {
       toast.success('تم حفظ إعدادات الاستبدال والترجيع بنجاح');
@@ -232,13 +234,13 @@ export default function AdminSettingsPage() {
 
       <section className="bg-brand-card rounded-2xl border border-brand-border p-5 space-y-4">
         <div className="border-b border-brand-border/60 pb-3">
-          <h2 className="text-sm font-black text-brand-dark m-0">إعدادات الاستبدال والترجيع</h2>
+          <h2 className="text-sm font-black text-brand-dark m-0">إعدادات الاستبدال والترجيع وحماية الأرباح</h2>
           <p className="text-xs text-brand-muted mt-1 m-0">
-            تحديد مهلة الترجيع للمتاجر العامة (الافتراضي 24 ساعة من التسليم؛ المطاعم غير مشمولة بالترجيع).
+            تحديد مهلة تواصل الزبون مع الإدارة (الافتراضي 24 ساعة) وفترة حجز أرباح المتاجر العامة قبل التحرير (الافتراضي 36 ساعة من التسليم؛ المطاعم غير مشمولة).
           </p>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-4 items-end">
+        <div className="grid sm:grid-cols-3 gap-4 items-end">
           <label className="flex items-center gap-2.5 text-xs font-bold text-brand-dark cursor-pointer">
             <input
               type="checkbox"
@@ -250,7 +252,7 @@ export default function AdminSettingsPage() {
           </label>
 
           <div>
-            <label className="block text-xs font-bold text-brand-dark mb-1">مهلة الترجيع والاستبدال (بالساعات)</label>
+            <label className="block text-xs font-bold text-brand-dark mb-1">مهلة تواصل الزبون (بالساعات)</label>
             <input
               type="number"
               min={1}
@@ -260,18 +262,32 @@ export default function AdminSettingsPage() {
               className="w-full h-10 px-3 rounded-xl border border-brand-border bg-brand-surface text-xs font-bold"
             />
           </div>
+
+          <div>
+            <label className="block text-xs font-bold text-brand-dark mb-1">مدة حجز أرباح المتجر (بالساعات)</label>
+            <input
+              type="number"
+              min={0}
+              max={720}
+              value={effectiveEarningHold}
+              onChange={(e) => setEarningHoldDraft(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-brand-border bg-brand-surface text-xs font-bold"
+            />
+          </div>
         </div>
 
         <div className="flex justify-end">
           <button
             type="button"
             disabled={returnSettingsMutation.isPending}
-            onClick={() =>
+            onClick={() => {
+              const parsedHold = Number(effectiveEarningHold);
               returnSettingsMutation.mutate({
                 returnsEnabled: effectiveReturnsEnabled,
                 returnWindowHours: Number(effectiveReturnWindow) || 24,
-              })
-            }
+                earningHoldHours: Number.isFinite(parsedHold) && parsedHold >= 0 ? Math.round(parsedHold) : 36,
+              });
+            }}
             className="h-9 px-5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-black cursor-pointer"
           >
             حفظ إعدادات الترجيع

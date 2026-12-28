@@ -472,7 +472,7 @@ const walletVisibilityState = () => (typeof document === 'undefined' ? undefined
 
 export function useMerchantBalanceQuery() {
   const { keys: merchantKeys, owner } = useMerchantKeys();
-  return useQuery<{ pending: number; available: number }>({
+  return useQuery<{ pending: number; available: number; debt: number }>({
     queryKey: merchantKeys.balance(),
     enabled: Boolean(owner?.storeId),
     queryFn: () => merchantService.getStoreBalanceOrThrow(),

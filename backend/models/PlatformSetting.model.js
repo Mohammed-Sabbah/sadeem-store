@@ -20,6 +20,13 @@ const platformSettingSchema = new mongoose.Schema(
             max: 720,
             validate: Number.isInteger,
         },
+        earningHoldHours: {
+            type: Number,
+            default: 36,
+            min: 0,
+            max: 720,
+            validate: Number.isInteger,
+        },
         driverDeliverySharePercentage: {
             type: Number,
             default: 70,

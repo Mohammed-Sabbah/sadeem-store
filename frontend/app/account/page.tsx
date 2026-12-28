@@ -572,23 +572,42 @@ export default function AccountPage() {
                               ? `${activeOrders.length} قيد التنفيذ · إجمالي ${totalOrdersCount}`
                               : `سجل الطلبات والتتبع (${totalOrdersCount})`}>
                     {user.role === 'customer' && (
-                      <Link
-                        href="/account/reviews"
-                        className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
-                      >
-                        <span className="flex items-center gap-3 min-w-0">
-                          <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
-                            <IconStar size={17} aria-hidden="true" />
+                      <>
+                        <Link
+                          href="/account/returns"
+                          className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                              <IconRotateCcw size={17} aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0">
+                              <strong className="text-[13px] sm:text-sm font-bold block">طلبات الاستبدال والترجيع</strong>
+                              <small className="text-xs text-[var(--brand-muted)] block">
+                                تابع حالة طلبات الإرجاع والاستبدال والتسوية بالمحفظة
+                              </small>
+                            </span>
                           </span>
-                          <span className="min-w-0">
-                            <strong className="text-[13px] sm:text-sm font-bold block">تقييماتي</strong>
-                            <small className="text-xs text-[var(--brand-muted)] block">
-                              قيّم المنتجات التي استلمتها وأدر مراجعاتك
-                            </small>
+                          <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
+                        </Link>
+                        <Link
+                          href="/account/reviews"
+                          className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[var(--brand-bg)] transition-colors no-underline text-[var(--brand-dark)]"
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <span className="w-9 h-9 rounded-xl bg-[var(--brand-bg)] border border-[var(--brand-border)] text-[var(--brand-primary-hover)] grid place-items-center shrink-0">
+                              <IconStar size={17} aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0">
+                              <strong className="text-[13px] sm:text-sm font-bold block">تقييماتي</strong>
+                              <small className="text-xs text-[var(--brand-muted)] block">
+                                قيّم المنتجات التي استلمتها وأدر مراجعاتك
+                              </small>
+                            </span>
                           </span>
-                        </span>
-                        <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
-                      </Link>
+                          <IconChevronLeft size={16} className="text-[var(--brand-muted)] shrink-0" aria-hidden="true" />
+                        </Link>
+                      </>
                     )}
                 </ShoppingMenu>
 

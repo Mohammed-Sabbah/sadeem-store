@@ -268,10 +268,30 @@ const orderSchema = new mongoose.Schema({
             default: 0,
             min: 0,
         },
+        earningReleaseAt: {
+            type: Date,
+            default: null,
+        },
+        earningHoldFrozen: {
+            type: Boolean,
+            default: false,
+        },
+        earningHoldReason: {
+            type: String,
+            trim: true,
+            default: "",
+        },
     },
 }, { timestamps: true })
 
 orderSchema.index({ storeId: 1, status: 1, deliveredAt: 1 });
+orderSchema.index({
+    status: 1,
+    storeType: 1,
+    "financialSnapshot.financiallyProcessedAt": 1,
+    "financialSnapshot.earningHoldFrozen": 1,
+    "financialSnapshot.earningReleaseAt": 1,
+});
 orderSchema.index({ storeId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, orderGroupId: 1 });
 orderSchema.index({ userId: 1, status: 1, deliveredAt: -1, _id: -1 });

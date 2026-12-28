@@ -10,6 +10,7 @@ const productImage = { size: 1600, quality: 82 };
 const imageOptions = {
     products: productImage,
     variants: productImage,
+    returns: productImage,
     "store-logos": { size: 512, quality: 85 },
     categories: { size: 512, quality: 85 },
 };

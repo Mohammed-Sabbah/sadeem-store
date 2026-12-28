@@ -153,11 +153,18 @@ export const adminService = {
     try {
       const res = await getRequest<{ balance: AdminBalanceSummary }>(`/api/stores/${storeId}/balance`);
       if (res.success && res.data?.balance) {
-        return { success: true, data: res.data.balance };
+        return {
+          success: true,
+          data: {
+            pending: res.data.balance.pending ?? 0,
+            available: res.data.balance.available ?? 0,
+            debt: res.data.balance.debt ?? 0,
+          },
+        };
       }
-      return { success: false, data: { pending: 0, available: 0 }, message: res.message };
+      return { success: false, data: { pending: 0, available: 0, debt: 0 }, message: res.message };
     } catch (err: unknown) {
-      return { success: false, data: { pending: 0, available: 0 }, message: getErrorMessage(err, 'تعذر جلب رصيد المتجر') };
+      return { success: false, data: { pending: 0, available: 0, debt: 0 }, message: getErrorMessage(err, 'تعذر جلب رصيد المتجر') };
     }
   },
 

@@ -131,28 +131,37 @@ export const merchantService = {
   /**
    * جلب بيانات المتجر وحالة القبول / الاعتماد للتاجر المسجل حالياً
    */
-  async getStoreBalance(): Promise<{ success: boolean; data: { pending: number; available: number }; message?: string }> {
+  async getStoreBalance(): Promise<{ success: boolean; data: { pending: number; available: number; debt: number }; message?: string }> {
     try {
-      const res = await getRequest<{ balance: { pending: number; available: number } }>('/api/stores/me/balance');
+      const res = await getRequest<{ balance: { pending: number; available: number; debt?: number } }>('/api/stores/me/balance');
       if (res.success && res.data?.balance) {
-        return { success: true, data: res.data.balance };
+        return {
+          success: true,
+          data: {
+            pending: res.data.balance.pending ?? 0,
+            available: res.data.balance.available ?? 0,
+            debt: res.data.balance.debt ?? 0,
+          },
+        };
       }
-      return { success: false, data: { pending: 0, available: 0 }, message: res.message };
+      return { success: false, data: { pending: 0, available: 0, debt: 0 }, message: res.message };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'تعذر جلب رصيد المتجر';
-      return { success: false, data: { pending: 0, available: 0 }, message };
+      return { success: false, data: { pending: 0, available: 0, debt: 0 }, message };
     }
   },
 
   /** Strict balance read: failures must surface instead of looking like a zero balance. */
-  async getStoreBalanceOrThrow(): Promise<{ pending: number; available: number }> {
-    const raw = await getOrThrow<{ balance?: { pending?: unknown; available?: unknown } }>('/api/stores/me/balance');
+  async getStoreBalanceOrThrow(): Promise<{ pending: number; available: number; debt: number }> {
+    const raw = await getOrThrow<{ balance?: { pending?: unknown; available?: unknown; debt?: unknown } }>('/api/stores/me/balance');
     const pending = raw?.balance?.pending;
     const available = raw?.balance?.available;
+    const rawDebt = raw?.balance?.debt;
     if (typeof pending !== 'number' || !Number.isFinite(pending) || typeof available !== 'number' || !Number.isFinite(available)) {
       throw new ApiError({ message: 'استجابة رصيد المتجر غير مكتملة', status: 500, code: 'INVALID_STORE_BALANCE_RESPONSE' });
     }
-    return { pending, available };
+    const debt = typeof rawDebt === 'number' && Number.isFinite(rawDebt) ? rawDebt : 0;
+    return { pending, available, debt };
   },
 
   /** Uploads a store logo file; returns the hosted URL (persistence stays with PATCH /me). */

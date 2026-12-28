@@ -142,9 +142,18 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                     <span className="font-bold text-brand-dark block text-xs">
                       {ownerName}
                     </span>
-                    <span className="text-[11px] font-mono text-brand-muted dir-ltr block text-right">
-                      {ownerPhone}
-                    </span>
+                    {store.ownerId?.phoneNumber ? (
+                      <a
+                        href={`tel:${store.ownerId.phoneNumber}`}
+                        className="text-sm font-extrabold font-mono tracking-wide text-brand-dark hover:text-brand-primary transition-colors block text-right mt-0.5 no-underline"
+                      >
+                        <bdi dir="ltr">{ownerPhone}</bdi>
+                      </a>
+                    ) : (
+                      <span className="text-sm font-bold text-brand-muted block text-right mt-0.5">
+                        {ownerPhone}
+                      </span>
+                    )}
                   </td>
 
                   {/* City */}
@@ -258,6 +267,7 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
         {stores.map((store) => {
           const city = store.address?.city || 'غير محددة';
           const ownerName = store.ownerId?.name || 'غير محدد';
+          const ownerPhone = store.ownerId?.phoneNumber || 'غير محدد';
           const isPending = store.approveStatus === 'pending';
           const isApproved = store.approveStatus === 'approved';
           const isActive = store.status === 'active';
@@ -293,6 +303,14 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                       <span>&bull;</span>
                       <span className="text-brand-trust font-bold">{city}</span>
                     </div>
+                    {store.ownerId?.phoneNumber && (
+                      <a
+                        href={`tel:${store.ownerId.phoneNumber}`}
+                        className="text-sm font-extrabold font-mono tracking-wide text-brand-dark hover:text-brand-primary inline-block mt-0.5 no-underline"
+                      >
+                        <bdi dir="ltr">{ownerPhone}</bdi>
+                      </a>
+                    )}
                   </div>
                 </div>
 

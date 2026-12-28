@@ -179,13 +179,23 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
 
         {/* Store Details Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="bg-brand-surface/70 rounded-xl p-3 border border-brand-border/60 space-y-1">
+          <div className="bg-brand-surface/70 rounded-xl p-3 border border-brand-border/60 space-y-1.5">
             <span className="text-[11px] font-bold text-brand-muted block">صاحب المتجر</span>
-            <span className="font-black text-brand-dark block">{store.ownerId?.name || 'غير محدد'}</span>
+            <span className="font-black text-sm text-brand-dark block">{store.ownerId?.name || 'غير محدد'}</span>
 
-            <span className="text-[11px] text-brand-muted block font-mono" dir="ltr">
-              {store.ownerId?.phoneNumber || 'بدون هاتف'}
-            </span>
+            {store.ownerId?.phoneNumber ? (
+              <a
+                href={`tel:${store.ownerId.phoneNumber}`}
+                className="text-sm sm:text-base font-extrabold font-mono tracking-wide text-brand-primary hover:underline inline-block no-underline"
+                dir="ltr"
+              >
+                {store.ownerId.phoneNumber}
+              </a>
+            ) : (
+              <span className="text-sm font-bold text-brand-muted block" dir="ltr">
+                بدون هاتف
+              </span>
+            )}
           </div>
 
           <div className="bg-brand-surface/70 rounded-xl p-3 border border-brand-border/60 space-y-1">
@@ -208,7 +218,7 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
               {isLoadingBalance && <span className="text-[11px] text-brand-muted">جارٍ التحديث...</span>}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
               <div className="rounded-lg bg-white border border-brand-border p-2.5">
                 <span className="text-[11px] text-brand-muted block">جاهز للصرف</span>
                 <strong className="text-base font-black text-brand-trust tabular-nums">
@@ -216,9 +226,15 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
                 </strong>
               </div>
               <div className="rounded-lg bg-white border border-brand-border p-2.5">
-                <span className="text-[11px] text-brand-muted block">طلبات قيد التوصيل</span>
+                <span className="text-[11px] text-brand-muted block">معلق / قيد الحماية</span>
                 <strong className="text-base font-black text-brand-dark tabular-nums">
                   {balance.pending.toFixed(2)} ₪
+                </strong>
+              </div>
+              <div className="rounded-lg bg-white border border-brand-border p-2.5">
+                <span className="text-[11px] text-brand-muted block">مديونية متجر</span>
+                <strong className={`text-base font-black tabular-nums ${(balance.debt ?? 0) > 0 ? 'text-rose-600' : 'text-brand-dark'}`}>
+                  {(balance.debt ?? 0).toFixed(2)} ₪
                 </strong>
               </div>
             </div>

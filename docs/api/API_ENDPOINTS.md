@@ -285,6 +285,23 @@ Product create and patch accept an optional store-owned `sectionId`. Omitting it
 
 Sources: [`review.route.js`](../../backend/routes/review.route.js), [`review.controller.js`](../../backend/controllers/review.controller.js), [`review.service.js`](../../backend/services/review.service.js), [`reviewSchema.js`](../../backend/schemas/reviewSchema.js).
 
+## Returns and Exchanges
+
+| Method | Path | Access | Handler | Validation / notes |
+|---|---|---|---|---|
+| GET | `/api/returns/settings` | Public | `getSettings` | Returns `{ returnsEnabled, returnWindowHours, earningHoldHours, driverDeliverySharePercentage }` |
+| PATCH | `/api/returns/settings` | Admin | `updateSettings` | Updates `returnsEnabled`, `returnWindowHours` (`1`–`720`), and `earningHoldHours` (`0`–`720`) |
+| GET | `/api/returns/admin` | Admin | `getAdminReturnRequests` | Paginated admin settlements log (`status`, `type`, `storeId`, `page`, `limit`) |
+| GET | `/api/returns/admin/order-lookup` | Admin | `lookupOrdersForSettlement` | Searches delivered `general` Store orders (`query` by order number, orderGroupId, phone, or customer name) and returns snapshot/hold/store balance data |
+| POST | `/api/returns/admin/orders/:orderId/hold` | Admin | `toggleOrderEarningHold` | Freezes or unfreezes an order's earning release (`frozen: boolean`, optional `reason`) |
+| POST | `/api/returns/admin/settle` | Admin | `executeAdminSettlement` | Atomic idempotent Admin settlement (`type: 'exchange' \| 'return' \| 'compensation'`, `faultParty: 'merchant' \| 'customer' \| 'platform'`, `liabilityParty: 'merchant' \| 'platform'`, `restoreStock`, optional `driverId`, `Idempotency-Key` / `idempotencyKey`) |
+| PATCH | `/api/returns/admin/:id/close` | Admin | `closeLegacyReturnRequest` | Closes open legacy pre-migration customer requests (`status: 'rejected' \| 'cancelled'`) |
+| GET | `/api/returns/my` | User | `getMyReturnRequests` | Customer read-only settlement history (`status`, `type`, `orderId`, `page`, `limit`) |
+| GET | `/api/returns/store` | Seller | `getStoreReturnRequests` | Seller's read-only store settlements & deductions log (`status`, `type`, `page`, `limit`) plus live `storeBalance: { pending, available, debt }` |
+| GET | `/api/returns/:id` | User, Seller, or Admin | `getReturnRequestById` | Ownership/store-scoped populated settlement detail |
+
+Sources: [`returnRequest.route.js`](../../backend/routes/returnRequest.route.js), [`returnRequest.controller.js`](../../backend/controllers/returnRequest.controller.js), [`returnRequest.service.js`](../../backend/services/returnRequest.service.js).
+
 Review writes update the Review and Product rating counters in `withMongoTransaction`; the active deployment must support MongoDB transactions. The Product's pre-existing plural `ratingsAverage`/`ratingsQuantity` fields are not updated by this module; the review API returns the new singular `ratingAverage`/`ratingCount` values.
 
 ## Route gaps worth noting

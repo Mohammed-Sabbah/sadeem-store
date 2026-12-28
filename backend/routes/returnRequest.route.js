@@ -3,29 +3,24 @@ const { ROLE } = require("../constants/enums");
 const { authenticate, authorize, verifyActiveStore } = require("../middleware/auth");
 const controller = require("../controllers/returnRequest.controller");
 
-// Public/authenticated settings read (returns window & enabled flag)
+// Public/authenticated settings read (customer WhatsApp window & merchant earning hold hours)
 router.get("/settings", controller.getSettings);
 
 router.use(authenticate);
 
-// Admin settings update
+// Admin settings & settlement execution routes
 router.patch("/settings", authorize(ROLE.ADMIN), controller.updateSettings);
+router.get("/admin", authorize(ROLE.ADMIN), controller.getAdminReturnRequests);
+router.get("/admin/order-lookup", authorize(ROLE.ADMIN), controller.lookupOrdersForSettlement);
+router.post("/admin/orders/:orderId/hold", authorize(ROLE.ADMIN), controller.toggleOrderEarningHold);
+router.post("/admin/settle", authorize(ROLE.ADMIN), controller.executeAdminSettlement);
+router.patch("/admin/:id/close", authorize(ROLE.ADMIN), controller.closeLegacyReturnRequest);
 
-// Customer routes
-router.post("/", authorize(ROLE.USER), controller.createReturnRequest);
+// Customer read-only settlements history
 router.get("/my", authorize(ROLE.USER), controller.getMyReturnRequests);
 
-// Merchant routes
+// Merchant read-only settlements & deductions history
 router.get("/store", authorize(ROLE.SELLER), verifyActiveStore, controller.getStoreReturnRequests);
-router.patch("/:id/merchant-response", authorize(ROLE.SELLER), verifyActiveStore, controller.respondToReturnRequest);
-
-// Merchant or Admin inspection confirmation
-router.patch("/:id/inspection", authorize(ROLE.SELLER, ROLE.ADMIN), controller.confirmInspection);
-
-// Admin management routes
-router.get("/admin", authorize(ROLE.ADMIN), controller.getAdminReturnRequests);
-router.patch("/:id/review", authorize(ROLE.ADMIN), controller.reviewReturnRequest);
-router.post("/:id/complete", authorize(ROLE.ADMIN), controller.completeReturnRequest);
 
 // Shared detail route (authorization checked in controller)
 router.get("/:id", authorize(ROLE.USER, ROLE.SELLER, ROLE.ADMIN), controller.getReturnRequestById);

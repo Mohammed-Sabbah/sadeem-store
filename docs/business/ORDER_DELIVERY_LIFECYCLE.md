@@ -67,14 +67,16 @@ After item cancellation, delivery fees are recalculated only for remaining activ
 
 ## Return and exchange workflow
 
-Implemented in [`returnRequest.service.js`](../../backend/services/returnRequest.service.js) and [`returnRequest.route.js`](../../backend/routes/returnRequest.route.js) (`/api/returns`):
+Implemented in [`returnRequest.service.js`](../../backend/services/returnRequest.service.js), [`returnRequest.controller.js`](../../backend/controllers/returnRequest.controller.js), [`returnRequest.route.js`](../../backend/routes/returnRequest.route.js) (`/api/returns`), [`storeBalance.service.js`](../../backend/services/storeBalance.service.js), and [`frontend/features/returns/`](../../frontend/features/returns/types/return.types.ts):
 
-- **Eligibility**: Only `DELIVERED` orders from `general` stores within `PlatformSetting.returnWindowHours` (default `24` hours) when `returnsEnabled` is `true`. `restaurant` orders are excluded from returns, exchanges, and post-delivery compensation.
-- **Lifecycle**: `requested` → `merchant_approved` / `merchant_disputed` → `approved` / `rejected` (admin decision) → `pickup_in_progress` → `inspected` → `completed` (transactional settlement via `completeReturnRequest`).
-- **Delivery fee & fault allocation**:
-  - `faultParty = 'merchant'`: Customer pays `0` delivery deduction; Sadeem waives its `30%` delivery share; merchant pays only the driver's `70%` share (`RETURN_DELIVERY_CHARGE` via `deductStoreReturnDeliveryCharge`).
-  - `faultParty = 'customer'`: Customer bears `100%` of the return/exchange delivery fee (`70%` driver / `30%` platform).
-- **Coupons & exchanges**: Net item refunds are capped at the proportional coupon-adjusted paid amount (`netPaidItemsAmount`). Exchanges settle price differences against the customer wallet and update store pending earnings and variant stock inside the same MongoDB transaction.
+- **Eligibility & 24h Customer Contact**: Only `DELIVERED` orders from `general` stores within `PlatformSetting.returnWindowHours` (default `24` hours) when `returnsEnabled` is `true` qualify; `restaurant` orders remain excluded from returns, exchanges, and post-delivery compensation. Within that window on `/orders`, customers open a pre-filled WhatsApp message directly to platform Admin (`getAdminWhatsAppHref` + `buildReturnWhatsAppMessage`). After resolution, customers view settled records at [`/account/returns`](../../frontend/app/account/returns/page.tsx).
+- **36h Merchant Hold & Manual Freeze**: General-store order net earnings remain in `Store.balance.pending` until `earningReleaseAt` (`deliveredAt + PlatformSetting.earningHoldHours`, default `36` hours). Admin can manually freeze/unfreeze an order's release (`POST /api/returns/admin/orders/:orderId/hold`) while coordinating via WhatsApp.
+- **Admin Settlement Workbench**: Admin looks up delivered general orders (`GET /api/returns/admin/order-lookup`) and executes atomic idempotent settlements (`POST /api/returns/admin/settle`) across three modes: `exchange` (variant swap + stock adjustment), `return` (optional `restoreStock` boolean: healthy restock vs damaged write-off), and `compensation` (direct partial wallet credit without item return), recording `faultParty` (`merchant` | `customer` | `platform`), `liabilityParty` (`merchant` | `platform`), optional pickup driver assignment, and official audit notes visible to customer and merchant.
+- **Delivery fee, liability & debt offset**:
+  - `faultParty = 'merchant'`: Customer pays `0` delivery deduction; Sadeem waives its `30%` delivery share; merchant pays the driver's `70%` share (`RETURN_DELIVERY_CHARGE`), deducting from `available` (or recording shortfall in `Store.balance.debt`).
+  - `faultParty = 'customer'`: Customer bears `100%` of delivery fee (deducted from refund or wallet).
+  - `faultParty = 'platform'`: Customer pays `0`; Sadeem covers driver's `70%` share without charging the merchant.
+  - Direct compensations debit either merchant (`STORE_COMPENSATION_CHARGE`, spilling shortfalls to `Store.balance.debt`) or platform (`liabilityParty: 'platform'`) while crediting customer `storeCredit` or `withdrawable` wallet within the same MongoDB transaction.
 
 ## Nonexistent workflows / unknowns
 

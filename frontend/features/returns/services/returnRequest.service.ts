@@ -1,20 +1,48 @@
-import { getOrThrow, patchOrThrow, postOrThrow } from '@/shared/lib/coreApi';
+import { generateIdempotencyKey, getOrThrow, patchOrThrow, postOrThrow } from '@/shared/lib/coreApi';
 import type {
+  AdminOrderLookupResult,
+  RefundTarget,
   ReturnFaultParty,
+  ReturnLiabilityParty,
   ReturnReason,
   ReturnRequestRecord,
   ReturnRequestType,
   ReturnSettings,
+  StoreBalanceSnapshot,
 } from '../types/return.types';
 
-interface ApiEnvelope<T> {
-  status: string;
-  data: T;
+export const RETURN_QUERY_KEYS = {
+  settings: ['returns', 'settings'] as const,
+  my: ['my', 'returns'] as const,
+  merchant: ['merchant', 'returns'] as const,
+  admin: ['admin', 'returns'] as const,
+  orderLookup: (query: string) => ['admin', 'returns', 'lookup', query] as const,
+  detail: (id: string) => ['returns', 'detail', id] as const,
+};
+
+export const DEFAULT_RETURN_SETTINGS: ReturnSettings = {
+  returnsEnabled: true,
+  returnWindowHours: 24,
+  earningHoldHours: 36,
+  driverDeliverySharePercentage: 70,
+};
+
+function unwrapPayload<T>(payload: T | { data?: T }): T {
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    'data' in payload &&
+    (payload as { data?: T }).data !== undefined
+  ) {
+    return (payload as { data: T }).data;
+  }
+  return payload as T;
 }
 
-interface PaginatedReturnResponse {
+export interface PaginatedReturnResponse {
   status: string;
   requests: ReturnRequestRecord[];
+  storeBalance?: StoreBalanceSnapshot;
   pagination: {
     page: number;
     limit: number;
@@ -23,26 +51,49 @@ interface PaginatedReturnResponse {
   };
 }
 
+export interface AdminSettlementPayload {
+  type: ReturnRequestType;
+  orderId: string;
+  reason?: ReturnReason | null;
+  items?: Array<{ orderItemId: string; quantity: number }>;
+  exchangeItems?: Array<{ variantId: string; quantity: number; variantDetails?: string }>;
+  restoreStock?: boolean;
+  liabilityParty?: ReturnLiabilityParty;
+  faultParty?: ReturnFaultParty;
+  baseDeliveryFee?: number;
+  driverId?: string | null;
+  refundTarget?: RefundTarget;
+  customRefundAmount?: number;
+  compensationAmount?: number;
+  note?: string;
+}
+
 export const returnRequestService = {
   getSettings: () =>
-    getOrThrow<ApiEnvelope<ReturnSettings>>('/api/returns/settings').then((r) => r.data),
+    getOrThrow<ReturnSettings | { data?: ReturnSettings }>('/api/returns/settings').then(
+      (res) => unwrapPayload(res) ?? DEFAULT_RETURN_SETTINGS
+    ),
 
-  updateSettings: (payload: { returnsEnabled?: boolean; returnWindowHours?: number }) =>
-    patchOrThrow<ApiEnvelope<ReturnSettings>>('/api/returns/settings', payload).then((r) => r.data),
+  updateSettings: (payload: {
+    returnsEnabled?: boolean;
+    returnWindowHours?: number;
+    earningHoldHours?: number;
+  }) =>
+    patchOrThrow<ReturnSettings | { data?: ReturnSettings }>(
+      '/api/returns/settings',
+      payload
+    ).then(unwrapPayload),
 
-  createReturnRequest: (payload: {
-    orderId: string;
-    type: ReturnRequestType;
-    reason: ReturnReason;
-    customerNote?: string;
-    items: Array<{ orderItemId: string; quantity: number }>;
-    exchangeItems?: Array<{ variantId: string; quantity: number; variantDetails?: string }>;
-    images?: Array<{ url: string; publicId?: string }>;
-  }) => postOrThrow<ApiEnvelope<ReturnRequestRecord>>('/api/returns', payload).then((r) => r.data),
-
-  getMyReturnRequests: (params?: { status?: string; orderId?: string; page?: number; limit?: number }) => {
+  getMyReturnRequests: (params?: {
+    status?: string;
+    type?: string;
+    orderId?: string;
+    page?: number;
+    limit?: number;
+  }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
+    if (params?.type) qs.set('type', params.type);
     if (params?.orderId) qs.set('orderId', params.orderId);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
@@ -50,52 +101,73 @@ export const returnRequestService = {
     return getOrThrow<PaginatedReturnResponse>(`/api/returns/my${suffix}`);
   },
 
-  getStoreReturnRequests: (params?: { status?: string; page?: number; limit?: number }) => {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set('status', params.status);
-    if (params?.page) qs.set('page', String(params.page));
-    if (params?.limit) qs.set('limit', String(params.limit));
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return getOrThrow<PaginatedReturnResponse>(`/api/returns/store${suffix}`);
-  },
-
-  respondToReturnRequest: (id: string, payload: { decision: 'approved' | 'disputed'; note?: string }) =>
-    patchOrThrow<ApiEnvelope<ReturnRequestRecord>>(`/api/returns/${id}/merchant-response`, payload).then(
-      (r) => r.data
-    ),
-
-  confirmInspection: (id: string, payload: { passed: boolean; note?: string }) =>
-    patchOrThrow<ApiEnvelope<ReturnRequestRecord>>(`/api/returns/${id}/inspection`, payload).then(
-      (r) => r.data
-    ),
-
-  getAdminReturnRequests: (params?: { status?: string; type?: string; page?: number; limit?: number }) => {
+  getStoreReturnRequests: (params?: {
+    status?: string;
+    type?: string;
+    page?: number;
+    limit?: number;
+  }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.type) qs.set('type', params.type);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return getOrThrow<PaginatedReturnResponse>(`/api/returns/store${suffix}`);
+  },
+
+  getAdminReturnRequests: (params?: {
+    status?: string;
+    type?: string;
+    storeId?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.type) qs.set('type', params.type);
+    if (params?.storeId) qs.set('storeId', params.storeId);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return getOrThrow<PaginatedReturnResponse>(`/api/returns/admin${suffix}`);
   },
 
-  reviewReturnRequest: (
-    id: string,
-    payload: {
-      action: 'approve' | 'reject';
-      faultParty?: ReturnFaultParty;
-      baseDeliveryFee?: number;
-      driverId?: string;
-      refundTarget?: 'storeCredit' | 'withdrawable';
-      note?: string;
-    }
-  ) =>
-    patchOrThrow<ApiEnvelope<ReturnRequestRecord>>(`/api/returns/${id}/review`, payload).then(
-      (r) => r.data
-    ),
+  lookupOrdersForSettlement: (query = '') => {
+    const qs = query.trim() ? `?query=${encodeURIComponent(query.trim())}` : '';
+    return getOrThrow<AdminOrderLookupResult[] | { data?: AdminOrderLookupResult[] }>(
+      `/api/returns/admin/order-lookup${qs}`
+    ).then(unwrapPayload);
+  },
 
-  completeReturnRequest: (id: string) =>
-    postOrThrow<ApiEnvelope<ReturnRequestRecord>>(`/api/returns/${id}/complete`, {}).then(
-      (r) => r.data
-    ),
+  toggleOrderEarningHold: (
+    orderId: string,
+    payload: { frozen: boolean; reason?: string }
+  ) =>
+    postOrThrow<{ order: AdminOrderLookupResult }>(
+      `/api/returns/admin/orders/${orderId}/hold`,
+      payload
+    ).then(unwrapPayload),
+
+  executeAdminSettlement: (payload: AdminSettlementPayload, idempotencyKey?: string) =>
+    postOrThrow<ReturnRequestRecord | { data?: ReturnRequestRecord }>(
+      '/api/returns/admin/settle',
+      payload,
+      {
+        headers: {
+          'Idempotency-Key': idempotencyKey || generateIdempotencyKey(),
+        },
+      }
+    ).then(unwrapPayload),
+
+  closeLegacyReturnRequest: (id: string, note?: string) =>
+    patchOrThrow<ReturnRequestRecord | { data?: ReturnRequestRecord }>(
+      `/api/returns/admin/${id}/close`,
+      { note }
+    ).then(unwrapPayload),
+
+  getReturnRequestById: (id: string) =>
+    getOrThrow<ReturnRequestRecord | { data?: ReturnRequestRecord }>(
+      `/api/returns/${id}`
+    ).then(unwrapPayload),
 };

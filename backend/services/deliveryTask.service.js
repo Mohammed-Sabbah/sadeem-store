@@ -2346,6 +2346,8 @@ async function completeDeliveryTask({
                 newlyDeliveredOrders.push({
                     _id: order._id,
                     storeId: order.storeId,
+                    storeType: order.storeType,
+                    deliveredAt: order.deliveredAt || new Date(),
                 });
             }
         }

@@ -38,7 +38,7 @@ const serverError = (res, status = 500) => {
     });
 };
 
-const error = (res, status, msg, code) => {
+const error = (res, status, msg, code, details) => {
     const statusCode = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 400;
     if (statusCode >= 500) {
         return serverError(res, statusCode);
@@ -47,6 +47,7 @@ const error = (res, status, msg, code) => {
         status: 'fail',
         msg: getArabicErrorMessage(statusCode, msg),
         ...(code && { code }),
+        ...(details && { details }),
     });
 };
 

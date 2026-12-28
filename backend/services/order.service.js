@@ -42,8 +42,9 @@ const { assertStoreIsOpen, getStoreType } = require("../utils/storeHours");
 const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../services/walletService");
 const coupons = require('./coupon.service');
 const { normalizeCode } = require('../utils/coupon');
+const { normalizeTiming, validateTiming, timingSummary } = require('../utils/orderTiming');
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
-const ORDER_GROUP_SUMMARY_SELECT = "subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType couponCode couponDiscountAmount couponDiscountPercentage originalPaidAmount";
+const ORDER_GROUP_SUMMARY_SELECT = "orderTiming scheduledAt subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType couponCode couponDiscountAmount couponDiscountPercentage originalPaidAmount";
 
 const attachOrderGroupSummaries = async (orders) => {
     const orderGroupIds = [
@@ -59,7 +60,7 @@ const attachOrderGroupSummaries = async (orders) => {
             .lean()
         : [];
     const orderGroupsMap = new Map(
-        orderGroups.map((group) => [group._id.toString(), group])
+        orderGroups.map((group) => [group._id.toString(), { ...group, ...timingSummary(group) }])
     );
     return orders.map((order) => ({
         ...order,
@@ -395,6 +396,8 @@ const calculateOrderTotals = async ({
     items,
     deliveryAddress,
     session,
+    timing,
+    submittedAt,
     isPaidSettlement = false,
     reservedQuantitiesByVariantId = null,
 }) => {
@@ -428,23 +431,26 @@ const calculateOrderTotals = async ({
             assertStoreIsOpen(storeOrder, now);
         }
     }
+    validateTiming(timing, storeOrders, submittedAt, isPaidSettlement);
     const deliveryFee = await calculateDeliveryFee(storeOrders, deliveryAddress);
     const totals = calculateTotalOrdersAmount(storeOrders, deliveryFee);
 
     return { orderItems, storeOrders, deliveryFee, ...totals };
 };
 
-const calculateOrderTotal = async ({ items, deliveryAddress, userId, couponCode }) => {
+const calculateOrderTotal = async ({ items, deliveryAddress, userId, couponCode, orderTiming, scheduledAt }) => {
+    const timing = normalizeTiming({ orderTiming, scheduledAt });
     const { subtotal, deliveryFee, totalAmount } = await calculateOrderTotals({
+        timing, submittedAt: new Date(),
         items,
         deliveryAddress
     });
 
     if (couponCode !== undefined) {
         const discount = await coupons.priceCoupon(couponCode, userId, { subtotal, deliveryFee });
-        return { subtotal, deliveryFee, ...discount };
+        return { ...timing, subtotal, deliveryFee, ...discount };
     }
-    return { subtotal, deliveryFee, totalAmount };
+    return { ...timing, subtotal, deliveryFee, totalAmount };
 };
 
 const calculateOrderSubtotal = (order) => roundMoney(order.items
@@ -834,6 +840,8 @@ const listOrders = async ({
                                     as: "group",
                                     in: {
                                         _id: "$$group._id",
+                                        orderTiming: { $ifNull: ["$$group.orderTiming", "immediate"] },
+                                        scheduledAt: { $ifNull: ["$$group.scheduledAt", null] },
                                         subtotal: "$$group.subtotal",
                                         couponCode: "$$group.couponCode",
                                         originalPaidAmount: "$$group.originalPaidAmount",
@@ -1128,6 +1136,8 @@ const prepareAndValidateCheckout = async ({
     deliveryAddress,
     expectedSubtotal,
     session,
+    timing,
+    submittedAt,
     isPaidSettlement = false,
     reservedQuantitiesByVariantId = null,
 }) => {
@@ -1136,6 +1146,7 @@ const prepareAndValidateCheckout = async ({
             items,
             deliveryAddress,
             session,
+            timing, submittedAt,
             isPaidSettlement,
             reservedQuantitiesByVariantId,
         });
@@ -1189,10 +1200,12 @@ const prepareAndValidateCheckout = async ({
         subtotal,
         isRestaurantOrder,
         plannedStoreOrders,
+        timing,
     };
 };
 
 const persistOrderGroupAndOrders = async ({
+    timing,
     userId,
     cartRevision,
     deliveryAddress,
@@ -1226,6 +1239,7 @@ const persistOrderGroupAndOrders = async ({
         [{
             userId,
             _id: groupId,
+            ...timing,
             ...(usage ? {
                 originalPaidAmount: usage.snapshot.originalTotalAmount,
                 couponUsageId: usage._id,
@@ -1275,6 +1289,7 @@ const persistOrderGroupAndOrders = async ({
             recipientId: storeOwnerId,
             recipientRole: ROLE.SELLER,
             type: NOTIFICATION_TYPE.STORE_NEW_ORDER,
+            orderGroup,
             reference: {
                 model: NOTIFICATION_REFERENCE_MODEL.ORDER,
                 id: order._id,
@@ -1336,6 +1351,7 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         deliveryAddress,
         expectedSubtotal,
         session,
+        timing: normalizeTiming(payload),
         isPaidSettlement: true,
         reservedQuantitiesByVariantId,
     });
@@ -1358,6 +1374,7 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         subtotal: prepared.subtotal,
         deliveryFee: prepared.deliveryFee,
         totalAmount: prepared.totalAmount,
+        timing: prepared.timing,
         isRestaurantOrder: prepared.isRestaurantOrder,
         idempotencyKey: idempotencyKey || payment.providerIdempotencyKey,
         inventoryMode: "reservation",
@@ -1367,8 +1384,10 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
     });
 };
 
-const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, expectedTotalAmount, couponCode, items, deliveryAddress, deliveryPhone, deliveryRecipientName, jawwalMobile, paymentMethod, idempotencyKey }) => {
+const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevision, expectedSubtotal, expectedTotalAmount, couponCode, items, deliveryAddress, deliveryPhone, deliveryRecipientName, jawwalMobile, paymentMethod, idempotencyKey }) => {
+    const submittedAt = new Date();
     assertOwner(userId, ownerId);
+    const timing = normalizeTiming({ orderTiming, scheduledAt });
     const code = couponCode === undefined ? undefined : normalizeCode(couponCode);
     const normalizedRecipientName = typeof deliveryRecipientName === "string" && deliveryRecipientName.trim()
         ? deliveryRecipientName.trim()
@@ -1379,6 +1398,8 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, ex
         operation: "order_checkout",
         payload: {
             ownerId: String(ownerId),
+            // Keep the original hash for legacy and explicit immediate checkouts.
+            ...(timing.orderTiming === 'scheduled' ? timing : {}),
             ...(code ? { couponCode: code, expectedTotalAmount } : {}),
             cartRevision,
             expectedSubtotal,
@@ -1391,6 +1412,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, ex
         },
     }, async (session, key) => {
         const prepared = await prepareAndValidateCheckout({
+            timing, submittedAt,
             items,
             deliveryAddress,
             expectedSubtotal,
@@ -1417,6 +1439,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, ex
                 idempotencyKey: key,
                 reservationItems: prepared.isRestaurantOrder ? [] : prepared.orderItems,
                 checkoutPayload: {
+                    ...prepared.timing,
                     ...(code ? { couponCode: code } : {}),
                     ownerId,
                     cartRevision,
@@ -1452,6 +1475,7 @@ const createOrder = async ({ userId, ownerId, cartRevision, expectedSubtotal, ex
             subtotal: prepared.subtotal,
             deliveryFee: prepared.deliveryFee,
             totalAmount: prepared.totalAmount,
+            timing: prepared.timing,
             isRestaurantOrder: prepared.isRestaurantOrder,
             idempotencyKey: key,
             session,
@@ -2130,6 +2154,7 @@ const cancelOrder = async ({ user, storeId, orderGroupId, idempotencyKey }) => {
                 status: { $in: allowedGroupStatuses },
             },
             {
+                $unset: { pendingRestaurantDispatch: 1 },
                 $set: {
                     status: ORDER_GROUP_STATUS.CANCELLED,
                     paymentStatus: nextCancelledPaymentStatus,

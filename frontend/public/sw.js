@@ -153,7 +153,7 @@ self.addEventListener('push', (event) => {
     });
     if (order) {
       for (const client of merchants) client.postMessage({
-        type: payload.type, orderId: payload.orderId, recipientId: payload.recipientId,
+        type: payload.type, orderId: payload.orderId, recipientId: payload.recipientId, message: payload.message,
       });
     } else if (recipientRole === 'driver') {
       for (const client of windows) {

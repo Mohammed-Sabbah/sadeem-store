@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React, { useState, useEffect } from 'react';
 import { Phone, Route } from 'lucide-react';
 import type {
@@ -311,6 +312,7 @@ const DispatchDetailsDrawerBody: React.FC<
                           key={idx}
                           className="p-3 rounded-xl border border-brand-border/80 bg-brand-bg/50 space-y-1.5 text-xs"
                         >
+                          <OrderTimingBadge timing={item} />
                           <div className="flex items-center justify-between font-bold text-brand-dark gap-2">
                             <span className="truncate">
                               {item.orderNumber || `#${String(item.orderId).slice(-5)}`} ·{' '}
@@ -486,6 +488,7 @@ const DispatchDetailsDrawerBody: React.FC<
                     )}
                   </div>
 
+                  <OrderTimingBadge timing={o} />
                   <div className="p-4 rounded-xl border border-brand-border bg-brand-bg/60 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-extrabold text-sm text-brand-dark">{o.customerName}</span>
@@ -518,7 +521,7 @@ const DispatchDetailsDrawerBody: React.FC<
                         القيمة: {(o.subtotal || 0).toLocaleString('en-US')} ₪ ({o.itemsCount || 0} صنف)
                       </span>
                       <span className="text-brand-muted">
-                        ينتظر: {formatRelativeMinutes(o.waitingSince).text}
+                        {!o.canSelect && o.orderTiming === 'scheduled' ? 'بانتظار الموعد' : 'ينتظر: ' + formatRelativeMinutes(o.waitingSince).text}
                       </span>
                     </div>
                   </div>
@@ -551,8 +554,9 @@ const DispatchDetailsDrawerBody: React.FC<
                     )}
                   </div>
 
-                  {o.canSelect && !o.incomingTransfer && (
+                  {!o.incomingTransfer && (o.canSelect || o.orderTiming === 'scheduled') && (
                     <button
+                      disabled={!o.canSelect}
                       type="button"
                       onClick={() => {
                         onQuickAssignOrder(
@@ -562,7 +566,7 @@ const DispatchDetailsDrawerBody: React.FC<
                         );
                         onClose();
                       }}
-                      className="w-full h-11 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold cursor-pointer"
+                      className="w-full h-11 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {o.requiresFullGroup
                         ? `تحديد المجموعة (${o.groupOrderIds?.length || 1} طلبات) للإسناد`

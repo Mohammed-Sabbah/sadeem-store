@@ -4,6 +4,8 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 
 ## Checkout
 
+[Scheduled restaurant checkout](SCHEDULED_ORDERS.md) adds an optional delivery start time. The ordinary lifecycle, financial events and cancellation rules apply from creation.
+
 [Coupon checkout](COUPONS.md#checkout-and-refunds) reserves one snapshot in the wallet checkout or Jawwal initiation transaction. The final group carries gross product subtotal, remaining discount, delivery and net payable amount. Completion requires paid evidence before confirming the usage and fixed reward. Cancellation keeps the original discount shares on remaining lines. See [group progression](../../backend/services/deliveryTask.orderProgression.service.js).
 
 On mobile, the [cart](../../frontend/app/cart/page.tsx) and [checkout](../../frontend/app/checkout/page.tsx) hide their floating action while the [inline summary action intersects the viewport](../../frontend/features/cart/useSummaryAction.ts). Checkout retains access to the bill details from the summary. Both confirmation buttons use the same submission guard.
@@ -31,7 +33,7 @@ Order statuses are persisted lowercase. Each delivery plan leg separately uses `
 
 ## New order SMS
 
-[Order persistence](../../backend/services/order.service.js) queues [SMS jobs](../../backend/services/orderSms.service.js) in the checkout transaction when a wallet purchase or verified Jawwal Pay settlement creates orders. Each store owner gets all of that store's quantities and product titles, one line per item. One admin summary per OrderGroup includes the participating store names and the buyer's account name. The dispatcher resolves the admin destination from `ORDER_ADMIN_PHONE` independently of user accounts. The delivery recipient may be a different person. SMS scheduling is independent of Web Push. Existing-group settlement, status changes and replays create no additional SMS jobs.
+[Order persistence](../../backend/services/order.service.js) queues [SMS jobs](../../backend/services/orderSms.service.js) in the checkout transaction when a wallet purchase or verified Jawwal Pay settlement creates orders. Each store owner gets only that store's items, one line per product with its quantity and title. The designated admin receives one message per OrderGroup with the buyer's account name and the same item lines for all stores. A single store is named in the header. For multiple stores, each store name heads its own list. The dispatcher resolves the admin destination from `ORDER_ADMIN_PHONE` independently of user accounts. The delivery recipient may be a different person. SMS scheduling is independent of Web Push. Existing-group settlement, status changes and replays create no additional SMS jobs.
 
 ## Customer and driver alerts
 
@@ -82,4 +84,4 @@ Implemented in [`returnRequest.service.js`](../../backend/services/returnRequest
 
 No third-party carrier integration, ETA tracking service or background retry worker was found. The frontend tracking page contains display data, not proof of live tracking integration.
 
-Restaurant Orders use the existing seller lifecycle endpoints and shared `updateRestaurantOrderStatus` service: `PENDING → PREPARING` on accept, then `PREPARING → READY`. READY creates the existing restaurant direct-delivery task in the same transaction. Admins may invoke these same transitions; the service still requires a paid restaurant Order and valid prior status. The admin order list is `/api/orders/admin`; it includes restaurant/customer references, order-item snapshots, OrderGroup totals, delivery data, and status counts.
+Restaurant Orders use the existing seller lifecycle endpoints and shared `updateRestaurantOrderStatus` service: `PENDING → PREPARING` on accept, then `PREPARING → READY`. READY creates the existing restaurant direct-delivery task in the same transaction for immediate and due orders. [Early readiness](SCHEDULED_ORDERS.md) records a pending dispatch on the group for the existing maintenance cycle. Admins may invoke these same transitions; the service still requires a paid restaurant Order and valid prior status. The admin order list is `/api/orders/admin`; it includes restaurant/customer references, order-item snapshots, OrderGroup totals, delivery data, and status counts.

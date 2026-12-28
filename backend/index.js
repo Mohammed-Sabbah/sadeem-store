@@ -45,10 +45,10 @@ async function startServer() {
     } = require('./services/jawwalPayPayment.service');
     const { releaseEligibleStoreEarnings } = require('./services/storeBalance.service');
 
-    let jawwalMaintenanceRunning = false;
-    const runJawwalMaintenance = async () => {
-        if (jawwalMaintenanceRunning) return;
-        jawwalMaintenanceRunning = true;
+    let maintenanceRunning = false;
+    const runMaintenance = async () => {
+        if (maintenanceRunning) return;
+        maintenanceRunning = true;
         try {
             await recoverPaidPendingPayments({ limit: 100 });
             await reconcileUnknownPayments({ limit: 100 });
@@ -56,8 +56,13 @@ async function startServer() {
             await releaseTerminalCouponReservations({ limit: 100 });
         } catch (error) {
             console.error('Jawwal Pay maintenance failed:', error.message);
+        }
+        try {
+            await require('./services/deliveryTask.service').dispatchDueRestaurantOrders();
+        } catch (error) {
+            console.error('Scheduled delivery maintenance failed:', error.message);
         } finally {
-            jawwalMaintenanceRunning = false;
+            maintenanceRunning = false;
         }
     };
 
@@ -74,7 +79,7 @@ async function startServer() {
         }
     };
 
-    void runJawwalMaintenance();
+    void runMaintenance();
     void runStoreEarningRelease();
     const pushTimer = require('./services/push.service').startDispatcher();
     const smsTimer = require('./services/orderSms.service').startDispatcher();
@@ -85,7 +90,7 @@ async function startServer() {
     );
     if (Number.isFinite(jawwalMaintenanceIntervalMs) && jawwalMaintenanceIntervalMs > 0) {
         maintenanceTimer = setInterval(() => {
-            void runJawwalMaintenance();
+            void runMaintenance();
         }, jawwalMaintenanceIntervalMs);
         if (typeof maintenanceTimer.unref === 'function') {
             maintenanceTimer.unref();

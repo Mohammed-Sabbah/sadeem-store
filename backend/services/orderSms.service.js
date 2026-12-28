@@ -1,3 +1,4 @@
+const { timingMessage } = require('../utils/orderTiming');
 const OrderSms = require('../models/OrderSms.model');
 const Store = require('../models/Store');
 const User = require('../models/User');
@@ -13,21 +14,32 @@ function singleLine(value) {
 }
 
 async function queueOrderSms(group, stores, session) {
-    const jobs = stores.map(store => ({
+    const timing = timingMessage(group);
+    const sections = stores.map(store => ({
+        store,
+        name: singleLine(store.storeName || 'متجر'),
+        lines: store.items.map(item => `${item.quantity} × ${singleLine(item.productTitle)}`),
+    }));
+    const jobs = sections.map(({ store, lines }) => ({
         orderGroupId: group._id,
         recipientId: store.ownerId,
         role: ROLE.SELLER,
         storeId: store.storeId,
-        message: [
-            'طلب جديد من سديم:',
-            ...store.items.map(item => `${item.quantity} * ${singleLine(item.productTitle)}`),
-        ].join('\n'),
+        message: ['طلب جديد من سديم:', ...lines, timing].join('\n'),
     }));
 
     const buyer = await User.findById(group.userId).select('name').session(session).lean();
-    const names = stores.map(store => singleLine(store.storeName || 'متجر')).join('، ');
-    const message = `طلب جديد من ${names} للزبون ${singleLine(buyer?.name || 'غير معروف')}`;
-    jobs.push({ orderGroupId: group._id, role: ROLE.ADMIN, message });
+    const buyerName = singleLine(buyer?.name || 'غير معروف');
+    const header = sections.length === 1
+        ? `طلب جديد من ${sections[0].name} للزبون ${buyerName}`
+        : `طلب جديد للزبون ${buyerName}`;
+    const products = sections.flatMap(({ name, lines }) =>
+        sections.length === 1 ? lines : [`${name}:`, ...lines]);
+    jobs.push({
+        orderGroupId: group._id,
+        role: ROLE.ADMIN,
+        message: [header, ...products, timing].join('\n'),
+    });
     await OrderSms.insertMany(jobs, { session });
 }
 

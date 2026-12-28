@@ -61,7 +61,7 @@ test('one order alert per push, silent with focused merchant and forwarded only 
   const alerts = [], messages = [], opened = [];
   const orderId = 'a'.repeat(24);
   const payload = { type: 'STORE_NEW_ORDER', recipientId: 'b'.repeat(24), orderId, title: 'New order', message: 'Open' };
-  const merchant = { url: origin + '/merchant/dashboard', focused: true, visibilityState: 'visible', postMessage: data => messages.push(data.orderId) };
+  const merchant = { url: origin + '/merchant/dashboard', focused: true, visibilityState: 'visible', postMessage: data => messages.push([data.orderId, data.message]) };
   const sw = worker(null, {
     registration: { showNotification: async (_, options) => alerts.push(options) },
     clients: {
@@ -70,7 +70,7 @@ test('one order alert per push, silent with focused merchant and forwarded only 
     },
   });
   await sw.dispatch('push', { data: { json: () => payload } });
-  assert.deepEqual(messages, [orderId, orderId]);
+  assert.deepEqual(messages, [[orderId, payload.message], [orderId, payload.message]]);
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].silent, true);
   merchant.focused = false;

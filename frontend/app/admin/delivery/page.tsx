@@ -49,6 +49,18 @@ export default function AdminDeliveryBoardPage() {
     retryTaskMutation,
   } = useDeliveryBoardMutations(() => setSelectedOrderIds([]));
 
+  useEffect(() => {
+    if (!board) return;
+    const generated = Date.parse(board.generatedAt);
+    const upcoming = board.readyOrders
+      .filter(o => !o.canSelect && o.orderTiming === 'scheduled' && o.scheduledAt)
+      .map(o => Date.parse(o.scheduledAt!) - generated)
+      .filter(delay => delay > 0);
+    if (!upcoming.length) return;
+    const timer = setTimeout(() => void refetch(), Math.min(...upcoming));
+    return () => clearTimeout(timer);
+  }, [board, refetch]);
+
   // Keyboard shortcut "/" to focus search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -79,6 +91,10 @@ export default function AdminDeliveryBoardPage() {
   // Keep open drawer live-synced on poll
   const activeDrawerMode = useMemo<DispatchDrawerMode>(() => {
     if (!board || !drawerMode) return drawerMode;
+    if (drawerMode.kind === 'order') {
+      const order = board.readyOrders.find(o => o.orderId === drawerMode.order.orderId);
+      return order ? { kind: 'order', order } : null;
+    }
     if (drawerMode.kind === 'task') {
       const allTasks = [
         ...board.pendingTasks,

@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { productImageUrl } from '@/shared/lib/productImages';
 import { useOfflineData } from '@/features/pwa/OfflineContext';
 import { saveOrders } from '@/features/pwa/offlinePages';
@@ -43,6 +44,7 @@ interface TrackingData {
   orderId: string;
   stage: BackendParcelStage;
   isRestaurant: boolean;
+  timing: BackendOrder['orderGroup'];
   createdAt: string;
   deliveredAt?: string | null;
   customerName: string;
@@ -180,6 +182,7 @@ function buildTrackingData(
     orderId: gid,
     stage: resolveGroupStage(groupOrders),
     isRestaurant,
+    timing: first.orderGroup,
     createdAt: first.createdAt,
     deliveredAt: groupOrders.find((o) => o.deliveredAt)?.deliveredAt,
     customerName: first.deliveryRecipientName || fallbackUserName || 'عميلنا الكريم',
@@ -401,6 +404,7 @@ function TrackingContent() {
           <span className="text-xs text-[#63687C] font-medium">{formattedCreated}</span>
         </header>
 
+        <OrderTimingBadge timing={tracking.timing} />
         {/* Clean 12-Col Bento Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* START COLUMN (7/8 cols): Concise Status + Progress Track + Integrated Destination */}

@@ -24,6 +24,9 @@ const orderGroupSchema = new mongoose.Schema(
                 ref: 'Order'
             }
         ],
+        orderTiming: { type: String, enum: ['immediate', 'scheduled'], default: 'immediate', immutable: true },
+        scheduledAt: { type: Date, default: null, immutable: true },
+        pendingRestaurantDispatch: { type: Boolean, select: false },
         storeType: {
             type: String,
             enum: STORE_TYPE_VALUES,
@@ -102,6 +105,9 @@ const orderGroupSchema = new mongoose.Schema(
     }
 );
 
+orderGroupSchema.index({ scheduledAt: 1 }, {
+    partialFilterExpression: { pendingRestaurantDispatch: true },
+});
 orderGroupSchema.index({ userId: 1, createdAt: -1 });
 orderGroupSchema.index({ status: 1, createdAt: -1 });
 orderGroupSchema.index({ paymentStatus: 1 });

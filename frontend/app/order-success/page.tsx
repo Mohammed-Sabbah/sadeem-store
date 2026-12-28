@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { productImageUrl } from '@/shared/lib/productImages';
 import { formatOrderVariant } from '@/shared/lib/variantDisplay';
 import React, { useState, useEffect, Suspense } from 'react';
@@ -41,6 +42,7 @@ interface OrderSummaryState {
   orderId: string;
   stage: OrderStage;
   isRestaurant: boolean;
+  timing: BackendOrder['orderGroup'];
   isRefunded: boolean;
   paymentMethod: 'wallet' | 'jawwalpay';
   customerName: string;
@@ -162,6 +164,7 @@ function mapOrdersToSummary(
     orderId: gid,
     stage,
     isRestaurant,
+    timing: first.orderGroup,
     isRefunded: groupOrders.every((o) => o.paymentStatus === 'refunded') || stage === 'cancelled',
     paymentMethod,
     customerName: first.deliveryRecipientName || fallbackName || 'عميلنا الكريم',
@@ -390,6 +393,7 @@ function OrderSuccessContent() {
               <p className="text-[13px] text-[#63687C] m-0">
                 {statusMeta.subline} · {formattedDate}
               </p>
+              <OrderTimingBadge timing={summary.timing} />
             </div>
           </div>
 

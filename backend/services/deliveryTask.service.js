@@ -35,6 +35,7 @@ const {
     NOTIFICATION_TYPE,
     NOTIFICATION_REFERENCE_MODEL,
 } = require("../constants/enums");
+const { deliveryTimingBlock, timingSummary, scheduledPaymentBlock } = require('../utils/orderTiming');
 const error = require("../utils/error");
 const {
     isExternalDeliveryMode,
@@ -301,22 +302,80 @@ async function startOrderLegs(items, type, session) {
     }
 }
 
+async function loadDeliveryGroups(orders, session) {
+    const groupIds = [...new Set(orders.map(order => String(order.orderGroupId)))];
+    const groups = await OrderGroup.find({ _id: { $in: groupIds } })
+        .select('orderTiming scheduledAt deliveryFee status paymentStatus +pendingRestaurantDispatch')
+        .session(session).lean();
+    if (groups.length !== groupIds.length) throw error('OrderGroup was not found', 404);
+    const byId = new Map(groups.map(group => [String(group._id), group]));
+    for (const order of orders) {
+        const block = scheduledPaymentBlock(byId.get(String(order.orderGroupId)), order);
+        if (block) throw block;
+    }
+    return groups;
+}
+
+// Serialize manual, bulk, retry and automatic creation against each other and cancellation.
+// A transaction retry will see the winning task through the existing active-task check.
+async function claimScheduledDispatch(groups, session) {
+    const ids = groups.filter(group => group.orderTiming === 'scheduled').map(group => group._id);
+    if (ids.length) {
+        await OrderGroup.updateMany({ _id: { $in: ids } },
+            { $inc: { __v: 1 }, $unset: { pendingRestaurantDispatch: 1 } },
+            { session, timestamps: false });
+    }
+}
+
+async function dispatchDueRestaurantOrders({ limit = 100 } = {}) {
+    const due = await OrderGroup.find({
+        pendingRestaurantDispatch: true, orderTiming: 'scheduled',
+        scheduledAt: { $lte: new Date() }, status: ORDER_GROUP_STATUS.READY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+    }).sort({ scheduledAt: 1 }).limit(limit).select('orders').lean();
+    for (const group of due) {
+        try {
+            await withMongoTransaction(async session => {
+                const order = await Order.findOne({ _id: group.orders[0], orderGroupId: group._id,
+                    status: ORDER_STATUS.READY }).select('storeId').session(session).lean();
+                if (order) await createRestaurantDeliveryTaskForReadyOrder({
+                    orderId: order._id, storeId: order.storeId, session, deferredOnly: true,
+                });
+            });
+        } catch (err) {
+            console.error('Scheduled restaurant delivery failed', group._id, err.message);
+        }
+    }
+}
+
 async function createRestaurantDeliveryTaskForReadyOrder({
     orderId,
     storeId,
     session,
+    deferredOnly = false,
 }) {
     const order = await Order.findOne({
         _id: orderId,
         storeId,
+        paymentStatus: PAYMENT_STATUS.PAID,
         storeType: "restaurant",
         status: ORDER_STATUS.READY,
     })
-        .select("_id orderGroupId storeId status deliveryAddress deliveryPlan")
+        .select("_id orderGroupId storeId status paymentStatus deliveryAddress deliveryPlan")
         .session(session);
     if (!order) {
         throw error("Restaurant Order is not READY and eligible for delivery", 409);
     }
+
+    const [orderGroup] = await loadDeliveryGroups([order], session);
+    if (deferredOnly && !orderGroup.pendingRestaurantDispatch) return null;
+    const block = deliveryTimingBlock(orderGroup);
+    if (block?.code === 'SCHEDULED_ORDER_NOT_DUE') {
+        await OrderGroup.updateOne({ _id: orderGroup._id },
+            { $set: { pendingRestaurantDispatch: true } }, { session, timestamps: false });
+        return null;
+    }
+    if (block) throw block;
 
     const existingTask = await DeliveryTask.findOne({
         "items.orderId": order._id,
@@ -329,6 +388,7 @@ async function createRestaurantDeliveryTaskForReadyOrder({
         },
     }).session(session).select("_id").lean();
     if (existingTask) return existingTask;
+    await claimScheduledDispatch([orderGroup], session);
 
     assertOrderDeliveryPlan(order);
     const readyLeg = order.deliveryPlan.legs.find(
@@ -360,11 +420,6 @@ async function createRestaurantDeliveryTaskForReadyOrder({
     };
     await resolveTaskLocations([leg], session);
 
-    const orderGroup = await OrderGroup.findById(order.orderGroupId)
-        .select("deliveryFee")
-        .session(session)
-        .lean();
-    if (!orderGroup) throw error("OrderGroup was not found", 404);
     const driverEarning = roundMoney(roundMoney(orderGroup.deliveryFee) * 70 / 100);
 
     const verificationTaskId = new mongoose.Types.ObjectId();
@@ -439,6 +494,11 @@ async function createDeliveryTask({ orderIds, driverId = null, authenticatedUser
             throw error("One or more Orders were not found", 404);
         }
 
+        const groups = await loadDeliveryGroups(orders, session);
+        for (const group of groups) {
+            const block = deliveryTimingBlock(group);
+            if (block) throw block;
+        }
         const taskLegs = normalizedOrderIds.map((orderId) => {
             const order = ordersById.get(orderId);
             if (order.paymentStatus && order.paymentStatus !== PAYMENT_STATUS.PAID) {
@@ -485,6 +545,7 @@ async function createDeliveryTask({ orderIds, driverId = null, authenticatedUser
             await assertLocalDeliveryOrderGroups(taskLegs, session);
         }
         await assertNoActiveDeliveryTask(taskLegs, session);
+        await claimScheduledDispatch(groups, session);
         const finalGroups = new Map();
         for (const leg of taskLegs) {
             if (
@@ -1652,6 +1713,7 @@ async function enrichAdminTasks(rawTasks) {
         orderIds.length
             ? Order.find({ _id: { $in: orderIds } })
                 .select("orderNumber orderGroupId storeId userId subtotal deliveryPhone deliveryAddress")
+                .populate("orderGroupId", "orderTiming scheduledAt")
                 .populate("storeId", "name")
                 .populate("userId", "name phoneNumber")
                 .lean()
@@ -1687,7 +1749,8 @@ async function enrichAdminTasks(rawTasks) {
             return {
                 ...item,
                 orderId: item.orderId?.toString(),
-                orderGroupId: ord?.orderGroupId?.toString() || "",
+                orderGroupId: ord?.orderGroupId?._id?.toString() || "",
+                ...timingSummary(ord?.orderGroupId),
                 orderNumber: ord?.orderNumber || `#${String(item.orderId).slice(-5)}`,
                 storeName: ord?.storeId?.name || "متجر",
                 customerName: ord?.userId?.name || "زبون",
@@ -1847,7 +1910,8 @@ async function getDeliveryTask({ taskId, actor }) {
         actor.role === ROLE.ADMIN
     );
     if (actor.role === ROLE.ADMIN) {
-        return serializeAdminTask(task);
+        const [enriched] = await enrichAdminTasks([task]);
+        return enriched;
     }
 
     requireDriver(actor);
@@ -2569,6 +2633,7 @@ async function cancelTasksForOrders({
 module.exports = {
     createDeliveryTask,
     createRestaurantDeliveryTaskForReadyOrder,
+    dispatchDueRestaurantOrders,
     assignDeliveryTask,
     retryFailedDeliveryTask,
     getDeliveryTasks,

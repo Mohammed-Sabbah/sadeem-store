@@ -1,5 +1,8 @@
 'use client';
 
+import { OrderTimingPicker } from '@/features/checkout/components/OrderTimingPicker';
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
+import { checkoutTiming, type ScheduleSelection } from '@/features/orders/orderTiming';
 import { productImageUrl } from '@/shared/lib/productImages';
 import { useSummaryAction } from '@/features/cart/useSummaryAction';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -166,6 +169,19 @@ export default function CheckoutPage() {
     [items]
   );
   const restaurantVendor = isRestaurantOrder ? items[0]?.product.vendor || null : null;
+  const restaurantId = restaurantVendor && items.every(({ product }) =>
+    product.vendor?.storeType === 'restaurant' && product.vendor.id === restaurantVendor.id)
+    ? restaurantVendor.id : null;
+  const [selection, setSelection] = useState<ScheduleSelection | null>(null);
+  const [now, setNow] = useState(Date.now);
+  if (selection && selection.restaurantId !== restaurantId) setSelection(null);
+  const timing = checkoutTiming(restaurantVendor, restaurantId ? selection : null, now);
+  const scheduledAt = timing.payload.scheduledAt;
+  useEffect(() => {
+    if (!scheduledAt) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, Date.parse(scheduledAt) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [scheduledAt]);
 
   const activeDeliveryPhone =
     customDeliveryPhone !== null
@@ -268,25 +284,30 @@ export default function CheckoutPage() {
 
   const [draftCode, setDraftCode] = useState('');
   const [requestedCode, setRequestedCode] = useState('');
-  const couponQuote = useQuery({
-    queryKey: ['checkout-coupon', user?.id, revision, checkoutQuote, requestedCode],
-    enabled: !!(requestedCode && checkoutQuote && !jawwalSession && isAuthenticated && !isSubmitting),
+  const needsQuote = Boolean(requestedCode || scheduledAt);
+  const confirmationQuote = useQuery({
+    queryKey: ['checkout-confirmation', user?.id, revision, checkoutQuote, requestedCode, scheduledAt],
+    enabled: !!(needsQuote && checkoutQuote && !jawwalSession && isAuthenticated && !isSubmitting),
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
     queryFn: async () => {
-      const result = await orderService.calculateOrderTotal({ ...checkoutQuote!.payload, couponCode: requestedCode });
-      if (!result.success || result.data?.totals.couponCode !== requestedCode) {
-        throw new Error(result.message || 'تعذر تطبيق الكود. راجع طلبك.');
+      const result = await orderService.calculateOrderTotal({
+        ...checkoutQuote!.payload,
+        ...(scheduledAt ? timing.payload : {}),
+        ...(requestedCode ? { couponCode: requestedCode } : {}),
+      });
+      if (!result.success || !result.data || (requestedCode && result.data.totals.couponCode !== requestedCode)) {
+        throw new Error(result.message || 'تعذر تأكيد تفاصيل الطلب.');
       }
       return result.data.totals;
     },
   });
-  const totals = requestedCode
-    ? (checkoutQuote && !couponQuote.isFetching && !couponQuote.error ? couponQuote.data : null)
+  const totals = needsQuote
+    ? (checkoutQuote && !confirmationQuote.isFetching && !confirmationQuote.error ? confirmationQuote.data : null)
     : checkoutQuote?.totals;
   const dynamicDeliveryFee = totals?.deliveryFee ?? null;
-  const hasCalculatedFee = Boolean(activeSelectedAddress && totals && !couponQuote.isFetching);
+  const hasCalculatedFee = Boolean(activeSelectedAddress && totals && !confirmationQuote.isFetching);
   const gatewayFee = 0;
   const grandTotal = totals?.totalAmount;
   const totalLabel = grandTotal == null ? '—' : grandTotal.toLocaleString('en-US') + ' ₪';
@@ -295,6 +316,7 @@ export default function CheckoutPage() {
   const shortfallAmount = Math.max(0, (grandTotal ?? 0) - walletBalance);
   const canConfirmOrder = Boolean(
     activeSelectedAddress &&
+      !timing.error &&
       hasCalculatedFee &&
       !isCalculatingFee &&
       !feeCalcError &&
@@ -311,6 +333,13 @@ export default function CheckoutPage() {
 
   const executeOrderPlacement = async () => {
     setOrderError(null);
+    if (timing.error || (scheduledAt && Date.parse(scheduledAt) <= Date.now())) {
+      setNow(Date.now());
+      setOrderError(timing.error || 'يجب أن يكون موعد الطلب في المستقبل');
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
     if (!canCheckout || revision === null || !user || !activeSelectedAddress || dynamicDeliveryFee === null || !totals) {
       setOrderError(
         !activeSelectedAddress
@@ -404,6 +433,7 @@ export default function CheckoutPage() {
 
     const trimmedRecipientName = activeSelectedAddress.recipientName?.trim();
     const orderPayload = {
+      ...timing.payload,
       ownerId: user.id,
       cartRevision: revision,
       expectedSubtotal: totals.subtotal,
@@ -443,7 +473,7 @@ export default function CheckoutPage() {
     const res = await orderService.placeOrder(orderPayload, orderIdempRef.current.key);
     if (!res.success && res.statusCode === 409 && requestedCode) {
       retryFeeCalculation();
-      void couponQuote.refetch();
+      void confirmationQuote.refetch();
     }
 
     if (!res.success || !res.data) {
@@ -576,7 +606,7 @@ export default function CheckoutPage() {
   };
 
   const handleStartOrder = () => {
-    if (submitLockRef.current || isSubmitting) return;
+    if (submitLockRef.current || isSubmitting || timing.error) return;
     setOrderError(null);
     if (!activeSelectedAddress) {
       setOrderError('لازم تحدد عنوان التوصيل أولاً لحساب أجرة التوصيل');
@@ -694,6 +724,7 @@ export default function CheckoutPage() {
               )}
             </div>
 
+          <OrderTimingBadge timing={jawwalSession.payment.checkoutPayload} />
           {jawwalError && (
             <div
               role="alert"
@@ -1046,6 +1077,12 @@ export default function CheckoutPage() {
         <div className="grid grid-cols-1 min-[801px]:grid-cols-[minmax(0,1fr)_clamp(18.5rem,36%,25.5rem)] items-start gap-5 min-[801px]:gap-6">
           {/* Start Column: Address + Product Review */}
           <div className="space-y-4 min-w-0">
+            {restaurantId && <OrderTimingPicker
+              restaurantId={restaurantId} selection={selection} timing={timing.payload}
+              now={now} disabled={isSubmitting}
+              error={timing.error || (!requestedCode && scheduledAt ? confirmationQuote.error?.message : undefined)}
+              change={value => { setNow(Date.now()); setSelection(value); setOrderError(null); }}
+            />}
             {/* Delivery Address Section */}
             <section
               aria-labelledby="checkout-address-title"
@@ -1224,6 +1261,7 @@ export default function CheckoutPage() {
             </span>
           </div>
 
+          {restaurantId && <OrderTimingBadge timing={timing.payload} />}
           <form className="rounded-2xl border border-brand-border bg-brand-bg p-3 space-y-2 text-sm"
             onSubmit={e => {
               e.preventDefault();
@@ -1246,8 +1284,8 @@ export default function CheckoutPage() {
               </button>
             </div>
             <div aria-live="polite">
-              {requestedCode && (couponQuote.isFetching ? 'جارٍ التحقق من الكود…' : couponQuote.error
-                ? <span className="text-rose-700">{couponQuote.error.message}</span>
+              {requestedCode && (confirmationQuote.isFetching ? 'جارٍ التحقق من الكود…' : confirmationQuote.error
+                ? <span className="text-rose-700">{confirmationQuote.error.message}</span>
                 : totals?.couponCode && <span className="text-brand-trust">تم تطبيق خصم {totals.couponDiscountPercentage}%</span>)}
             </div>
           </form>
@@ -1625,6 +1663,7 @@ export default function CheckoutPage() {
         title="ملخص الفاتورة"
       >
         <div className="flex flex-col gap-3 text-right text-[13px] sm:text-sm">
+          {restaurantId && <OrderTimingBadge timing={timing.payload} />}
           <div className="flex justify-between text-[var(--brand-dark)]">
             <span>مجموع المنتجات ({totalPieces}):</span>
             <strong className="tabular-nums">

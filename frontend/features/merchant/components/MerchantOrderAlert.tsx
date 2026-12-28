@@ -1,5 +1,6 @@
 'use client';
 
+import { timingLabel } from '@/features/orders/orderTiming';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -37,10 +38,10 @@ export function MerchantOrderAlert() {
     };
   }, []);
 
-  const announce = useCallback((ids: string[]) => {
+  const announce = useCallback((ids: string[], timing?: string) => {
     if (!ids.length || document.visibilityState !== 'visible' || !document.hasFocus()) return;
     const url = ids.length === 1 ? '/merchant/orders?orderId=' + encodeURIComponent(ids[0]) : '/merchant/orders';
-    info(ids.length === 1 ? 'وصلك طلب جديد' : 'وصلتك طلبات جديدة', 'بانتظار التجهيز', {
+    info(ids.length === 1 ? 'وصلك طلب جديد' : 'وصلتك طلبات جديدة', timing ? 'بانتظار التجهيز · ' + timing : 'بانتظار التجهيز', {
       label: ids.length === 1 ? 'عرض الطلب' : 'عرض الطلبات',
       onClick: () => router.push(url),
     });
@@ -59,7 +60,10 @@ export function MerchantOrderAlert() {
   }, [info, router]);
 
   useEffect(() => {
-    if (data) announce(tracker.observe(data.orders));
+    if (!data) return;
+    const ids = tracker.observe(data.orders);
+    const labels = data.orders.filter(order => ids.includes(order._id)).map(order => timingLabel(order.orderGroup));
+    announce(ids, labels.join('، '));
   }, [data, announce, tracker]);
 
   useEffect(() => {
@@ -67,7 +71,7 @@ export function MerchantOrderAlert() {
     const receive = ({ data: event }: MessageEvent) => {
       if (event?.type !== 'STORE_NEW_ORDER' || event.recipientId !== owner.accountId ||
           typeof event.orderId !== 'string' || !tracker.accept(event.orderId)) return;
-      announce([event.orderId]);
+      announce([event.orderId], event.message);
       for (const queryKey of [keys.orders(), keys.dashboardRoot(), keys.collectingQueues(),
         NOTIFICATION_QUERY_KEYS.unreadCount(owner.accountId)]) {
         void client.invalidateQueries({ queryKey });

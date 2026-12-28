@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -115,7 +116,7 @@ export default function MerchantOrderList({ raw, onOpen }: { raw: string; onOpen
         : !list.data?.orders.length ? <div className={state}>
           <p>لا توجد طلبات مطابقة.</p>
           {(search || rawStatus) && <Button variant="secondary" onClick={() => navigate({ search: '', status: '' }, true)}>مسح البحث والفلاتر</Button>}
-        </div> : <MerchantTable columns={['الطلب', 'وقت الطلب', 'الحالة', 'الأصناف']}>
+        </div> : <MerchantTable columns={['الطلب', 'وقت الإنشاء', 'الحالة', 'الأصناف']}>
           {list.data.orders.map(order => {
             const next = new URLSearchParams(raw);
             next.set('orderId', order._id);
@@ -125,7 +126,7 @@ export default function MerchantOrderList({ raw, onOpen }: { raw: string; onOpen
                 if (timer.current) { clearTimeout(timer.current); timer.current = null; }
                 onOpen();
               }} scroll={false} className="inline-flex min-h-11 items-center text-brand-primary after:absolute after:inset-0 after:content-['']">{orderNumber(order)}</Link></td>
-              <td className={cell}>{orderDate(order.createdAt)}</td>
+              <td className={cell}>{orderDate(order.createdAt)}<OrderTimingBadge timing={order.orderGroup} /></td>
               <td className={cell}>{orderStatuses[order.status] || order.status}</td>
               <td className={cell}>{itemCount(order.items.length)}</td>
             </tr>;

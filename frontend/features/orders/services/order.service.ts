@@ -6,6 +6,7 @@ import type {
   BackendOrderGroupSummary,
   DeliveryAddressObject,
   OrderPagination,
+  OrderTiming,
 } from '../types/order.types';
 
 /**
@@ -62,6 +63,8 @@ function normalizeOrder(order: RawOrder): BackendOrder {
     orderGroup: rawGroup
       ? {
           _id: String(rawGroup._id || resolvedGroupId),
+          orderTiming: rawGroup.orderTiming ?? 'immediate',
+          scheduledAt: rawGroup.scheduledAt ?? null,
           couponCode: rawGroup.couponCode,
           couponDiscountAmount: rawGroup.couponDiscountAmount,
           couponDiscountPercentage: rawGroup.couponDiscountPercentage,
@@ -128,7 +131,7 @@ export function resolveParcelTotals(
 }
 
 
-export interface CreateOrderPayload {
+export interface CreateOrderPayload extends OrderTiming {
   couponCode?: string;
   expectedTotalAmount?: number;
   ownerId: string;
@@ -151,7 +154,7 @@ export interface CreateOrderPayload {
   paymentMethod: 'wallet' | 'jawwalpay';
 }
 
-export interface CalculateOrderTotalPayload {
+export interface CalculateOrderTotalPayload extends OrderTiming {
   couponCode?: string;
   items: Array<{
     variantId: string;

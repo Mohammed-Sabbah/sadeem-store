@@ -6,8 +6,8 @@ const { once } = require('node:events');
 test('isolated coupon checkout, settlements, authorizations and races', {
     skip: process.env.TEST_COUPONS !== '1', timeout: 120000,
 }, async t => {
-    Object.assign(process.env, { JWT_SECRET: randomUUID(), MIN_FEE: '5', STORE_FEE: '0',
-        PLATFORM_COMMISSION_RATE: '7', MONGOMS_RUNTIME_DOWNLOAD: 'false', NODE_ENV: 'test' });
+    Object.assign(process.env, { JWT_SECRET: randomUUID(), ORDER_ADMIN_PHONE: ' 0561234567 ', MIN_FEE: '5', STORE_FEE: '0',
+        PLATFORM_COMMISSION_RATE: '7', RESTAURANT_COMMISSION_RATE: '10', MONGOMS_RUNTIME_DOWNLOAD: 'false', NODE_ENV: 'test' });
     const mongoose = require('mongoose');
     const provider = require('../services/jawwalPayProvider.service');
     const payments = new Map();
@@ -46,6 +46,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
     app.use('/api/admin', require('../routes/admin.route'));
     app.use('/api/users', require('../routes/user.route'));
     app.use('/api/orders', require('../routes/order.route'));
+    app.use('/api/delivery', require('../routes/delivery.route'));
     app.use('/api/transactions', require('../routes/transactions.route'));
     app.post('/api/deposits', require('../schemas/depositSchema').validateDepositRequest, (req, res) => res.sendStatus(201));
     app.use('/api/wallet', require('../routes/walletRoutes'));
@@ -96,7 +97,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const seller = await newUser('seller');
         const { insertedId: storeId } = await Store.collection.insertOne({ ...active, ownerId: seller._id, storeType: 'general',
             name: 'Shop ' + price, address, balance: { pending: 0, available: 0 } });
-        const { insertedId: productId } = await require('../models/Product').collection.insertOne({ ...active, storeId, categoryId, title: 'Item' });
+        const { insertedId: productId } = await require('../models/Product').collection.insertOne({ ...active, storeId, categoryId, title: price === 60 ? 'حقيبة' : 'قلم' });
         const { insertedId: variantId } = await require('../models/Variant').collection.insertOne({
             ...active, productId, price, compareAtPrice: 90, stock: 100, reservedStock: 0 });
         items.push({ variantId, quantity: 1 });
@@ -123,8 +124,6 @@ test('isolated coupon checkout, settlements, authorizations and races', {
 
     await t.test('order SMS targets each seller and only the designated admin across concurrent workers', async t => {
         const { dispatchOne } = require('../services/orderSms.service');
-        process.env.ORDER_ADMIN_PHONE = ' 0561234567 ';
-        t.after(() => { delete process.env.ORDER_ADMIN_PHONE; });
         const sent = t.mock.method(require('../utils/sms'), 'sendSms', async () => ({ status: 'success' }));
         const customer = await newUser();
         const request = await checkout(customer);
@@ -138,8 +137,9 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         await OrderSms.create({ orderGroupId: group._id, recipientId: admin._id, role: 'admin', message: 'legacy' });
         assert.equal(sent.mock.callCount(), 0);
         for (const job of jobs.filter(job => job.role === 'seller')) {
-            assert.equal(job.message, 'طلب جديد من سديم:\n1 * Item');
-            assert.ok(await Store.exists({ _id: job.storeId, ownerId: job.recipientId }));
+            const store = await Store.findOne({ _id: job.storeId, ownerId: job.recipientId });
+            const title = store.name === 'Shop 60' ? 'حقيبة' : 'قلم';
+            assert.equal(job.message, 'طلب جديد من سديم:\n1 × ' + title + '\n⚡ نوع الطلب: فوري');
         }
         while (await dispatchOne()) {
             await Promise.all([dispatchOne(), dispatchOne()]);
@@ -147,7 +147,11 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(sent.mock.callCount(), 3);
         const calls = sent.mock.calls.filter(call => call.arguments[1] === '0561234567');
         assert.equal(calls.length, 1);
-        assert.equal(calls[0].arguments[0], 'طلب جديد من Shop 60، Shop 40 للزبون Test user');
+        assert.equal(calls[0].arguments[0], 'طلب جديد للزبون Test user\nShop 60:\n1 × حقيبة\nShop 40:\n1 × قلم\n⚡ نوع الطلب: فوري');
+        for (const job of jobs.filter(job => job.role === 'seller')) {
+            const seller = await User.findById(job.recipientId);
+            assert.equal(sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber).arguments[0], job.message);
+        }
         assert.ok(await OrderSms.exists({ recipientId: admin._id, status: 'skipped' }));
         assert.equal(await OrderSms.countDocuments({ status: 'accepted', message: { $exists: false } }), 3);
         await cancel(customer, group);
@@ -159,7 +163,8 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const seller = await newUser('seller');
         const restaurant = {
             storeId: new mongoose.Types.ObjectId(), ownerId: seller._id, storeName: 'مطعم سديم',
-            items: Array.from({ length: 5 }, (_, i) => ({ quantity: i + 1, productTitle: 'فرشوحة شاورما' })),
+            items: ['فرشوحة شاورما', 'بطاطا', 'عصير\nبرتقال', 'سلطة', 'مياه']
+                .map((productTitle, i) => ({ quantity: i + 1, productTitle })),
         };
         await Store.collection.insertOne({ ...active, _id: restaurant.storeId, ownerId: seller._id,
             name: restaurant.storeName, storeType: 'restaurant', address });
@@ -179,9 +184,11 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         await dispatchOne();
         assert.equal(await dispatchOne(), false);
         assert.equal(sent.mock.callCount(), 2);
-        assert.ok(sent.mock.calls.some(call => call.arguments[1] === '0566487087'));
+        const adminCall = sent.mock.calls.find(call => call.arguments[1] === '0561234567');
         const sellerCall = sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber);
-        assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n1 * فرشوحة شاورما\n2 * فرشوحة شاورما\n3 * فرشوحة شاورما\n4 * فرشوحة شاورما\n5 * فرشوحة شاورما');
+        const lines = '1 × فرشوحة شاورما\n2 × بطاطا\n3 × عصير برتقال\n4 × سلطة\n5 × مياه\n⚡ نوع الطلب: فوري';
+        assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n' + lines);
+        assert.equal(adminCall.arguments[0], 'طلب جديد من مطعم سديم للزبون Test user\n' + lines);
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'seller', status: 'unknown' }));
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'admin', providerMessageId: 'receipt' }));
     });
@@ -214,6 +221,9 @@ test('isolated coupon checkout, settlements, authorizations and races', {
     });
 
     await t.test('wallet rollback, general reuse, partial refund and full cancellation', async () => {
+        const Variant = require('../models/Variant');
+        const stock = () => Promise.all(items.map(async item => (await Variant.findById(item.variantId)).stock));
+        const initialStock = await stock();
         const data = await checkout(buyer, 'save');
         await assert.rejects(order.createOrder({ ...data, expectedTotalAmount: 99 }));
         await Wallet.updateOne({ userId: buyer._id }, { withdrawableBalance: 0 });
@@ -224,13 +234,16 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(group.totalAmount, 95);
         assert.equal(children.length, 2);
         assert.equal((await Tx.findOne({ userId: buyer._id, type: 'purchase' })).amount, 95);
+        assert.deepEqual(await stock(), initialStock.map(n => n - 1));
         const child = children.find(o => o.subtotal === 40);
         assert.equal((await Store.findById(child.storeId)).balance.pending, 37.2);
         await order.cancelOrderItem({ orderId: child._id, variantId: String(items[1].variantId), storeId: child.storeId, actorId: admin._id });
         assert.equal((await Group.findById(group._id)).totalAmount, 59);
+        assert.deepEqual(await stock(), [initialStock[0] - 1, initialStock[1]]);
         assert.equal((await Tx.findOne({ userId: buyer._id, type: 'refund' })).amount, 36);
         await cancel(buyer, group);
         assert.equal((await Wallet.findOne({ userId: buyer._id })).totalBalance, 500);
+        assert.deepEqual(await stock(), initialStock);
         assert.equal((await Usage.findOne({ orderGroupId: group._id })).status, 'released');
         const retry = await order.createOrder(await checkout(buyer, 'SAVE'));
         await deliver(retry.createdOrderGroup._id, retry.createdOrders);
@@ -249,6 +262,8 @@ test('isolated coupon checkout, settlements, authorizations and races', {
             const { order: { createdOrderGroup: group, createdOrders: children } } = await request();
             assert.equal((await request()).order.createdOrderGroup._id, group._id);
             assert.equal(group.totalAmount, code ? 95 : 105);
+            assert.equal(group.orderTiming, 'immediate');
+            assert.equal(group.scheduledAt, null);
             assert.equal(group.originalPaidAmount, code ? 95 : undefined);
             assert.equal(children.reduce((sum, o) => sum + o.financialSnapshot.storeNetEarnings, 0), 93);
             const earnings = await calculateTaskDriverEarnings({ successfulItems: children.map(order => ({
@@ -406,5 +421,182 @@ test('isolated coupon checkout, settlements, authorizations and races', {
             assert.equal(report.netPlatformProfit, Number((report.realizedPlatformCommission + report.deliveredDeliveryCommission
                 - (report.deliveredJawwalCommission ?? report.deliveredJawwalPayCommission) - 33).toFixed(2)));
         }
+    });
+
+    await t.test('restaurant scheduling through checkout, payment, alerts and dispatch', async t => {
+        const tasks = require('../services/deliveryTask.service');
+        const Task = require('../models/delivery.model');
+        const Notification = require('../models/Notification.model');
+        const Variant = require('../models/Variant');
+        const seller = await newUser('seller');
+        const u = await newUser();
+        const now = Date.now();
+        t.mock.timers.enable({ apis: ['Date'], now });
+        const minutes = require('../utils/storeHours').getCurrentLocalMinutes();
+        const hhmm = n => new Date(((minutes + n) % 1440) * 60000).toISOString().slice(11, 16);
+        const { insertedId: storeId } = await Store.collection.insertOne({
+            ...active, ownerId: seller._id, storeType: 'restaurant', name: 'Kitchen', address,
+            openingTime: hhmm(1380), closingTime: hhmm(120), balance: { pending: 0, available: 0 },
+        });
+        const { insertedId: productId } = await require('../models/Product').collection.insertOne({
+            ...active, storeId, title: 'Meal',
+        });
+        const { insertedId: variantId } = await Variant.collection.insertOne({
+            ...active, productId, price: 20, stock: 0, reservedStock: 0,
+        });
+        const basket = [{ variantId, quantity: 1 }];
+        const scheduled = (delay = 60000) => ({
+            orderTiming: 'scheduled', scheduledAt: new Date(Date.now() + delay).toISOString(),
+        });
+        const place = async (timing, paymentMethod = 'wallet', code) => {
+            const { userId, idempotencyKey, ...payload } = await checkout(u, code, paymentMethod, basket);
+            const send = () => api(u, 'orders', 'POST', { ...payload, ...timing }, 201, idempotencyKey);
+            const { order: result } = await send();
+            if (result.createdOrderGroup) {
+                assert.equal((await send()).order.createdOrderGroup._id, result.createdOrderGroup._id);
+            }
+            return result;
+        };
+        const balance = () => Wallet.findOne({ userId: u._id }).lean();
+        const taskCount = id => Task.countDocuments({ 'items.orderId': id });
+        const ready = async id => {
+            const change = step => api(seller, 'orders/' + id + '/' + step, 'PATCH', {});
+            assert.equal((await change('accept')).order.status, 'preparing');
+            assert.equal((await change('ready')).order.status, 'ready');
+        };
+        const boardRow = async id => (await api(admin, 'delivery/board')).readyOrders.find(o => o.orderId === id);
+        const dispatch = (id, status) => api(admin, 'delivery', 'POST', { orderIds: [id] }, status);
+        const preview = { items: basket, deliveryAddress: address, ...scheduled() };
+        const quote = data => order.calculateOrderTotal({ ...preview, ...data });
+        const { userId, idempotencyKey, ...invalid } = await checkout(u, undefined, 'jawwalpay', basket);
+        const counts = async () => Promise.all([Group, Tx, Jawwal, OrderSms, Notification].map(m => m.countDocuments()));
+        const before = await counts();
+        const initialCalls = provider.createPayment.mock.callCount();
+        await api(u, 'orders', 'POST', { ...invalid, ...scheduled(0) }, 400);
+        await api(u, 'orders', 'POST', { ...invalid, ...scheduled(), storeType: 'restaurant' }, 400);
+        await api(u, 'orders/calculate-total', 'POST', { ...preview, orderTiming: 'immediate' }, 400);
+        await assert.rejects(quote({ items }), /المطاعم/);
+        await assert.rejects(quote({ items: basket.concat(items) }), /mix/);
+        await assert.rejects(quote(scheduled(3 * 3600000)), /خارج/);
+        await Store.updateOne({ _id: storeId }, { isTemporarilyPaused: true });
+        await assert.rejects(quote({}), /مؤقتاً/);
+        await Store.updateOne({ _id: storeId }, { isTemporarilyPaused: false });
+        assert.deepEqual(await counts(), before);
+        assert.equal(provider.createPayment.mock.callCount(), initialCalls);
+        assert.equal((await balance()).withdrawableBalance, 500);
+        assert.equal((await api(u, 'orders/calculate-total', 'POST', preview)).totals.scheduledAt, preview.scheduledAt);
+
+        const direct = await place({ orderTiming: 'immediate', scheduledAt: null });
+        await Group.collection.updateOne({ _id: new mongoose.Types.ObjectId(direct.createdOrderGroup._id) },
+            { $unset: { orderTiming: 1, scheduledAt: 1 } });
+        const history = await api(u, 'orders/' + direct.createdOrders[0]._id);
+        assert.equal(history.order.orderGroup.orderTiming, 'immediate');
+        await ready(direct.createdOrders[0]._id);
+        assert.equal(await taskCount(direct.createdOrders[0]._id), 1);
+        await cancel(admin, direct.createdOrderGroup);
+
+        const first = await place(scheduled(), 'wallet', 'SAVE');
+        const group = first.createdOrderGroup;
+        const id = first.createdOrders[0]._id;
+        assert.equal(group.scheduledAt, preview.scheduledAt);
+        assert.equal(group.totalAmount, 21);
+        assert.equal((await balance()).withdrawableBalance, 479);
+        assert.equal((await Store.findById(storeId)).balance.pending, 18);
+        assert.equal((await Order.findById(id)).financialSnapshot.commissionAmount, 2);
+        const alerts = await Notification.find({ eventKey: 'STORE_NEW_ORDER:' + id });
+        assert.equal(alerts.length, 1);
+        assert.match(alerts[0].message, /مجدول/);
+        const sms = await OrderSms.find({ orderGroupId: group._id });
+        assert.equal(sms.length, 2);
+        for (const job of sms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+        for (const [actor, path] of [[u, 'orders'], [seller, 'orders/store'], [admin, 'orders/admin?sortBy=totalAmount&limit=100']]) {
+            const data = await api(actor, path);
+            const entry = data.orders.orders.find(o => o._id === id);
+            assert.equal(entry.orderGroup.scheduledAt, preview.scheduledAt);
+        }
+        await api(seller, 'orders/store/' + id + '/cancel', 'PATCH', {});
+        assert.equal((await balance()).withdrawableBalance, 500);
+        assert.equal((await Store.findById(storeId)).balance.pending, 0);
+        assert.equal((await Variant.findById(variantId)).stock, 0);
+
+        const pay = (await place(scheduled(), 'jawwalpay')).jawwalPayment;
+        assert.equal(pay.checkoutPayload.scheduledAt, preview.scheduledAt);
+        const confirm = otp => jawwal.confirmCheckoutPayment({ paymentId: pay._id, userId: u._id, otp });
+        await confirm('000000');
+        t.mock.timers.tick(61000);
+        const paid = await confirm('123456');
+        assert.equal(paid.status, 'paid');
+        assert.equal(String((await confirm('123456')).orderGroupId), String(paid.orderGroupId));
+        const settled = await Group.findById(paid.orderGroupId);
+        assert.equal(settled.scheduledAt.toISOString(), preview.scheduledAt);
+        assert.equal(settled.orderTiming, 'scheduled');
+        const paidSms = await OrderSms.find({ orderGroupId: settled._id });
+        assert.equal(paidSms.length, 2);
+        for (const job of paidSms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+        const undo = () => order.cancelOrder({ user: u, orderGroupId: settled._id });
+        await undo();
+        await undo();
+        assert.equal((await balance()).storeCreditBalance, 23);
+        assert.equal((await balance()).withdrawableBalance, 500);
+
+        const early = (await place(scheduled())).createdOrders[0]._id;
+        const cancelled = await place(scheduled());
+        await ready(cancelled.createdOrders[0]._id);
+        await cancel(admin, cancelled.createdOrderGroup);
+        const auto = (await place(scheduled())).createdOrders[0]._id;
+        const race = (await place(scheduled())).createdOrders[0]._id;
+        await ready(race);
+        const late = (await place(scheduled())).createdOrders[0]._id;
+        const unready = (await place(scheduled())).createdOrders[0]._id;
+        for (const oid of [early, auto, late]) await ready(oid);
+        assert.equal((await boardRow(early)).canSelect, false);
+        await api(admin, 'delivery', 'POST', { orderIds: [early], orderTiming: 'immediate' }, 400);
+        await api(admin, 'delivery', 'POST', { orderIds: [early, late], driverId: String(u._id) }, 409);
+        await api(seller, 'delivery', 'POST', { orderIds: [early] }, 403);
+        await dispatch(early, 409);
+        t.mock.timers.tick(59000);
+        await dispatch(early, 409);
+        await tasks.dispatchDueRestaurantOrders();
+        assert.equal(await taskCount(early), 0);
+        assert.equal(await taskCount(auto), 0);
+        t.mock.timers.tick(1000);
+        assert.equal((await boardRow(early)).canSelect, true);
+        const dispatched = await dispatch(early, 201);
+        await dispatch(early, 409);
+        await dispatch(id, 409);
+        await dispatch(unready, 409);
+        t.mock.timers.tick(1000);
+        await Order.updateOne({ _id: late }, { paymentStatus: 'pending' });
+        await dispatch(late, 409);
+        await Order.updateOne({ _id: late }, { paymentStatus: 'paid' });
+        await dispatch(late, 201);
+        const manual = tasks.createDeliveryTask({ orderIds: [race], authenticatedUser: admin });
+        const [result] = await Promise.allSettled([manual, tasks.dispatchDueRestaurantOrders()]);
+        if (result.status === 'rejected') assert.equal(result.reason.statusCode, 409);
+        assert.equal(await taskCount(race), 1);
+        assert.equal(await taskCount(cancelled.createdOrders[0]._id), 0);
+        await Promise.all([tasks.dispatchDueRestaurantOrders(), tasks.dispatchDueRestaurantOrders()]);
+        for (const oid of [early, auto, late]) assert.equal(await taskCount(oid), 1);
+        const bad = (await place(scheduled())).createdOrders[0];
+        await ready(bad._id);
+        await Group.collection.updateOne({ _id: new mongoose.Types.ObjectId(bad.orderGroupId) }, { $unset: { scheduledAt: 1 } });
+        await dispatch(bad._id, 409);
+        assert.equal(await taskCount(bad._id), 0);
+        const driver = await newUser('driver');
+        const taskId = dispatched.deliveryTask._id;
+        const orderGroupId = (await Order.findById(early)).orderGroupId;
+        const task = await tasks.getDeliveryTask({ taskId, actor: admin });
+        assert.equal(task.items[0].orderTiming, 'scheduled');
+        assert.equal(task.driverEarning, 2.1);
+        await tasks.assignDeliveryTask({ taskId, driverId: driver._id, actor: admin });
+        await tasks.startDeliveryTask({ taskId, actor: driver });
+        await tasks.completeDeliveryTask({ taskId, orderGroupId, actor: driver,
+            verificationCode: dispatched.verificationCode });
+        const delivered = await Group.findById(orderGroupId);
+        assert.equal(delivered.status, 'delivered');
+        assert.equal(delivered.orderTiming, 'scheduled');
+        assert.equal((await Store.findById(storeId)).balance.available, 18);
+        assert.equal((await Tx.findOne({ userId: driver._id, type: 'driver_earning' })).amount, 2.1);
+        assert.equal((await Tx.findOne({ referenceId: String(orderGroupId), type: 'delivery_platform_commission' })).amount, 0.9);
     });
 });

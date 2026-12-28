@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { OfflineUnavailable } from '@/features/pwa/OfflineUnavailable';
 
 import { productImageUrl } from '@/shared/lib/productImages';
@@ -846,6 +847,7 @@ export default function OrdersPage() {
                       </div>
                     </header>
 
+                    <OrderTimingBadge timing={parcel.subOrders[0]?.orderGroup} />
                     {/* Thumbnails + Primary Item Title */}
                     <div className="flex items-center gap-3.5">
                       <ul className="flex items-center gap-1.5 list-none p-0 m-0 shrink-0">

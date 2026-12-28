@@ -1,3 +1,4 @@
+const { timingSummary, deliveryWaitingSince } = require('../utils/orderTiming');
 const Store = require('../models/Store');
 const Product = require('../models/Product');
 const Variant = require('../models/Variant');
@@ -495,7 +496,12 @@ async function buildAdminOverview() {
         cityNameById.get(cityId) || regionNameById.get(regionId) || cityId || 'غير محدد';
 
     // Fetch real ready-to-dispatch orders (excluding orders already in an active task, and excluding restaurant orders still preparing)
+    const futureGroups = await OrderGroup.distinct('_id', {
+        orderTiming: 'scheduled', status: ORDER_STATUS.READY,
+        $or: [{ scheduledAt: { $gt: now } }, { scheduledAt: null }],
+    });
     const readyOrderQuery = {
+        orderGroupId: { $nin: futureGroups },
         _id: { $nin: activeTaskOrderIds },
         status: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.DELIVERED] },
         'deliveryPlan.legs.status': DELIVERY_LEG_STATUS.READY,
@@ -509,6 +515,7 @@ async function buildAdminOverview() {
         Order.countDocuments(readyOrderQuery),
         Order.find(readyOrderQuery)
             .select('orderNumber orderGroupId storeId storeType userId status subtotal deliveryAddress deliveryPlan createdAt updatedAt')
+            .populate('orderGroupId', 'orderTiming scheduledAt')
             .populate('storeId', 'name')
             .populate('userId', 'name phoneNumber')
             .sort({ updatedAt: 1, createdAt: 1 })
@@ -518,14 +525,15 @@ async function buildAdminOverview() {
 
     const pendingDispatchOrders = rawPendingDispatchOrders.map((ord) => {
         const readyLeg = ord.deliveryPlan?.legs?.find((l) => l.status === DELIVERY_LEG_STATUS.READY);
-        const waitingBase = ord.updatedAt || ord.createdAt;
+        const waitingBase = deliveryWaitingSince(ord, ord.orderGroupId);
         const waitingMinutes = waitingBase
             ? Math.max(0, Math.floor((now.getTime() - new Date(waitingBase).getTime()) / 60_000))
             : 0;
         return {
             _id: ord._id,
             orderNumber: ord.orderNumber || `#${String(ord._id).slice(-5).toUpperCase()}`,
-            orderGroupId: ord.orderGroupId,
+            orderGroupId: ord.orderGroupId?._id,
+            ...timingSummary(ord.orderGroupId),
             storeId: ord.storeId,
             storeType: ord.storeType,
             userId: ord.userId,

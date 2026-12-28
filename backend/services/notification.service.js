@@ -72,7 +72,10 @@ function validateObjectId(value, label) {
     }
 }
 
+const { timingMessage } = require('../utils/orderTiming');
+
 async function createNotification({
+    orderGroup,
     recipientId,
     recipientRole,
     type,
@@ -130,7 +133,9 @@ async function createNotification({
             recipientRole,
             type,
             title: content.title,
-            message: content.message,
+            message: type === NOTIFICATION_TYPE.STORE_NEW_ORDER
+                ? content.message + '\n' + timingMessage(orderGroup)
+                : content.message,
             ...(safeTargetUrl ? { targetUrl: safeTargetUrl } : {}),
             ...(recipientRole !== ROLE.ADMIN && pushEnabled
                 ? { pushAt: new Date(), pushAttempts: 0 } : {}),

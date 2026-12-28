@@ -25,6 +25,8 @@ const calculateOrderTotal = async (req, res, next) => {
     try {
         const totals = await orderService.calculateOrderTotal({
             userId: req.user._id,
+            orderTiming: req.body.orderTiming,
+            scheduledAt: req.body.scheduledAt,
             couponCode: req.body.couponCode,
             items: req.body.items,
             deliveryAddress: req.body.deliveryAddress
@@ -59,6 +61,8 @@ const placeOrder = async (req, res, next) => {
             cartRevision: req.body.cartRevision,
             expectedSubtotal: req.body.expectedSubtotal,
             expectedTotalAmount: req.body.expectedTotalAmount,
+            orderTiming: req.body.orderTiming,
+            scheduledAt: req.body.scheduledAt,
             couponCode: req.body.couponCode,
             items: req.body.items,
             deliveryAddress: req.body.deliveryAddress,

@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React, { useState, Suspense, useMemo } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -495,6 +496,7 @@ function DeliveryArchiveContent() {
                             {items.slice(0, 2).map((it, idx) => (
                               <div key={idx} className="truncate">
                                 {it.orderNumber} · {it.storeName}
+                                <OrderTimingBadge timing={it} />
                               </div>
                             ))}
                             {items.length > 2 && (

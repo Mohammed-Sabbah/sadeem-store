@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { productImageUrl } from '@/shared/lib/productImages';
 import React from 'react';
 import Link from 'next/link';
@@ -180,11 +181,12 @@ export default function MerchantHomeView({
                     <li key={ord._id}>
                       <Link
                         href={`/merchant/orders?orderId=${encodeURIComponent(ord._id)}&from=home`}
-                        className="flex min-h-[52px] items-center gap-3 px-4 py-3.5 text-[var(--ink)] no-underline transition-colors hover:bg-[var(--canvas)] active:bg-[var(--soft)] motion-reduce:transition-none focus-visible:bg-[var(--canvas)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] sm:px-5"
+                        className="flex min-h-[52px] flex-wrap items-center gap-3 px-4 py-3.5 text-[var(--ink)] no-underline transition-colors hover:bg-[var(--canvas)] active:bg-[var(--soft)] motion-reduce:transition-none focus-visible:bg-[var(--canvas)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] sm:px-5"
                       >
                         <strong className="text-[13px] font-extrabold whitespace-nowrap">
                           طلب <bdi>{ord.orderNumber || ord._id.slice(-6)}</bdi>
                         </strong>
+                        <OrderTimingBadge timing={ord.orderGroup} />
                         <span className="text-[12px] text-[var(--muted)] whitespace-nowrap">
                           {activeItemsCount} {activeItemsCount === 1 ? 'صنف' : 'أصناف'}
                         </span>

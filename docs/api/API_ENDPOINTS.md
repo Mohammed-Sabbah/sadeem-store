@@ -186,6 +186,8 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 
 ## Orders, delivery and admin settings
 
+[Scheduled restaurant orders](../business/SCHEDULED_ORDERS.md) describes the optional `orderTiming` and `scheduledAt` on quote and checkout, group summaries, Jawwal Pay snapshot, delivery board eligibility and 409 response examples.
+
 | Method | Path | Access | Handler | Validation / notes |
 |---|---|---|---|---|
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
@@ -200,14 +202,14 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | PATCH | `/api/orders/:orderGroupId/cancel` | User, seller or admin | `cancelOrder` | OrderGroup ID; seller responses omit `deliveryPhone` |
 | PATCH | `/api/orders/:orderId/items/:variantId/cancel` | Seller | `cancelOrderItem` | cancellation status schema; seller responses omit `deliveryPhone` |
 | PATCH | `/api/orders/:id/accept` | Seller or Admin | `acceptOrder` | Restaurant Order must be paid and `pending`; shared lifecycle service |
-| PATCH | `/api/orders/:id/ready` | Seller or Admin | `markOrderReady` | Restaurant Order must be paid and `preparing`; shared lifecycle service creates the direct-delivery task |
+| PATCH | `/api/orders/:id/ready` | Seller or Admin | `markOrderReady` | Restaurant Order must be paid and `preparing`; creates direct delivery when due or records deferred dispatch |
 | GET | `/api/delivery/my-balance` | Driver | `getMyBalance` | — |
 | GET | `/api/delivery/earnings-config` | Admin | `getDeliveryEarningsConfig` | — |
 | PATCH | `/api/delivery/earnings-config/:deliveryType` | Admin | `updateDeliveryEarningsConfig` | stage percentage schema |
 | GET | `/api/delivery/board` | Admin | `getDeliveryBoard` | Optional `hubRegionId`, `type`, `search`, `attention`, `selectedOrderIds`; filters ready legs via `isOrderEligibleForTaskType` and enriches Arabic region/city labels, group requirements, and task items |
 | GET | `/api/delivery/` | Admin or driver | `getDeliveryTasks` | list filters (`status`, `type`, `driverId`, `search`, `page`, `limit`); drivers see own assigned tasks; admin response includes `statusCounts` and enriched task/item metadata |
 | GET | `/api/delivery/:id` | Admin or assigned driver | `getDeliveryTask` | task ID |
-| POST | `/api/delivery/` | Admin | `createDeliveryTask` | order IDs |
+| POST | `/api/delivery/` | Admin | `createDeliveryTask` | order IDs and optional driver. All scheduled groups must be due, including retries |
 | PATCH | `/api/delivery/:id/assign` | Admin | `assignDeliveryTask` | task ID + driver ID |
 | PATCH | `/api/delivery/:id/start` | Driver | `startDeliveryTask` | task ID |
 | PATCH | `/api/delivery/:id/complete` | Driver | `completeDeliveryTask` | task ID + stage-specific completion schema |

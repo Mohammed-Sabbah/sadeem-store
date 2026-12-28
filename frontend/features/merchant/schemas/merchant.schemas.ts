@@ -163,6 +163,10 @@ export const CollectingQueueItemSchema = z
   .passthrough();
 
 export const CollectingQueueOrderSchema = z.object({
+  orderGroup: z.object({
+    orderTiming: z.enum(['immediate', 'scheduled']).optional(),
+    scheduledAt: z.string().nullish(),
+  }).nullish(),
   _id: z.string().min(1),
   orderNumber: z.string().optional(),
   status: z.string(),

@@ -1,4 +1,5 @@
 const { timingMessage } = require('../utils/orderTiming');
+const { SELLER_ANALYTICS_TIMEZONE: timeZone } = require('../constants/sellerDashboard');
 const OrderSms = require('../models/OrderSms.model');
 const Store = require('../models/Store');
 const User = require('../models/User');
@@ -11,6 +12,63 @@ const DEFAULT_ORDER_ADMIN_PHONE =
 
 function singleLine(value) {
     return value.replace(/\s+/g, ' ').trim();
+}
+
+// JavaScript string lengths count UTF-16 code units, including spaces and punctuation.
+const ADMIN_LIMIT = 70;
+const adminDate = new Intl.DateTimeFormat('en-GB', {
+    timeZone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function adminText(value) {
+    return singleLine(value.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D\u20E3]/gu, ''));
+}
+
+function shorten(value, limit) {
+    if (value.length <= limit) return value;
+    return value.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…';
+}
+
+function productSummary(lines, room) {
+    if (room <= 0) return '';
+    let details = '';
+    for (const line of lines) {
+        const next = details ? details + ' ' + line : line;
+        if (next.length > room) {
+            if (details) return details.length < room ? details + '…' : details;
+            const partial = shorten(line, room);
+            return /× [^…]/u.test(partial) ? partial : '';
+        }
+        details = next;
+    }
+    return details;
+}
+
+function adminMessage(group, sections, buyerName) {
+    let type = 'طلب فوري';
+    if (group.orderTiming === 'scheduled') {
+        type = 'طلب مجدول';
+        const at = group.scheduledAt && new Date(group.scheduledAt);
+        if (at && Number.isFinite(at.getTime())) type += ' ' + adminDate.format(at).replace(',', '');
+    }
+    const prefix = type + ' من ';
+    const names = sections.map(({ name }) => adminText(name) || 'متجر');
+    const stores = names.join('، ') || 'متجر';
+    const buyer = adminText(buyerName) || 'غير معروف';
+    const first = buyer.split(' ')[0];
+    if (sections.length > 1) {
+        const grouped = sections.map(({ lines }, i) => names[i] + ' ' + adminText(lines.join(' ')));
+        const full = prefix + grouped.join('، ') + ' للزبون ' + buyer;
+        if (full.length <= ADMIN_LIMIT) return full;
+    }
+    const products = sections.length === 1 ? sections[0].lines.map(adminText) : [];
+    for (const suffix of [' للزبون ' + buyer, ' للزبون ' + first, ' ' + first, '']) {
+        const message = prefix + stores + suffix;
+        if (message.length > ADMIN_LIMIT) continue;
+        const details = productSummary(products, ADMIN_LIMIT - message.length - 1);
+        return details ? message + ' ' + details : message;
+    }
+    return prefix + shorten(stores, ADMIN_LIMIT - prefix.length);
 }
 
 async function queueOrderSms(group, stores, session) {
@@ -30,15 +88,10 @@ async function queueOrderSms(group, stores, session) {
 
     const buyer = await User.findById(group.userId).select('name').session(session).lean();
     const buyerName = singleLine(buyer?.name || 'غير معروف');
-    const header = sections.length === 1
-        ? `طلب جديد من ${sections[0].name} للزبون ${buyerName}`
-        : `طلب جديد للزبون ${buyerName}`;
-    const products = sections.flatMap(({ name, lines }) =>
-        sections.length === 1 ? lines : [`${name}:`, ...lines]);
     jobs.push({
         orderGroupId: group._id,
         role: ROLE.ADMIN,
-        message: [header, ...products, timing].join('\n'),
+        message: adminMessage(group, sections, buyerName),
     });
     await OrderSms.insertMany(jobs, { session });
 }
@@ -97,8 +150,11 @@ async function dispatchOne() {
         { $set: { status: 'sending' }, $unset: { message: 1 } }
     );
     if (!claim.modifiedCount) return true;
+    // Also guard older admin jobs already in the queue.
+    const message = job.role === ROLE.ADMIN && job.message?.length > ADMIN_LIMIT
+        ? shorten(job.message, ADMIN_LIMIT) : job.message;
     const outcome = phone
-        ? await submit(job.message, phone)
+        ? await submit(message, phone)
         : { status: 'skipped', reason: 'ineligible_recipient' };
     await OrderSms.updateOne({ _id: job._id, status: 'sending' }, { $set: outcome });
     if (outcome.status !== 'accepted') {

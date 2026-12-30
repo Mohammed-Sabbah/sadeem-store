@@ -9,6 +9,52 @@ const max = 48 * 3600000;
 const scheduled = ms => ({ orderTiming: 'scheduled', scheduledAt: new Date(+now + ms).toISOString() });
 const check = ms => validateTiming(normalizeTiming(scheduled(ms)), [restaurant], now);
 
+test('admin order SMS preserves Gaza timing and fits 70 UTF-16 units without changing seller lines', async t => {
+    const { queueOrderSms } = require('../services/orderSms.service');
+    let name, jobs;
+    t.mock.method(require('../models/User'), 'findById', () => ({
+        select() { return this; }, session() { return this; }, lean() { return { name }; },
+    }));
+    t.mock.method(require('../models/OrderSms.model'), 'insertMany', async batch => { jobs = batch; });
+    const store = 'مطعم و مطبخ الملكي';
+    const buyer = 'تسنيم محمد جبر';
+    const meal = 'لقيمات';
+    const timing = { orderTiming: 'scheduled', scheduledAt: new Date('2026-12-31T12:30:00Z') };
+    async function format(storeName = store, customer = buyer, titles = [meal], group = {}) {
+        name = customer;
+        const items = titles.map((productTitle, i) => ({ quantity: i + 1, productTitle }));
+        await queueOrderSms(group, [{ storeName, items }]);
+        const lines = items.map(item => item.quantity + ' × ' + item.productTitle.trim());
+        assert.equal(jobs[0].message, ['طلب جديد من سديم:', ...lines, timingMessage(group)].join('\n'));
+        const message = jobs[1].message;
+        assert.equal(jobs[1].role, 'admin');
+        assert.ok(Buffer.byteLength(message, 'utf16le') <= 140);
+        assert.ok(message.isWellFormed());
+        assert.doesNotMatch(message, /\s{2}|🍔|نوع الطلب/);
+        return message;
+    }
+    const full = 'طلب فوري من مطعم و مطبخ الملكي للزبون تسنيم محمد جبر 1 × لقيمات';
+    assert.equal(await format(), full);
+    assert.equal(await format('الملكي', buyer, [meal, 'عصير', 'مياه']),
+        'طلب فوري من الملكي للزبون تسنيم محمد جبر 1 × لقيمات 2 × عصير 3 × مياه');
+    assert.equal(await format('مطعم الملكي', 'تسنيم', [meal], timing),
+        'طلب مجدول 31/12 14:30 من مطعم الملكي للزبون تسنيم 1 × لقيمات');
+    const longStore = 'مطعم الملكي ' + 'للمأكولات الشرقية '.repeat(8);
+    const longName = 'تسنيم ' + 'محمد '.repeat(30);
+    const special = '🍔 وجبة 𐐀 خاصة ' + 'بالجبنة '.repeat(10);
+    assert.match(await format(longStore), /^طلب فوري من مطعم الملكي .*…$/);
+    assert.equal(await format(store, longName), 'طلب فوري من مطعم و مطبخ الملكي للزبون تسنيم 1 × لقيمات');
+    assert.match(await format(store, buyer, [special]), /1 × وجبة 𐐀 خاصة…$/);
+    assert.match(await format(longStore, longName, [special, meal], timing), /^طلب مجدول 31\/12 14:30 من مطعم الملكي .*…$/);
+    assert.equal(await format('س'.repeat(50)), 'طلب فوري من ' + 'س'.repeat(50) + ' تسنيم');
+    for (const size of [69, 70, 71]) {
+        const extra = 'م'.repeat(size - full.length);
+        assert.equal(await format(store, buyer, [meal + extra]),
+            size <= 70 ? full + extra : full + 'م'.repeat(69 - full.length) + '…');
+    }
+    await format(store, buyer, [meal + 'م'.repeat(5) + '𐐀𐐀']);
+});
+
 test('legacy, explicit immediate and historical reads default to immediate without a gate', () => {
     const immediate = { orderTiming: 'immediate', scheduledAt: null };
     assert.deepEqual(normalizeTiming({}), immediate);

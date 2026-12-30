@@ -147,7 +147,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(sent.mock.callCount(), 3);
         const calls = sent.mock.calls.filter(call => call.arguments[1] === '0561234567');
         assert.equal(calls.length, 1);
-        assert.equal(calls[0].arguments[0], 'طلب جديد للزبون Test user\nShop 60:\n1 × حقيبة\nShop 40:\n1 × قلم\n⚡ نوع الطلب: فوري');
+        assert.equal(calls[0].arguments[0], 'طلب فوري من Shop 60 1 × حقيبة، Shop 40 1 × قلم للزبون Test user');
         for (const job of jobs.filter(job => job.role === 'seller')) {
             const seller = await User.findById(job.recipientId);
             assert.equal(sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber).arguments[0], job.message);
@@ -188,7 +188,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const sellerCall = sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber);
         const lines = '1 × فرشوحة شاورما\n2 × بطاطا\n3 × عصير برتقال\n4 × سلطة\n5 × مياه\n⚡ نوع الطلب: فوري';
         assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n' + lines);
-        assert.equal(adminCall.arguments[0], 'طلب جديد من مطعم سديم للزبون Test user\n' + lines);
+        assert.equal(adminCall.arguments[0], 'طلب فوري من مطعم سديم للزبون Test user 1 × فرشوحة شاورما 2 × بطاطا…');
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'seller', status: 'unknown' }));
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'admin', providerMessageId: 'receipt' }));
     });
@@ -508,7 +508,13 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.match(alerts[0].message, /مجدول/);
         const sms = await OrderSms.find({ orderGroupId: group._id });
         assert.equal(sms.length, 2);
-        for (const job of sms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+        function checkScheduledSms(jobs) {
+            assert.match(jobs.find(job => job.role === 'seller').message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+            const message = jobs.find(job => job.role === 'admin').message;
+            assert.match(message, /^طلب مجدول \d\d\/\d\d \d\d:\d\d من .+ 1 × Meal$/);
+            assert.ok(message.length <= 70);
+        }
+        checkScheduledSms(sms);
         for (const [actor, path] of [[u, 'orders'], [seller, 'orders/store'], [admin, 'orders/admin?sortBy=totalAmount&limit=100']]) {
             const data = await api(actor, path);
             const entry = data.orders.orders.find(o => o._id === id);
@@ -532,7 +538,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(settled.orderTiming, 'scheduled');
         const paidSms = await OrderSms.find({ orderGroupId: settled._id });
         assert.equal(paidSms.length, 2);
-        for (const job of paidSms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+        checkScheduledSms(paidSms);
         const undo = () => order.cancelOrder({ user: u, orderGroupId: settled._id });
         await undo();
         await undo();

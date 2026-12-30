@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useOfflineData } from '@/features/pwa/OfflineContext';
+import { InstallButton } from '@/features/pwa/InstallProvider';
 import { useCart } from '@/context/CartContext';
 import { useDeliveryAddress } from '@/context/DeliveryAddressContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -668,6 +669,7 @@ export function Header() {
 
           {/* Right/End Action Cluster */}
           <div className="flex items-center gap-1.5 min-[801px]:gap-2.5 shrink-0 ms-auto min-[801px]:ms-0">
+            <InstallButton header />
             {/* Desktop Wishlist */}
             <Link
               href="/wishlist"
@@ -842,6 +844,7 @@ export function Header() {
 
           {/* Action Cluster */}
           <div className="col-start-2 min-[550px]:col-start-3 row-start-1 justify-self-end flex items-center gap-1.5 min-[801px]:gap-2 shrink-0">
+            <InstallButton header />
             {/* Wallet Pill */}
             <Link
               href={offline || isAuthenticated ? '/account/wallet' : '/auth/login?redirect=/account/wallet'}

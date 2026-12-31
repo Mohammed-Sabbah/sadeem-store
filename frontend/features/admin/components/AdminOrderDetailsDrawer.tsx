@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomerOrderNote } from '@/features/orders/components/CustomerOrderNote';
 import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import React, { useEffect, useState } from 'react';
 import { formatOrderVariant } from '@/shared/lib/variantDisplay';
@@ -362,6 +363,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                     </div>
                   )}
 
+                  <CustomerOrderNote note={ord.customerNote} />
                   {/* Items */}
                   <div className="space-y-1.5 pt-1 border-t border-brand-border/50">
                     {(ord.items || []).map((item, idx) => (

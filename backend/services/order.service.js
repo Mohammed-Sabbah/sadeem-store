@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { normalizeOrderNotes, resolveStoreNotes } = require("../utils/orderNotes");
 const Order = require("../models/order.model");
 const { assertOwner, assertCartRevision, consumeCart } = require("./cart.service");
 const { withWalletIdempotency } = require("./walletIdempotency");
@@ -355,12 +356,13 @@ const divideByStore = async (items, session) => {
     }));
 };
 
-const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryRecipientName = null, deliveryAddress, paymentStatus }, session) => {
+const createStoresOrders = async ({ orders, userId, orderGroupId, deliveryPhone, deliveryRecipientName = null, deliveryAddress, paymentStatus, notesByStore }, session) => {
     const createdOrders = [];
 
     for (const order of orders) {
         const [createdOrder] = await Order.create([{
             orderNumber: await generateOrderNumber(session),
+            customerNote: notesByStore[String(order.storeId)] || "",
             storeId: order.storeId,
             storeType: order.storeType || STORE_TYPE.GENERAL,
             userId,
@@ -872,6 +874,7 @@ const listOrders = async ({
     } else {
         [orders, totalOrders] = await Promise.all([
             Order.find(query)
+                .select("+customerNote")
                 .sort({ [sortField]: sortDirection, _id: -1 })
                 .skip(skip)
                 .limit(limit)
@@ -1119,6 +1122,7 @@ const listOrder = async ({ orderId, actor, storeId }) => {
     }
 
     const order = await Order.findOne(filter)
+        .select("+customerNote")
         .populate("storeId", "name logo storeType")
         .populate("userId", "name phoneNumber")
         .lean();
@@ -1205,6 +1209,7 @@ const prepareAndValidateCheckout = async ({
 };
 
 const persistOrderGroupAndOrders = async ({
+    notesByStore,
     timing,
     userId,
     cartRevision,
@@ -1264,6 +1269,7 @@ const persistOrderGroupAndOrders = async ({
     await proccessPayment(orderGroup, session, idempotencyKey);
 
     const subOrders = await createStoresOrders({
+        notesByStore,
         orders: plannedStoreOrders,
         userId,
         orderGroupId: orderGroup._id,
@@ -1361,6 +1367,7 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
         throw error("Captured payment amount does not match current order total", 409);
     }
     return persistOrderGroupAndOrders({
+        notesByStore: payload.customerNotesByStore || {},
         userId: payment.userId,
         cartRevision,
         deliveryAddress,
@@ -1384,9 +1391,10 @@ const finalizeJawwalPaidOrder = async ({ payment, session }) => {
     });
 };
 
-const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevision, expectedSubtotal, expectedTotalAmount, couponCode, items, deliveryAddress, deliveryPhone, deliveryRecipientName, jawwalMobile, paymentMethod, idempotencyKey }) => {
+const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevision, expectedSubtotal, expectedTotalAmount, couponCode, items, deliveryAddress, deliveryPhone, deliveryRecipientName, customerNote, customerNotesByStore, jawwalMobile, paymentMethod, idempotencyKey }) => {
     const submittedAt = new Date();
     assertOwner(userId, ownerId);
+    const notes = normalizeOrderNotes({ customerNote, customerNotesByStore });
     const timing = normalizeTiming({ orderTiming, scheduledAt });
     const code = couponCode === undefined ? undefined : normalizeCode(couponCode);
     const normalizedRecipientName = typeof deliveryRecipientName === "string" && deliveryRecipientName.trim()
@@ -1398,6 +1406,7 @@ const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevi
         operation: "order_checkout",
         payload: {
             ownerId: String(ownerId),
+            ...notes,
             // Keep the original hash for legacy and explicit immediate checkouts.
             ...(timing.orderTiming === 'scheduled' ? timing : {}),
             ...(code ? { couponCode: code, expectedTotalAmount } : {}),
@@ -1419,6 +1428,7 @@ const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevi
             session,
         });
 
+        const notesByStore = resolveStoreNotes(notes, prepared.plannedStoreOrders);
         let reservation = null;
         if (code) {
             const priced = await coupons.priceCoupon(code, userId, prepared, session);
@@ -1439,6 +1449,7 @@ const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevi
                 idempotencyKey: key,
                 reservationItems: prepared.isRestaurantOrder ? [] : prepared.orderItems,
                 checkoutPayload: {
+                    ...(Object.keys(notesByStore).length ? { customerNotesByStore: notesByStore } : {}),
                     ...prepared.timing,
                     ...(code ? { couponCode: code } : {}),
                     ownerId,
@@ -1462,6 +1473,7 @@ const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevi
         }
 
         const persisted = await persistOrderGroupAndOrders({
+            notesByStore,
             reservation,
             userId,
             cartRevision,
@@ -1497,7 +1509,7 @@ const createOrder = async ({ orderTiming, scheduledAt, userId, ownerId, cartRevi
             if (providerPayment?.status === "paid" && providerPayment?.orderGroupId) {
                 const [createdOrderGroup, createdOrders] = await Promise.all([
                     OrderGroup.findById(providerPayment.orderGroupId).lean(),
-                    Order.find({ orderGroupId: providerPayment.orderGroupId }).lean(),
+                    Order.find({ orderGroupId: providerPayment.orderGroupId }).select("+customerNote").lean(),
                 ]);
                 return {
                     createdOrderGroup,

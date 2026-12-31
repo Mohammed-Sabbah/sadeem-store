@@ -171,6 +171,7 @@ export interface BackendOrder {
   deliveryRegionName?: string;
   deliveryCityName?: string;
   deliveryPhone: string;
+  customerNote?: string;
   deliveryRecipientName?: string | null;
   deliveryPlan?: OrderDeliveryPlan;
   financialSnapshot?: OrderFinancialSnapshot | null;

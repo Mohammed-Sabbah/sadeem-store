@@ -1,5 +1,7 @@
 # Order and Delivery Lifecycle
 
+[Checkout](../../frontend/app/checkout/page.tsx) collects optional notes per store. The [order service](../../backend/services/order.service.js) includes nonempty notes in checkout idempotency and binds them to resolved store IDs. Wallet checkout writes each note to its child order. Jawwal Pay retains the mapping in the existing [payment](../../backend/models/JawwalPayment.model.js) checkout payload until settlement uses the same child creation path. Notes are displayed as [read-only text](../../frontend/features/orders/components/CustomerOrderNote.tsx) in customer, merchant and admin order details.
+
 Primary implementation: [`order.service.js`](../../backend/services/order.service.js), [`utils/deliveryPlan.js`](../../backend/utils/deliveryPlan.js), [`deliveryTask.service.js`](../../backend/services/deliveryTask.service.js), [`deliveryTask.orderProgression.service.js`](../../backend/services/deliveryTask.orderProgression.service.js), [`deliveryTask.plan.js`](../../backend/services/deliveryTask.plan.js).
 
 ## Checkout

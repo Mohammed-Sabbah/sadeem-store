@@ -76,6 +76,23 @@ export default function CheckoutPage() {
     openAddressModal,
   } = useDeliveryAddress();
   const { user, isAuthenticated, isLoading, updateUser } = useAuth();
+  const stores = Array.from(new Map(items.map(({ product }) =>
+    [product.vendor.id, product.vendor.name]
+  )));
+  const [noteDraft, setNoteDraft] = useState<{
+    ownerId: string;
+    cartRevision: number;
+    customerNote?: string;
+    customerNotesByStore?: Record<string, string>;
+  } | null>(null);
+  const draft = noteDraft && noteDraft.ownerId === user?.id && noteDraft.cartRevision === revision
+    ? noteDraft : null;
+  const noteFor = (id: string) => draft?.customerNotesByStore?.[id] ??
+    (stores.length === 1 ? draft?.customerNote : undefined) ?? '';
+  const finishCheckout = React.useCallback((id?: string | null) => {
+    setNoteDraft(null);
+    router.push(`/order-success?orderId=${id}`);
+  }, [router]);
 
   // Route guard: Must be authenticated to checkout
   useEffect(() => {
@@ -129,7 +146,7 @@ export default function CheckoutPage() {
             await refreshCart();
             setJawwalSession(null);
             if (updated.orderGroupId) {
-              router.push(`/order-success?orderId=${updated.orderGroupId}`);
+              finishCheckout(updated.orderGroupId);
             } else {
               setJawwalError('تم تأكيد الدفع، ويتحقق النظام من نتيجة إنشاء الطلب');
               setJawwalSession({ ...jawwalSession, payment: updated });
@@ -162,7 +179,7 @@ export default function CheckoutPage() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [jawwalSession, queryClient, refreshCart, router]);
+  }, [jawwalSession, queryClient, refreshCart, finishCheckout]);
 
   const isRestaurantOrder = useMemo(
     () => items.some((it) => it.product.vendor?.storeType === 'restaurant'),
@@ -224,6 +241,8 @@ export default function CheckoutPage() {
     if (!pending || pending.payload.ownerId !== user?.id) return;
 
     const recover = async () => {
+      const { ownerId, cartRevision, customerNote, customerNotesByStore } = pending.payload;
+      setNoteDraft({ ownerId, cartRevision, customerNote, customerNotesByStore });
       if (pending.paymentId) {
         const res = await orderService.getJawwalPayment(pending.paymentId);
         if (res.success && res.data?.payment) {
@@ -232,7 +251,7 @@ export default function CheckoutPage() {
             clearJawwalPendingCheckout();
             if (payment.orderGroupId) {
               await refreshCart();
-              router.push(`/order-success?orderId=${payment.orderGroupId}`);
+              finishCheckout(payment.orderGroupId);
             } else {
               setJawwalSession({ orderGroupId: null, payment });
             }
@@ -268,7 +287,7 @@ export default function CheckoutPage() {
         clearJawwalPendingCheckout();
         if (payment.orderGroupId) {
           await refreshCart();
-          router.push(`/order-success?orderId=${payment.orderGroupId}`);
+          finishCheckout(payment.orderGroupId);
         } else {
           setJawwalSession({ orderGroupId: null, payment });
         }
@@ -280,7 +299,7 @@ export default function CheckoutPage() {
       }
     };
     void recover();
-  }, [isAuthenticated, isLoading, refreshCart, router, user?.id]);
+  }, [isAuthenticated, isLoading, refreshCart, finishCheckout, user?.id]);
 
   const [draftCode, setDraftCode] = useState('');
   const [requestedCode, setRequestedCode] = useState('');
@@ -432,7 +451,11 @@ export default function CheckoutPage() {
     }
 
     const trimmedRecipientName = activeSelectedAddress.recipientName?.trim();
+    const notes = stores.map(([id]) => [id, noteFor(id).trim()] as const).filter(([, note]) => note);
     const orderPayload = {
+      ...(stores.length === 1 && notes.length
+        ? { customerNote: notes[0][1] }
+        : notes.length ? { customerNotesByStore: Object.fromEntries(notes) } : {}),
       ...timing.payload,
       ownerId: user.id,
       cartRevision: revision,
@@ -515,7 +538,7 @@ export default function CheckoutPage() {
             queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
             await refreshCart();
             submitLockRef.current = false;
-            router.push(`/order-success?orderId=${gid}`);
+            finishCheckout(gid);
             return;
           }
         } catch {
@@ -578,7 +601,7 @@ export default function CheckoutPage() {
         queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
         await refreshCart();
         submitLockRef.current = false;
-        router.push(`/order-success?orderId=${jawwalPayment.orderGroupId || realOrderId}`);
+        finishCheckout(jawwalPayment.orderGroupId || realOrderId);
         return;
       }
       setIsSubmitting(false);
@@ -602,7 +625,7 @@ export default function CheckoutPage() {
     await refreshCart();
     submitLockRef.current = false;
 
-    router.push(`/order-success?orderId=${realOrderId}`);
+    finishCheckout(realOrderId);
   };
 
   const handleStartOrder = () => {
@@ -780,7 +803,7 @@ export default function CheckoutPage() {
                       queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
                       await refreshCart();
                       setJawwalSession(null);
-                      router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                      finishCheckout(updated.orderGroupId);
                     }
                   } else if (res.statusCode === 429) {
                     setJawwalError('تم تقييد الاستعلام مؤقتاً، يرجى الانتظار قبل المحاولة مرة أخرى');
@@ -840,7 +863,7 @@ export default function CheckoutPage() {
                       });
                       await refreshCart();
                       setJawwalSession(null);
-                      router.push(`/order-success?orderId=${updated.orderGroupId || jawwalSession.orderGroupId || ''}`);
+                      finishCheckout(updated.orderGroupId || jawwalSession.orderGroupId || '');
                       return;
                     }
                     setJawwalSession({ ...jawwalSession, payment: updated });
@@ -871,7 +894,7 @@ export default function CheckoutPage() {
                         queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
                         await refreshCart();
                         setJawwalSession(null);
-                        router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                        finishCheckout(updated.orderGroupId);
                         return;
                       }
                       setJawwalError('انتهت مهلة التأكيد. تم التحقق من حالة الدفع دون بدء محاولة جديدة.');
@@ -913,7 +936,7 @@ export default function CheckoutPage() {
                     await refreshCart();
                     setJawwalSession(null);
                     clearJawwalPendingCheckout();
-                    router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                    finishCheckout(updated.orderGroupId);
                     return;
                   }
                   setJawwalSession({ ...jawwalSession, payment: updated });
@@ -943,7 +966,7 @@ export default function CheckoutPage() {
                       queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDERS_KEYS.activeCount });
                       await refreshCart();
                       setJawwalSession(null);
-                      router.push(`/order-success?orderId=${updated.orderGroupId}`);
+                      finishCheckout(updated.orderGroupId);
                       return;
                     }
                     setJawwalSession({ ...jawwalSession, payment: updated, orderGroupId: updated.orderGroupId || jawwalSession.orderGroupId });
@@ -1459,6 +1482,36 @@ export default function CheckoutPage() {
               </div>
             )}
           </section>
+
+          {stores.map(([id, name]) => {
+            const note = noteFor(id);
+            return (
+              <div key={id} dir="rtl" className="space-y-2 border-t border-[#EEEEF4] pt-4">
+                <label htmlFor={`order-note-${id}`} className="block text-sm font-extrabold text-[#151731]">
+                  ملاحظات على الطلب (اختياري)
+                  {stores.length > 1 && <span className="block text-xs text-brand-primary">{name}</span>}
+                </label>
+                <textarea
+                  id={`order-note-${id}`}
+                  rows={3}
+                  maxLength={500}
+                  disabled={isSubmitting}
+                  value={note}
+                  onChange={event => {
+                    if (!user || revision === null) return;
+                    setNoteDraft({
+                      ownerId: user.id,
+                      cartRevision: revision,
+                      customerNotesByStore: { ...draft?.customerNotesByStore, [id]: event.target.value },
+                    });
+                  }}
+                  placeholder="مثال: بدون بصل، أو يرجى تغليف الوجبات بشكل منفصل..."
+                  className="block w-full resize-y rounded-xl border border-brand-border bg-white p-3 text-sm leading-6 text-brand-dark placeholder:text-brand-muted focus:border-brand-primary focus:outline-brand-primary"
+                />
+                <span dir="ltr" className="block text-left text-xs tabular-nums text-brand-muted">{note.length}/500</span>
+              </div>
+            );
+          })}
 
           {orderError && (
             <div

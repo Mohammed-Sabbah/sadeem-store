@@ -23,6 +23,8 @@ export interface JawwalCheckoutPayload extends OrderTiming {
     isDefault?: boolean;
   };
   deliveryPhone: string;
+  customerNote?: string;
+  customerNotesByStore?: Record<string, string>;
   jawwalMobile?: string;
   paymentMethod: 'wallet' | 'jawwalpay';
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomerOrderNote } from '@/features/orders/components/CustomerOrderNote';
 import { OrderTimingBadge } from '@/features/orders/components/OrderTimingBadge';
 import { productImageUrl } from '@/shared/lib/productImages';
 import { useOfflineData } from '@/features/pwa/OfflineContext';
@@ -201,6 +202,11 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({ order, o
           )}
         </div>
       )}
+
+      {order.subOrders?.map((child, _, orders) => (
+        <CustomerOrderNote key={child._id} customer note={child.customerNote}
+          store={orders.length > 1 ? child.storeId?.name : undefined} />
+      ))}
 
       {/* Itemized Products */}
       <div className="space-y-1.5">

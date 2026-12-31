@@ -186,6 +186,8 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 
 ## Orders, delivery and admin settings
 
+The [checkout schema](../../backend/schemas/orderSchema.js) accepts optional plain text `customerNote` for one store. For multiple stores send `customerNotesByStore` instead, e.g. `{"customerNotesByStore":{"64b000000000000000000001":"بدون بصل"}}`. Keys are lowercase store IDs from this cart. Omit stores without notes. [Validation](../../backend/utils/orderNotes.js) rejects non-string values, lengths above 500, conflicting fields, and ambiguous nonempty single notes. Each authorized order list/detail entry carries only its own `customerNote`, which may be missing on old records.
+
 [Scheduled restaurant orders](../business/SCHEDULED_ORDERS.md) describes the optional `orderTiming` and `scheduledAt` on quote and checkout, group summaries, Jawwal Pay snapshot, delivery board eligibility and 409 response examples.
 
 | Method | Path | Access | Handler | Validation / notes |

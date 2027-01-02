@@ -209,7 +209,7 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
             }).session(session);
 
             if (!variant) {
-                throw error("Invalid Order Items");
+                throw error('أحد أصناف السلة لم يعد متاحاً. راجع السلة قبل تأكيد الطلب.', 409);
             }
 
             // 2. Find the product associated with the variant
@@ -219,7 +219,7 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
             }).session(session);
 
             if (!product) {
-                throw error("Invalid Order Items");
+                throw error('أحد أصناف السلة لم يعد متاحاً. راجع السلة قبل تأكيد الطلب.', 409);
             }
 
             const store = await Store.findById(product.storeId)
@@ -227,7 +227,7 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
                 .session(session)
                 .lean();
             if (!store) {
-                throw error("Invalid Order Items");
+                throw error('أحد أصناف السلة لم يعد متاحاً. راجع السلة قبل تأكيد الطلب.', 409);
             }
             const isRestaurant = getStoreType(store) === STORE_TYPE.RESTAURANT;
 
@@ -237,10 +237,10 @@ const validateOrderItems = async (items, session, { reservedQuantitiesByVariantI
                     isActive: true,
                 }).session(session);
                 if (!category) {
-                    throw error("Invalid Order Items");
+                    throw error('أحد أصناف السلة لم يعد متاحاً. راجع السلة قبل تأكيد الطلب.', 409);
                 }
             } else if (!isRestaurant) {
-                throw error("Invalid Order Items");
+                throw error('أحد أصناف السلة لم يعد متاحاً. راجع السلة قبل تأكيد الطلب.', 409);
             }
 
             if (!isRestaurant) {
@@ -1165,6 +1165,10 @@ const prepareAndValidateCheckout = async ({
             }
             throw planError;
         }
+    }
+    if (!isPaidSettlement && items.some(item => item.expectedUnitPrice !== undefined &&
+        orderItems.find(row => String(row.variantId) === String(item.variantId))?.unitPrice !== item.expectedUnitPrice)) {
+        throw error('تغير سعر أحد الأصناف. راجع الأسعار والإجمالي ثم أكّد الطلب مجدداً.', 409);
     }
     if (expectedSubtotal !== undefined &&
         (!Number.isFinite(expectedSubtotal) || Number(expectedSubtotal) !== subtotal)) {

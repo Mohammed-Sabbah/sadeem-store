@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import type { ProductEditorMode } from '../../types/product-studio.types';
 
 interface ProductStickyBottomBarProps {
+  adminHref?: string;
   mode: ProductEditorMode;
   hasVariantsUnderTheHood: boolean;
   enabledVariantsCount: number;
@@ -17,7 +18,7 @@ interface ProductStickyBottomBarProps {
 }
 
 export function ProductStickyBottomBar({
-  mode,
+  mode, adminHref,
   hasVariantsUnderTheHood,
   enabledVariantsCount,
   isDirty,
@@ -56,7 +57,8 @@ export function ProductStickyBottomBar({
         <div className="flex w-full items-center gap-2 sm:ms-auto sm:w-auto">
           {(
             <Link
-              href={listHref}
+              href={adminHref ?? listHref}
+              onClick={e => { if (adminHref && (isSubmitting || (isDirty && !window.confirm('تجاهل التعديلات غير المحفوظة؟')))) e.preventDefault(); }}
               className="inline-flex min-h-11 flex-1 items-center justify-center rounded-btn border border-brand-border px-5 text-sm font-bold text-brand-dark transition-colors hover:bg-brand-primary-soft focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:outline-offset-2 sm:flex-none"
             >
               إلغاء
@@ -68,8 +70,12 @@ export function ProductStickyBottomBar({
             disabled={(isEdit && !isDirty) || hasPendingOptions}
             className="flex-1 sm:flex-none"
           >
-            {isEdit ? 'حفظ التعديلات' : 'إضافة المنتج'}
+            {adminHref ? 'حفظ' : isEdit ? 'حفظ التعديلات' : 'إضافة المنتج'}
           </Button>
+          {adminHref && !isEdit && <button type="submit" value="another" disabled={isSubmitting || hasPendingOptions}
+            className="min-h-11 rounded-xl border border-brand-primary px-2 text-xs font-bold text-brand-primary disabled:opacity-50">
+            حفظ وإضافة منتج آخر
+          </button>}
         </div>
       </div>
     </div>

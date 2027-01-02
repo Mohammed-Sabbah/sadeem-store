@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { SectionPicker } from '../SectionPicker';
 import { useStoreSections } from '../../queries/useStoreSections';
 import type { ProductEditorMode } from '../../types/product-studio.types';
-import { useProductEditor } from '../../hooks/useProductEditor';
+import { useProductEditor, type AdminEditor } from '../../hooks/useProductEditor';
 import { ProductEditorialHeader } from './ProductEditorialHeader';
 import { ProductInfoAndMediaCard } from './ProductInfoAndMediaCard';
 import { ProductPricingAndOptionsCard } from './ProductPricingAndOptionsCard';
@@ -17,13 +17,14 @@ import { ProductVariantModal } from './ProductVariantModal';
 interface ProductEditorProps {
   mode: ProductEditorMode;
   productId?: string;
+  admin?: AdminEditor;
 }
 
-export function ProductEditor({ mode, productId }: ProductEditorProps) {
-  const editor = useProductEditor({ mode, productId });
+export function ProductEditor({ mode, productId, admin }: ProductEditorProps) {
+  const editor = useProductEditor({ mode, productId, admin });
   const [creatingSection, setCreatingSection] = useState(false);
   const storeSections = useStoreSections();
-  const [createVariantMode, setCreateVariantMode] = useState(false);
+  const [createVariantMode, setCreateVariantMode] = useState(() => Boolean(admin?.initial?.variants?.some(v => Object.keys(v.attributes || {}).length)));
   const variantPreviews = useRef<string[]>([]);
   useEffect(() => () => {
     for (const url of variantPreviews.current) URL.revokeObjectURL(url);
@@ -103,13 +104,17 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
 
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-6 pb-28 font-almarai text-right">
-      {/* Top Editorial Header */}
+      {admin && <div className="sticky top-0 z-20 rounded-xl bg-brand-primary-soft p-4 font-bold">
+        {mode === 'create' && productId ? 'إنشاء نسخة جديدة · ' : ''}المتجر · {admin.store.name}
+        {mode === 'create' && <label className="ms-4 inline-flex gap-2"><input type="checkbox" disabled={formLocked}
+          checked={editor.isProductActive} onChange={e => editor.setIsProductActive(e.target.checked)} />متاح</label>}
+      </div>}
       <ProductEditorialHeader
         mode={mode}
         product={editor.product}
         isProductActive={editor.isProductActive}
         onToggleActive={() => { if (!formLocked) editor.setIsProductActive(!editor.isProductActive); }}
-        onDelete={mode === 'edit' && !formLocked ? () => editor.setShowDeleteModal(true) : undefined}
+        onDelete={!admin && mode === 'edit' && !formLocked ? () => editor.setShowDeleteModal(true) : undefined}
         errorMessage={editor.errorMessage}
         onClearError={() => editor.setErrorMessage(null)}
         successMessage={editor.successMessage}
@@ -128,7 +133,13 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         <fieldset disabled={formLocked} className="min-w-0 space-y-6">
         {/* Card 1: Information & Gallery */}
         <ProductInfoAndMediaCard
-          sectionField={storeSections.data ? <SectionPicker list={storeSections.data} value={editor.sectionId}
+          sectionField={admin ? <label className="block text-sm font-bold">قسم المتجر
+            <select className="mt-2 w-full rounded-xl border border-brand-border p-3" value={editor.sectionId ?? ''}
+              onChange={e => editor.setSectionDraft(e.target.value || null)}>
+              <option value="">بدون قسم</option>
+              {admin.store.sections?.map(section => <option key={section._id} value={section._id}>{section.name}</option>)}
+            </select>
+          </label> : storeSections.data ? <SectionPicker list={storeSections.data} value={editor.sectionId}
             onChange={editor.setSectionDraft} onEditing={setCreatingSection}
             label={editor.isRestaurantStore ? 'قسم القائمة' : 'القسم داخل متجرك'}
             hint={editor.isRestaurantStore ? 'مثل «الوجبات» أو «المشروبات».' : 'لتنظيم منتجاتك، مثل «العروض» أو «وصل حديثًا».'} />
@@ -191,7 +202,7 @@ export function ProductEditor({ mode, productId }: ProductEditorProps) {
         />
 
         {/* Sticky Bottom Actions Bar */}
-        <ProductStickyBottomBar
+        <ProductStickyBottomBar adminHref={admin?.listHref}
           mode={mode}
           hasVariantsUnderTheHood={editor.hasVariantsUnderTheHood}
           enabledVariantsCount={enabledVariantsCount}

@@ -61,6 +61,7 @@ const productSchema = new mongoose.Schema(
         ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
         ratingCount: { type: Number, default: 0, min: 0, validate: Number.isInteger },
         ratingSum: { type: Number, default: 0, min: 0 },
+        archivedAt: Date,
         isDeleted: {
             type: Boolean,
             default: false,

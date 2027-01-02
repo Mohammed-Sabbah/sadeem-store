@@ -95,6 +95,7 @@ export function useAdminProductsPageQuery(params: {
   storeId?: string;
   categoryId?: string;
   stockStatus?: string;
+    filters?: Record<string, string>;
   isFeatured?: string;
 }) {
   return useQuery({
@@ -106,6 +107,7 @@ export function useAdminProductsPageQuery(params: {
       params.approveStatus || 'all',
       params.storeId || 'all',
       params.categoryId || 'all',
+      params.filters,
       params.stockStatus || 'all',
       params.isFeatured || 'all',
     ],

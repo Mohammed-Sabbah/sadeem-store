@@ -324,6 +324,7 @@ export function useUpdateProductMutation() {
  * 9. Save Product Studio Mutation (Orchestrated Multi-Step Pipeline)
  */
 export interface SaveProductStudioPayload {
+  admin?: { storeId: string; sourceId?: string };
   mode: 'create' | 'edit';
   productId?: string;
   cleanTitle: string;
@@ -356,7 +357,7 @@ export function useSaveProductStudioMutation() {
   return useMutation({
     retry: false,
     mutationFn: async (payload: SaveProductStudioPayload) => {
-      const {
+      let {
         mode,
         cleanTitle,
         description,
@@ -378,6 +379,27 @@ export function useSaveProductStudioMutation() {
       );
 
       if (mode === 'create') {
+        // Re-upload copies through the normal image pipeline. Never share deletable Cloudinary assets.
+        if (payload.admin?.sourceId) {
+          const copies = new Map<string, Promise<File>>();
+          const copy = (url: string) => {
+            if (!copies.has(url)) copies.set(url, (async () => {
+              const res = await fetch(url, { credentials: 'omit' });
+              if (!res.ok) throw new Error('تعذر نسخ الصورة. استبدلها بملف جديد.');
+              const blob = await res.blob();
+              return new File([blob], 'copy.' + blob.type.split('/')[1], { type: blob.type });
+            })());
+            return copies.get(url)!;
+          };
+          let local = 0;
+          const files = await Promise.all(images.map(url => url.startsWith('blob:') || url.startsWith('data:')
+            ? imageFiles[local++] : copy(url)));
+          const rows = await Promise.all(variantsRows.map(async row =>
+            row.image && !row.imageFile && !images.includes(row.image)
+              ? { ...row, imageFile: await copy(row.image) } : row));
+          imageFiles = files;
+          variantsRows = rows;
+        }
         const isSimple = variantsRows.length === 0;
         const createVariants = variantsRows.map((r) => {
           const rowActive = r.status ? r.status === 'active' : r.isEnabled !== false;
@@ -439,7 +461,7 @@ export function useSaveProductStudioMutation() {
                     stock: Number(variantsRows[index].stock) || 0,
                   })),
             };
-        const createRes = await merchantService.createProduct(createPayload, payload.createSession, payload.onCreated);
+        const createRes = await merchantService.createProduct(createPayload, payload.createSession, payload.onCreated, payload.admin);
         if (!createRes.success || !createRes.data) {
           throw new Error(createRes.message || 'فشل إنشاء الصنف');
         }
@@ -450,6 +472,10 @@ export function useSaveProductStudioMutation() {
       }
     },
     onSettled: (_result, _error, payload) => {
+      if (payload.admin) {
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
+        return;
+      }
       if (!isCurrent()) return;
       // Earlier editor steps may persist even when a later step fails.
       void queryClient.invalidateQueries({ queryKey: merchantKeys.dashboardRoot() });

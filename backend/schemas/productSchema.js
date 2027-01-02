@@ -98,6 +98,7 @@ const validateCreateProduct = [
             throw new Error('Product data must be an object');
         }
         const allowedFields = ['title', 'description', 'categoryId', 'sectionId', 'images', 'price', 'compareAtPrice', 'stock', 'variants'];
+        if (req.adminStore && STATUS_VALUES.includes(value.status)) allowedFields.push('status');
         if (Object.keys(value).some((field) => !allowedFields.includes(field))) {
             throw new Error('Product contains unsupported fields');
         }
@@ -309,6 +310,12 @@ const validateProductApproval = [
 ];
 
 const validateAdminProductQuery = [
+    query('availability').optional().isIn(STATUS_VALUES),
+    query('archived').optional().isIn(['true', 'false']),
+    query('discounted').optional().isIn(['true', 'false']),
+    query('storeType').optional().isIn(['general', 'restaurant']),
+    query('sortOrder').optional().isIn(['asc', 'desc']),
+    query('compact').optional().isIn(['true', 'false']),
     query('page')
         .optional()
         .isInt({ min: 1, max: 1000000 })

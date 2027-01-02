@@ -19,6 +19,7 @@ export interface EditProductSession {
 
 function planEditSave(payload: SaveProductStudioPayload, productId: string, product: NonNullable<SaveProductStudioPayload['product']>) {
   const { variantsRows, attributeTypes, rawDbVariants = [], deletedDbIds = [], images, imageFiles } = payload;
+  const write = { admin: Boolean(payload.admin), version: product.updatedAt || 'legacy' };
   const ids = new Set(rawDbVariants.map((v) => String(v._id)));
   const deleted = [...new Set(deletedDbIds)];
   if (deleted.some((id) => !ids.has(id)) || variantsRows.some((r) => r.dbId && !ids.has(String(r.dbId)))) {
@@ -105,7 +106,7 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
   if (Object.keys(base).length) {
     let returnedImages: string[] | undefined;
     steps.push(async () => {
-      const result = await merchantService.updateProductBase(productId, base);
+      const result = await merchantService.updateProductBase(productId, base, write);
       returnedImages = (result.data as { product?: { images?: string[] } } | undefined)?.product?.images;
       return result;
     });
@@ -117,21 +118,21 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
       localImages.forEach((image, index) => galleryUrls.set(image, returnedImages![kept.length + index]));
       const ordered = images.map((image) => galleryUrls.get(image) ?? image);
       if (ordered.every((image, index) => image === returnedImages![index])) return { success: true };
-      return merchantService.updateProductBase(productId, { existingImages: ordered });
+      return merchantService.updateProductBase(productId, { existingImages: ordered }, write);
     });
   }
   // Link existing variant-only images before replacing their last reference.
   const sharedCreates = creates.filter((row) => row.imageRef && !images.includes(row.imageRef) && savedImages.has(row.imageRef));
   const otherCreates = creates.filter((row) => !sharedCreates.includes(row));
-  if (sharedCreates.length) steps.push(() => merchantService.batchCreateVariants(productId, sharedCreates));
-  if (updates.length) steps.push(() => merchantService.batchUpdateVariants(productId, updates.map(resolveImage)));
+  if (sharedCreates.length) steps.push(() => merchantService.batchCreateVariants(productId, sharedCreates, undefined, write));
+  if (updates.length) steps.push(() => merchantService.batchUpdateVariants(productId, updates.map(resolveImage), undefined, write));
 
   const uploaded = new Map<File, string>();
   const updatedFiles = new Set(imageUpdates.map(({ file }) => file));
   const sharedUploads = imageCreates.filter(({ file }) => updatedFiles.has(file));
   for (const { files, rows } of variantImageBatches(imageUpdates)) {
     steps.push(async () => {
-      const result = await merchantService.batchUpdateVariants(productId, rows, files);
+      const result = await merchantService.batchUpdateVariants(productId, rows, files, write);
       if (result.success) {
         const urls = (result.data as { uploadedImages?: string[] } | undefined)?.uploadedImages;
         files.forEach((file, index) => {
@@ -148,13 +149,18 @@ function planEditSave(payload: SaveProductStudioPayload, productId: string, prod
       if (!imageRef) throw new EditSaveUncertainError('تعذر تأكيد رابط صورة التوليفة المحفوظة.', 'unknown');
       rows.push({ ...row, imageRef });
     }
-    return merchantService.batchCreateVariants(productId, rows);
+    return merchantService.batchCreateVariants(productId, rows, undefined, write);
   });
   for (const { files, rows } of variantImageBatches(imageCreates.filter(({ file }) => !updatedFiles.has(file)))) {
-    steps.push(() => merchantService.batchCreateVariants(productId, rows, files));
+    steps.push(() => merchantService.batchCreateVariants(productId, rows, files, write));
   }
-  if (deleted.length) steps.push(() => merchantService.batchDeleteVariants(productId, deleted));
-  return steps;
+  if (deleted.length) steps.push(() => merchantService.batchDeleteVariants(productId, deleted, write));
+  return steps.map(step => async () => {
+    const result = await step();
+    const updatedAt = (result.data as { product?: { updatedAt?: string } } | undefined)?.product?.updatedAt;
+    if (result.success && updatedAt) write.version = updatedAt;
+    return result;
+  });
 }
 
 export async function saveEditedProduct(payload: SaveProductStudioPayload) {

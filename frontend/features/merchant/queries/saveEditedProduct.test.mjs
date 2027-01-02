@@ -11,8 +11,14 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../services/merchant
 function setup(overrides = {}) {
   const calls = [];
   const service = Object.fromEntries(['updateProductBase', 'batchUpdateVariants', 'batchCreateVariants', 'batchDeleteVariants'].map((name) => [name, async (...args) => {
+    const write = args.pop();
+    assert.ok(write.version);
+    const noFiles = args.at(-1) === undefined;
+    if (noFiles) args.pop();
     calls.push([name, ...args]);
-    return overrides[name] ? overrides[name](...args) : { success: true };
+    return overrides[name]
+      ? overrides[name](...args, ...(noFiles ? [undefined] : []), write)
+      : { success: true };
   }]));
   const exports = {};
   vm.runInNewContext(code, {
@@ -238,4 +244,20 @@ test('an unrelated edit preserves the section and an explicit clear patches null
   payload.sectionId = null;
   await saveEditedProduct(payload);
   assert.equal(calls[1][2].sectionId, null);
+});
+
+test('admin edit passes the original version then the version from each completed step', async () => {
+  const seen = [];
+  const step = async (...args) => {
+    const { admin, version } = args.at(-1);
+    seen.push([admin, version]);
+    return { success: true, data: { product: { updatedAt: 'second' } } };
+  };
+  const { payload, saveEditedProduct } = setup({ updateProductBase: step, batchUpdateVariants: step });
+  payload.admin = { storeId: 's' };
+  payload.product.updatedAt = 'first';
+  payload.cleanTitle = 'B';
+  payload.variantsRows[0].price = 12;
+  await saveEditedProduct(payload);
+  assert.deepEqual(seen, [[true, 'first'], [true, 'second']]);
 });

@@ -14,8 +14,7 @@ const { APPROVE_STATUS, STATUS, STORE_TYPE, RESTAURANT_FOOD_SLUG } = require("..
 const { LOW_STOCK_THRESHOLD } = require("../constants/sellerDashboard")
 const createError = require("../utils/error")
 
-const imageConflict = "تغيّرت بيانات المنتج أثناء تعديل الصور. حدّث الصفحة وحاول مجدداً."
-
+const { checkVersion, conflict } = require('./productManagement')
 // Gallery saves and variant image writes must agree on the same product snapshot.
 const imageWriteFilter = (product) => ({
     _id: product._id,
@@ -26,19 +25,23 @@ const imageWriteFilter = (product) => ({
 const nextImageTimestamp = (product) => new Date(Math.max(Date.now(), (product.updatedAt?.getTime() || 0) + 1))
 
 const lockProductImages = async (product, session) => {
+    const updatedAt = nextImageTimestamp(product)
     const result = await Product.updateOne(
         imageWriteFilter(product),
-        { $set: { updatedAt: nextImageTimestamp(product) } },
+        { $set: { updatedAt } },
         { session, timestamps: false }
     )
-    if (result.matchedCount !== 1) throw createError(imageConflict, 409)
+    if (result.matchedCount !== 1) throw createError(conflict, 409)
+    return updatedAt
 }
 
 const findProduct = async (req, { populateCategory = false } = {}) => {
     const filter = { _id: req.params.id, storeId: req.store._id, isDeleted: false };
     let query = Product.findOne(filter);
     if (populateCategory) query = query.populate('categoryId', 'variantAttributes');
-    return query;
+    const product = await query;
+    checkVersion(req, product);
+    return product;
 }
 
 const reserveActiveCategory = async (categoryId, storeType = STORE_TYPE.GENERAL) => {
@@ -531,17 +534,13 @@ const updateProduct = async (product, updates) => {
         product.images = totalImages;
     }
 
-    if (product.isModified("images")) {
-        product.$where = imageWriteFilter(product)
-        product.updatedAt = nextImageTimestamp(product)
-        try {
-            await product.save({ timestamps: false })
-        } catch (err) {
-            if (err instanceof mongoose.Error.DocumentNotFoundError) throw createError(imageConflict, 409)
-            throw err
-        }
-    } else {
-        await product.save();
+    product.$where = imageWriteFilter(product)
+    product.updatedAt = nextImageTimestamp(product)
+    try {
+        await product.save({ timestamps: false })
+    } catch (err) {
+        if (err instanceof mongoose.Error.DocumentNotFoundError) throw createError(conflict, 409)
+        throw err
     }
 
     try {

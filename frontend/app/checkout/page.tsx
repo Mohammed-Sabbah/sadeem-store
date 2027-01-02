@@ -399,6 +399,7 @@ export default function CheckoutPage() {
       return;
     }
 
+    const prices = new Map<string, number>();
     const aggregated = new Map<string, number>();
     for (const it of items) {
       const vId = it.selectedVariantId || it.product.variantId;
@@ -418,11 +419,13 @@ export default function CheckoutPage() {
         setIsSubmitting(false);
         return;
       }
+      prices.set(vId, it.product.price);
       aggregated.set(vId, (aggregated.get(vId) || 0) + it.quantity);
     }
 
     const payloadItems = Array.from(aggregated.entries()).map(([variantId, quantity]) => ({
       variantId,
+      expectedUnitPrice: prices.get(variantId),
       quantity,
     }));
 
@@ -653,6 +656,14 @@ export default function CheckoutPage() {
       setOrderError('راجع السلة قبل تأكيد الطلب');
       return;
     }
+    if (totals && Math.round(totals.subtotal * 100) !== Math.round(subtotal * 100)) {
+      setOrderError('تغيرت أسعار السلة. راجع الأسعار والإجمالي الجديد ثم أكّد الطلب مجدداً.');
+      void refreshCart();
+      retryFeeCalculation();
+      return;
+    }
+    if (items.some(item => item.priceChanged) &&
+        !window.confirm(`تغيرت أسعار في السلة. هل تؤكد الطلب بالإجمالي الجديد ${totals?.totalAmount} ₪؟`)) return;
     submitLockRef.current = true;
     setIsSubmitting(true);
     setCountdown(3);

@@ -11,11 +11,18 @@ const variantId = 'a'.repeat(24);
 const productId = 'b'.repeat(24);
 
 function setup(t, { restaurant = false, concurrentChange = false } = {}) {
-    const product = { _id: productId, images: ['cover'], categoryId: restaurant ? null : { variantAttributes: [] } };
+    const product = { unmarkModified() {}, _id: productId, images: ['cover'], categoryId: restaurant ? null : { variantAttributes: [] } };
     t.mock.method(products, 'findProduct', async () => product);
     t.mock.method(productUtils, 'getProductResponse', async () => product);
     const session = { withTransaction: t.mock.fn(async callback => callback()), endSession: t.mock.fn() };
     t.mock.method(mongoose, 'startSession', async () => session);
+    t.mock.method(require('../models/Product'), 'updateOne', async (filter, update, options) => {
+        assert.equal(filter._id, productId);
+        assert.equal(filter.isDeleted, false);
+        assert.equal(options.session, session);
+        assert.ok(update.$set.updatedAt instanceof Date);
+        return { matchedCount: 1 };
+    });
     const read = t.mock.method(Variant, 'find', async () => [Variant.hydrate({
         _id: variantId, productId, image: 'cover', price: 10, compareAtPrice: 15,
         ...(restaurant ? {} : { stock: 5, reservedStock: 2 }),

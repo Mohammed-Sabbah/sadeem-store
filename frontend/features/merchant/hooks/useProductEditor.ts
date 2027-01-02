@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMerchantContext } from '../context/MerchantContext';
+import { useContext } from 'react';
+import { MerchantContext } from '../context/MerchantContext';
 import type { ProductItem, ProductVariant } from '../types/merchant.types';
 import type { ProductEditorMode, VariantRowState } from '../types/product-studio.types';
 import { useProductCategories } from './useProductCategories';
@@ -44,13 +45,25 @@ function createRecoveryFromMarker(id: string) {
   };
 }
 
+export interface AdminEditor {
+  store: { _id: string; name: string; storeType: 'general' | 'restaurant'; sections?: { _id: string; name: string }[] };
+  initial?: ProductItem;
+  category?: string;
+  another: (category: string) => void;
+  listHref: string;
+}
+
 interface UseProductEditorOptions {
+  admin?: AdminEditor;
   mode: ProductEditorMode;
   productId?: string;
 }
 
-export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
-  const { isCurrent } = useMerchantKeys();
+export function useProductEditor({ mode, productId, admin }: UseProductEditorOptions) {
+  const merchant = useContext(MerchantContext);
+  const { isCurrent: merchantCurrent } = useMerchantKeys();
+  const isCurrent = admin ? () => true : merchantCurrent;
+  const another = useRef(false);
   const pageActive = useRef(true);
   useEffect(() => {
     pageActive.current = true;
@@ -58,10 +71,12 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   }, []);
   const router = useRouter();
   const returnQuery = useSearchParams().get('returnQuery');
-  const listHref = productListHref(returnQuery);
-  const { store, isLoading: isAuthLoading, isError: storeError, refreshData } = useMerchantContext();
+  const listHref = admin?.listHref ?? productListHref(returnQuery);
+  const store = admin?.store ?? merchant?.store;
+  const storeError = merchant?.isError;
+  const refreshData = async () => { await merchant?.refreshData(); };
   const isRestaurantStore = store?.storeType === 'restaurant';
-  const recoveryKey = store?._id ? `${CREATE_RECOVERY_KEY}:${store._id}` : null;
+  const recoveryKey = store?._id ? `${CREATE_RECOVERY_KEY}:${admin ? 'admin:' : ''}${store._id}` : null;
   const toast = useToast();
 
   // Basic Info State
@@ -109,7 +124,7 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
   const { setActiveOptionKeys, setSelectedAttributeValues, setVariantsRows, seedAppliedOptions } = matrixHook;
 
   // TanStack Query Hooks (Server State & Mutations)
-  const productDetailQuery = useMerchantProductDetailQuery(mode === 'edit' ? productId : undefined, store?._id, returnQuery || undefined);
+  const productDetailQuery = useMerchantProductDetailQuery(!admin && mode === 'edit' ? productId : undefined, store?._id, returnQuery || undefined);
   const saveMutation = useSaveProductStudioMutation();
   const deleteMutation = useDeleteProductMutation();
 
@@ -119,19 +134,20 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
   // Gatekeeper: Redirect unapproved stores
   useEffect(() => {
-    if (!isAuthLoading && store && store.approveStatus !== 'approved') {
+    if (!admin && merchant?.store && !merchant.isLoading && merchant.store.approveStatus !== 'approved') {
       router.replace('/merchant/pending-approval');
     }
-  }, [store, isAuthLoading, router]);
+  }, [admin, merchant, router]);
 
   // Hydrate local form state when product data is fetched via TanStack Query
   useEffect(() => {
-    if (mode !== 'edit' || !productDetailQuery.isFetchedAfterMount || !productDetailQuery.isSuccess || !productDetailQuery.data || hydratedProductId.current === productId) return;
+    const prod = admin?.initial ?? (productDetailQuery.isFetchedAfterMount && productDetailQuery.isSuccess ? productDetailQuery.data : null);
+    if (!prod || !productId || hydratedProductId.current === productId) return;
     hydratedProductId.current = productId;
 
-    const prod = productDetailQuery.data;
-    setProduct(prod);
-    setSectionDraft(undefined);
+    const duplicate = mode === 'create';
+    if (!duplicate) setProduct(prod);
+    setSectionDraft(duplicate ? prod.sectionId : undefined);
     setTitle(prod.title || prod.name || '');
     setDescription(prod.description || '');
 
@@ -169,11 +185,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
 
       return {
         id: String(v._id),
-        dbId: String(v._id),
+        dbId: duplicate ? undefined : String(v._id),
         attributes: vAttrs,
         price: v.price !== undefined ? v.price : '',
         compareAtPrice: v.compareAtPrice == null ? '' : Number(v.compareAtPrice),
-        stock: v.stock !== undefined ? v.stock : 10,
+        stock: duplicate ? 0 : v.stock !== undefined ? v.stock : 10,
         sku: v.sku || '',
         status: vStatus,
         isEnabled: vStatus === 'active',
@@ -189,23 +205,31 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     const keys = Array.from(collectedOptionKeys);
     setActiveOptionKeys(keys);
     setSelectedAttributeValues(parsedValues);
-    setVariantsRows(initialRows);
+    setVariantsRows(duplicate && !keys.length && initialRows.length === 1 ? [] : initialRows);
     seedAppliedOptions(keys, parsedValues);
 
     if (loadedVariants.length > 0) {
       setBasePrice(loadedVariants[0].price !== undefined ? loadedVariants[0].price : '');
       setBaseCompareAtPrice(loadedVariants[0].compareAtPrice ? Number(loadedVariants[0].compareAtPrice) : '');
-      setBaseStock(loadedVariants[0].stock !== undefined ? loadedVariants[0].stock : 10);
+      setBaseStock(duplicate ? 0 : loadedVariants[0].stock !== undefined ? loadedVariants[0].stock : 10);
     } else {
       const fallbackPrice = prod.price !== undefined ? prod.price : prod.minPrice;
       setBasePrice(fallbackPrice !== undefined ? fallbackPrice : '');
       setBaseCompareAtPrice(prod.compareAtPrice ? Number(prod.compareAtPrice) : '');
-      setBaseStock(prod.totalStock !== undefined ? prod.totalStock : 10);
+      setBaseStock(duplicate ? 0 : prod.totalStock !== undefined ? prod.totalStock : 10);
     }
   }, [
-    mode, productId, productDetailQuery.data, productDetailQuery.isFetchedAfterMount, productDetailQuery.isSuccess,
+    admin?.initial, mode, productId, productDetailQuery.data, productDetailQuery.isFetchedAfterMount, productDetailQuery.isSuccess,
     setCategoryId, setImages, setActiveOptionKeys, setSelectedAttributeValues, setVariantsRows, seedAppliedOptions,
   ]);
+
+  const retainedCategory = useRef(admin?.category);
+  useEffect(() => {
+    if (retainedCategory.current && categoriesHook.categories.some(c => c._id === retainedCategory.current)) {
+      setCategoryId(retainedCategory.current);
+      retainedCategory.current = undefined;
+    }
+  }, [categoriesHook.categories, setCategoryId]);
 
   const handleCategoryChange = (newCatId: string) => {
     const nextCategory = categoriesHook.categories.find((category) => category._id === newCatId);
@@ -499,7 +523,9 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
     }
 
     try {
+      another.current = (e?.nativeEvent as SubmitEvent | undefined)?.submitter?.getAttribute('value') === 'another';
       const payload: SaveProductStudioPayload = {
+        admin: admin && { storeId: admin.store._id, sourceId: mode === 'create' ? productId : undefined },
         mode,
         productId,
         cleanTitle,
@@ -534,10 +560,11 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       toast.trust(
         mode === 'create' ? 'تم بنجاح' : 'تم الحفظ',
         mode === 'create'
-          ? `تم حفظ ونشر الصنف «${cleanTitle}» بنجاح.`
+          ? `تم حفظ الصنف «${cleanTitle}» بنجاح.`
           : 'تم حفظ وتحديث الصنف وكافة توليفاته بنجاح.'
       );
-      router.push(listHref);
+      if (admin && another.current && mode === 'create') admin.another(categoriesHook.categoryId);
+      else router.push(listHref);
     } catch (err: unknown) {
       const session = createSession.current;
       if (mode === 'create' && !session.productId && !session.uncertain) writeRecoveryMarker(recoveryKey);
@@ -565,7 +592,8 @@ export function useProductEditor({ mode, productId }: UseProductEditorOptions) {
       if (mode === 'create') writeRecoveryMarker(recoveryKey);
       if (!isCurrent() || !pageActive.current) return;
       toast.trust('تم الحفظ', 'اكتمل حفظ المنتج وتوليفاته.');
-      router.push(listHref);
+      if (admin && another.current && mode === 'create') admin.another(categoriesHook.categoryId);
+      else router.push(listHref);
     } catch (err: unknown) {
       if (!isCurrent() || !pageActive.current) return;
       const message = err instanceof Error ? err.message : 'تعذر إكمال الحفظ، حاول مجدداً.';

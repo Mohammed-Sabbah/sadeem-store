@@ -39,17 +39,20 @@ async function getProductResponse(product, variantFilter = {}, storeType) {
     return toProductResponse(product, variants, storeType);
 }
 
-async function getProductsWithVariants(products, variantFilter = {}, storeType) {
+async function getProductsWithVariants(products, variantFilter = {}, storeType, compact = false) {
     if (products.length === 0) return [];
 
     const productsIdsThatHaveVariants =
         products.map((product) => product._id);
 
-    const variants = await Variant.find({
+    const query = Variant.find({
         productId: { $in: productsIdsThatHaveVariants },
         ...variantFilter,
     }).sort({ createdAt: 1, _id: 1 });
 
+    const variants = await (compact
+        ? query.select('productId price compareAtPrice stock status approveStatus isDeleted').lean()
+        : query);
     const variantsByProduct = new Map();
     for (const variant of variants) {
         const productId = String(variant.productId);

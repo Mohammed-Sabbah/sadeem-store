@@ -1,3 +1,4 @@
+const { auditProduct, snapshot } = require('../services/productManagement');
 const Product = require('../models/Product');
 const Variant = require('../models/Variant');
 const { APPROVE_STATUS, STATUS, STORE_TYPE } = require('../constants/enums');
@@ -42,6 +43,8 @@ async function createVariants(req, res, next) {
         }
         const categoryAttributes = product.categoryId?.variantAttributes || [];
 
+        let version;
+        const previous = req.adminStore && snapshot(product);
         const submittedVariants = getRequestVariants(req);
         if (!submittedVariants.length) {
             return error(res, 400, 'At least one variant is required');
@@ -86,11 +89,16 @@ async function createVariants(req, res, next) {
 
         await validateDocuments(variantsToCreate);
         const createdVariants = await withMongoTransaction(async (session) => {
-            await lockProductImages(product, session);
+            version = await lockProductImages(product, session);
             const options = session ? { session } : {};
             return Variant.insertMany(variantsToCreate, options);
         });
+        if (version) {
+            product.updatedAt = version;
+            product.unmarkModified('updatedAt');
+        }
         variantsCreated = true;
+        await auditProduct(req, product, 'product_variants_created', previous, createdVariants);
 
         return success(res, 201, {
             message: 'تمت إضافة الخيارات وإرسالها للمراجعة.',
@@ -133,6 +141,9 @@ async function updateVariants(req, res, next) {
             return error(res, 404, 'Variant not found');
         }
 
+        let version;
+        const previous = req.adminStore && snapshot(product);
+        const before = req.adminStore && targetVariants.map(snapshot);
         const updateById = new Map(updates.map((update) => [String(getVariantId(update)), update]));
         const images = resolveVariantImages(updates, req.uploadedImages, product.images, activeVariants);
         const replacedImageUrls = [];
@@ -182,9 +193,7 @@ async function updateVariants(req, res, next) {
 
         await validateDocuments(targetVariants);
         await withMongoTransaction(async (session) => {
-            if (targetVariants.some((variant) => variant.isModified('image'))) {
-                await lockProductImages(product, session);
-            }
+            version = await lockProductImages(product, session);
             const options = session ? { session } : {};
             for (const variant of targetVariants) {
                 const variantId = String(variant._id);
@@ -228,6 +237,10 @@ async function updateVariants(req, res, next) {
                 Object.assign(variant, updated.toObject());
             }
         });
+        if (version) {
+            product.updatedAt = version;
+            product.unmarkModified('updatedAt');
+        }
         variantsUpdated = true;
         const persistedImageUrls = new Set(targetVariants.map((variant) => variant.image));
         const unusedUploadedImages = (req.uploadedImages || [])
@@ -260,6 +273,7 @@ async function updateVariants(req, res, next) {
             await deactivateProductWithNoActiveVariants(product);
         }
 
+        await auditProduct(req, product, 'product_variants_updated', previous, targetVariants, before);
         return success(res, 200, {
             message: 'تم تحديث الخيارات.',
             variants: targetVariants,
@@ -354,6 +368,9 @@ async function deleteVariants(req, res, next) {
         const variantsToDelete = uniqueIds
             .map((id) => variantById.get(id))
             .filter((variant) => !variant.isDeleted);
+        let version;
+        const previous = req.adminStore && snapshot(product);
+        const before = req.adminStore && variantsToDelete.map(snapshot);
         const deletedImageUrls = variantsToDelete.map((variant) => variant.image).filter(Boolean);
         for (const variant of variantsToDelete) {
             variant.image = '';
@@ -361,13 +378,18 @@ async function deleteVariants(req, res, next) {
         }
         await validateDocuments(variantsToDelete);
         await withMongoTransaction(async (session) => {
-            if (variantsToDelete.length) await lockProductImages(product, session);
+            if (variantsToDelete.length) version = await lockProductImages(product, session);
             await Promise.all(variantsToDelete.map((variant) => variant.save({ session })));
         });
+        if (version) {
+            product.updatedAt = version;
+            product.unmarkModified('updatedAt');
+        }
         if (variantsToDelete.length > 0) {
             await deactivateProductWithNoActiveVariants(product);
         }
 
+        await auditProduct(req, product, 'product_variants_deleted', previous, variantsToDelete, before);
         await product.populate('categoryId', 'title slug variantAttributes');
         await product.populate({ path: 'storeId', select: 'name' });
         if (variantsToDelete.length > 0) {

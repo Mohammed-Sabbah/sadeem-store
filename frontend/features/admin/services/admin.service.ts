@@ -645,6 +645,7 @@ export const adminService = {
     storeId?: string;
     categoryId?: string;
     stockStatus?: string;
+    filters?: Record<string, string>;
     isFeatured?: string;
   }): Promise<{
     success: boolean;
@@ -662,6 +663,7 @@ export const adminService = {
       if (params?.approveStatus && params.approveStatus !== 'all') qs.set('approveStatus', params.approveStatus);
       if (params?.storeId && params.storeId !== 'all') qs.set('storeId', params.storeId);
       if (params?.categoryId && params.categoryId !== 'all') qs.set('categoryId', params.categoryId);
+      for (const [key, value] of Object.entries(params?.filters || {})) if (value) qs.set(key, value);
       if (params?.stockStatus && params.stockStatus !== 'all') qs.set('stockStatus', params.stockStatus);
       if (params?.isFeatured && params.isFeatured !== 'all') qs.set('isFeatured', params.isFeatured);
       const query = qs.toString() ? `?${qs.toString()}` : '';

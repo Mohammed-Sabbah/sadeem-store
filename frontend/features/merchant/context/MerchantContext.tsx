@@ -21,7 +21,7 @@ interface MerchantContextValue {
   refreshData: () => Promise<void>;
 }
 
-const MerchantContext = createContext<MerchantContextValue | null>(null);
+export const MerchantContext = createContext<MerchantContextValue | null>(null);
 
 export function MerchantProvider({ children }: { children: React.ReactNode }) {
   const { keys: merchantKeys, isCurrent } = useMerchantKeys();

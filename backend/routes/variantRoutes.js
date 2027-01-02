@@ -28,10 +28,21 @@ const adminOnly = [authenticate, authorize(ROLE.ADMIN)];
 
 const imageFolder = "variants"
 
+const { resolveAdminStore } = require('../services/productManagement');
+const adminEditor = [...adminOnly, validateProductId, resolveAdminStore];
+
 // Create Variants
 router.post('/',
     ...sellerOnly,
     validateProductId,
+    upload.array("image", 8),
+    parseVariantPayload,
+    validateCreateVariant,
+    uploadToCloudinary(imageFolder),
+    createVariants
+);
+router.post('/admin',
+    ...adminEditor,
     upload.array("image", 8),
     parseVariantPayload,
     validateCreateVariant,
@@ -43,6 +54,14 @@ router.post('/',
 router.patch('/',
     ...sellerOnly,
     validateProductId,
+    upload.array("image", 8),
+    parseVariantPayload,
+    validateVariantPatch,
+    uploadToCloudinary(imageFolder),
+    updateVariants
+);
+router.patch('/admin',
+    ...adminEditor,
     upload.array("image", 8),
     parseVariantPayload,
     validateVariantPatch,
@@ -61,5 +80,6 @@ router.patch(
 
 // Delete Variants
 router.delete('/', ...sellerOnly, validateProductId, validateVariantBatchIds, deleteVariants);
+router.delete('/admin', ...adminEditor, validateVariantBatchIds, deleteVariants);
 
 module.exports = router;

@@ -1,6 +1,10 @@
 'use client';
 
 import React, { useState, useMemo, Suspense } from 'react';
+import Link from 'next/link';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { patchOrThrow } from '@/shared/lib/coreApi';
+import { useToast } from '@/components/ui/toast';
 import { useSearchParams } from 'next/navigation';
 import {
   useAdminOverviewQuery,
@@ -20,6 +24,14 @@ import { AdminProductTable } from '@/features/admin/components/AdminProductTable
 import { AdminProductRejectModal } from '@/features/admin/components/AdminProductRejectModal';
 import { AdminHeroSliderManager } from '@/features/admin/components/AdminHeroSliderManager';
 
+const selectors = [
+  ['storeType', 'نوع المتجر', [['restaurant', 'مطعم'], ['general', 'متجر عام']]],
+  ['availability', 'الإتاحة', [['active', 'متاح'], ['inActive', 'غير متاح']]],
+  ['archived', 'غير مؤرشف', [['true', 'المؤرشفة']]],
+  ['discounted', 'الخصومات', [['true', 'مخفّض'], ['false', 'دون خصم']]],
+  ['sortOrder', 'الأحدث أولاً', [['asc', 'الأقدم أولاً']]],
+] as const;
+
 function AdminProductsContent() {
   const searchParams = useSearchParams();
   const initialStoreId = searchParams.get('storeId') || 'all';
@@ -27,9 +39,11 @@ function AdminProductsContent() {
   const initialSection = searchParams.get('section') === 'slider' ? 'slider' : 'catalog';
 
   const [section, setSection] = useState<'catalog' | 'slider'>(initialSection);
-  const [page, setPage] = useState(1);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<AdminProductTab>('all');
+  const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
+  const [filters, setFilters] = useState<Record<string, string>>(() =>
+    Object.fromEntries(selectors.map(([key]) => [key, searchParams.get(key) || ''])));
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [activeTab, setActiveTab] = useState<AdminProductTab>((searchParams.get('tab') || 'all') as AdminProductTab);
   const [storeOverride, setStoreOverride] = useState<string | null>(null);
   const [categoryOverride, setCategoryOverride] = useState<string | null>(null);
   const [productToReject, setProductToReject] = useState<AdminProductItem | null>(null);
@@ -47,6 +61,7 @@ function AdminProductsContent() {
   } = useAdminProductsPageQuery({
     page,
     limit: 50,
+    filters: { ...filters, compact: 'true' },
     search: searchQuery.trim() || undefined,
     approveStatus:
       activeTab === 'pending' || activeTab === 'approved' || activeTab === 'rejected'
@@ -72,8 +87,7 @@ function AdminProductsContent() {
     isUpdating,
     toggleFeatured,
     isTogglingFeatured,
-    deactivateRestaurantProduct,
-    isDeactivating,
+
   } = useAdminProductMutations();
 
   const metrics = useMemo(() => {
@@ -109,12 +123,24 @@ function AdminProductsContent() {
     toggleFeatured({ productId, isFeatured });
   };
 
-  const handleDeactivateRestaurantProduct = (product: AdminProductItem) => {
-    if (!window.confirm(`هل تريد جعل «${product.title || product.name || 'صنف المطعم'}» غير متاح في القائمة؟`)) {
-      return;
-    }
-    deactivateRestaurantProduct(product._id);
-  };
+  const toast = useToast();
+  const client = useQueryClient();
+  const change = useMutation({
+    retry: false,
+    mutationFn: ({ product, archive }: { product: AdminProductItem; archive: boolean }) =>
+      patchOrThrow(`/api/products/admin/${product._id}${archive ? '/archive' : ''}?version=${encodeURIComponent(product.updatedAt || 'legacy')}`,
+        archive ? { archived: !product.archivedAt } : { status: product.status === 'active' ? 'inActive' : 'active' }),
+    onSuccess: () => toast.success('تم تحديث المنتج'),
+    onError: err => toast.error(err.message),
+    onSettled: async (_, __, { product }) => {
+      await Promise.all([['admin', 'products'], ['admin', 'product', product._id], ['admin', 'hero-slider']]
+        .map(queryKey => client.invalidateQueries({ queryKey })));
+    },
+  });
+  const back = new URLSearchParams({ ...filters, page: String(page), search: searchQuery, tab: activeTab,
+    storeId: selectedStoreId, categoryId: selectedCategoryId });
+  const editorHref = '/admin/products/editor?returnQuery=' + encodeURIComponent(back.toString());
+  const counts = productsPage?.counts;
 
   return (
     <div className="space-y-6 font-almarai text-right">
@@ -200,6 +226,22 @@ function AdminProductsContent() {
 
           {/* 2. Products Table Card */}
           <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
+            <div className="flex flex-wrap items-center gap-3 border-b border-brand-border p-4 text-sm font-bold">
+              <Link className="rounded-xl bg-brand-primary px-4 py-3 text-white"
+                href={editorHref + (selectedStoreId === 'all' ? '' : '&storeId=' + selectedStoreId)}>إضافة منتج</Link>
+              <strong>{selectedStoreId === 'all' ? 'كل المتاجر' : stores.find(s => s._id === selectedStoreId)?.name || 'المتجر المحدد'}</strong>
+              {counts && <span className="text-xs">المتاحة {counts.available} · غير المتاحة {counts.total - (counts.available ?? 0)} · المؤرشفة {counts.archived}</span>}
+              {selectors.map(([key, label, choices]) => <select key={key} aria-label={label}
+                className="rounded-xl border border-brand-border p-2 text-xs" value={filters[key] || ''}
+                onChange={e => { setFilters({ ...filters, [key]: e.target.value }); setPage(1); }}>
+                <option value="">{label}</option>
+                {choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              </select>)}
+              <button className="text-brand-primary" onClick={() => {
+                setStoreOverride('all'); setCategoryOverride('all'); setActiveTab('all');
+                setFilters({}); setSearchQuery(''); setPage(1);
+              }}>مسح الفلاتر وعرض الكل</button>
+            </div>
             <AdminProductFilterBar
               searchQuery={searchQuery}
               onSearchChange={(q) => {
@@ -251,8 +293,12 @@ function AdminProductsContent() {
                 onOpenRejectModal={(product) => setProductToReject(product)}
                 onActivateProduct={handleActivateProduct}
                 onToggleFeatured={handleToggleFeatured}
-                onDeactivateRestaurantProduct={handleDeactivateRestaurantProduct}
-                isBusy={isUpdating || isDeactivating || isTogglingFeatured}
+                editorHref={editorHref}
+                onChangeProduct={(product, archive) => {
+                  const action = archive ? product.archivedAt ? 'استعادة' : 'أرشفة' : product.status === 'active' ? 'إيقاف' : 'إتاحة';
+                  if (!change.isPending && window.confirm(`تأكيد ${action} «${product.title}»؟`)) change.mutate({ product, archive });
+                }}
+                isBusy={isUpdating || change.isPending || isTogglingFeatured}
               />
             )}
             <AdminPaginationBar

@@ -97,7 +97,7 @@ const validateCreateOrder = [
                 throw new Error("Each order item must be an object");
             }
 
-            const allowedFields = ["variantId", "quantity"];
+            const allowedFields = ["variantId", "quantity", "expectedUnitPrice"];
 
             if (Object.keys(item).some((field) => !allowedFields.includes(field))) {
                 throw new Error("Order item contains unsupported fields");
@@ -105,6 +105,11 @@ const validateCreateOrder = [
 
             return true;
         }),
+
+    body("items.*.expectedUnitPrice")
+        .optional()
+        .custom(value => typeof value === 'number' && isMoneyAmount(value) && value > 0)
+        .withMessage('Invalid confirmed unit price'),
 
     body("items.*.variantId")
         .isMongoId()

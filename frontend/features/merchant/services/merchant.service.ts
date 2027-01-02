@@ -95,7 +95,14 @@ type CreateProductVariantInput = {
   image?: string;
   imageFile?: File;
 };
-type CreateProductInput = Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'sectionId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & (
+export type ProductWrite = { admin?: boolean; version?: string };
+function writePath(id: string, variants: boolean, write?: ProductWrite) {
+  const path = variants ? `/api/products/${id}/variants${write?.admin ? '/admin' : ''}`
+    : `/api/products/${write?.admin ? 'admin/' : ''}${id}`;
+  return write?.version ? path + '?version=' + encodeURIComponent(write.version) : path;
+}
+
+type CreateProductInput = { status?: string } & Pick<ProductFormData, 'name' | 'title' | 'description' | 'categoryId' | 'sectionId' | 'images' | 'imageFiles' | 'isSimple' | 'simpleCompareAtPrice'> & (
   | {
       isRestaurantStore: true;
       simplePrice?: number;
@@ -380,7 +387,7 @@ export const merchantService = {
   /**
    * إنشاء منتج جديد مع متغيراته وحفظه مباشرة في قاعدة البيانات
    */
-  async createProduct(formData: CreateProductInput, session: CreateProductSession = { completed: 0 }, onCreated?: (id: string) => void): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
+  async createProduct(formData: CreateProductInput, session: CreateProductSession = { completed: 0 }, onCreated?: (id: string) => void, admin?: { storeId: string; sourceId?: string }): Promise<{ success: boolean; data?: ProductItem; message?: string }> {
     let awaitingCreate = false;
     let awaitingBatch = false;
     try {
@@ -421,6 +428,7 @@ export const merchantService = {
 
       const fd = new FormData();
       fd.append('title', title);
+      if (admin && formData.status) fd.append('status', formData.status);
       if (formData.sectionId) fd.append('sectionId', formData.sectionId);
       if (description) fd.append('description', description);
       if (!formData.isRestaurantStore && formData.categoryId) fd.append('categoryId', formData.categoryId);
@@ -451,7 +459,9 @@ export const merchantService = {
           }
         }
         awaitingCreate = true;
-        const res = await postRequest<{ product: CreatedProductResponse; message?: string }>('/api/products', body, { timeoutMs: 60000 });
+        const res = await postRequest<{ product: CreatedProductResponse; message?: string }>(admin
+          ? `/api/products/admin/stores/${admin.storeId}${admin.sourceId ? '?sourceId=' + encodeURIComponent(admin.sourceId) : ''}`
+          : '/api/products', body, { timeoutMs: 60000 });
         awaitingCreate = false;
         if (!res.success || !res.data?.product?._id) {
           if (res.success || !isDefiniteProductRejection(res.statusCode)) {
@@ -496,7 +506,9 @@ export const merchantService = {
       while (session.completed < (session.batches?.length || 0)) {
         const batch = session.batches![session.completed];
         awaitingBatch = true;
-        const result = await this.batchUpdateVariants(session.productId!, batch.updates, batch.files);
+        const result = await this.batchUpdateVariants(session.productId!, batch.updates, batch.files, {
+          admin: Boolean(admin), version: session.product?.updatedAt || 'legacy',
+        });
         const alreadyApplied = !batch.files && result.statusCode === 400 && result.message === 'No variant fields changed';
         if (!result.success && !alreadyApplied) {
           const message = result.message || 'تعذر إكمال حفظ التوليفات.';
@@ -651,7 +663,8 @@ export const merchantService = {
       existingImages?: string[];
       imageFiles?: File[];
       status?: 'active' | 'inActive';
-    }
+    },
+    write?: ProductWrite
   ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
     try {
       const hasFiles = Array.isArray(data.imageFiles) && data.imageFiles.length > 0;
@@ -688,7 +701,7 @@ export const merchantService = {
       }
 
       if (hasFiles || Object.keys(patchBody).length > 0) {
-        const baseRes = await patchRequest(`/api/products/${productId}`, patchBody, hasFiles ? { timeoutMs: 60000 } : undefined);
+        const baseRes = await patchRequest(writePath(productId, false, write), patchBody, hasFiles ? { timeoutMs: 60000 } : undefined);
         if (!baseRes.success) {
           return { success: false, statusCode: baseRes.statusCode, message: baseRes.message || 'فشل تحديث بيانات المنتج الأساسية' };
         }
@@ -717,9 +730,10 @@ export const merchantService = {
       uploadIndex?: number;
       imageRef?: string;
     }>,
-    files: File[] = []
+    files: File[] = [],
+    write?: ProductWrite
   ): Promise<{ success: boolean; data?: unknown; message?: string; statusCode?: number }> {
-    return postRequest(`/api/products/${productId}/variants`, variantMutationBody(variants, files), files.length ? { timeoutMs: 60000 } : undefined);
+    return postRequest(writePath(productId, true, write), variantMutationBody(variants, files), files.length ? { timeoutMs: 60000 } : undefined);
   },
 
   /**
@@ -739,9 +753,10 @@ export const merchantService = {
       uploadIndex?: number;
       imageRef?: string;
     }>,
-    files: File[] = []
+    files: File[] = [],
+    write?: ProductWrite
   ): Promise<ServiceResult<unknown>> {
-    return patchRequest(`/api/products/${productId}/variants`, variantMutationBody(updates, files), files.length ? { timeoutMs: 60000 } : undefined);
+    return patchRequest(writePath(productId, true, write), variantMutationBody(updates, files), files.length ? { timeoutMs: 60000 } : undefined);
   },
 
   /**
@@ -749,10 +764,11 @@ export const merchantService = {
    */
   async batchDeleteVariants(
     productId: string,
-    variantIds: string[]
+    variantIds: string[],
+    write?: ProductWrite
   ): Promise<{ success: boolean; message?: string; statusCode?: number }> {
     if (!variantIds.length) return { success: true };
-    return deleteRequest(`/api/products/${productId}/variants`, variantIds);
+    return deleteRequest(writePath(productId, true, write), variantIds);
   },
 
   /**

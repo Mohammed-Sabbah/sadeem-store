@@ -69,10 +69,10 @@ async function replaceSections(storeId, { sections: draft, revision }) {
     return { sections, revision: revision + 1 };
 }
 
-async function requireStoreSection(storeId, sectionId, session) {
+async function requireStoreSection(storeId, sectionId, session, adminStore) {
     if (sectionId === undefined || sectionId === null) return;
     if (!isId(sectionId)) throw error('معرّف القسم غير صالح.', 400);
-    const current = await readSections(storeId, session);
+    const current = adminStore || await readSections(storeId, session);
     if (!current.sections.some(section => String(section._id) === sectionId.toLowerCase())) {
         throw error('القسم غير موجود في هذا المتجر.', 400);
     }

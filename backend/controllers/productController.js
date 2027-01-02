@@ -1,3 +1,4 @@
+const { auditProduct, snapshot, checkVersion } = require('../services/productManagement');
 const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
@@ -189,10 +190,31 @@ async function getAdminProducts(req, res, next) {
             andClauses.push({ $or: orClauses });
         }
 
+        const scope = filter.storeId ? { storeId: filter.storeId } : {};
+        const normal = { ...scope, isDeleted: false };
+        if (req.query.archived === 'true') {
+            filter.isDeleted = true;
+            filter.archivedAt = { $type: 'date' };
+        }
+        if (req.query.availability) filter.status = req.query.availability;
+        if (req.query.storeType) {
+            const stores = await Store.distinct('_id', { ... (scope.storeId && { _id: scope.storeId }),
+                isDeleted: false, storeType: req.query.storeType });
+            andClauses.push({ storeId: { $in: stores } });
+        }
+        const compact = req.query.compact === 'true';
+        const order = req.query.sortOrder === 'asc' ? 1 : -1;
         const [restaurantStoreIds, inStockGeneralProductIds] = await Promise.all([
             Store.find({ isDeleted: false, storeType: STORE_TYPE.RESTAURANT }).distinct('_id'),
             Variant.distinct('productId', { isDeleted: false, stock: { $gt: 0 } }),
         ]);
+        if (req.query.discounted) {
+            const discounted = await Variant.distinct('productId', {
+                isDeleted: false, $expr: { $gt: ['$compareAtPrice', '$price'] },
+            });
+            andClauses.push({ _id: { [req.query.discounted === 'true' ? '$in' : '$nin']: discounted } });
+        }
+        const direction = { createdAt: order, _id: order };
 
         if (req.query.stockStatus === 'out_of_stock') {
             if (restaurantStoreIds.length) {
@@ -208,25 +230,28 @@ async function getAdminProducts(req, res, next) {
         }
 
         const outOfStockGlobalFilter = {
-            isDeleted: false,
+            ...normal,
             ...(restaurantStoreIds.length ? { storeId: { $nin: restaurantStoreIds } } : {}),
             ...(inStockGeneralProductIds.length ? { _id: { $nin: inStockGeneralProductIds } } : {}),
         };
 
-        const [products, total, approveAgg, featuredCount, outOfStockCount] = await Promise.all([
+        const [products, total, approveAgg, featuredCount, outOfStockCount, archived, available] = await Promise.all([
             Product.find(filter)
-                .populate('categoryId', 'title slug variantAttributes')
+                .select(compact ? 'title images status approveStatus storeId categoryId isFeatured rejectReason createdAt updatedAt archivedAt' : '')
+                .populate('categoryId', compact ? 'title' : 'title slug variantAttributes')
                 .populate({ path: 'storeId', select: 'name storeType' })
-                .sort({ createdAt: -1, _id: -1 })
+                .sort(direction)
                 .skip(skip)
                 .limit(limit),
             Product.countDocuments(filter),
             Product.aggregate([
-                { $match: { isDeleted: false } },
+                { $match: normal },
                 { $group: { _id: '$approveStatus', count: { $sum: 1 } } },
             ]),
-            Product.countDocuments({ isDeleted: false, isFeatured: true }),
+            Product.countDocuments({ ...normal, isFeatured: true }),
             Product.countDocuments(outOfStockGlobalFilter),
+            Product.countDocuments({ ...scope, isDeleted: true, archivedAt: { $type: 'date' } }),
+            Product.countDocuments({ ...normal, status: STATUS.ACTIVE }),
         ]);
 
         const byApprove = new Map(approveAgg.map((row) => [row._id, row.count]));
@@ -235,10 +260,11 @@ async function getAdminProducts(req, res, next) {
         const rejectedCount = byApprove.get(APPROVE_STATUS.REJECTED) || 0;
 
         return success(res, 200, {
-            products: await getProductsWithVariants(products),
+            products: await getProductsWithVariants(products, {}, undefined, compact),
             count: products.length,
             counts: {
                 total: pendingCount + approvedCount + rejectedCount,
+                archived, available,
                 pending: pendingCount,
                 approved: approvedCount,
                 rejected: rejectedCount,
@@ -287,7 +313,7 @@ async function createProduct(req, res, next) {
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
-        await requireStoreSection(req.store._id, sectionId);
+        await requireStoreSection(req.store._id, sectionId, undefined, req.adminStore);
         const category = await productService.reserveActiveCategory(categoryId || req.store?.categoryId, req.store.storeType);
         if (!category) {
             if (isRestaurant) return error(res, 409, 'تصنيف وجبات المطاعم غير متاح حالياً.');
@@ -321,6 +347,7 @@ async function createProduct(req, res, next) {
 
             const product = await productService.createProductWithVariants({
                 storeId: req.store._id,
+                ...(req.adminStore && req.body.status && { status: req.body.status }),
                 title: title,
                 description: description || '',
                 categoryId: category._id,
@@ -328,10 +355,12 @@ async function createProduct(req, res, next) {
                 images,
             }, variantsToCreate);
             productCreated = true;
+            const response = await getProductResponse(product, {}, req.store.storeType);
+            await auditProduct(req, product, req.sourceId ? 'product_duplicated' : 'product_created', {}, response.variants);
 
             return success(res, 201, {
                 message: 'تم إنشاء المنتج.',
-                product: await getProductResponse(product, {}, req.store.storeType),
+                product: response,
             });
         } finally {
             if (category?._id) {
@@ -357,6 +386,8 @@ async function updateProduct(req, res, next) {
             return error(res, 404, 'Product not found');
         }
 
+        checkVersion(req, product);
+        const previous = req.adminStore && snapshot(product);
         if (
             req.body.status === STATUS.ACTIVE &&
             !(await hasActiveVariants(product._id))
@@ -368,7 +399,7 @@ async function updateProduct(req, res, next) {
             return error(res, 400, 'Category cannot be set for restaurant products');
         }
 
-        await requireStoreSection(req.store._id, req.body.sectionId);
+        await requireStoreSection(req.store._id, req.body.sectionId, undefined, req.adminStore);
         let targetCategory;
         if (!isRestaurant && req.body.categoryId && String(req.body.categoryId) !== String(product.categoryId)) {
             targetCategory = await productService.reserveActiveCategory(req.body.categoryId);
@@ -398,6 +429,8 @@ async function updateProduct(req, res, next) {
             const updates = isRestaurant ? { ...req.body, categoryId: undefined } : req.body;
             const updatedProduct = await productService.updateProduct(product, updates);
             productUpdated = true;
+            await auditProduct(req, updatedProduct, previous && previous.status !== updatedProduct.status
+                ? 'product_availability_changed' : 'product_updated', previous);
 
             return success(res, 200, {
                 message: 'تم تحديث المنتج.',
@@ -462,7 +495,7 @@ async function deactivateAdminRestaurantProduct(req, res, next) {
         const product = await Product.findOne({
             _id: req.params.id,
             isDeleted: false,
-        }).populate({ path: 'storeId', select: 'name storeType' });
+        }).populate({ path: 'storeId', select: 'name storeType', match: { isDeleted: false } });
         if (!product || !product.storeId) {
             return error(res, 404, 'Product not found');
         }
@@ -470,12 +503,14 @@ async function deactivateAdminRestaurantProduct(req, res, next) {
             return error(res, 409, 'This action is only supported for restaurant products');
         }
 
+        const previousStatus = product.status;
         const updatedProduct = await productService.updateProduct(product, {
             status: STATUS.IN_ACTIVE,
         });
         await recordAuditLog({
             actorId: req.user?._id,
             action: 'restaurant_menu_item_deactivated',
+            metadata: { role: req.user?.role, storeId: product.storeId._id, changes: [{ field: 'status', from: previousStatus, to: STATUS.IN_ACTIVE }] },
             targetModel: 'Product',
             targetId: updatedProduct._id,
             summary: `إيقاف منتج مطعم "${updatedProduct.title}"`,

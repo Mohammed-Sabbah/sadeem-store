@@ -138,6 +138,7 @@ export interface CreateOrderPayload extends OrderTiming {
   cartRevision: number;
   expectedSubtotal: number;
   items: Array<{
+    expectedUnitPrice?: number;
     variantId: string;
     quantity: number;
   }>;

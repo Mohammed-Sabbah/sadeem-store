@@ -69,6 +69,15 @@ router.patch(
 
 
 
+const { resolveAdminStore, archiveProduct } = require('../services/productManagement');
+router.get('/admin/stores/:storeId', ...adminOnly, resolveAdminStore, (req, res) =>
+    require('../utils/responses').success(res, 200, { store: req.store }));
+router.post('/admin/stores/:storeId', ...adminOnly, resolveAdminStore,
+    upload.array('images', 5), validateCreateProduct, uploadToCloudinary(imageFolder), createProduct);
+router.patch('/admin/:id', ...adminOnly, validateProductId, resolveAdminStore,
+    upload.array('images', 5), validateUpdateProduct, uploadToCloudinary(imageFolder), updateProduct);
+router.patch('/admin/:id/archive', ...adminOnly, validateProductId, resolveAdminStore, archiveProduct);
+
 // Create Product
 router.post('/',
     ...sellerOnly,

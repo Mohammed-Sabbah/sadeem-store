@@ -74,6 +74,8 @@ export interface AdminStoreItem {
 }
 
 export interface AdminProductCounts {
+  archived?: number;
+  available?: number;
   total: number;
   pending: number;
   approved: number;
@@ -599,6 +601,7 @@ export interface AdminProductVariant {
 }
 
 export interface AdminProductItem {
+  archivedAt?: string;
   _id: string;
   title?: string;
   name?: string;

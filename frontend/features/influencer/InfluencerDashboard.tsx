@@ -11,7 +11,7 @@ export interface Influencer {
   phoneNumber: string;
   isActive: boolean;
   accountActive: boolean;
-  coupon?: { code: string; discountPercentage: number; fixedRewardAmount: number; expiresAt?: string };
+  coupon?: { code: string; startsAt?: string; maximumDiscountAmount?: number; discountMethod?: string; discountAmount?: number; discountPercentage?: number; fixedRewardAmount: number; expiresAt?: string };
   orders: number;
   completed: number;
   pendingRewards: number;
@@ -40,7 +40,7 @@ export const field = 'block w-full rounded-xl border border-brand-border bg-bran
 export const action = 'rounded-xl bg-brand-primary px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50';
 export const secondary = 'rounded-xl border border-brand-border px-4 py-2 text-sm font-bold text-brand-dark disabled:opacity-50';
 export const ils = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' ₪';
-const date = (value: string) => new Date(value).toLocaleString('ar-PS');
+const date = (value: string) => new Date(value).toLocaleString('ar-PS', { timeZone: 'Asia/Gaza' });
 export function localTime(value: string) {
   const d = new Date(value);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -125,6 +125,7 @@ export function InfluencerDashboard({ userId, admin = false }: { userId: string;
   const { influencer: owner } = data;
   const { coupon } = owner;
   const active = owner.isActive && owner.accountActive;
+  const scheduled = coupon?.startsAt && Date.parse(coupon.startsAt) > dataUpdatedAt;
   const expired = coupon?.expiresAt && Date.parse(coupon.expiresAt) <= dataUpdatedAt;
   return <div dir="rtl" className="space-y-4 text-sm text-brand-dark">
     <section className={panel}>
@@ -133,13 +134,16 @@ export function InfluencerDashboard({ userId, admin = false }: { userId: string;
       {coupon ? <>
         <div className="flex flex-wrap items-center gap-3">
           <strong dir="ltr" className="break-all text-2xl font-black text-brand-trust">{coupon.code}</strong>
-          {expired ? <span>انتهت صلاحية الكود</span> : active && <button className={secondary} onClick={async () => {
+          {expired ? <span>انتهت صلاحية الكود</span> : scheduled ? <span>يبدأ {date(coupon.startsAt!)}</span> : active && <button className={secondary} onClick={async () => {
             try { await navigator.clipboard.writeText(coupon.code); setCopy('تم النسخ'); }
             catch { setCopy('حدّد الكود وانسخه يدوياً'); }
           }}>نسخ الكود</button>}
           <span role="status">{copy}</span>
         </div>
-        <p>خصم الزبون {coupon.discountPercentage}% · المكافأة لكل طلب مؤهل {ils(coupon.fixedRewardAmount)}</p>
+        <p>خصم الزبون {coupon.discountMethod === 'free_delivery' ? 'توصيل مجاني' : coupon.discountAmount != null
+          ? ils(coupon.discountAmount) + (coupon.discountMethod === 'delivery_discount' ? ' على التوصيل' : '')
+          : coupon.discountPercentage + '%'} · المكافأة لكل طلب مؤهل {ils(coupon.fixedRewardAmount)}</p>
+        {coupon.maximumDiscountAmount && <p>الحد الأقصى للخصم {ils(coupon.maximumDiscountAmount)}</p>}
         {coupon.expiresAt && <p>انتهاء الصلاحية {date(coupon.expiresAt)}</p>}
       </> : <p>لا يوجد كود فعّال.</p>}
     </section>

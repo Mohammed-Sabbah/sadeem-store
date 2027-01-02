@@ -442,14 +442,14 @@ const calculateOrderTotals = async ({
 
 const calculateOrderTotal = async ({ items, deliveryAddress, userId, couponCode, orderTiming, scheduledAt }) => {
     const timing = normalizeTiming({ orderTiming, scheduledAt });
-    const { subtotal, deliveryFee, totalAmount } = await calculateOrderTotals({
+    const { subtotal, deliveryFee, totalAmount, storeOrders } = await calculateOrderTotals({
         timing, submittedAt: new Date(),
         items,
         deliveryAddress
     });
 
     if (couponCode !== undefined) {
-        const discount = await coupons.priceCoupon(couponCode, userId, { subtotal, deliveryFee });
+        const discount = await coupons.priceCoupon(couponCode, userId, { subtotal, deliveryFee, storeOrders, deliveryAddress });
         return { ...timing, subtotal, deliveryFee, ...discount };
     }
     return { ...timing, subtotal, deliveryFee, totalAmount };
@@ -971,6 +971,7 @@ const listOrders = async ({
                             totalAmount: { $ifNull: ["$og.totalAmount", 0] },
                             paymentMethod: "$og.paymentMethod",
                             couponDiscountAmount: "$og.couponDiscountAmount",
+                            returnedCouponDiscount: "$og.returnedCouponDiscount",
                             status: "$og.status",
                         },
                     },
@@ -1204,6 +1205,7 @@ const prepareAndValidateCheckout = async ({
         subtotal,
         isRestaurantOrder,
         plannedStoreOrders,
+        deliveryAddress,
         timing,
     };
 };

@@ -336,7 +336,7 @@ async function markOrderDeliveredIfComplete(orderId, session) {
 
 async function syncOrderGroupStatus(orderGroupId, session) {
     const orderGroup = await OrderGroup.findById(orderGroupId)
-        .select("_id status userId couponUsageId paymentMethod paymentStatus totalAmount subtotal couponDiscountAmount")
+        .select("_id status userId couponUsageId paymentMethod paymentStatus totalAmount subtotal deliveryFee couponDiscountAmount")
         .session(session)
         .lean();
     if (!orderGroup) throw error("OrderGroup was not found", 404);

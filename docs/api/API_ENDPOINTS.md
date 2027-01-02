@@ -35,9 +35,9 @@ See [admin routes](../../backend/routes/admin.route.js), [user routes](../../bac
 
 | Method | Path | Access | Contract |
 |---|---|---|---|
-| GET | /api/admin/coupons | Admin | search, type, active, page. Returns coupons with confirmed counts and total. |
-| POST | /api/admin/coupons | Admin | code, type, discountPercentage, optional isActive, expiresAt, minimumOrderAmount, maximumDiscountAmount. Influencer type requires influencerId and fixedRewardAmount. Returns coupon. |
-| PATCH | /api/admin/coupons/:id | Admin | Configuration fields only. Use null to clear expiry, cap or minimum. Returns coupon. |
+| GET | /api/admin/coupons | Admin | search, type, active, page. Returns coupons with populated storeIds, confirmed and usageCount (reserved plus used), and total. |
+| POST | /api/admin/coupons | Admin | code, type, discountMethod (percentage with discountPercentage, fixed or delivery_discount with discountAmount, free_delivery without value). Optional isActive, startsAt, expiresAt, minimumOrderAmount, maximumDiscountAmount, usageLimit, deliveryArea (region ID and optional city ID, e.g. {"region":"central","city":"nuseirat"}). General codes always have one use per user. Legacy usageLimitPerUser accepts 1 or null only. Optional customerEligibility (all/first_order/returning/recent with registrationDays), storeScope (all, restaurants, stores for general stores only, or selected with storeIds array of valid unique IDs). See [defaults](../business/COUPONS.md#eligibility-and-calculation). Influencer type requires influencerId and fixedRewardAmount. Returns coupon. |
+| PATCH | /api/admin/coupons/:id | Admin | Configuration fields only. Use null to clear deliveryArea, dates, global limit, cap or minimum. Switching method, audience or scope clears incompatible values. Returns coupon. |
 | GET | /api/admin/coupons/:id/usages | Admin | page. Returns usages and total, including original discount and remaining group discount. |
 | GET | /api/admin/influencers | Admin | search by phone or name, page. Returns influencers with active code, balances, counts and total. |
 | POST | /api/admin/influencers | Admin | userId of an active verified customer. Returns user. |
@@ -195,7 +195,7 @@ The [checkout schema](../../backend/schemas/orderSchema.js) accepts optional pla
 | GET | `/api/orders/` | User | `getOrders` | order list query; attaches `orderGroup` summary (`subtotal`, `deliveryFee`, `totalAmount`, statuses) |
 | GET | `/api/orders/store` | Seller | `getStoreOrders` | order list query; attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | GET | `/api/orders/admin` | Admin | `getOrders` | order list query; attaches `orderGroup` summary, resolved `deliveryRegionName`/`deliveryCityName`, `statusCounts`, and financial `summary` |
-| POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | Optional couponCode. Returns totals with subtotal, rounded deliveryFee, totalAmount and, if applied, couponCode, couponDiscountPercentage and couponDiscountAmount. No reservation. |
+| POST | `/api/orders/calculate-total` | User | `calculateOrderTotal` | Optional couponCode. Returns totals with subtotal, rounded deliveryFee, totalAmount and, if applied, couponCode, discountMethod, eligibleSubtotal, productsDiscount, deliveryDiscount, finalDeliveryFee, couponDiscountAmount and percentage where applicable. No reservation. |
 | GET | `/api/orders/:id` | User, seller or admin | `getOrderById` | Order ID; populates `storeId` / `userId` and attaches `orderGroup` summary; seller requests omit `deliveryPhone` and `userId.phoneNumber` |
 | POST | `/api/orders/` | User | `placeOrder` | `Idempotency-Key` + checkout schema with optional deliveryRecipientName. When couponCode is present, expectedTotalAmount is required. The server revalidates prices and reserves atomically. |
 | POST | `/api/orders/jawwal-pay/payments/:paymentId/confirm` | User | `confirmPayment` | Payment ownership + OTP schema + payment rate limiter; validates provider paid details before the shared settlement path |

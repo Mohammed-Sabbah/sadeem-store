@@ -8,7 +8,7 @@ Primary implementation: [`order.service.js`](../../backend/services/order.servic
 
 [Scheduled restaurant checkout](SCHEDULED_ORDERS.md) adds an optional delivery start time. The ordinary lifecycle, financial events and cancellation rules apply from creation.
 
-[Coupon checkout](COUPONS.md#checkout-and-refunds) reserves one snapshot in the wallet checkout or Jawwal initiation transaction. The final group carries gross product subtotal, remaining discount, delivery and net payable amount. Completion requires paid evidence before confirming the usage and fixed reward. Cancellation keeps the original discount shares on remaining lines. See [group progression](../../backend/services/deliveryTask.orderProgression.service.js).
+[Coupon checkout](COUPONS.md#checkout-and-refunds) reserves one snapshot in the wallet checkout or Jawwal initiation transaction. The final group carries gross product subtotal, remaining discount, delivery and net payable amount. Completion requires paid evidence before confirming the usage and fixed reward. Cancellation keeps the original product shares on remaining lines and clamps a delivery discount to the remaining gross delivery fee. See [group progression](../../backend/services/deliveryTask.orderProgression.service.js).
 
 On mobile, the [cart](../../frontend/app/cart/page.tsx) and [checkout](../../frontend/app/checkout/page.tsx) hide their floating action while the [inline summary action intersects the viewport](../../frontend/features/cart/useSummaryAction.ts). Checkout retains access to the bill details from the summary. Both confirmation buttons use the same submission guard.
 

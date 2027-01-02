@@ -156,6 +156,7 @@ export interface OrderLookupItemQuota {
   variantDetails: string;
   image: string | null;
   unitPrice: number;
+  couponShare?: number;
   purchasedQty: number;
   alreadyClaimedQty: number;
   remainingEligibleQty: number;

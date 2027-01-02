@@ -12,18 +12,27 @@ function agora(amount) {
     return Math.round(parseNonNegativeMoney(amount, 'المبلغ') * 100);
 }
 
-function calculateDiscount(coupon, subtotal, deliveryFee) {
-    const gross = agora(subtotal);
+function calculateDiscount(coupon, subtotal, deliveryFee, eligibleSubtotal = subtotal) {
+    const gross = agora(eligibleSubtotal);
     if (gross < agora(coupon.minimumOrderAmount ?? 0)) {
         throw error('الحد الأدنى للمنتجات لاستخدام الكود هو ' + coupon.minimumOrderAmount + ' ₪.', 409);
     }
-    const percentage = agora(coupon.discountPercentage);
-    const discount = Math.min(Math.floor((gross * percentage + 5000) / 10000),
-        coupon.maximumDiscountAmount == null ? gross : agora(coupon.maximumDiscountAmount));
-    const total = gross + agora(deliveryFee) - discount;
+    const discountMethod = coupon.discountMethod || 'percentage';
+    const delivery = ['delivery_discount', 'free_delivery'].includes(discountMethod);
+    const fee = agora(deliveryFee);
+    if (delivery && !fee) throw error('لا يوجد مبلغ توصيل قابل للخصم.', 409);
+    const base = delivery ? fee : gross;
+    const requested = discountMethod === 'percentage'
+        ? Math.floor((gross * agora(coupon.discountPercentage) + 5000) / 10000)
+        : discountMethod === 'free_delivery' ? fee : agora(coupon.discountAmount);
+    const discount = Math.min(base, requested,
+        coupon.maximumDiscountAmount == null ? base : agora(coupon.maximumDiscountAmount));
+    const total = agora(subtotal) + fee - discount;
     if (total <= 0) throw error('لا يمكن إتمام طلب بإجمالي صفر. أزل الكود أو أضف منتجات.');
     if (!discount) throw error('قيمة الخصم أقل من أغورة واحدة.');
-    return { couponCode: coupon.code, couponDiscountPercentage: coupon.discountPercentage,
+    return { discountMethod, eligibleSubtotal, productsDiscount: delivery ? 0 : discount / 100,
+        deliveryDiscount: delivery ? discount / 100 : 0, finalDeliveryFee: (fee - (delivery ? discount : 0)) / 100,
+        couponCode: coupon.code, couponDiscountPercentage: coupon.discountPercentage,
         couponDiscountAmount: discount / 100, totalAmount: total / 100 };
 }
 
@@ -49,7 +58,7 @@ function remainingDiscount(snapshot, items) {
     const shares = new Map(snapshot.allocations.map(row => [String(row.variantId), row]));
     return items.reduce((total, item) => {
         const row = shares.get(String(item.variantId));
-        if (!row || row.quantity !== item.quantity || agora(row.grossAmount) !== agora(item.subtotal)) {
+        if (!row || (row.storeId && item.storeId && String(row.storeId) !== String(item.storeId)) || row.quantity !== item.quantity || agora(row.grossAmount) !== agora(item.subtotal)) {
             throw error('تغيّرت بيانات المنتجات المرتبطة بالكود.', 409);
         }
         shares.delete(String(item.variantId));

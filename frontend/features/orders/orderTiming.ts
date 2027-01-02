@@ -11,7 +11,7 @@ const display = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
   day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
 });
 
-function gazaParts(ms: number) {
+export function gazaParts(ms: number) {
   const parts = Object.fromEntries(wallClock.formatToParts(ms).map(p => [p.type, p.value]));
   return parts.year + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute;
 }

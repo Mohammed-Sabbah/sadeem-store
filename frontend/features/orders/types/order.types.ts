@@ -85,6 +85,10 @@ export interface CheckoutTotals extends OrderTiming {
   couponCode?: string;
   couponDiscountAmount?: number;
   couponDiscountPercentage?: number;
+  deliveryDiscount?: number;
+  productsDiscount?: number;
+  finalDeliveryFee?: number;
+  eligibleSubtotal?: number;
   originalPaidAmount?: number;
 }
 

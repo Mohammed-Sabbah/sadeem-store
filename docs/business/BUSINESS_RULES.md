@@ -42,7 +42,7 @@ Status vocabulary: **Implemented** means directly enforced by current route/serv
 
 ## Coupons
 
-One general code use per customer per code and one influencer code use per customer across all influencers. A reservation occupies the same slot as a completed use. Customers may combine either program with existing sale prices. Only one code applies per OrderGroup. See [rules, cancellation and payment recovery](COUPONS.md) and the [coupon service](../../backend/services/coupon.service.js).
+Every general code is limited to one use per customer. Codes can optionally restrict the total count and the delivery region or city. Influencer codes retain one use per customer across all influencers. A reservation occupies the same slot as a completed use. Customers may combine either program with existing sale prices. Only one code applies per OrderGroup. See [rules, cancellation and payment recovery](COUPONS.md) and the [coupon service](../../backend/services/coupon.service.js).
 
 ## Conflicts and unknowns
 

@@ -1309,12 +1309,15 @@ export default function CheckoutPage() {
             <div aria-live="polite">
               {requestedCode && (confirmationQuote.isFetching ? 'جارٍ التحقق من الكود…' : confirmationQuote.error
                 ? <span className="text-rose-700">{confirmationQuote.error.message}</span>
-                : totals?.couponCode && <span className="text-brand-trust">تم تطبيق خصم {totals.couponDiscountPercentage}%</span>)}
+                : totals?.couponCode && <span className="text-brand-trust">تم تطبيق الكود {totals.couponCode}</span>)}
             </div>
           </form>
           <dl className="m-0 grid gap-2.5 text-[13px] sm:text-sm">
             {discount > 0 && <div className="flex justify-between text-brand-trust font-bold">
-              <dt>خصم {totals?.couponCode}</dt><dd><bdi>−{discount.toFixed(2)} ₪</bdi></dd>
+              <dt>خصم {totals?.deliveryDiscount ? 'التوصيل' : 'المنتجات'} · {totals?.couponCode}</dt><dd><bdi>−{discount.toFixed(2)} ₪</bdi></dd>
+            </div>}
+            {!!totals?.deliveryDiscount && <div className="flex justify-between">
+              <dt>التوصيل بعد الخصم</dt><dd>{totals.finalDeliveryFee?.toFixed(2)} ₪</dd>
             </div>}
             <div className="flex items-baseline justify-between">
               <dt className="text-[var(--brand-muted)]">مجموع المنتجات</dt>
@@ -1738,7 +1741,10 @@ export default function CheckoutPage() {
             </strong>
           </div>
           {discount > 0 && <div className="flex justify-between text-brand-trust font-bold">
-            <span>خصم {totals?.couponCode}</span><bdi>−{discount.toFixed(2)} ₪</bdi>
+            <span>خصم {totals?.deliveryDiscount ? 'التوصيل' : 'المنتجات'} · {totals?.couponCode}</span><bdi>−{discount.toFixed(2)} ₪</bdi>
+          </div>}
+          {!!totals?.deliveryDiscount && <div className="flex justify-between">
+            <span>التوصيل بعد الخصم</span><bdi>{totals.finalDeliveryFee?.toFixed(2)} ₪</bdi>
           </div>}
           {gatewayFee > 0 && (
             <div className="flex justify-between text-[var(--brand-primary-hover)] font-bold">

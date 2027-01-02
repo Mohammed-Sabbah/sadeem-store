@@ -27,16 +27,21 @@ export default function AdminCustomersPage() {
 
   const { metrics: overviewMetrics } = useAdminOverviewQuery();
 
-  const { data: usersRes, isLoading, isFetching, refetch } = useQuery({
+  const { data: usersRes, isLoading, isFetching, isError: isUsersError, refetch } = useQuery({
     queryKey: [...ADMIN_QUERY_KEYS.customers, page, statusFilter, search],
-    queryFn: () =>
-      adminService.getUsers({
+    queryFn: async () => {
+      const res = await adminService.getUsers({
         role: 'user',
         status: statusFilter,
         search,
         page,
         limit: 25,
-      }),
+      });
+      if (!res.success) {
+        throw new Error('تعذر تحميل حسابات الزبائن');
+      }
+      return res;
+    },
     staleTime: 20_000,
     placeholderData: (prev) => prev,
   });
@@ -65,6 +70,9 @@ export default function AdminCustomersPage() {
       } else {
         toast.error(res.message || 'تعذر تغيير حالة الحساب');
       }
+    },
+    onError: () => {
+      toast.error('حدث خطأ أثناء تحديث حالة حساب الزبون');
     },
   });
 
@@ -191,7 +199,20 @@ export default function AdminCustomersPage() {
           </div>
         </div>
 
-        {isLoading && !usersRes ? (
+        {isUsersError ? (
+          <div className="py-12 px-4 text-center space-y-3">
+            <p className="m-0 text-xs font-bold text-rose-700">
+              تعذر تحميل حسابات الزبائن من الخادم.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="h-9 px-4 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : isLoading && !usersRes ? (
           <BrandLoader label="جارٍ تحميل حسابات الزبائن..." />
         ) : customers.length === 0 ? (
           <div className="py-16 text-center text-xs text-brand-muted space-y-2">

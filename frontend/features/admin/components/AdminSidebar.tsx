@@ -139,10 +139,20 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const pendingWalletCount = walletStats?.totalPendingCount || 0;
 
   const isRouteActive = (item: AdminNavItem) => {
+    if (!pathname) return false;
     if (item.href === '/admin') {
       return pathname === '/admin';
     }
-    return pathname?.startsWith(item.href);
+    const matches = ADMIN_NAV_ITEMS.filter(
+      (nav) =>
+        nav.href !== '/admin' &&
+        (pathname === nav.href || pathname.startsWith(`${nav.href}/`))
+    );
+    if (matches.length === 0) return false;
+    const mostSpecific = matches.reduce((best, curr) =>
+      curr.href.length > best.href.length ? curr : best
+    );
+    return mostSpecific.id === item.id;
   };
 
   return (

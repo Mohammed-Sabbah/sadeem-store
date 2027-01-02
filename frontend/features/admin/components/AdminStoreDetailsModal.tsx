@@ -85,8 +85,10 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
   const isApproved = store.approveStatus === 'approved';
   const isActive = store.status === 'active';
   const numericPayout = Number(payoutAmount);
+  const hasDebt = (balance.debt ?? 0) > 0;
   const canPay =
     isApproved &&
+    !hasDebt &&
     !payoutMutation.isPending &&
     Number.isFinite(numericPayout) &&
     numericPayout > 0 &&
@@ -240,7 +242,12 @@ export const AdminStoreDetailsModal: React.FC<AdminStoreDetailsModalProps> = ({
             </div>
 
             <StoreDestinations key={store._id} storeId={store._id} />
-            {balance.available > 0 && (
+            {hasDebt && (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-700">
+                الصرف موقوف: توجد مديونية متجر ({(balance.debt ?? 0).toFixed(2)} ₪) يجب تسويتها أولاً.
+              </div>
+            )}
+            {balance.available > 0 && !hasDebt && (
               <form onSubmit={handlePayoutSubmit} className="flex items-center gap-2 pt-1">
                 <input
                   type="number"

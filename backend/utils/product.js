@@ -1,6 +1,7 @@
 const Variant = require('../models/Variant');
 const { STATUS, STORE_TYPE } = require('../constants/enums');
 const { getAttributeEntries } = require('./attributes');
+const { isStoreOpenNow } = require('./storeHours');
 
 function toProductResponse(product, variants = product.variants || [], storeType) {
     const result = product.toObject
@@ -75,9 +76,20 @@ async function deactivateProductWithNoActiveVariants(product) {
 
 
 
+function withRestaurantAvailability(product) {
+    if (!product?.storeId) return product;
+    const store = { ...product.storeId };
+    if (store.storeType === STORE_TYPE.RESTAURANT) {
+        store.isOpen = isStoreOpenNow(store);
+    }
+    delete store.isTemporarilyPaused;
+    return { ...product, storeId: store };
+}
+
 module.exports = {
     toProductResponse,
     getProductResponse,
     getProductsWithVariants,
-    deactivateProductWithNoActiveVariants
+    deactivateProductWithNoActiveVariants,
+    withRestaurantAvailability,
 };

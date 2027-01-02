@@ -15,7 +15,7 @@ Store sections are embedded in the [Store model](../../backend/models/Store.js) 
 | `User` | `name`, unique normalized `phoneNumber`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
 | `Store` | unique `ownerId → User`, name/logo/description, `storeType`, optional `categoryId → Category`, embedded address, [private](../../backend/models/Store.js) `payoutAccounts` and `payoutAccountsRevision` excluded by default, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
 | [`Category`](../../backend/models/Category.js) | title, unique indexed `slug`, optional `image` URL/path, hidden `imagePublicId` for server-managed uploads, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |
-| `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/soft-delete flag; cached `ratingAverage`, `ratingCount`, `ratingSum`; timestamps and listing indexes. Existing `ratingsAverage` and `ratingsQuantity` fields remain separate and are not maintained by Reviews. |
+| `Product` | indexed `storeId → Store`, title (max 160), description (max 3000), indexed `categoryId → Category`, image URL array, status/approval/reject reason/`isFeatured`/soft-delete flag; cached `ratingAverage`, `ratingCount`, `ratingSum`; timestamps and listing indexes. Existing `ratingsAverage` and `ratingsQuantity` fields remain separate and are not maintained by Reviews. |
 | `Variant` | `productId → Product`, attributes Map of Mixed values, positive price, optional compare-at price, optional nonnegative integer `stock` and `reservedStock` (used for general marketplace products; restaurant variants omit inventory), required image unless deleted, status/approval/reject reason, soft-delete, derived `variantKey`; unique partial `(productId, variantKey)` index for nondeleted nonempty keys |
 | `Cart` | unique `userId` (service treats as customer account), `revision`, embedded items `(variantId, quantity 1..1000, cached price/knownPrice/title)`; timestamps |
 | `Wishlist` | unique `userId` (service treats as customer account), `revision`, embedded items `(productId, cached title)`; timestamps |
@@ -35,6 +35,7 @@ Store sections are embedded in the [Store model](../../backend/models/Store.js) 
 | `Region` | string id (unique/indexed), name, active flag, optional center and embedded city records; timestamps |
 | `Hub` | name, embedded address, active flag; unique index on `address.region`; timestamps |
 | `DeliveryEarningsConfig` | unique delivery type and embedded stage percentages; timestamps |
+| [`PlatformSetting`](../../backend/models/PlatformSetting.model.js) | singleton `key` (`"global"`), returns & hold policy fields (`returnsEnabled`, `returnWindowHours`, `earningHoldHours`, `driverDeliverySharePercentage`), curated `heroSliderItems[]` (`productId → Product`, optional `badge` up to 60 chars), `updatedBy → User`; timestamps |
 
 The reusable address subdocument stores region/city, detailed address, optional coordinates and default flag. Order item and delivery snapshots are embedded (not live references to their source product/address fields).
 

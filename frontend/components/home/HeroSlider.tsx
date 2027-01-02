@@ -22,6 +22,7 @@ interface V6SlideConfig {
 
 interface HeroSliderProps {
   products?: CatalogProduct[];
+  curatedSlides?: Array<{ product: CatalogProduct; badge?: string }>;
   isLoading?: boolean;
 }
 
@@ -67,6 +68,49 @@ function getDiscountPct(p: CatalogProduct): number {
   return 0;
 }
 
+function formatProductSlide(
+  p: CatalogProduct,
+  kicker: string,
+  cta: string
+): V6SlideConfig {
+  const pct = getDiscountPct(p);
+  const priceLabel = `${Number(p.price).toLocaleString('en-US')} ₪`;
+  return {
+    id: `live-${p.id}`,
+    kicker,
+    titleTop: p.title,
+    titleAccent: pct > 0 ? `خصم ${pct}% · ${priceLabel}` : priceLabel,
+    cta,
+    href: `/product/${p.id}`,
+    image: productImageUrl(p.image, 'detail'),
+    imageAlt: p.title,
+  };
+}
+
+function buildCuratedSlides(
+  curatedSlides: Array<{ product: CatalogProduct; badge?: string }>
+): V6SlideConfig[] {
+  return curatedSlides
+    .filter(
+      ({ product: p }) =>
+        p &&
+        p.inStock &&
+        p.image &&
+        p.image.trim() !== '' &&
+        !p.image.includes('placeholder')
+    )
+    .slice(0, 5)
+    .map(({ product: p, badge }) => {
+      const defaultKicker =
+        !p.isAnonymousVendor && p.vendor?.name
+          ? p.vendor.name
+          : p.category || 'اختيارات سَدِيم';
+      const kicker = (badge && badge.trim()) || defaultKicker;
+      const cta = p.vendor?.storeType === 'restaurant' ? 'اطلب الآن' : 'شاهد المنتج';
+      return formatProductSlide(p, kicker, cta);
+    });
+}
+
 function buildLiveSlides(products: CatalogProduct[]): V6SlideConfig[] {
   const eligible = products.filter(
     (p) =>
@@ -86,18 +130,7 @@ function buildLiveSlides(products: CatalogProduct[]): V6SlideConfig[] {
     cta: string
   ) => {
     pickedIds.add(p.id);
-    const pct = getDiscountPct(p);
-    const priceLabel = `${Number(p.price).toLocaleString('en-US')} ₪`;
-    slides.push({
-      id: `live-${p.id}`,
-      kicker,
-      titleTop: p.title,
-      titleAccent: pct > 0 ? `خصم ${pct}% · ${priceLabel}` : priceLabel,
-      cta,
-      href: `/product/${p.id}`,
-      image: productImageUrl(p.image, 'detail'),
-      imageAlt: p.title,
-    });
+    slides.push(formatProductSlide(p, kicker, cta));
   };
 
   // 1. Best restaurant meal
@@ -136,7 +169,11 @@ function buildLiveSlides(products: CatalogProduct[]): V6SlideConfig[] {
   return slides;
 }
 
-export function HeroSlider({ products = [], isLoading = false }: HeroSliderProps) {
+export function HeroSlider({
+  products = [],
+  curatedSlides = [],
+  isLoading = false,
+}: HeroSliderProps) {
   const router = useRouter();
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -144,7 +181,10 @@ export function HeroSlider({ products = [], isLoading = false }: HeroSliderProps
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const liveSlides = useMemo(() => buildLiveSlides(products), [products]);
+  const liveSlides = useMemo(() => {
+    const adminSlides = buildCuratedSlides(curatedSlides);
+    return adminSlides.length > 0 ? adminSlides : buildLiveSlides(products);
+  }, [curatedSlides, products]);
   const slides = liveSlides.length > 0 ? liveSlides : FALLBACK_HERO_SLIDES;
   const safeIndex = activeSlide % slides.length;
 

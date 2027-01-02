@@ -308,11 +308,76 @@ const validateProductApproval = [
     validateRequest,
 ];
 
+const validateAdminProductQuery = [
+    query('page')
+        .optional()
+        .isInt({ min: 1, max: 1000000 })
+        .withMessage('Page must be a positive integer')
+        .toInt(),
+    query('limit')
+        .optional()
+        .isInt({ min: 1, max: 1000 })
+        .withMessage('Limit must be between 1 and 1000')
+        .toInt(),
+    query('search')
+        .optional()
+        .isString()
+        .trim()
+        .isLength({ max: 100 }),
+    query('approveStatus')
+        .optional()
+        .isIn(['all', ...APPROVE_STATUS_VALUES]),
+    query('storeId')
+        .optional()
+        .custom((val) => val === 'all' || /^[0-9a-fA-F]{24}$/.test(String(val)))
+        .withMessage('Store ID must be a valid Mongo id'),
+    query('categoryId')
+        .optional()
+        .custom((val) => val === 'all' || /^[0-9a-fA-F]{24}$/.test(String(val)))
+        .withMessage('Category ID must be a valid Mongo id'),
+    query('stockStatus')
+        .optional()
+        .isIn(['all', 'out_of_stock']),
+    query('isFeatured')
+        .optional()
+        .isIn(['all', 'true', 'false']),
+    validateRequest,
+];
+
+const validateProductFeatured = [
+    body('isFeatured')
+        .isBoolean()
+        .withMessage('isFeatured must be a boolean')
+        .toBoolean(),
+    validateRequest,
+];
+
+const validateHeroSliderUpdate = [
+    body('items')
+        .isArray({ max: 5 })
+        .withMessage('Slider items must be an array of at most 5 products'),
+    body('items.*.productId')
+        .isMongoId()
+        .withMessage('Each slider item must reference a valid product ID'),
+    body('items.*.badge')
+        .optional({ nullable: true })
+        .isString()
+        .withMessage('Badge must be a string')
+        .bail()
+        .trim()
+        .isLength({ max: 60 })
+        .withMessage('Badge must be at most 60 characters'),
+    validateRequest,
+];
+
 module.exports = {
     validateProductId,
     validatePublicProductQuery,
     validateSellerProductQuery,
+    validateAdminProductQuery,
     validateCreateProduct,
     validateUpdateProduct,
     validateProductApproval,
+    validateProductFeatured,
+    validateHeroSliderUpdate,
 };

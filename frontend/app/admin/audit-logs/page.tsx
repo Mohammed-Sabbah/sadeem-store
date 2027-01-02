@@ -20,10 +20,18 @@ const ACTION_LABELS: Record<string, string> = {
   payment_account_toggled: 'تغيير حالة حساب دفع',
   // الطلبات والتوصيل
   order_group_cancelled: 'إلغاء مجموعة طلبات',
+  restaurant_order_accepted: 'قبول طلب مطعم (إدارة)',
+  restaurant_order_ready: 'تحديد جاهزية طلب مطعم (إدارة)',
   delivery_task_created: 'إنشاء مهمة توصيل',
   delivery_task_assigned: 'إسناد / تغيير سائق',
   delivery_task_retried: 'إعادة محاولة مهمة توصيل',
   delivery_task_cancelled: 'إلغاء مهمة توصيل',
+  // المرتجعات والاستبدال
+  return_settlement_executed: 'تنفيذ تسوية ما بعد التسليم',
+  return_request_closed: 'إغلاق سجل مرتجع',
+  order_earning_frozen: 'تجميد أرباح طلب للمراجعة',
+  order_earning_unfrozen: 'فك تجميد أرباح طلب',
+  return_settings_updated: 'تحديث إعدادات الاستبدال والترجيع',
   // المتاجر والمنتجات والتصنيفات
   store_approved: 'اعتماد متجر',
   store_rejected: 'رفض متجر',
@@ -31,11 +39,22 @@ const ACTION_LABELS: Record<string, string> = {
   store_activated: 'تفعيل متجر',
   product_approved: 'اعتماد منتج',
   product_rejected: 'رفض منتج',
+  product_featured: 'تمييز منتج',
+  product_unfeatured: 'إلغاء تمييز منتج',
+  hero_slider_updated: 'تحديث سلايدر الرئيسية',
+  restaurant_menu_item_deactivated: 'إيقاف صنف مطعم بالقائمة',
   variants_approval_updated: 'مراجعة خيارات منتج',
   category_created: 'إضافة تصنيف',
   category_updated: 'تعديل تصنيف',
   category_deleted: 'حذف تصنيف',
   category_attribute_deleted: 'حذف سمة تصنيف',
+  // الحملات والإشعارات
+  coupon_created: 'إنشاء كود خصم',
+  coupon_updated: 'تعديل كود خصم',
+  influencer_linked: 'ربط صانع محتوى',
+  influencer_status_changed: 'تغيير حالة صانع محتوى',
+  influencer_payout_created: 'صرف مستحقات صانع محتوى',
+  SEND_PROMO_NOTIFICATION: 'إرسال إشعار تسويقي',
   // المستخدمون والمناديب
   driver_created: 'إنشاء حساب مندوب',
   user_status_changed: 'تغيير حالة مستخدم',
@@ -56,26 +75,32 @@ const ACTION_LABELS: Record<string, string> = {
 const MODEL_LABELS: Record<string, string> = {
   Transaction: 'المدفوعات والمحفظة',
   PaymentAccount: 'حسابات الدفع',
-  OrderGroup: 'الطلبات',
+  OrderGroup: 'مجموعات الطلبات',
+  Order: 'الطلبات الفرعية',
   DeliveryTask: 'التوصيل',
+  ReturnRequest: 'الاستبدال والترجيع',
   Store: 'المتاجر',
   Product: 'المنتجات',
   Category: 'التصنيفات',
+  Coupon: 'أكواد الخصم',
+  Notification: 'الإشعارات التسويقية',
   User: 'المستخدمون والمناديب',
   Hub: 'مراكز التوزيع',
   Region: 'المناطق والمدن',
   PlatformCommission: 'الإعدادات المالية',
   DeliveryEarningsConfig: 'إعدادات التوصيل',
+  PlatformSetting: 'إعدادات المنصة والسلايدر',
 };
 
 const DOMAIN_TABS = [
   { value: '', label: 'الكل' },
   { value: 'Transaction,PaymentAccount', label: 'المدفوعات والحسابات' },
-  { value: 'OrderGroup,DeliveryTask', label: 'الطلبات والتوصيل' },
+  { value: 'OrderGroup,Order,DeliveryTask,ReturnRequest', label: 'الطلبات والتوصيل والمرتجعات' },
   { value: 'Store,Product,Category', label: 'المتاجر والكتالوج' },
+  { value: 'Coupon,Notification', label: 'الحملات والإشعارات' },
   { value: 'User', label: 'المستخدمون والمناديب' },
   { value: 'Hub,Region', label: 'المناطق والمراكز' },
-  { value: 'PlatformCommission,DeliveryEarningsConfig', label: 'الإعدادات' },
+  { value: 'PlatformCommission,DeliveryEarningsConfig,PlatformSetting', label: 'الإعدادات' },
 ];
 
 function formatMetadataChips(

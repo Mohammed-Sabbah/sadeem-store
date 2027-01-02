@@ -1,18 +1,21 @@
 import { categoryPayload } from '../utils/categoryAdminUtils';
 import { compressImage } from '@/features/merchant/utils/imageCompressor';
-import { getRequest, postRequest, patchRequest, deleteRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
+import { getRequest, postRequest, putRequest, patchRequest, deleteRequest, generateIdempotencyKey } from '@/shared/lib/coreApi';
 import type {
   AdminAuditLogItem,
   AdminBalanceSummary,
   AdminCategoryItem,
   AdminDeliveryTask,
+  AdminHeroSliderItem,
   AdminHubItem,
   AdminOverviewResponse,
+  AdminProductCounts,
   AdminProductItem,
   AdminRegionItem,
   AdminStoreItem,
   AdminUserItem,
   AdminWalletLedgerSummary,
+  AdminWalletPendingSummary,
   AdminWalletTransactionItem,
   DeliveryBoardResponse,
   PaymentAccountItem,
@@ -632,25 +635,40 @@ export const adminService = {
   },
 
   /**
-   * جلب كافة المنتجات للإدارة
+   * جلب كافة المنتجات للإدارة مع الفلاتر الخادمية
    */
   async getProducts(params?: {
     page?: number;
     limit?: number;
+    search?: string;
+    approveStatus?: string;
+    storeId?: string;
+    categoryId?: string;
+    stockStatus?: string;
+    isFeatured?: string;
   }): Promise<{
     success: boolean;
     data: AdminProductItem[];
     count: number;
+    counts?: AdminProductCounts;
     pagination: { page: number; limit: number; total: number; totalPages: number };
+    message?: string;
   }> {
     try {
       const qs = new URLSearchParams();
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
+      if (params?.search?.trim()) qs.set('search', params.search.trim());
+      if (params?.approveStatus && params.approveStatus !== 'all') qs.set('approveStatus', params.approveStatus);
+      if (params?.storeId && params.storeId !== 'all') qs.set('storeId', params.storeId);
+      if (params?.categoryId && params.categoryId !== 'all') qs.set('categoryId', params.categoryId);
+      if (params?.stockStatus && params.stockStatus !== 'all') qs.set('stockStatus', params.stockStatus);
+      if (params?.isFeatured && params.isFeatured !== 'all') qs.set('isFeatured', params.isFeatured);
       const query = qs.toString() ? `?${qs.toString()}` : '';
       const res = await getRequest<{
         products: AdminProductItem[];
         count: number;
+        counts?: AdminProductCounts;
         pagination?: { page: number; limit: number; total: number; totalPages: number };
       }>(`/api/products/admin${query}`);
       if (res.success && res.data?.products) {
@@ -659,6 +677,7 @@ export const adminService = {
           success: true,
           data: res.data.products,
           count: res.data.count || res.data.products.length,
+          counts: res.data.counts,
           pagination: res.data.pagination || {
             page: params?.page || 1,
             limit: params?.limit || res.data.products.length || 50,
@@ -672,13 +691,82 @@ export const adminService = {
         data: [],
         count: 0,
         pagination: { page: 1, limit: params?.limit || 50, total: 0, totalPages: 1 },
+        message: res.message,
       };
-    } catch {
+    } catch (err: unknown) {
       return {
         success: false,
         data: [],
         count: 0,
         pagination: { page: 1, limit: params?.limit || 50, total: 0, totalPages: 1 },
+        message: getErrorMessage(err, 'تعذر جلب المنتجات'),
+      };
+    }
+  },
+
+  async updateProductFeatured(
+    productId: string,
+    isFeatured: boolean
+  ): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await patchRequest(`/api/products/${productId}/featured`, { isFeatured });
+      return { success: res.success, message: res.message };
+    } catch (err: unknown) {
+      return { success: false, message: getErrorMessage(err, 'تعذر تحديث حالة التمييز') };
+    }
+  },
+
+  async getHeroSlider(): Promise<{
+    success: boolean;
+    items: AdminHeroSliderItem[];
+    maxItems: number;
+    message?: string;
+  }> {
+    try {
+      const res = await getRequest<{ items: AdminHeroSliderItem[]; maxItems?: number }>(
+        '/api/products/admin/hero-slider'
+      );
+      return {
+        success: res.success,
+        items: res.data?.items || [],
+        maxItems: res.data?.maxItems || 5,
+        message: res.message,
+      };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        items: [],
+        maxItems: 5,
+        message: getErrorMessage(err, 'تعذر جلب إعدادات السلايدر'),
+      };
+    }
+  },
+
+  async updateHeroSlider(
+    items: Array<{ productId: string; badge?: string }>
+  ): Promise<{
+    success: boolean;
+    items: AdminHeroSliderItem[];
+    maxItems: number;
+    message?: string;
+  }> {
+    try {
+      const res = await putRequest<{ items?: AdminHeroSliderItem[]; maxItems?: number }>(
+        '/api/products/admin/hero-slider',
+        { items }
+      );
+      return {
+        success: res.success,
+        items: res.data?.items || [],
+        maxItems: res.data?.maxItems || 5,
+        message: res.message,
+      };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        items: [],
+        maxItems: 5,
+        message: getErrorMessage(err, 'تعذر حفظ منتجات السلايدر'),
       };
     }
   },
@@ -793,6 +881,7 @@ export const adminService = {
     totalPages: number;
     page: number;
     summary?: AdminWalletLedgerSummary;
+    pendingSummary?: AdminWalletPendingSummary;
     message?: string;
   }> {
     try {
@@ -812,6 +901,7 @@ export const adminService = {
         totalPages?: number;
         page?: number;
         summary?: AdminWalletLedgerSummary;
+        pendingSummary?: AdminWalletPendingSummary;
       }>(`/api/transactions/admin${qs}`);
       if (res.success && res.data) {
         const total = res.data.total || (res.data.transactions ? res.data.transactions.length : 0);
@@ -823,6 +913,7 @@ export const adminService = {
           totalPages: res.data.totalPages || Math.ceil(total / limit) || 1,
           page: res.data.page || 1,
           summary: res.data.summary,
+          pendingSummary: res.data.pendingSummary,
         };
       }
       return { success: false, data: [], total: 0, totalPages: 1, page: 1, message: res.message };

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Store = require('../models/Store');
@@ -5,12 +6,13 @@ const User = require('../models/User');
 const Variant = require('../models/Variant');
 const { APPROVE_STATUS, ROLE, STATUS, STORE_TYPE } = require('../constants/enums');
 const { success, error } = require('../utils/responses');
-const { isStoreOpenNow } = require('../utils/storeHours');
 const { deleteImages } = require('../services/cloudinary.service');
+const { escapeRegex } = require('../utils');
 
 const {
     getProductResponse,
     getProductsWithVariants,
+    withRestaurantAvailability,
 } = require('../utils/product');
 
 const {
@@ -22,6 +24,7 @@ const {
 
 const { requireStoreSection } = require('../services/storeSections.service');
 const productService = require("../services/product.service")
+const heroSliderService = require("../services/heroSlider.service")
 const { recordAuditLog } = require("../services/auditLog.service")
 
 const { findPublicProduct, publicProductFilter, getPublicVariantFilter } = require('../services/publicProduct.service');
@@ -51,16 +54,6 @@ async function getEligiblePublicStoreIds(requestedStoreId) {
 
     storeQuery.ownerId = { $in: activeSellers };
     return Store.find(storeQuery).distinct('_id');
-}
-
-function withRestaurantAvailability(product) {
-    if (!product.storeId) return product;
-    const store = { ...product.storeId };
-    if (store.storeType === STORE_TYPE.RESTAURANT) {
-        store.isOpen = isStoreOpenNow(store);
-    }
-    delete store.isTemporarilyPaused;
-    return { ...product, storeId: store };
 }
 
 async function getPublicProducts(req, res, next) {
@@ -165,19 +158,93 @@ async function getAdminProducts(req, res, next) {
         const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
         const skip = (page - 1) * limit;
-        const [products, total] = await Promise.all([
-            Product.find({ isDeleted: false })
+
+        const filter = { isDeleted: false };
+        const andClauses = [];
+
+        if (req.query.approveStatus && req.query.approveStatus !== 'all') {
+            filter.approveStatus = req.query.approveStatus;
+        }
+        if (req.query.storeId && req.query.storeId !== 'all' && mongoose.Types.ObjectId.isValid(String(req.query.storeId))) {
+            filter.storeId = new mongoose.Types.ObjectId(String(req.query.storeId));
+        }
+        if (req.query.categoryId && req.query.categoryId !== 'all' && mongoose.Types.ObjectId.isValid(String(req.query.categoryId))) {
+            filter.categoryId = new mongoose.Types.ObjectId(String(req.query.categoryId));
+        }
+        if (req.query.isFeatured === 'true') {
+            filter.isFeatured = true;
+        } else if (req.query.isFeatured === 'false') {
+            filter.isFeatured = { $ne: true };
+        }
+
+        if (typeof req.query.search === 'string' && req.query.search.trim()) {
+            const regex = new RegExp(escapeRegex(req.query.search.trim()), 'i');
+            const [matchingStoreIds, matchingCategoryIds] = await Promise.all([
+                Store.find({ isDeleted: false, name: regex }).distinct('_id'),
+                Category.find({ title: regex }).distinct('_id'),
+            ]);
+            const orClauses = [{ title: regex }, { description: regex }];
+            if (matchingStoreIds.length) orClauses.push({ storeId: { $in: matchingStoreIds } });
+            if (matchingCategoryIds.length) orClauses.push({ categoryId: { $in: matchingCategoryIds } });
+            andClauses.push({ $or: orClauses });
+        }
+
+        const [restaurantStoreIds, inStockGeneralProductIds] = await Promise.all([
+            Store.find({ isDeleted: false, storeType: STORE_TYPE.RESTAURANT }).distinct('_id'),
+            Variant.distinct('productId', { isDeleted: false, stock: { $gt: 0 } }),
+        ]);
+
+        if (req.query.stockStatus === 'out_of_stock') {
+            if (restaurantStoreIds.length) {
+                andClauses.push({ storeId: { $nin: restaurantStoreIds } });
+            }
+            if (inStockGeneralProductIds.length) {
+                andClauses.push({ _id: { $nin: inStockGeneralProductIds } });
+            }
+        }
+
+        if (andClauses.length > 0) {
+            filter.$and = andClauses;
+        }
+
+        const outOfStockGlobalFilter = {
+            isDeleted: false,
+            ...(restaurantStoreIds.length ? { storeId: { $nin: restaurantStoreIds } } : {}),
+            ...(inStockGeneralProductIds.length ? { _id: { $nin: inStockGeneralProductIds } } : {}),
+        };
+
+        const [products, total, approveAgg, featuredCount, outOfStockCount] = await Promise.all([
+            Product.find(filter)
                 .populate('categoryId', 'title slug variantAttributes')
                 .populate({ path: 'storeId', select: 'name storeType' })
-                .sort({ createdAt: -1 })
+                .sort({ createdAt: -1, _id: -1 })
                 .skip(skip)
                 .limit(limit),
-            Product.countDocuments({ isDeleted: false }),
+            Product.countDocuments(filter),
+            Product.aggregate([
+                { $match: { isDeleted: false } },
+                { $group: { _id: '$approveStatus', count: { $sum: 1 } } },
+            ]),
+            Product.countDocuments({ isDeleted: false, isFeatured: true }),
+            Product.countDocuments(outOfStockGlobalFilter),
         ]);
+
+        const byApprove = new Map(approveAgg.map((row) => [row._id, row.count]));
+        const pendingCount = byApprove.get(APPROVE_STATUS.PENDING) || 0;
+        const approvedCount = byApprove.get(APPROVE_STATUS.APPROVED) || 0;
+        const rejectedCount = byApprove.get(APPROVE_STATUS.REJECTED) || 0;
 
         return success(res, 200, {
             products: await getProductsWithVariants(products),
             count: products.length,
+            counts: {
+                total: pendingCount + approvedCount + rejectedCount,
+                pending: pendingCount,
+                approved: approvedCount,
+                rejected: rejectedCount,
+                outOfStock: outOfStockCount,
+                featured: featuredCount,
+            },
             pagination: {
                 page,
                 limit,
@@ -436,6 +503,72 @@ async function deleteProduct(req, res, next) {
     }
 }
 
+async function updateProductFeatured(req, res, next) {
+    try {
+        const isFeatured = Boolean(req.body.isFeatured);
+        const product = await Product.findOneAndUpdate(
+            { _id: req.params.id, isDeleted: false },
+            { $set: { isFeatured } },
+            { new: true, runValidators: true }
+        )
+            .populate('categoryId', 'title slug variantAttributes')
+            .populate({ path: 'storeId', select: 'name storeType' });
+
+        if (!product) {
+            return error(res, 404, 'Product not found');
+        }
+
+        await recordAuditLog({
+            actorId: req.user?._id,
+            action: isFeatured ? 'product_featured' : 'product_unfeatured',
+            targetModel: 'Product',
+            targetId: product._id,
+            summary: isFeatured
+                ? `تمييز منتج "${product.title}" للعرض المفضل`
+                : `إلغاء تمييز منتج "${product.title}"`,
+            metadata: { isFeatured },
+        });
+
+        return success(res, 200, { product: await getProductResponse(product) });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getPublicHeroSlider(req, res, next) {
+    try {
+        const slides = await heroSliderService.getPublicHeroSlider();
+        return success(res, 200, { slides });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function getAdminHeroSlider(req, res, next) {
+    try {
+        const items = await heroSliderService.getAdminHeroSlider();
+        return success(res, 200, { items, maxItems: heroSliderService.MAX_HERO_SLIDER_ITEMS });
+    } catch (err) {
+        return next(err);
+    }
+}
+
+async function updateAdminHeroSlider(req, res, next) {
+    try {
+        const items = await heroSliderService.updateAdminHeroSlider({
+            adminId: req.user._id,
+            items: req.body.items,
+        });
+        return success(res, 200, {
+            message: 'تم تحديث منتجات السلايدر الرئيسي بنجاح.',
+            items,
+            maxItems: heroSliderService.MAX_HERO_SLIDER_ITEMS,
+        });
+    } catch (err) {
+        return next(err);
+    }
+}
+
 module.exports = {
     getPublicProducts,
     getPublicProduct,
@@ -446,5 +579,9 @@ module.exports = {
     updateProduct,
     deleteProduct,
     updateProductApproval,
+    updateProductFeatured,
+    getPublicHeroSlider,
+    getAdminHeroSlider,
+    updateAdminHeroSlider,
     deactivateAdminRestaurantProduct,
 };

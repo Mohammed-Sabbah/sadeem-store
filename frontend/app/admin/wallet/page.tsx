@@ -97,13 +97,14 @@ export default function AdminWalletPage() {
   };
 
   const pendingItems = pendingStats?.pendingItems || [];
-  const pendingDepositsSum = pendingItems
+  const pendingDepositsSum = pendingStats?.pendingDepositsAmount ?? pendingItems
     .filter((t) => t.type === 'deposit')
     .reduce((acc, t) => acc + t.amount, 0);
-  const pendingWithdrawalsSum = pendingItems
+  const pendingWithdrawalsSum = pendingStats?.pendingWithdrawalsAmount ?? pendingItems
     .filter((t) => t.type === 'withdrawal')
     .reduce((acc, t) => acc + t.amount, 0);
   const totalPendingCount =
+    pendingStats?.totalPendingCount ??
     (pendingStats?.pendingDepositsCount || 0) + (pendingStats?.pendingWithdrawalsCount || 0);
   const allTransactions = allTransactionsRes?.data || [];
   const totalLedgerCount = allTransactionsRes?.total || 0;

@@ -9,6 +9,7 @@ interface AdminProductTableProps {
   products: AdminProductItem[];
   onOpenRejectModal: (product: AdminProductItem) => void;
   onActivateProduct: (productId: string) => void;
+  onToggleFeatured: (productId: string, isFeatured: boolean) => void;
   onDeactivateRestaurantProduct: (product: AdminProductItem) => void;
   isBusy?: boolean;
 }
@@ -34,6 +35,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
   products,
   onOpenRejectModal,
   onActivateProduct,
+  onToggleFeatured,
   onDeactivateRestaurantProduct,
   isBusy = false,
 }) => {
@@ -75,6 +77,8 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
               const categoryTitle = typeof p.categoryId === 'object' ? p.categoryId?.title || 'صنف عام' : 'صنف عام';
               const priceLabel = getProductPrice(p);
               const isRejected = p.approveStatus === 'rejected';
+              const isPendingApproval = p.approveStatus === 'pending';
+              const isFeatured = Boolean(p.isFeatured);
               const isRestaurantProduct =
                 typeof p.storeId === 'object' && p.storeId?.storeType === 'restaurant';
               const isMenuAvailable = p.status === 'active';
@@ -165,10 +169,20 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                           </p>
                         )}
                       </div>
+                    ) : isPendingApproval ? (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                        <span>بانتظار المراجعة</span>
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-brand-trust-soft text-brand-trust border border-brand-trust/30">
                         <span className="w-1.5 h-1.5 rounded-full bg-brand-trust" />
                         <span>معتمد ومقبول</span>
+                      </span>
+                    )}
+                    {isFeatured && (
+                      <span className="mt-1 mr-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+                        ★ مميز
                       </span>
                     )}
                     {isRestaurantProduct && (
@@ -184,17 +198,31 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
 
                   {/* Actions */}
                   <td className="py-3.5 px-4 text-center">
-                    <div className="flex items-center justify-center gap-1.5">
-                      {isRejected ? (
+                    <div className="flex items-center justify-center flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onToggleFeatured(p._id, !isFeatured)}
+                        disabled={isBusy}
+                        title={isFeatured ? 'إلغاء التمييز' : 'تمييز المنتج'}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-40 ${
+                          isFeatured
+                            ? 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600'
+                            : 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100'
+                        }`}
+                      >
+                        {isFeatured ? '★ مميز' : '☆ تمييز'}
+                      </button>
+                      {(isRejected || isPendingApproval) && (
                         <button
                           type="button"
                           onClick={() => onActivateProduct(p._id)}
                           disabled={isBusy}
                           className="px-3 py-1.5 rounded-lg bg-brand-trust text-white text-[11px] font-black hover:bg-brand-trust/90 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 shadow-2xs"
                         >
-                          فك التجميد
+                          {isPendingApproval ? 'اعتماد الصنف' : 'فك التجميد'}
                         </button>
-                      ) : (
+                      )}
+                      {!isRejected && (
                         <button
                           type="button"
                           onClick={() => onOpenRejectModal(p)}
@@ -230,6 +258,8 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
           const categoryTitle = typeof p.categoryId === 'object' ? p.categoryId?.title || 'صنف عام' : 'صنف عام';
           const priceLabel = getProductPrice(p);
           const isRejected = p.approveStatus === 'rejected';
+          const isPendingApproval = p.approveStatus === 'pending';
+          const isFeatured = Boolean(p.isFeatured);
           const isRestaurantProduct =
             typeof p.storeId === 'object' && p.storeId?.storeType === 'restaurant';
           const isMenuAvailable = p.status === 'active';
@@ -285,6 +315,10 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
                       موقوف
                     </span>
+                  ) : isPendingApproval ? (
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                      قيد المراجعة
+                    </span>
                   ) : (
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand-trust-soft text-brand-trust border border-brand-trust/30">
                       معتمد
@@ -294,7 +328,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
               </div>
 
               {/* Mobile Actions */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-border/40">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-brand-border/40">
                 {isRejected && p.rejectReason ? (
                   <span className="text-[10px] text-red-600 truncate max-w-[180px]">
                     السبب: {p.rejectReason}
@@ -307,17 +341,30 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                   </span>
                 )}
 
-                <div>
-                  {isRejected ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFeatured(p._id, !isFeatured)}
+                    disabled={isBusy}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold active:scale-95 disabled:opacity-40 ${
+                      isFeatured
+                        ? 'bg-amber-500 text-white border-amber-500'
+                        : 'border-amber-200 bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {isFeatured ? '★ مميز' : '☆ تمييز'}
+                  </button>
+                  {(isRejected || isPendingApproval) && (
                     <button
                       type="button"
                       onClick={() => onActivateProduct(p._id)}
                       disabled={isBusy}
                       className="px-3 py-1.5 rounded-lg bg-brand-trust text-white text-xs font-black active:scale-95 disabled:opacity-40"
                     >
-                      فك التجميد
+                      {isPendingApproval ? 'اعتماد' : 'فك التجميد'}
                     </button>
-                  ) : (
+                  )}
+                  {!isRejected && (
                     <button
                       type="button"
                       onClick={() => onOpenRejectModal(p)}

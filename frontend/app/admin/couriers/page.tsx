@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminService } from '@/features/admin/services/admin.service';
+import { adminService, generateIdempotencyKey } from '@/features/admin/services/admin.service';
 import { ADMIN_QUERY_KEYS, useAdminOverviewQuery } from '@/features/admin/queries/useAdminQueries';
 import type { AdminUserItem } from '@/features/admin/types/admin.types';
+import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationBar';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { useToast } from '@/components/ui/toast';
@@ -18,25 +19,52 @@ export default function AdminCouriersPage() {
   const [name, setName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
 
+  const [page, setPage] = useState(1);
   const [payoutDriver, setPayoutDriver] = useState<AdminUserItem | null>(null);
   const [payoutAmount, setPayoutAmount] = useState('');
+  const payoutIdempRef = useRef<{ signature: string; key: string } | null>(null);
 
   const { metrics: overviewMetrics } = useAdminOverviewQuery();
 
-  const { data: driversRes, isLoading } = useQuery({
-    queryKey: ADMIN_QUERY_KEYS.drivers,
-    queryFn: () => adminService.getUsers({ role: 'driver' }),
+  const {
+    data: driversRes,
+    isLoading,
+    isError: isDriversError,
+    refetch: refetchDrivers,
+  } = useQuery({
+    queryKey: [...ADMIN_QUERY_KEYS.drivers, page],
+    queryFn: async () => {
+      const res = await adminService.getUsers({ role: 'driver', page, limit: 50 });
+      if (!res.success) throw new Error('تعذر جلب قائمة المناديب');
+      return res;
+    },
     staleTime: 20_000,
+    placeholderData: (prev) => prev,
   });
 
-  const { data: driverBalRes, isLoading: isLoadingBal } = useQuery({
+  const {
+    data: driverBalRes,
+    isLoading: isLoadingBal,
+    isError: isBalError,
+    refetch: refetchBal,
+  } = useQuery({
     queryKey: ['admin', 'driver-balance', payoutDriver?._id || ''],
-    queryFn: () => adminService.getDriverBalance(payoutDriver!._id),
+    queryFn: async () => {
+      const res = await adminService.getDriverBalance(payoutDriver!._id);
+      if (!res.success) throw new Error('تعذر جلب رصيد المندوب');
+      return res;
+    },
     enabled: Boolean(payoutDriver),
     staleTime: 5_000,
   });
 
   const drivers = useMemo(() => driversRes?.data || [], [driversRes]);
+  const pagination = driversRes?.pagination || {
+    page: 1,
+    limit: 50,
+    total: drivers.length,
+    totalPages: 1,
+  };
   const driverBalance = driverBalRes?.data || { available: 0, pending: 0 };
 
   const createMutation = useMutation({
@@ -51,10 +79,12 @@ export default function AdminCouriersPage() {
         setName('');
         setPhoneNumber('');
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.drivers });
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر إضافة المندوب');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء إضافة المندوب'),
   });
 
   const toggleStatusMutation = useMutation({
@@ -64,17 +94,27 @@ export default function AdminCouriersPage() {
       if (res.success) {
         toast.success('تم تحديث حالة المندوب');
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.drivers });
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر تغيير حالة المندوب');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء تحديث حالة المندوب'),
   });
 
   const payoutMutation = useMutation({
-    mutationFn: ({ id, amount }: { id: string; amount: number }) =>
-      adminService.createDriverPayout(id, amount),
+    mutationFn: ({
+      id,
+      amount,
+      idempotencyKey,
+    }: {
+      id: string;
+      amount: number;
+      idempotencyKey: string;
+    }) => adminService.createDriverPayout(id, amount, idempotencyKey),
     onSuccess: (res) => {
       if (res.success) {
+        payoutIdempRef.current = null;
         toast.success('تم تسليم وصرف مستحقات المندوب بنجاح');
         setPayoutAmount('');
         if (payoutDriver) {
@@ -82,11 +122,13 @@ export default function AdminCouriersPage() {
             queryKey: ['admin', 'driver-balance', payoutDriver._id],
           });
         }
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.drivers });
         void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر صرف المبلغ');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء صرف مستحقات المندوب'),
   });
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -161,7 +203,18 @@ export default function AdminCouriersPage() {
 
       {/* Couriers List */}
       <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
-        {isLoading ? (
+        {isDriversError ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-xs font-bold text-rose-700 m-0">تعذر تحميل قائمة المناديب</p>
+            <button
+              type="button"
+              onClick={() => void refetchDrivers()}
+              className="h-9 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : isLoading ? (
           <BrandLoader label="جارٍ تحميل قائمة المناديب..." />
         ) : drivers.length === 0 ? (
           <div className="py-16 text-center text-xs text-brand-muted space-y-2">
@@ -271,6 +324,13 @@ export default function AdminCouriersPage() {
             })}
           </div>
         )}
+        <AdminPaginationBar
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          onPageChange={setPage}
+          isLoading={isLoading}
+        />
       </div>
 
       {/* Add Driver Modal */}
@@ -323,7 +383,7 @@ export default function AdminCouriersPage() {
           </div>
 
           <p className="text-[11px] text-brand-muted m-0">
-            يُنشئ الخادم كلمة مرور مؤقتة عشوائية وتظهر لك فور الإنشاء لتسليمها للمندوب.
+            يُنشئ الخادم كلمة مرور مؤقتة عشوائية ويرسلها برسالة SMS إلى رقم جوال المندوب (عند تفعيل خدمة الرسائل)، كما يمكنه تعيين كلمة جديدة عبر «استعادة كلمة المرور».
           </p>
         </form>
       </BottomSheet>
@@ -338,21 +398,24 @@ export default function AdminCouriersPage() {
         <div className="space-y-4 text-xs">
           {isLoadingBal ? (
             <div className="py-6 text-center text-brand-muted">جارٍ تحميل الرصيد...</div>
+          ) : isBalError ? (
+            <div className="py-4 text-center space-y-2">
+              <p className="text-xs font-bold text-rose-700 m-0">تعذر جلب رصيد المندوب الحي</p>
+              <button
+                type="button"
+                onClick={() => void refetchBal()}
+                className="h-8 px-3 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
+              >
+                إعادة المحاولة
+              </button>
+            </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-brand-surface border border-brand-border p-3">
-                  <span className="text-[11px] text-brand-muted block">جاهز للصرف</span>
-                  <strong className="text-lg font-black text-brand-trust tabular-nums">
-                    {driverBalance.available.toFixed(2)} ₪
-                  </strong>
-                </div>
-                <div className="rounded-xl bg-brand-surface border border-brand-border p-3">
-                  <span className="text-[11px] text-brand-muted block">مهام قيد التنفيذ</span>
-                  <strong className="text-lg font-black text-brand-dark tabular-nums">
-                    {driverBalance.pending.toFixed(2)} ₪
-                  </strong>
-                </div>
+              <div className="rounded-xl bg-brand-surface border border-brand-border p-3">
+                <span className="text-[11px] text-brand-muted block">جاهز للصرف (الأرباح المعتمدة − المصروف)</span>
+                <strong className="text-lg font-black text-brand-trust tabular-nums">
+                  {driverBalance.available.toFixed(2)} ₪
+                </strong>
               </div>
 
               {driverBalance.available > 0 ? (
@@ -385,13 +448,20 @@ export default function AdminCouriersPage() {
                     disabled={
                       payoutMutation.isPending ||
                       !Number(payoutAmount) ||
+                      Number(payoutAmount) <= 0 ||
                       Number(payoutAmount) > driverBalance.available
                     }
                     onClick={() => {
                       if (!payoutDriver) return;
+                      const roundedAmount = Number(Number(payoutAmount).toFixed(2));
+                      const signature = `${payoutDriver._id}:${roundedAmount}`;
+                      if (payoutIdempRef.current?.signature !== signature) {
+                        payoutIdempRef.current = { signature, key: generateIdempotencyKey() };
+                      }
                       payoutMutation.mutate({
                         id: payoutDriver._id,
-                        amount: Number(Number(payoutAmount).toFixed(2)),
+                        amount: roundedAmount,
+                        idempotencyKey: payoutIdempRef.current.key,
                       });
                     }}
                     className="w-full h-10 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold disabled:opacity-50 cursor-pointer"

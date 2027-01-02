@@ -32,7 +32,7 @@ function getCategoryViewModeSnapshot(): 'grid' | 'table' {
 }
 
 export default function AdminCategoriesPage() {
-  const { data: categories = [], isLoading } = useAdminCategoriesQuery();
+  const { data: categories = [], isLoading, isError, refetch } = useAdminCategoriesQuery();
   const {
     createCategory,
     updateCategory,
@@ -283,7 +283,20 @@ export default function AdminCategoriesPage() {
       </div>
 
       {/* 3. Categories Content (Table vs Grid) */}
-      {isLoading ? (
+      {isError ? (
+        <div className="bg-brand-card rounded-2xl border border-rose-200 p-8 text-center space-y-3">
+          <p className="m-0 text-sm font-bold text-rose-700">
+            تعذر تحميل الفئات والتصنيفات من الخادم.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="h-9 px-4 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover cursor-pointer"
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      ) : isLoading ? (
         <div className="py-20 flex flex-col items-center justify-center space-y-3">
           <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
           <p className="text-xs font-bold text-brand-muted">جارٍ تحميل الفئات والتصنيفات...</p>

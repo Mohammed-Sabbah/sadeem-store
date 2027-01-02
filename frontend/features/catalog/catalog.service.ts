@@ -442,4 +442,20 @@ export const catalogService = {
     const data = await requestData<{ categories: ApiCategory[] }>('/api/categories');
     return data.categories.filter(category => category.slug !== RESTAURANT_FOOD_SLUG);
   },
+
+  async getHeroSlider(): Promise<Array<{ product: CatalogProduct; badge: string }>> {
+    const data = await requestData<{ slides: Array<{ product: ApiProduct; badge?: string }> }>(
+      '/api/products/hero-slider'
+    );
+    return (data.slides || [])
+      .map((entry) => {
+        const product = mapCatalogProduct(entry.product);
+        if (!product) return null;
+        return {
+          product,
+          badge: typeof entry.badge === 'string' ? entry.badge.trim() : '',
+        };
+      })
+      .filter((item): item is { product: CatalogProduct; badge: string } => item !== null);
+  },
 };

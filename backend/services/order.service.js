@@ -43,6 +43,7 @@ const { payForOrder, refundOrder, refundOrderItemsCancellation } = require("../s
 const coupons = require('./coupon.service');
 const { normalizeCode } = require('../utils/coupon');
 const { normalizeTiming, validateTiming, timingSummary } = require('../utils/orderTiming');
+const { buildHebronCreatedAtFilter } = require('../utils/dateRange');
 const SORT_FIELDS = ["createdAt", "updatedAt", "totalAmount"];
 const ORDER_GROUP_SUMMARY_SELECT = "orderTiming scheduledAt subtotal deliveryFee totalAmount paymentMethod paymentStatus status storeType couponCode couponDiscountAmount couponDiscountPercentage originalPaidAmount";
 
@@ -682,45 +683,14 @@ const listOrders = async ({
         );
     }
 
-    // 4. Filter by creation date.
+    // 4. Filter by creation date (Asia/Hebron calendar boundaries for YYYY-MM-DD).
     const dateFrom = startDate || createdFrom;
     const dateTo = endDate || createdTo;
     if (dateFrom || dateTo) {
-        const dateFilter = {};
-
-        if (dateFrom) {
-            const start = new Date(dateFrom);
-
-            if (Number.isNaN(start.getTime())) {
-                throw error("Invalid start date", 400);
-            }
-
-            dateFilter.$gte = start;
-        }
-
-        if (dateTo) {
-            const end = new Date(dateTo);
-
-            if (Number.isNaN(end.getTime())) {
-                throw error("Invalid end date", 400);
-            }
-
-            // Include the entire specified end date.
-            end.setUTCHours(23, 59, 59, 999);
-            dateFilter.$lte = end;
-        }
-
-        if (
-            dateFilter.$gte &&
-            dateFilter.$lte &&
-            dateFilter.$gte > dateFilter.$lte
-        ) {
-            throw error(
-                "Start date must be before end date",
-                400
-            );
-        }
-
+        const { filter: dateFilter, invalid } = buildHebronCreatedAtFilter(dateFrom, dateTo);
+        if (invalid === "start") throw error("Invalid start date", 400);
+        if (invalid === "end") throw error("Invalid end date", 400);
+        if (invalid === "range") throw error("Start date must be before end date", 400);
         query.createdAt = dateFilter;
     }
 
@@ -949,7 +919,11 @@ const listOrders = async ({
             query.status === ORDER_STATUS.CANCELLED
                 ? Promise.resolve([])
                 : Order.aggregate([
-                    { $match: { ...query, status: { $ne: ORDER_STATUS.CANCELLED } } },
+                    {
+                        $match: query.status
+                            ? query
+                            : { ...query, status: { $ne: ORDER_STATUS.CANCELLED } },
+                    },
                     { $group: { _id: "$orderGroupId" } },
                     {
                         $lookup: {

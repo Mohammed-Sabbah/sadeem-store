@@ -73,6 +73,32 @@ export interface AdminStoreItem {
   updatedAt?: string;
 }
 
+export interface AdminProductCounts {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  outOfStock: number;
+  featured: number;
+}
+
+export interface AdminHeroSliderItem {
+  productId: string;
+  badge: string;
+  isEligible: boolean;
+  ineligibleReason?: string | null;
+  product: AdminProductItem | null;
+}
+
+export interface AdminWalletPendingSummary {
+  totalPendingCount: number;
+  pendingDepositsCount: number;
+  pendingDepositsAmount: number;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsAmount: number;
+  totalPendingAmount: number;
+}
+
 export interface AdminCityDistribution {
   city: string;
   count: number;
@@ -532,6 +558,32 @@ export interface AdminCategoryItem {
   updatedAt?: string;
 }
 
+export interface AdminProductCounts {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  outOfStock: number;
+  featured: number;
+}
+
+export interface AdminHeroSliderItem {
+  productId: string;
+  badge: string;
+  isEligible: boolean;
+  ineligibleReason?: string | null;
+  product: AdminProductItem | null;
+}
+
+export interface AdminWalletPendingSummary {
+  totalPendingCount: number;
+  pendingDepositsCount: number;
+  pendingDepositsAmount: number;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsAmount: number;
+  totalPendingAmount: number;
+}
+
 export interface AdminProductVariant {
   _id: string;
   sku?: string;
@@ -558,6 +610,7 @@ export interface AdminProductItem {
   stock?: number;
   totalStock?: number;
   inStock?: boolean;
+  isFeatured?: boolean;
   status?: string;
   approveStatus?: 'pending' | 'approved' | 'rejected' | string;
   rejectReason?: string;
@@ -578,6 +631,32 @@ export interface AdminProductItem {
   updatedAt?: string;
 }
 
+export interface AdminProductCounts {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  outOfStock: number;
+  featured: number;
+}
+
+export interface AdminHeroSliderItem {
+  productId: string;
+  badge: string;
+  isEligible: boolean;
+  ineligibleReason?: string | null;
+  product: AdminProductItem | null;
+}
+
+export interface AdminWalletPendingSummary {
+  totalPendingCount: number;
+  pendingDepositsCount: number;
+  pendingDepositsAmount: number;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsAmount: number;
+  totalPendingAmount: number;
+}
+
 export interface AdminHubItem {
   _id: string;
   name: string;
@@ -590,6 +669,32 @@ export interface AdminHubItem {
   };
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface AdminProductCounts {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  outOfStock: number;
+  featured: number;
+}
+
+export interface AdminHeroSliderItem {
+  productId: string;
+  badge: string;
+  isEligible: boolean;
+  ineligibleReason?: string | null;
+  product: AdminProductItem | null;
+}
+
+export interface AdminWalletPendingSummary {
+  totalPendingCount: number;
+  pendingDepositsCount: number;
+  pendingDepositsAmount: number;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsAmount: number;
+  totalPendingAmount: number;
 }
 
 export interface AdminRegionCity {

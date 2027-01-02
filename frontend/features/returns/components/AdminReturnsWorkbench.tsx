@@ -54,10 +54,11 @@ export function AdminReturnsWorkbench() {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: [...RETURN_QUERY_KEYS.admin, typeFilter, page],
+    queryKey: [...RETURN_QUERY_KEYS.admin, typeFilter, searchQuery.trim(), page],
     queryFn: () =>
       returnRequestService.getAdminReturnRequests({
         type: typeFilter || undefined,
+        search: searchQuery.trim() || undefined,
         page,
         limit: 50,
       }),
@@ -69,6 +70,9 @@ export function AdminReturnsWorkbench() {
   const pagination = data?.pagination;
 
   const summary = useMemo(() => {
+    if (data?.summary) {
+      return data.summary;
+    }
     let exchanges = 0;
     let returns = 0;
     let compensations = 0;
@@ -86,26 +90,9 @@ export function AdminReturnsWorkbench() {
       compensations,
       completed,
     };
-  }, [requests, pagination]);
+  }, [data?.summary, requests, pagination]);
 
-  const filteredRequests = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return requests;
-    return requests.filter((req) => {
-      const storeName = getReturnStoreInfo(req)?.name || '';
-      const customerName = getReturnUserInfo(req)?.name || '';
-      const customerPhone = getReturnUserInfo(req)?.phoneNumber || '';
-      const orderNum = getReturnOrderInfo(req)?.orderNumber || '';
-      return (
-        req.returnNumber.toLowerCase().includes(q) ||
-        orderNum.toLowerCase().includes(q) ||
-        storeName.toLowerCase().includes(q) ||
-        customerName.toLowerCase().includes(q) ||
-        customerPhone.toLowerCase().includes(q) ||
-        req.items.some((i) => i.productTitle.toLowerCase().includes(q))
-      );
-    });
-  }, [requests, searchQuery]);
+  const filteredRequests = requests;
 
   if (isLoading && !data) {
     return <BrandLoader label="جارٍ تحميل سجل الاستبدال والترجيع..." />;
@@ -199,7 +186,10 @@ export function AdminReturnsWorkbench() {
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="بحث برقم التسوية، الطلب، المتجر، الزبون أو المنتج..."
             className="w-full h-10 pr-9 pl-8 rounded-xl border border-brand-border bg-brand-bg text-xs text-brand-dark focus:outline-none focus:border-brand-primary"
           />
@@ -207,7 +197,10 @@ export function AdminReturnsWorkbench() {
             <button
               type="button"
               aria-label="مسح البحث"
-              onClick={() => setSearchQuery('')}
+              onClick={() => {
+                setSearchQuery('');
+                setPage(1);
+              }}
               className="w-7 h-7 rounded-full flex items-center justify-center text-brand-muted hover:text-brand-dark absolute left-1 top-1/2 -translate-y-1/2 bg-transparent border-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />

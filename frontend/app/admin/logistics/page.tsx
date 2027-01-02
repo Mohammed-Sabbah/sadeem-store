@@ -35,8 +35,18 @@ export default function AdminLogisticsPage() {
   const toast = useToast();
 
   const [activeTab, setActiveTab] = useState<'hubs' | 'regions'>('hubs');
-  const { data: hubs = [], isLoading: isLoadingHubs } = useAdminHubsQuery();
-  const { data: regions = [], isLoading: isLoadingRegions } = useAdminRegionsQuery();
+  const {
+    data: hubs = [],
+    isLoading: isLoadingHubs,
+    isError: isHubsError,
+    refetch: refetchHubs,
+  } = useAdminHubsQuery();
+  const {
+    data: regions = [],
+    isLoading: isLoadingRegions,
+    isError: isRegionsError,
+    refetch: refetchRegions,
+  } = useAdminRegionsQuery();
 
   // Hub modal state
   const [isHubModalOpen, setIsHubModalOpen] = useState(false);
@@ -103,6 +113,7 @@ export default function AdminLogisticsPage() {
         toast.error(res.message || 'تعذر حفظ بيانات المركز');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء حفظ بيانات المركز'),
   });
 
   const toggleHubMutation = useMutation({
@@ -115,6 +126,7 @@ export default function AdminLogisticsPage() {
         toast.error(res.message || 'تعذر تغيير حالة المركز');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء تغيير حالة المركز'),
   });
 
   const createRegionMutation = useMutation({
@@ -133,6 +145,7 @@ export default function AdminLogisticsPage() {
         toast.error(res.message || 'تعذر إنشاء المنطقة');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء إنشاء المنطقة'),
   });
 
   const toggleRegionStatusMutation = useMutation({
@@ -146,6 +159,7 @@ export default function AdminLogisticsPage() {
         toast.error(res.message || 'تعذر تحديث حالة المنطقة');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء تحديث حالة المنطقة'),
   });
 
   const addCityMutation = useMutation({
@@ -168,6 +182,7 @@ export default function AdminLogisticsPage() {
         toast.error(res.message || 'تعذر إضافة المدينة');
       }
     },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'حدث خطأ أثناء إضافة المدينة'),
   });
 
   const updateCenterMutation = useMutation({
@@ -187,6 +202,7 @@ export default function AdminLogisticsPage() {
         toast.error(res.message || 'تعذر تحديث الإحداثيات');
       }
     },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'حدث خطأ أثناء تحديث الإحداثيات'),
   });
 
   const openCreateHub = () => {
@@ -214,6 +230,26 @@ export default function AdminLogisticsPage() {
 
   if (isLoadingHubs || isLoadingRegions) {
     return <BrandLoader label="جارٍ تحميل المناطق ومراكز التجميع..." />;
+  }
+
+  if (isHubsError || isRegionsError) {
+    return (
+      <div className="bg-brand-card rounded-2xl border border-rose-200 p-8 text-center space-y-3 font-almarai">
+        <p className="m-0 text-sm font-bold text-rose-700">
+          تعذر تحميل بيانات المناطق ومراكز التجميع من الخادم.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            void refetchHubs();
+            void refetchRegions();
+          }}
+          className="h-9 px-4 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover cursor-pointer"
+        >
+          إعادة المحاولة
+        </button>
+      </div>
+    );
   }
 
   return (

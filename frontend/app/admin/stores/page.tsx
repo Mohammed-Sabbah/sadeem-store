@@ -27,7 +27,7 @@ export default function AdminStoresPage() {
   const [selectedStore, setSelectedStore] = useState<AdminStoreItem | null>(null);
 
   const { metrics: overviewMetrics } = useAdminOverviewQuery();
-  const { data: storesPage, isLoading } = useAdminStoresPageQuery({
+  const { data: storesPage, isLoading, isError, error, refetch } = useAdminStoresPageQuery({
     page,
     limit: 50,
     search: searchQuery.trim() || undefined,
@@ -36,6 +36,10 @@ export default function AdminStoresPage() {
     storeType: selectedStoreType !== 'all' ? selectedStoreType : undefined,
   });
   const stores = useMemo(() => storesPage?.data || [], [storesPage?.data]);
+  const liveSelectedStore = useMemo(
+    () => (selectedStore ? stores.find((s) => s._id === selectedStore._id) || selectedStore : null),
+    [stores, selectedStore]
+  );
   const counts = storesPage?.counts;
   const pagination = storesPage?.pagination || { page: 1, limit: 50, total: stores.length, totalPages: 1 };
   const {
@@ -150,7 +154,20 @@ export default function AdminStoresPage() {
           filteredCount={pagination.total}
         />
 
-        {isLoading ? (
+        {isError ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-xs font-bold text-rose-700 m-0">
+              {error instanceof Error ? error.message : 'تعذر تحميل المتاجر'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="h-9 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : isLoading && !storesPage ? (
           <BrandLoader label="جارٍ تحميل المتاجر..." />
         ) : (
           <AdminStoreTable
@@ -173,8 +190,8 @@ export default function AdminStoresPage() {
 
       {/* 3. Detailed Store Modal */}
       <AdminStoreDetailsModal
-        store={selectedStore}
-        isOpen={Boolean(selectedStore)}
+        store={liveSelectedStore}
+        isOpen={Boolean(liveSelectedStore)}
         onClose={() => setSelectedStore(null)}
         onApprove={approveStore}
         onReject={rejectStore}

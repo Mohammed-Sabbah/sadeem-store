@@ -43,6 +43,13 @@ export interface PaginatedReturnResponse {
   status: string;
   requests: ReturnRequestRecord[];
   storeBalance?: StoreBalanceSnapshot;
+  summary?: {
+    total: number;
+    exchanges: number;
+    returns: number;
+    compensations: number;
+    completed: number;
+  };
   pagination: {
     page: number;
     limit: number;
@@ -120,6 +127,7 @@ export const returnRequestService = {
     status?: string;
     type?: string;
     storeId?: string;
+    search?: string;
     page?: number;
     limit?: number;
   }) => {
@@ -127,6 +135,7 @@ export const returnRequestService = {
     if (params?.status) qs.set('status', params.status);
     if (params?.type) qs.set('type', params.type);
     if (params?.storeId) qs.set('storeId', params.storeId);
+    if (params?.search?.trim()) qs.set('search', params.search.trim());
     if (params?.page) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';

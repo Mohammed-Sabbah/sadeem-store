@@ -33,6 +33,24 @@ const platformSettingSchema = new mongoose.Schema(
             min: 0,
             max: 100,
         },
+        heroSliderItems: {
+            type: [
+                {
+                    productId: {
+                        type: mongoose.Schema.Types.ObjectId,
+                        ref: "Product",
+                        required: true,
+                    },
+                    badge: {
+                        type: String,
+                        default: "",
+                        trim: true,
+                        maxlength: 60,
+                    },
+                },
+            ],
+            default: [],
+        },
         updatedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",

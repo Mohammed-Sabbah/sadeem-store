@@ -94,13 +94,17 @@ For non-restaurant `POST /api/products`, the submitted category takes precedence
 | DELETE | `/api/categories/:id/variant-attributes/:attributeKey` | Admin | `deleteCategoryVariantAttribute` | `validateCategoryVariantAttribute` |
 | DELETE | `/api/categories/:id` | Admin | `deleteCategory` | `validateCategoryId`. Returns 409 for existing product or store references, including soft-deleted records. |
 | GET | `/api/products/` | Public | `getPublicProducts` | `validatePublicProductQuery` |
+| GET | `/api/products/hero-slider` | Public | `getPublicHeroSlider` | Curated homepage Hero Slider items (max 5 eligible active/approved products with optional `badge`) |
 | GET | `/api/products/seller` | Approved active seller | `getSellerProducts` | auth, seller role/store, `validateSellerProductQuery` |
-| GET | `/api/products/admin` | Admin | `getAdminProducts` | auth, admin |
+| GET | `/api/products/admin/hero-slider` | Admin | `getAdminHeroSlider` | Returns `items[]` (configured slides + eligibility) and `maxItems` (`5`) |
+| PUT | `/api/products/admin/hero-slider` | Admin | `updateAdminHeroSlider` | `validateHeroSliderUpdate` (`items[]` max 5, optional trimmed `badge` up to 60 chars) + records `hero_slider_updated` audit log |
+| GET | `/api/products/admin` | Admin | `getAdminProducts` | auth, admin, `validateAdminProductQuery` (`search`, `approveStatus`, `storeId`, `categoryId`, `stockStatus`, `isFeatured`, `page`, `limit`); returns global `counts` |
 | GET | `/api/products/admin/:id` | Admin | `getAdminProductById` | ID validator |
 | POST | `/api/products/` | Approved active seller | `createProduct` | multipart `images` (max 5), optional zero-based `variants[].imageIndex` into those files, Cloudinary |
 | GET | `/api/products/:id` | Public | `getPublicProduct` | `validateProductId` |
 | PATCH | `/api/products/:id` | Approved active seller | `updateProduct` | multipart `images` (max 5), 409 on removal of a referenced image or concurrent gallery write, Cloudinary |
 | PATCH | `/api/products/:id/approval` | Admin | `updateProductApproval` | ID + approval schema |
+| PATCH | `/api/products/:id/featured` | Admin | `updateProductFeatured` | `validateProductId`, `validateProductFeatured` (`{ isFeatured: boolean }`) + records `product_featured` audit log |
 | DELETE | `/api/products/:id` | Approved active seller | `deleteProduct` | ID validator |
 | POST | `/api/products/:id/variants` | Approved active seller | `createVariants` | JSON or multipart `image` (max 8), optional `imageRef` or `uploadIndex` |
 | PATCH | `/api/products/:id/variants` | Approved active seller | `updateVariants` | JSON or multipart `image` (max 8), optional `imageRef` or `uploadIndex`, [patch schema](../../backend/schemas/variantSchema.js), optional nonnegative integer `expectedStock` alongside `stock`, 409 on stale stock or conflict with reserved units, Cloudinary |
@@ -173,7 +177,7 @@ Sources: [`regionRoutes.js`](../../backend/routes/regionRoutes.js), [`controller
 | GET | `/api/wallet/` | User | `getWallet` | Auth + user role |
 | GET | `/api/transactions/user` | User | `getTransactions` | history query |
 | PATCH | `/api/transactions/:id/cancel` | User | `cancelTransaction` | Transaction ID |
-| GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters (`status`, comma-separated `type`, `search`, `createdFrom`, `createdTo`, `offset`, `limit`); populates `userId`/`storeId`/`verifiedBy` and returns `summary` |
+| GET | `/api/transactions/admin` | Admin | `listTransactions` | transaction filters (`status`, comma-separated `type`, `search`, `createdFrom`, `createdTo`, `offset`, `limit`); populates `userId`/`storeId`/`verifiedBy` and returns `summary` plus global `pendingSummary` |
 | GET | `/api/transactions/:id` | Authenticated owner or admin | `getTransaction` | Transaction ID; handler scopes non-admin to owner |
 | POST | `/api/deposits/` | User | `createDepositRequest` | `Idempotency-Key`, multipart `proofImage`, deposit schema, pre-upload pending check (`409` if user already has a `pending` deposit), Cloudinary |
 | PATCH | `/api/deposits/:id/approve` | Admin | `approveDepositRequest` | deposit approval schema |
@@ -232,7 +236,7 @@ Sources: [`cart.route.js`](../../backend/routes/cart.route.js), [`controllers/ca
 | GET | `/api/payment-accounts/admin` | Admin | `listAdminPaymentAccounts` | Lists all payment accounts including inactive |
 | POST | `/api/payment-accounts/admin` | Admin | `createPaymentAccount` | Creates new payment account + records audit log |
 | PATCH | `/api/payment-accounts/admin/:id` | Admin | `updatePaymentAccount` | Updates payment account + records audit log |
-| PATCH | `/api/payment-accounts/admin/:id/toggle` | Admin | `togglePaymentAccountStatus` | Toggles active status + records audit log |
+| PATCH | `/api/payment-accounts/admin/:id/status` | Admin | `togglePaymentAccountStatus` | Toggles active status + records audit log |
 
 Sources: [`order.route.js`](../../backend/routes/order.route.js), [`controllers/order.controller.js`](../../backend/controllers/order.controller.js), [`delivery.route.js`](../../backend/routes/delivery.route.js), [`controllers/delivery.controller.js`](../../backend/controllers/delivery.controller.js), [`admin.route.js`](../../backend/routes/admin.route.js), [`controllers/admin.controller.js`](../../backend/controllers/admin.controller.js). Delivery request details and state rules: [lifecycle](../business/ORDER_DELIVERY_LIFECYCLE.md).
 
@@ -293,7 +297,7 @@ Sources: [`review.route.js`](../../backend/routes/review.route.js), [`review.con
 |---|---|---|---|---|
 | GET | `/api/returns/settings` | Public | `getSettings` | Returns `{ returnsEnabled, returnWindowHours, earningHoldHours, driverDeliverySharePercentage }` |
 | PATCH | `/api/returns/settings` | Admin | `updateSettings` | Updates `returnsEnabled`, `returnWindowHours` (`1`–`720`), and `earningHoldHours` (`0`–`720`) |
-| GET | `/api/returns/admin` | Admin | `getAdminReturnRequests` | Paginated admin settlements log (`status`, `type`, `storeId`, `page`, `limit`) |
+| GET | `/api/returns/admin` | Admin | `getAdminReturnRequests` | Paginated admin settlements log (`status`, `type`, `storeId`, `search`, `page`, `limit`) + global `summary` |
 | GET | `/api/returns/admin/order-lookup` | Admin | `lookupOrdersForSettlement` | Searches delivered `general` Store orders (`query` by order number, orderGroupId, phone, or customer name) and returns snapshot/hold/store balance data |
 | POST | `/api/returns/admin/orders/:orderId/hold` | Admin | `toggleOrderEarningHold` | Freezes or unfreezes an order's earning release (`frozen: boolean`, optional `reason`) |
 | POST | `/api/returns/admin/settle` | Admin | `executeAdminSettlement` | Atomic idempotent Admin settlement (`type: 'exchange' \| 'return' \| 'compensation'`, `faultParty: 'merchant' \| 'customer' \| 'platform'`, `liabilityParty: 'merchant' \| 'platform'`, `restoreStock`, optional `driverId`, `Idempotency-Key` / `idempotencyKey`) |

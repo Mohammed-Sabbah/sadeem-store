@@ -1,6 +1,6 @@
 import type { AdminProductItem, AdminProductVariant } from '../types/admin.types';
 
-export type AdminProductTab = 'all' | 'approved' | 'rejected' | 'out_of_stock';
+export type AdminProductTab = 'all' | 'pending' | 'approved' | 'rejected' | 'out_of_stock' | 'featured';
 
 export interface AdminProductFilterState {
   query: string;
@@ -11,9 +11,11 @@ export interface AdminProductFilterState {
 
 export interface AdminProductMetrics {
   total: number;
+  pending: number;
   approved: number;
   rejected: number;
   outOfStock: number;
+  featured: number;
 }
 
 export function getProductTotalStock(p: AdminProductItem): number {
@@ -30,15 +32,23 @@ function isRestaurantProduct(product: AdminProductItem): boolean {
 }
 
 export function computeAdminProductMetrics(products: AdminProductItem[]): AdminProductMetrics {
+  let pending = 0;
   let approved = 0;
   let rejected = 0;
   let outOfStock = 0;
+  let featured = 0;
 
   for (const p of products) {
     if (p.approveStatus === 'rejected') {
       rejected += 1;
+    } else if (p.approveStatus === 'pending') {
+      pending += 1;
     } else {
       approved += 1;
+    }
+
+    if (p.isFeatured) {
+      featured += 1;
     }
 
     const stock = getProductTotalStock(p);
@@ -50,9 +60,11 @@ export function computeAdminProductMetrics(products: AdminProductItem[]): AdminP
 
   return {
     total: products.length,
+    pending,
     approved,
     rejected,
     outOfStock,
+    featured,
   };
 }
 
@@ -67,8 +79,10 @@ export function filterAdminProducts(
 
   return products.filter((p) => {
     // 1. Tab filter
-    if (tab === 'approved' && p.approveStatus === 'rejected') return false;
+    if (tab === 'pending' && p.approveStatus !== 'pending') return false;
+    if (tab === 'approved' && p.approveStatus !== 'approved') return false;
     if (tab === 'rejected' && p.approveStatus !== 'rejected') return false;
+    if (tab === 'featured' && !p.isFeatured) return false;
     if (tab === 'out_of_stock') {
       if (isRestaurantProduct(p)) return false;
       const stock = getProductTotalStock(p);

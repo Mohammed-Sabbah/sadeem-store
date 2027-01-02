@@ -109,6 +109,15 @@ const acceptOrder = async (req, res, next) => {
             nextStatus: ORDER_STATUS.PREPARING,
             actor: req.user,
         })
+        if (req.user?.role === ROLE.ADMIN) {
+            await recordAuditLog({
+                actorId: req.user._id,
+                action: "restaurant_order_accepted",
+                targetModel: "Order",
+                targetId: req.params.id,
+                summary: `قبول طلب المطعم #${order?.orderNumber || String(req.params.id).slice(-6)} من الإدارة`,
+            });
+        }
         return success(res, 200, { order })
     } catch (err) {
         next(err)
@@ -123,6 +132,15 @@ const markOrderReady = async (req, res, next) => {
             nextStatus: ORDER_STATUS.READY,
             actor: req.user,
         })
+        if (req.user?.role === ROLE.ADMIN) {
+            await recordAuditLog({
+                actorId: req.user._id,
+                action: "restaurant_order_ready",
+                targetModel: "Order",
+                targetId: req.params.id,
+                summary: `تحديد جاهزية طلب المطعم #${order?.orderNumber || String(req.params.id).slice(-6)} من الإدارة`,
+            });
+        }
         return success(res, 200, { order })
     } catch (err) {
         next(err)

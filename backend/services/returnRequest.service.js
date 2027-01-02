@@ -13,6 +13,7 @@ const { roundMoney } = require("../utils/wallet");
 const {
     ROLE,
     STATUS,
+    APPROVE_STATUS,
     STORE_TYPE,
     ORDER_STATUS,
     TRANSACTION_TYPE,
@@ -38,6 +39,7 @@ const {
 } = require("./storeBalance.service");
 const { createNotification } = require("./notification.service");
 const { calculateStoreCommission } = require("./platformCommission.service");
+const { escapeRegex } = require("../utils");
 
 const OPEN_RETURN_STATUSES = [
     RETURN_REQUEST_STATUS.REQUESTED,
@@ -490,6 +492,7 @@ const executeAdminSettlement = async ({
                     ? Math.min(1, couponDiscount / groupSubtotal)
                     : 0;
 
+                const resolvedByItemKey = new Map();
                 for (const reqItem of items) {
                     const targetId = String(reqItem.orderItemId || reqItem.variantId || "");
                     const orderItem = order.items.find(
@@ -504,66 +507,110 @@ const executeAdminSettlement = async ({
                     if (openItemIds.has(itemKey)) {
                         throw error("يوجد طلب مفتوح مسبقاً على هذا الصنف.", 409);
                     }
-                    const alreadyClaimed = claimedQtyByItemId.get(itemKey) || 0;
+                    const lookupKeys = [...new Set([orderItem._id, orderItem.variantId].filter(Boolean).map(String))];
+                    const alreadyClaimed = lookupKeys.reduce(
+                        (max, key) => Math.max(max, claimedQtyByItemId.get(key) || 0),
+                        0
+                    );
                     const remainingQty = Math.max(0, orderItem.quantity - alreadyClaimed);
                     if (remainingQty <= 0) {
                         throw error("تم إرجاع أو استبدال كامل كمية هذا الصنف مسبقاً.", 409);
                     }
 
-                    const qty = Number(reqItem.quantity || remainingQty);
+                    const qty = Number(reqItem.quantity ?? remainingQty);
                     if (!Number.isInteger(qty) || qty < 1 || qty > remainingQty) {
                         throw error("الكمية المحددة غير صالحة أو تتجاوز المتبقي من الصنف.", 400);
                     }
 
-                    const gross = roundMoney(orderItem.unitPrice * qty);
-                    const netPaid = roundMoney(gross * (1 - discountRatio));
-                    grossItemsAmount = roundMoney(grossItemsAmount + gross);
-                    netPaidItemsAmount = roundMoney(netPaidItemsAmount + netPaid);
+                    for (const key of lookupKeys) {
+                        claimedQtyByItemId.set(key, alreadyClaimed + qty);
+                    }
 
-                    resolvedItems.push({
-                        orderItemId: orderItem._id || orderItem.variantId,
-                        productId: orderItem.productId,
-                        variantId: orderItem.variantId,
-                        productTitle: orderItem.productTitle,
-                        variantDetails: orderItem.variantDetails || "",
-                        image: orderItem.image || null,
-                        quantity: qty,
-                        unitPrice: orderItem.unitPrice,
-                        grossAmount: gross,
-                        netPaidAmount: netPaid,
-                    });
+                    const existingResolved = resolvedByItemKey.get(itemKey);
+                    const totalLineQty = (existingResolved?.quantity || 0) + qty;
+                    const gross = roundMoney(orderItem.unitPrice * totalLineQty);
+                    const netPaid = roundMoney(gross * (1 - discountRatio));
+
+                    if (existingResolved) {
+                        grossItemsAmount = roundMoney(grossItemsAmount - existingResolved.grossAmount + gross);
+                        netPaidItemsAmount = roundMoney(netPaidItemsAmount - existingResolved.netPaidAmount + netPaid);
+                        existingResolved.quantity = totalLineQty;
+                        existingResolved.grossAmount = gross;
+                        existingResolved.netPaidAmount = netPaid;
+                    } else {
+                        grossItemsAmount = roundMoney(grossItemsAmount + gross);
+                        netPaidItemsAmount = roundMoney(netPaidItemsAmount + netPaid);
+                        resolvedByItemKey.set(itemKey, {
+                            orderItemId: orderItem._id || orderItem.variantId,
+                            productId: orderItem.productId,
+                            variantId: orderItem.variantId,
+                            productTitle: orderItem.productTitle,
+                            variantDetails: orderItem.variantDetails || "",
+                            image: orderItem.image || null,
+                            quantity: qty,
+                            unitPrice: orderItem.unitPrice,
+                            grossAmount: gross,
+                            netPaidAmount: netPaid,
+                        });
+                    }
                 }
+                resolvedItems = Array.from(resolvedByItemKey.values());
             }
 
             if (type === RETURN_REQUEST_TYPE.EXCHANGE) {
                 if (!Array.isArray(exchangeItems) || exchangeItems.length === 0) {
                     throw error("يجب تحديد الصنف البديل عند تنفيذ الاستبدال.", 400);
                 }
+                const aggregatedExchange = new Map();
                 for (const ex of exchangeItems) {
+                    const vId = String(ex.variantId || "").trim();
+                    if (!mongoose.Types.ObjectId.isValid(vId)) {
+                        throw error("معرّف الصنف البديل غير صالح.", 400);
+                    }
+                    const exQty = Number(ex.quantity ?? 1);
+                    if (!Number.isInteger(exQty) || exQty < 1) {
+                        throw error("كمية الصنف البديل يجب أن تكون رقماً صحيحاً موجباً.", 400);
+                    }
+                    const prev = aggregatedExchange.get(vId);
+                    aggregatedExchange.set(vId, {
+                        variantId: vId,
+                        quantity: (prev?.quantity || 0) + exQty,
+                        variantDetails: prev?.variantDetails || ex.variantDetails || "",
+                    });
+                }
+
+                for (const ex of aggregatedExchange.values()) {
                     const variant = await Variant.findOne({
                         _id: ex.variantId,
                         isDeleted: false,
                         status: STATUS.ACTIVE,
+                        approveStatus: APPROVE_STATUS.APPROVED,
                     }).populate("productId", "title storeId status approveStatus isDeleted").session(session).lean();
 
-                    if (!variant || !variant.productId || variant.productId.isDeleted) {
-                        throw error("الصنف البديل غير متاح.", 404);
+                    if (
+                        !variant ||
+                        !variant.productId ||
+                        variant.productId.isDeleted ||
+                        variant.productId.status !== STATUS.ACTIVE ||
+                        variant.productId.approveStatus !== APPROVE_STATUS.APPROVED
+                    ) {
+                        throw error("الصنف البديل غير متاح أو غير معتمد.", 404);
                     }
                     if (String(variant.productId.storeId) !== String(order.storeId)) {
                         throw error("يجب أن يكون الصنف البديل من نفس المتجر.", 400);
                     }
-                    const exQty = Number(ex.quantity || 1);
-                    if (!Number.isInteger(exQty) || exQty < 1 || variant.stock < exQty) {
+                    const availableStock = Math.max(0, Number(variant.stock || 0) - Number(variant.reservedStock || 0));
+                    if (availableStock < ex.quantity) {
                         throw error(`الكمية المطلوبة من الصنف البديل (${variant.productId.title}) غير متوفرة بالمخزون.`, 409);
                     }
-                    const exSubtotal = roundMoney(variant.price * exQty);
+                    const exSubtotal = roundMoney(variant.price * ex.quantity);
                     exchangeNewItemsAmount = roundMoney(exchangeNewItemsAmount + exSubtotal);
                     resolvedExchangeItems.push({
                         productId: variant.productId._id,
                         variantId: variant._id,
                         productTitle: variant.productId.title,
                         variantDetails: ex.variantDetails || "",
-                        quantity: exQty,
+                        quantity: ex.quantity,
                         unitPrice: variant.price,
                         subtotal: exSubtotal,
                     });
@@ -817,7 +864,15 @@ const executeAdminSettlement = async ({
             if (type === RETURN_REQUEST_TYPE.EXCHANGE) {
                 for (const exItem of resolvedExchangeItems) {
                     const dec = await Variant.updateOne(
-                        { _id: exItem.variantId, stock: { $gte: exItem.quantity } },
+                        {
+                            _id: exItem.variantId,
+                            $expr: {
+                                $gte: [
+                                    { $subtract: ["$stock", { $ifNull: ["$reservedStock", 0] }] },
+                                    exItem.quantity,
+                                ],
+                            },
+                        },
                         { $inc: { stock: -exItem.quantity } },
                         { session }
                     );
@@ -882,13 +937,35 @@ const closeLegacyReturnRequest = async ({ adminId, returnRequestId, note = "" })
     return request;
 };
 
-const listReturnRequests = async ({ filter = {}, page = 1, limit = 20 }) => {
+const listReturnRequests = async ({ filter = {}, search = "", page = 1, limit = 20 }) => {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
     const skip = (safePage - 1) * safeLimit;
 
-    const [requests, total] = await Promise.all([
-        ReturnRequest.find(filter)
+    const queryFilter = { ...filter };
+    const trimmedSearch = String(search || "").trim();
+    if (trimmedSearch) {
+        const regex = new RegExp(escapeRegex(trimmedSearch), "i");
+        const [matchingUserIds, matchingStoreIds, matchingOrderIds] = await Promise.all([
+            User.find({ $or: [{ name: regex }, { phoneNumber: regex }] }).distinct("_id"),
+            Store.find({ name: regex }).distinct("_id"),
+            Order.find({ orderNumber: regex }).distinct("_id"),
+        ]);
+        const orClauses = [
+            { returnNumber: regex },
+            { "items.productTitle": regex },
+        ];
+        if (matchingUserIds.length) orClauses.push({ userId: { $in: matchingUserIds } });
+        if (matchingStoreIds.length) orClauses.push({ storeId: { $in: matchingStoreIds } });
+        if (matchingOrderIds.length) orClauses.push({ orderId: { $in: matchingOrderIds } });
+        queryFilter.$or = orClauses;
+    }
+
+    const baseSummaryFilter = { ...queryFilter };
+    delete baseSummaryFilter.type;
+
+    const [requests, total, summaryAgg] = await Promise.all([
+        ReturnRequest.find(queryFilter)
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(safeLimit)
@@ -897,11 +974,41 @@ const listReturnRequests = async ({ filter = {}, page = 1, limit = 20 }) => {
             .populate("orderId", "orderNumber total subtotal deliveredAt financialSnapshot")
             .populate("driverId", "name phoneNumber")
             .lean(),
-        ReturnRequest.countDocuments(filter),
+        ReturnRequest.countDocuments(queryFilter),
+        ReturnRequest.aggregate([
+            { $match: baseSummaryFilter },
+            {
+                $group: {
+                    _id: "$type",
+                    count: { $sum: 1 },
+                    completed: {
+                        $sum: {
+                            $cond: [{ $eq: ["$status", RETURN_REQUEST_STATUS.COMPLETED] }, 1, 0],
+                        },
+                    },
+                },
+            },
+        ]),
     ]);
+
+    const summary = {
+        total: 0,
+        exchanges: 0,
+        returns: 0,
+        compensations: 0,
+        completed: 0,
+    };
+    for (const row of summaryAgg) {
+        summary.total += row.count;
+        summary.completed += row.completed;
+        if (row._id === RETURN_REQUEST_TYPE.EXCHANGE) summary.exchanges = row.count;
+        if (row._id === RETURN_REQUEST_TYPE.RETURN) summary.returns = row.count;
+        if (row._id === RETURN_REQUEST_TYPE.COMPENSATION) summary.compensations = row.count;
+    }
 
     return {
         requests,
+        summary,
         pagination: {
             page: safePage,
             limit: safeLimit,

@@ -32,7 +32,7 @@ const EMPTY_FORM: Omit<PaymentAccountItem, '_id'> = {
 export default function AdminPaymentAccountsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { data: accounts = [], isLoading } = useAdminPaymentAccountsQuery();
+  const { data: accounts = [], isLoading, isError, refetch } = useAdminPaymentAccountsQuery();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,6 +66,7 @@ export default function AdminPaymentAccountsPage() {
         toast.error(res.message || 'تعذر تغيير حالة الحساب');
       }
     },
+    onError: () => toast.error('حدث خطأ أثناء تغيير حالة حساب الدفع'),
   });
 
   const openCreate = () => {
@@ -98,6 +99,23 @@ export default function AdminPaymentAccountsPage() {
 
   if (isLoading) {
     return <BrandLoader label="جارٍ تحميل حسابات الدفع..." />;
+  }
+
+  if (isError) {
+    return (
+      <div className="bg-brand-card rounded-2xl border border-rose-200 p-8 text-center space-y-3 font-almarai">
+        <p className="m-0 text-sm font-bold text-rose-700">
+          تعذر تحميل حسابات الدفع والتحويل من الخادم.
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="h-9 px-4 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-hover cursor-pointer"
+        >
+          إعادة المحاولة
+        </button>
+      </div>
+    );
   }
 
   return (

@@ -3,15 +3,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { adminService } from '../services/admin.service';
-import { getProductTotalStock } from '../utils/productAdminFilters';
-import { readStoreAvailableBalance, readStorePendingBalance } from '../utils/storeFilters';
-import type { AdminOverviewMetrics, AdminStoreItem, AdminWalletTransactionItem } from '../types/admin.types';
-import { useRegionCatalog } from '@/features/regions/hooks/useRegionCatalog';
+import type { AdminOverviewMetrics, AdminWalletTransactionItem } from '../types/admin.types';
 
 export const ADMIN_QUERY_KEYS = {
   stores: ['admin', 'stores'] as const,
   products: ['admin', 'products'] as const,
   product: (id: string) => ['admin', 'product', id] as const,
+  heroSlider: ['admin', 'hero-slider'] as const,
   categories: ['admin', 'categories'] as const,
   walletTransactions: (params?: {
     status?: string;
@@ -40,6 +38,7 @@ export function useAdminStoresQuery() {
     queryKey: ADMIN_QUERY_KEYS.stores,
     queryFn: async () => {
       const res = await adminService.getStores();
+      if (!res.success) throw new Error('تعذر جلب قائمة المتاجر');
       return res.data;
     },
     staleTime: 1000 * 30,
@@ -66,7 +65,11 @@ export function useAdminStoresPageQuery(params: {
       params.city || 'all',
       params.storeType || 'all',
     ],
-    queryFn: async () => adminService.getStores(params),
+    queryFn: async () => {
+      const res = await adminService.getStores(params);
+      if (!res.success) throw new Error('تعذر تحميل المتاجر');
+      return res;
+    },
     staleTime: 1000 * 30,
     placeholderData: (prev) => prev,
   });
@@ -77,17 +80,42 @@ export function useAdminProductsQuery() {
     queryKey: ADMIN_QUERY_KEYS.products,
     queryFn: async () => {
       const res = await adminService.getProducts();
+      if (!res.success) throw new Error(res.message || 'تعذر جلب المنتجات');
       return res.data;
     },
     staleTime: 1000 * 30,
   });
 }
 
-export function useAdminProductsPageQuery(params: { page: number; limit: number }) {
+export function useAdminProductsPageQuery(params: {
+  page: number;
+  limit: number;
+  search?: string;
+  approveStatus?: string;
+  storeId?: string;
+  categoryId?: string;
+  stockStatus?: string;
+  isFeatured?: string;
+}) {
   return useQuery({
-    queryKey: [...ADMIN_QUERY_KEYS.products, params.page, params.limit],
-    queryFn: async () => adminService.getProducts(params),
+    queryKey: [
+      ...ADMIN_QUERY_KEYS.products,
+      params.page,
+      params.limit,
+      params.search || '',
+      params.approveStatus || 'all',
+      params.storeId || 'all',
+      params.categoryId || 'all',
+      params.stockStatus || 'all',
+      params.isFeatured || 'all',
+    ],
+    queryFn: async () => {
+      const res = await adminService.getProducts(params);
+      if (!res.success) throw new Error(res.message || 'تعذر تحميل المنتجات');
+      return res;
+    },
     staleTime: 1000 * 30,
+    placeholderData: (prev) => prev,
   });
 }
 
@@ -111,6 +139,7 @@ export function useAdminCategoriesQuery() {
     queryKey: ADMIN_QUERY_KEYS.categories,
     queryFn: async () => {
       const res = await adminService.getCategories();
+      if (!res.success) throw new Error('تعذر جلب التصنيفات');
       return res.data;
     },
     staleTime: 1000 * 60,
@@ -174,15 +203,28 @@ export function useAdminWalletPendingCountQuery(options?: {
       );
       const pendingDeposits = items.filter((t) => t.type === 'deposit');
       const pendingWithdrawals = items.filter((t) => t.type === 'withdrawal');
-      const totalPendingAmount = items.reduce(
+      const fallbackTotalAmount = items.reduce(
         (sum, t) => sum + (Number(t.amount) || Number(t.requestedAmount) || 0),
         0
       );
+      const fallbackDepositsAmount = pendingDeposits.reduce(
+        (sum, t) => sum + (Number(t.amount) || Number(t.requestedAmount) || 0),
+        0
+      );
+      const fallbackWithdrawalsAmount = pendingWithdrawals.reduce(
+        (sum, t) => sum + (Number(t.amount) || Number(t.requestedAmount) || 0),
+        0
+      );
+      const ps = res.pendingSummary;
+      const totalPendingCount = ps?.totalPendingCount ?? items.length;
       return {
-        totalPendingCount: items.length,
-        pendingDepositsCount: pendingDeposits.length,
-        pendingWithdrawalsCount: pendingWithdrawals.length,
-        totalPendingAmount,
+        totalPendingCount,
+        pendingDepositsCount: ps?.pendingDepositsCount ?? pendingDeposits.length,
+        pendingDepositsAmount: ps?.pendingDepositsAmount ?? fallbackDepositsAmount,
+        pendingWithdrawalsCount: ps?.pendingWithdrawalsCount ?? pendingWithdrawals.length,
+        pendingWithdrawalsAmount: ps?.pendingWithdrawalsAmount ?? fallbackWithdrawalsAmount,
+        totalPendingAmount: ps?.totalPendingAmount ?? fallbackTotalAmount,
+        isTruncated: totalPendingCount > items.length,
         pendingItems: items,
       };
     },
@@ -394,12 +436,32 @@ export function useAdminProductApprovalMutation() {
         toast.success(vars.approveStatus === 'approved' ? 'تم اعتماد الصنف بنجاح' : 'تم إيقاف الصنف وتوثيق السبب');
         queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.products });
         queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.product(vars.productId) });
+        queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.heroSlider });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر تحديث حالة الصنف');
       }
     },
     onError: () => {
       toast.error('حدث خطأ أثناء تحديث حالة الصنف');
+    },
+  });
+
+  const featuredMutation = useMutation({
+    mutationFn: ({ productId, isFeatured }: { productId: string; isFeatured: boolean }) =>
+      adminService.updateProductFeatured(productId, isFeatured),
+    onSuccess: (res, vars) => {
+      if (res.success) {
+        toast.success(vars.isFeatured ? 'تم تمييز المنتج في الواجهة' : 'تم إلغاء تمييز المنتج');
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.products });
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.product(vars.productId) });
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.heroSlider });
+      } else {
+        toast.error(res.message || 'تعذر تحديث حالة التمييز');
+      }
+    },
+    onError: () => {
+      toast.error('حدث خطأ أثناء تحديث حالة التمييز');
     },
   });
 
@@ -423,6 +485,8 @@ export function useAdminProductApprovalMutation() {
         toast.success('تم جعل صنف المطعم غير متاح');
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.products });
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.product(productId) });
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.heroSlider });
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر إيقاف صنف المطعم');
       }
@@ -435,6 +499,8 @@ export function useAdminProductApprovalMutation() {
   return {
     updateApproval: approvalMutation.mutate,
     isUpdating: approvalMutation.isPending || availabilityMutation.isPending,
+    toggleFeatured: featuredMutation.mutate,
+    isTogglingFeatured: featuredMutation.isPending,
     deactivateRestaurantProduct: availabilityMutation.mutate,
     isDeactivating: availabilityMutation.isPending,
   };
@@ -653,6 +719,7 @@ export function useAdminStorePayoutMutation() {
         toast.success('تم تسجيل صرف الدفعة للمتجر بنجاح');
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.storeBalance(vars.storeId) });
         void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
       } else {
         toast.error(res.message || 'تعذر صرف الدفعة');
       }
@@ -697,6 +764,7 @@ export function useAdminHubsQuery() {
     queryKey: ADMIN_QUERY_KEYS.hubs,
     queryFn: async () => {
       const res = await adminService.getHubs();
+      if (!res.success) throw new Error(res.message || 'تعذر جلب مراكز التجميع');
       return res.data;
     },
     staleTime: 30_000,
@@ -708,6 +776,7 @@ export function useAdminRegionsQuery() {
     queryKey: ADMIN_QUERY_KEYS.regions,
     queryFn: async () => {
       const res = await adminService.getRegions();
+      if (!res.success) throw new Error(res.message || 'تعذر جلب المناطق');
       return res.data;
     },
     staleTime: 30_000,
@@ -719,9 +788,42 @@ export function useAdminPaymentAccountsQuery() {
     queryKey: ADMIN_QUERY_KEYS.paymentAccounts,
     queryFn: async () => {
       const res = await adminService.getPaymentAccounts();
+      if (!res.success) throw new Error(res.message || 'تعذر جلب حسابات الدفع');
       return res.data;
     },
     staleTime: 30_000,
+  });
+}
+
+export function useAdminHeroSliderQuery() {
+  return useQuery({
+    queryKey: ADMIN_QUERY_KEYS.heroSlider,
+    queryFn: async () => {
+      const res = await adminService.getHeroSlider();
+      if (!res.success) throw new Error(res.message || 'تعذر جلب إعدادات السلايدر');
+      return res;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useAdminHeroSliderMutation() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (items: Array<{ productId: string; badge?: string }>) =>
+      adminService.updateHeroSlider(items),
+    onSuccess: (res) => {
+      if (res.success) {
+        toast.success('تم حفظ منتجات السلايدر الرئيسي بنجاح');
+        void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.heroSlider });
+      } else {
+        toast.error(res.message || 'تعذر حفظ منتجات السلايدر');
+      }
+    },
+    onError: () => {
+      toast.error('حدث خطأ أثناء حفظ منتجات السلايدر');
+    },
   });
 }
 

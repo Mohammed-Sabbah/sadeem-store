@@ -5,6 +5,7 @@ const returnService = require("../services/returnRequest.service");
 const { getStoreBalance } = require("../services/storeBalance.service");
 const { ROLE } = require("../constants/enums");
 const error = require("../utils/error");
+const { recordAuditLog } = require("../services/auditLog.service");
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -20,6 +21,14 @@ exports.updateSettings = asyncHandler(async (req, res) => {
         returnWindowHours: req.body.returnWindowHours,
         earningHoldHours: req.body.earningHoldHours,
     });
+    await recordAuditLog({
+        actorId: req.user._id,
+        action: "return_settings_updated",
+        targetModel: "PlatformSetting",
+        targetId: "global",
+        summary: `تحديث إعدادات الاستبدال والترجيع (مهلة التواصل: ${settings.returnWindowHours} س، حجز الأرباح: ${settings.earningHoldHours} س)`,
+        metadata: settings,
+    });
     res.status(200).json({ status: "success", data: settings });
 });
 
@@ -32,6 +41,7 @@ exports.getMyReturnRequests = asyncHandler(async (req, res) => {
     }
     const result = await returnService.listReturnRequests({
         filter,
+        search: req.query.search || "",
         page: req.query.page,
         limit: req.query.limit,
     });
@@ -67,6 +77,7 @@ exports.getAdminReturnRequests = asyncHandler(async (req, res) => {
 
     const result = await returnService.listReturnRequests({
         filter,
+        search: req.query.search || "",
         page: req.query.page,
         limit: req.query.limit,
     });
@@ -81,11 +92,20 @@ exports.lookupOrdersForSettlement = asyncHandler(async (req, res) => {
 });
 
 exports.toggleOrderEarningHold = asyncHandler(async (req, res) => {
+    const frozen = Boolean(req.body.frozen);
     const result = await returnService.toggleOrderEarningHold({
         adminId: req.user._id,
         orderId: req.params.orderId,
-        frozen: Boolean(req.body.frozen),
+        frozen,
         reason: req.body.reason,
+    });
+    await recordAuditLog({
+        actorId: req.user._id,
+        action: frozen ? "order_earning_frozen" : "order_earning_unfrozen",
+        targetModel: "Order",
+        targetId: req.params.orderId,
+        summary: frozen ? "تجميد تحرير أرباح طلب للمراجعة" : "فك تجميد تحرير أرباح طلب",
+        metadata: { reason: req.body.reason || null },
     });
     res.status(200).json({ status: "success", data: result });
 });
@@ -109,6 +129,19 @@ exports.executeAdminSettlement = asyncHandler(async (req, res) => {
         note: req.body.note,
         idempotencyKey: req.get("Idempotency-Key") || req.body.idempotencyKey,
     });
+    await recordAuditLog({
+        actorId: req.user._id,
+        action: "return_settlement_executed",
+        targetModel: "ReturnRequest",
+        targetId: settled._id,
+        summary: `تنفيذ تسوية ما بعد التسليم (${settled.returnNumber} · ${settled.type})`,
+        metadata: {
+            orderId: String(req.body.orderId),
+            type: settled.type,
+            amount: settled.financialBreakdown?.customerRefundAmount ?? null,
+            reason: req.body.note || req.body.reason || null,
+        },
+    });
     res.status(201).json({ status: "success", data: settled });
 });
 
@@ -117,6 +150,14 @@ exports.closeLegacyReturnRequest = asyncHandler(async (req, res) => {
         adminId: req.user._id,
         returnRequestId: req.params.id,
         note: req.body.note,
+    });
+    await recordAuditLog({
+        actorId: req.user._id,
+        action: "return_request_closed",
+        targetModel: "ReturnRequest",
+        targetId: closed._id,
+        summary: `إغلاق سجل مرتجع (${closed.returnNumber}) من الإدارة`,
+        metadata: { reason: req.body.note || null },
     });
     res.status(200).json({ status: "success", data: closed });
 });

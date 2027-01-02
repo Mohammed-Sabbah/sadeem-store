@@ -13,6 +13,7 @@ const { escapeRegex } = require("../utils")
 const error = require("../utils/error")
 const { roundMoney } = require("../utils/wallet")
 const { withWalletIdempotency } = require("./walletIdempotency")
+const { buildHebronCreatedAtFilter } = require("../utils/dateRange")
 
 // Helpers
 const normalizeMoneyFields = (values) => {
@@ -65,21 +66,14 @@ function buildTransactionQuery(filters = {}) {
     });
 
     if (filters.createdFrom || filters.createdTo) {
-        query.createdAt = {};
-        if (filters.createdFrom) {
-            const start = new Date(filters.createdFrom);
-            if (/^\d{4}-\d{2}-\d{2}$/.test(filters.createdFrom)) {
-                start.setUTCHours(0, 0, 0, 0);
-            }
-            query.createdAt.$gte = start;
-        }
-        if (filters.createdTo) {
-            const end = new Date(filters.createdTo);
-            if (/^\d{4}-\d{2}-\d{2}$/.test(filters.createdTo)) {
-                end.setUTCHours(23, 59, 59, 999);
-            }
-            query.createdAt.$lte = end;
-        }
+        const { filter: dateFilter, invalid } = buildHebronCreatedAtFilter(
+            filters.createdFrom,
+            filters.createdTo
+        );
+        if (invalid === "start") throw error("Invalid start date", 400);
+        if (invalid === "end") throw error("Invalid end date", 400);
+        if (invalid === "range") throw error("Start date must be before end date", 400);
+        query.createdAt = dateFilter;
     }
 
     return query;
@@ -154,7 +148,7 @@ async function getAllTransactions(filters = {}, pagination = {}) {
         createdTo: filters.createdTo,
     });
 
-    const [listResult, summaryAgg] = await Promise.all([
+    const [listResult, summaryAgg, pendingAgg] = await Promise.all([
         listTransactions(query, pagination, true),
         Transaction.aggregate([
             { $match: baseSummaryQuery },
@@ -163,6 +157,22 @@ async function getAllTransactions(filters = {}, pagination = {}) {
                     _id: { type: '$type', status: '$status' },
                     count: { $sum: 1 },
                     amount: { $sum: '$amount' },
+                },
+            },
+        ]),
+        Transaction.aggregate([
+            {
+                $match: {
+                    isDeleted: { $ne: true },
+                    status: TRANSACTION_STATUS.PENDING,
+                    type: { $in: [TRANSACTION_TYPE.DEPOSIT, TRANSACTION_TYPE.WITHDRAWAL] },
+                },
+            },
+            {
+                $group: {
+                    _id: '$type',
+                    count: { $sum: 1 },
+                    amount: { $sum: { $ifNull: ['$amount', { $ifNull: ['$requestedAmount', 0] }] } },
                 },
             },
         ]),
@@ -199,6 +209,20 @@ async function getAllTransactions(filters = {}, pagination = {}) {
         }
     }
 
+    let pendingDepositsCount = 0;
+    let pendingDepositsAmount = 0;
+    let pendingWithdrawalsCount = 0;
+    let pendingWithdrawalsAmount = 0;
+    for (const row of pendingAgg || []) {
+        if (row._id === TRANSACTION_TYPE.DEPOSIT) {
+            pendingDepositsCount = Number(row.count || 0);
+            pendingDepositsAmount = roundMoney(row.amount || 0);
+        } else if (row._id === TRANSACTION_TYPE.WITHDRAWAL) {
+            pendingWithdrawalsCount = Number(row.count || 0);
+            pendingWithdrawalsAmount = roundMoney(row.amount || 0);
+        }
+    }
+
     return {
         ...listResult,
         summary: {
@@ -210,6 +234,14 @@ async function getAllTransactions(filters = {}, pagination = {}) {
             approvedDeliveryCommissions: roundMoney(approvedDeliveryCommissions),
             approvedJawwalCommissions: roundMoney(approvedJawwalCommissions),
             approvedRefunds: roundMoney(approvedRefunds),
+        },
+        pendingSummary: {
+            totalPendingCount: pendingDepositsCount + pendingWithdrawalsCount,
+            pendingDepositsCount,
+            pendingDepositsAmount,
+            pendingWithdrawalsCount,
+            pendingWithdrawalsAmount,
+            totalPendingAmount: roundMoney(pendingDepositsAmount + pendingWithdrawalsAmount),
         },
     };
 }

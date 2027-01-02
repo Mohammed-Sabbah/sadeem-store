@@ -43,6 +43,8 @@ export default function AdminProductDetailsPage() {
   const {
     updateApproval,
     isUpdating,
+    toggleFeatured,
+    isTogglingFeatured,
     deactivateRestaurantProduct,
     isDeactivating,
   } = useAdminProductMutations();
@@ -80,6 +82,8 @@ export default function AdminProductDetailsPage() {
   }
 
   const isRejected = product.approveStatus === 'rejected';
+  const isPendingApproval = product.approveStatus === 'pending';
+  const isFeatured = Boolean(product.isFeatured);
   const variants = product.variants || [];
   const totalStock = getProductTotalStock(product);
   const priceDisplay = getProductPrice(product);
@@ -413,12 +417,28 @@ export default function AdminProductDetailsPage() {
                     <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
                     <span>موقوف إدارياً</span>
                   </span>
+                ) : isPendingApproval ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                    <span>بانتظار المراجعة</span>
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
                     <span className="w-2 h-2 rounded-full bg-brand-trust" />
                     <span>معتمد بالمتجر</span>
                   </span>
                 )}
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-brand-muted">التمييز بالواجهة:</span>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black border ${
+                  isFeatured
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-brand-surface text-brand-muted border-brand-border'
+                }`}>
+                  {isFeatured ? '★ منتج مميز' : 'غير مميز'}
+                </span>
               </div>
 
               {isRestaurantProduct && (
@@ -445,6 +465,18 @@ export default function AdminProductDetailsPage() {
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-2 border-t border-brand-border/60">
+                <button
+                  type="button"
+                  onClick={() => toggleFeatured({ productId: product._id, isFeatured: !isFeatured })}
+                  disabled={isTogglingFeatured}
+                  className={`w-full h-10 rounded-xl border text-xs font-black transition-all cursor-pointer disabled:opacity-50 ${
+                    isFeatured
+                      ? 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600'
+                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                  }`}
+                >
+                  {isFeatured ? '★ إزالة التمييز عن الصنف' : '☆ تمييز الصنف (isFeatured)'}
+                </button>
                 {isRestaurantProduct && isMenuAvailable && (
                   <button
                     type="button"
@@ -455,16 +487,17 @@ export default function AdminProductDetailsPage() {
                     {isDeactivating ? 'جارٍ جعل الصنف غير متاح...' : 'جعل الصنف غير متاح'}
                   </button>
                 )}
-                {isRejected ? (
+                {(isRejected || isPendingApproval) && (
                   <button
                     type="button"
                     onClick={handleActivate}
                     disabled={isUpdating}
                     className="w-full h-10 rounded-xl bg-brand-trust text-white text-xs font-black hover:bg-emerald-700 transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
                   >
-                    تنشيط وفك التجميد عن الصنف
+                    {isPendingApproval ? 'اعتماد الصنف للعرض العام' : 'تنشيط وفك التجميد عن الصنف'}
                   </button>
-                ) : (
+                )}
+                {!isRejected && (
                   <button
                     type="button"
                     onClick={() => setIsRejectModalOpen(true)}

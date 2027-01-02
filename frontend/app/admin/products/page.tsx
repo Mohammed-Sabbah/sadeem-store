@@ -14,31 +14,20 @@ import { AdminPaginationBar } from '@/features/admin/components/AdminPaginationB
 import {
   type AdminProductTab,
   computeAdminProductMetrics,
-  filterAdminProducts,
 } from '@/features/admin/utils/productAdminFilters';
 import { AdminProductFilterBar } from '@/features/admin/components/AdminProductFilterBar';
 import { AdminProductTable } from '@/features/admin/components/AdminProductTable';
 import { AdminProductRejectModal } from '@/features/admin/components/AdminProductRejectModal';
+import { AdminHeroSliderManager } from '@/features/admin/components/AdminHeroSliderManager';
 
 function AdminProductsContent() {
   const searchParams = useSearchParams();
   const initialStoreId = searchParams.get('storeId') || 'all';
   const initialCategoryId = searchParams.get('categoryId') || 'all';
+  const initialSection = searchParams.get('section') === 'slider' ? 'slider' : 'catalog';
 
+  const [section, setSection] = useState<'catalog' | 'slider'>(initialSection);
   const [page, setPage] = useState(1);
-  const { metrics: overviewMetrics } = useAdminOverviewQuery();
-  const { data: productsPage, isLoading: isLoadingProducts } = useAdminProductsPageQuery({ page, limit: 50 });
-  const products = productsPage?.data || [];
-  const pagination = productsPage?.pagination || { page: 1, limit: 50, total: products.length, totalPages: 1 };
-  const { data: stores = [] } = useAdminStoresQuery();
-  const { data: categories = [] } = useAdminCategoriesQuery();
-  const {
-    updateApproval,
-    isUpdating,
-    deactivateRestaurantProduct,
-    isDeactivating,
-  } = useAdminProductMutations();
-
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<AdminProductTab>('all');
   const [storeOverride, setStoreOverride] = useState<string | null>(null);
@@ -47,19 +36,52 @@ function AdminProductsContent() {
 
   const selectedStoreId = storeOverride ?? initialStoreId;
   const selectedCategoryId = categoryOverride ?? initialCategoryId;
-  const setSelectedStoreId = (value: string) => setStoreOverride(value);
-  const setSelectedCategoryId = (value: string) => setCategoryOverride(value);
 
-  const metrics = useMemo(() => computeAdminProductMetrics(products), [products]);
+  const { metrics: overviewMetrics } = useAdminOverviewQuery();
+  const {
+    data: productsPage,
+    isLoading: isLoadingProducts,
+    isError,
+    error,
+    refetch,
+  } = useAdminProductsPageQuery({
+    page,
+    limit: 50,
+    search: searchQuery.trim() || undefined,
+    approveStatus:
+      activeTab === 'pending' || activeTab === 'approved' || activeTab === 'rejected'
+        ? activeTab
+        : undefined,
+    stockStatus: activeTab === 'out_of_stock' ? 'out_of_stock' : undefined,
+    isFeatured: activeTab === 'featured' ? 'true' : undefined,
+    storeId: selectedStoreId !== 'all' ? selectedStoreId : undefined,
+    categoryId: selectedCategoryId !== 'all' ? selectedCategoryId : undefined,
+  });
 
-  const filteredProducts = useMemo(() => {
-    return filterAdminProducts(products, {
-      query: searchQuery,
-      tab: activeTab,
-      storeId: selectedStoreId,
-      categoryId: selectedCategoryId,
-    });
-  }, [products, searchQuery, activeTab, selectedStoreId, selectedCategoryId]);
+  const products = useMemo(() => productsPage?.data || [], [productsPage?.data]);
+  const pagination = productsPage?.pagination || {
+    page: 1,
+    limit: 50,
+    total: products.length,
+    totalPages: 1,
+  };
+  const { data: stores = [] } = useAdminStoresQuery();
+  const { data: categories = [] } = useAdminCategoriesQuery();
+  const {
+    updateApproval,
+    isUpdating,
+    toggleFeatured,
+    isTogglingFeatured,
+    deactivateRestaurantProduct,
+    isDeactivating,
+  } = useAdminProductMutations();
+
+  const metrics = useMemo(() => {
+    if (productsPage?.counts) {
+      return productsPage.counts;
+    }
+    return computeAdminProductMetrics(products);
+  }, [productsPage?.counts, products]);
 
   const handleConfirmReject = (reason: string) => {
     if (productToReject) {
@@ -83,6 +105,10 @@ function AdminProductsContent() {
     });
   };
 
+  const handleToggleFeatured = (productId: string, isFeatured: boolean) => {
+    toggleFeatured({ productId, isFeatured });
+  };
+
   const handleDeactivateRestaurantProduct = (product: AdminProductItem) => {
     if (!window.confirm(`هل تريد جعل «${product.title || product.name || 'صنف المطعم'}» غير متاح في القائمة؟`)) {
       return;
@@ -92,102 +118,153 @@ function AdminProductsContent() {
 
   return (
     <div className="space-y-6 font-almarai text-right">
-      {/* 1. Header Mission & Status */}
-      <div className="bg-brand-card rounded-2xl border border-brand-border p-6 sm:p-7 shadow-2xs space-y-2">
+      {/* 1. Header Mission & Section Switcher */}
+      <div className="bg-brand-card rounded-2xl border border-brand-border p-6 sm:p-7 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg sm:text-xl font-black text-brand-dark tracking-tight">
-              إدارة المنتجات
+              إدارة المنتجات والسلايدر
             </h2>
             <p className="text-xs text-brand-muted max-w-xl leading-relaxed">
-              مراجعة واعتماد المنتجات المعروضة في المتاجر وإيقاف أي صنف مخالف عند الحاجة.
+              مراجعة واعتماد المنتجات، تمييز الأصناف المفضلة، وتحديد المنتجات الظاهرة في السلايدر الرئيسي.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-brand-muted">
-              إجمالي الأصناف: <strong className="text-brand-dark">{metrics.total}</strong>
-            </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSection('catalog')}
+              className={`h-9 px-4 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+                section === 'catalog'
+                  ? 'bg-brand-primary text-white'
+                  : 'bg-brand-surface border border-brand-border text-brand-dark hover:bg-brand-card'
+              }`}
+            >
+              كتالوج المنتجات ({metrics.total})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('slider')}
+              className={`h-9 px-4 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+                section === 'slider'
+                  ? 'bg-brand-primary text-white'
+                  : 'bg-brand-surface border border-brand-border text-brand-dark hover:bg-brand-card'
+              }`}
+            >
+              سلايدر الرئيسية (5)
+            </button>
           </div>
         </div>
       </div>
 
-      {/* 1b. Backend Catalog KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
-          <span className="text-xs font-bold text-brand-muted block">إجمالي المنتجات</span>
-          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
-            {overviewMetrics.totalProducts}
-          </strong>
-          <span className="text-[11px] text-brand-muted">
-            {overviewMetrics.activeCategories} تصنيف نشط
-          </span>
-        </div>
+      {section === 'slider' ? (
+        <AdminHeroSliderManager />
+      ) : (
+        <>
+          {/* 1b. Backend Catalog KPIs */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+              <span className="text-xs font-bold text-brand-muted block">إجمالي المنتجات</span>
+              <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+                {metrics.total || overviewMetrics.totalProducts}
+              </strong>
+              <span className="text-[11px] text-brand-muted">
+                {overviewMetrics.activeCategories} تصنيف نشط · {metrics.featured} مميز
+              </span>
+            </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
-          <span className="text-xs font-bold text-brand-muted block">بانتظار المراجعة</span>
-          <strong className="text-2xl font-black text-amber-700 tabular-nums block">
-            {overviewMetrics.pendingProducts}
-          </strong>
-          <span className="text-[11px] text-brand-muted">أصناف جديدة</span>
-        </div>
+            <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+              <span className="text-xs font-bold text-brand-muted block">بانتظار المراجعة</span>
+              <strong className="text-2xl font-black text-amber-700 tabular-nums block">
+                {metrics.pending}
+              </strong>
+              <span className="text-[11px] text-brand-muted">أصناف بانتظار القرار</span>
+            </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
-          <span className="text-xs font-bold text-brand-muted block">موقوفة / مرفوضة</span>
-          <strong className="text-2xl font-black text-rose-700 tabular-nums block">
-            {overviewMetrics.rejectedProducts}
-          </strong>
-          <span className="text-[11px] text-brand-muted">أصناف موقوفة</span>
-        </div>
+            <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+              <span className="text-xs font-bold text-brand-muted block">موقوفة / مرفوضة</span>
+              <strong className="text-2xl font-black text-rose-700 tabular-nums block">
+                {metrics.rejected}
+              </strong>
+              <span className="text-[11px] text-brand-muted">أصناف موقوفة</span>
+            </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
-          <span className="text-xs font-bold text-brand-muted block">نافدة المخزون</span>
-          <strong className="text-2xl font-black text-brand-primary tabular-nums block">
-            {overviewMetrics.outOfStockProducts}
-          </strong>
-          <span className="text-[11px] text-brand-muted">بحاجة لإعادة تعبئة</span>
-        </div>
-      </div>
-
-      {/* 2. Products Table Card */}
-      <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
-        <AdminProductFilterBar
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          selectedStoreId={selectedStoreId}
-          onStoreChange={setSelectedStoreId}
-          selectedCategoryId={selectedCategoryId}
-          onCategoryChange={setSelectedCategoryId}
-          stores={stores}
-          categories={categories}
-          metrics={metrics}
-          filteredCount={filteredProducts.length}
-        />
-
-        {isLoadingProducts ? (
-          <div className="py-20 flex flex-col items-center justify-center space-y-3">
-            <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs font-bold text-brand-muted">جارٍ فحص كتالوج المنتجات...</p>
+            <div className="bg-brand-card rounded-2xl border border-brand-border p-4 space-y-1 shadow-2xs">
+              <span className="text-xs font-bold text-brand-muted block">نافدة المخزون</span>
+              <strong className="text-2xl font-black text-brand-primary tabular-nums block">
+                {metrics.outOfStock}
+              </strong>
+              <span className="text-[11px] text-brand-muted">بحاجة لإعادة تعبئة</span>
+            </div>
           </div>
-        ) : (
-          <AdminProductTable
-            products={filteredProducts}
-            onOpenRejectModal={(product) => setProductToReject(product)}
-            onActivateProduct={handleActivateProduct}
-            onDeactivateRestaurantProduct={handleDeactivateRestaurantProduct}
-            isBusy={isUpdating || isDeactivating}
-          />
-        )}
-        <AdminPaginationBar
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          onPageChange={setPage}
-          isLoading={isLoadingProducts}
-        />
-      </div>
+
+          {/* 2. Products Table Card */}
+          <div className="bg-brand-card rounded-2xl border border-brand-border shadow-2xs overflow-hidden">
+            <AdminProductFilterBar
+              searchQuery={searchQuery}
+              onSearchChange={(q) => {
+                setSearchQuery(q);
+                setPage(1);
+              }}
+              activeTab={activeTab}
+              onTabChange={(tab) => {
+                setActiveTab(tab);
+                setPage(1);
+              }}
+              selectedStoreId={selectedStoreId}
+              onStoreChange={(val) => {
+                setStoreOverride(val);
+                setPage(1);
+              }}
+              selectedCategoryId={selectedCategoryId}
+              onCategoryChange={(val) => {
+                setCategoryOverride(val);
+                setPage(1);
+              }}
+              stores={stores}
+              categories={categories}
+              metrics={metrics}
+              filteredCount={pagination.total}
+            />
+
+            {isError ? (
+              <div className="p-8 text-center space-y-3">
+                <p className="text-xs font-bold text-rose-700 m-0">
+                  {error instanceof Error ? error.message : 'تعذر تحميل المنتجات'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="h-9 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            ) : isLoadingProducts && !productsPage ? (
+              <div className="py-20 flex flex-col items-center justify-center space-y-3">
+                <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs font-bold text-brand-muted">جارٍ فحص كتالوج المنتجات...</p>
+              </div>
+            ) : (
+              <AdminProductTable
+                products={products}
+                onOpenRejectModal={(product) => setProductToReject(product)}
+                onActivateProduct={handleActivateProduct}
+                onToggleFeatured={handleToggleFeatured}
+                onDeactivateRestaurantProduct={handleDeactivateRestaurantProduct}
+                isBusy={isUpdating || isDeactivating || isTogglingFeatured}
+              />
+            )}
+            <AdminPaginationBar
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              onPageChange={setPage}
+              isLoading={isLoadingProducts}
+            />
+          </div>
+        </>
+      )}
 
       {/* 3. Rejection / Freeze Reason Modal */}
       <AdminProductRejectModal
@@ -207,7 +284,7 @@ export default function AdminProductsPage() {
       fallback={
         <div className="py-20 flex flex-col items-center justify-center space-y-3 font-almarai">
           <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-bold text-brand-muted">جارٍ تحميل كتالوج الإدارة...</p>
+          <p className="text-xs font-bold text-brand-muted">جارٍ تحميل إدارة المنتجات...</p>
         </div>
       }
     >

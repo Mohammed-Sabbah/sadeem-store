@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -387,50 +387,63 @@ function AdminSettlementOrderForm({
     onError: (err: Error) => toast.error(err.message || 'تعذر تغيير حالة الحجز'),
   });
 
+  const settleIdempRef = useRef<{ signature: string; key: string } | null>(null);
+
   const settleMutation = useMutation({
-    mutationFn: () =>
-      returnRequestService.executeAdminSettlement(
-        {
-          type,
-          orderId: order._id,
-          reason: reason || null,
-          items:
-            type === 'compensation'
-              ? undefined
-              : selectedItems.map(({ quota, quantity }) => ({
-                  orderItemId: quota.itemId,
-                  quantity,
-                })),
-          exchangeItems:
-            type === 'exchange'
-              ? selectedExchangeList.map((ex) => ({
-                  variantId: ex.variantId,
-                  quantity: ex.quantity,
-                  variantDetails: ex.variantDetails,
-                }))
-              : undefined,
-          restoreStock,
-          liabilityParty,
-          faultParty,
-          baseDeliveryFee: type === 'compensation' ? 0 : Math.max(0, Number(deliveryFee) || 0),
-          driverId: driverId || null,
-          refundTarget,
-          customRefundAmount:
-            type === 'return' && customRefund !== '' ? Math.max(0, Number(customRefund) || 0) : undefined,
-          compensationAmount:
-            type === 'compensation' ? Math.max(0, Number(compensationAmount) || 0) : undefined,
-          note: note.trim() || undefined,
-        },
-        generateIdempotencyKey()
-      ),
+    mutationFn: () => {
+      const payload = {
+        type,
+        orderId: order._id,
+        reason: reason || null,
+        items:
+          type === 'compensation'
+            ? undefined
+            : selectedItems.map(({ quota, quantity }) => ({
+                orderItemId: quota.itemId,
+                quantity,
+              })),
+        exchangeItems:
+          type === 'exchange'
+            ? selectedExchangeList.map((ex) => ({
+                variantId: ex.variantId,
+                quantity: ex.quantity,
+                variantDetails: ex.variantDetails,
+              }))
+            : undefined,
+        restoreStock,
+        liabilityParty,
+        faultParty,
+        baseDeliveryFee: type === 'compensation' ? 0 : Math.max(0, Number(deliveryFee) || 0),
+        driverId: driverId || null,
+        refundTarget,
+        customRefundAmount:
+          type === 'return' && customRefund !== '' ? Math.max(0, Number(customRefund) || 0) : undefined,
+        compensationAmount:
+          type === 'compensation' ? Math.max(0, Number(compensationAmount) || 0) : undefined,
+        note: note.trim() || undefined,
+      };
+      const signature = JSON.stringify(payload);
+      if (settleIdempRef.current?.signature !== signature) {
+        settleIdempRef.current = { signature, key: generateIdempotencyKey() };
+      }
+      return returnRequestService.executeAdminSettlement(payload, settleIdempRef.current.key);
+    },
     onSuccess: (settled) => {
+      settleIdempRef.current = null;
       toast.success(`تم تنفيذ التسوية (${settled.returnNumber}) وتحديث الأرصدة والمخزون`);
       void queryClient.invalidateQueries({ queryKey: RETURN_QUERY_KEYS.admin });
       void queryClient.invalidateQueries({ queryKey: RETURN_QUERY_KEYS.merchant });
       void queryClient.invalidateQueries({ queryKey: RETURN_QUERY_KEYS.my });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
+      void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
+      void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.orders });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
       onSettled();
     },
-    onError: (err: Error) => toast.error(err.message || 'تعذر تنفيذ التسوية المالية'),
+    onError: (err: Error) => {
+      setConfirmExecute(false);
+      toast.error(err.message || 'تعذر تنفيذ التسوية المالية');
+    },
   });
 
   const handleSetExchangeQty = (product: CatalogProduct, variant: ApiVariant, delta: number) => {

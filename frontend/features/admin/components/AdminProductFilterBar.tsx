@@ -127,7 +127,19 @@ export const AdminProductFilterBar: React.FC<AdminProductFilterBarProps> = ({
               : 'bg-brand-surface text-brand-muted hover:text-brand-dark hover:bg-brand-border/60'
           }`}
         >
-          معروض بالمتجر ({metrics.approved})
+          معتمد ({metrics.approved})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onTabChange('pending')}
+          className={`px-3 py-1.5 rounded-lg font-bold transition-all duration-150 shrink-0 cursor-pointer active:scale-95 ${
+            activeTab === 'pending'
+              ? 'bg-amber-600 text-white shadow-xs'
+              : 'bg-brand-surface text-brand-muted hover:text-brand-dark hover:bg-brand-border/60'
+          }`}
+        >
+          بانتظار المراجعة ({metrics.pending})
         </button>
 
         <button
@@ -152,6 +164,18 @@ export const AdminProductFilterBar: React.FC<AdminProductFilterBarProps> = ({
           }`}
         >
           نواقص المخزون ({metrics.outOfStock})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onTabChange('featured')}
+          className={`px-3.5 py-1.5 rounded-lg font-bold transition-all duration-150 shrink-0 cursor-pointer active:scale-95 ${
+            activeTab === 'featured'
+              ? 'bg-amber-500 text-white shadow-xs'
+              : 'bg-brand-surface text-brand-muted hover:text-brand-dark hover:bg-brand-border/60'
+          }`}
+        >
+          مميز ({metrics.featured})
         </button>
       </div>
     </div>

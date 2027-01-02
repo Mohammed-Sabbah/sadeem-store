@@ -7,6 +7,7 @@ const mockProducts = [
     _id: 'p1',
     title: 'عسل سدر جبلي فاخر',
     approveStatus: 'approved',
+    isFeatured: true,
     variants: [{ stock: 10 }, { stock: 5 }],
     inStock: true,
     storeId: { _id: 'store1', name: 'مناحل العسل' },
@@ -16,6 +17,7 @@ const mockProducts = [
     _id: 'p2',
     title: 'تمر برحي طازج',
     approveStatus: 'rejected',
+    isFeatured: false,
     rejectReason: 'مخالف لمعايير التغليف',
     totalStock: 0,
     inStock: false,
@@ -31,17 +33,36 @@ const mockProducts = [
     storeId: { _id: 'store1', name: 'مناحل العسل' },
     categoryId: { _id: 'cat1', title: 'عسل وزيوت' },
   },
+  {
+    _id: 'p4',
+    title: 'زعتر بري بلدي',
+    approveStatus: 'pending',
+    totalStock: 4,
+    inStock: true,
+    storeId: { _id: 'store2', name: 'مزارع النخيل' },
+    categoryId: { _id: 'cat3', title: 'أعشاب وبهارات' },
+  },
 ];
 
-test('computeAdminProductMetrics counts approved, rejected, and out-of-stock products', () => {
+test('computeAdminProductMetrics counts pending, approved, rejected, featured, and out-of-stock products', () => {
   const metrics = computeAdminProductMetrics(mockProducts);
-  assert.equal(metrics.total, 3);
+  assert.equal(metrics.total, 4);
+  assert.equal(metrics.pending, 1);
   assert.equal(metrics.approved, 2);
   assert.equal(metrics.rejected, 1);
+  assert.equal(metrics.featured, 1);
   assert.equal(metrics.outOfStock, 2);
 });
 
 test('filterAdminProducts filters by tab correctly', () => {
+  const pending = filterAdminProducts(mockProducts, { query: '', tab: 'pending' });
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0]._id, 'p4');
+
+  const featured = filterAdminProducts(mockProducts, { query: '', tab: 'featured' });
+  assert.equal(featured.length, 1);
+  assert.equal(featured[0]._id, 'p1');
+
   const approved = filterAdminProducts(mockProducts, { query: '', tab: 'approved' });
   assert.equal(approved.length, 2);
 

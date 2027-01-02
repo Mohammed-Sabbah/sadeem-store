@@ -781,15 +781,17 @@ const reverseProcessedStoreEarning = async ({
     }
 
     const nextGross = nextGrossEligibleAmount === undefined
-        ? roundMoney(snapshot.grossEligibleAmount)
+        ? roundMoney(Math.max(0, remainingEligible - refundAmount))
         : roundMoney(nextGrossEligibleAmount);
     const percentage = roundMoney(snapshot.commissionPercentage);
     const nextSnapshot = calculateStoreCommission({
         grossEligibleAmount: nextGross,
         commissionPercentage: percentage,
     });
-    const commissionRefund = roundMoney(refundAmount * percentage / 100);
-    const netRefund = roundMoney(refundAmount - commissionRefund);
+    const currentCommission = roundMoney(snapshot.commissionAmount ?? 0);
+    const currentNet = roundMoney(snapshot.storeNetEarnings ?? 0);
+    const commissionRefund = roundMoney(Math.max(0, currentCommission - nextSnapshot.commissionAmount));
+    const netRefund = roundMoney(Math.max(0, currentNet - nextSnapshot.storeNetEarnings));
     const nextRefundedAmount = roundMoney(alreadyRefunded + refundAmount);
 
     const store = await Store.findOne({ _id: order.storeId, isDeleted: false })

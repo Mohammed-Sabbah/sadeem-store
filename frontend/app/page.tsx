@@ -21,6 +21,7 @@ import {
 
 export default function HomePage() {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [curatedSlides, setCuratedSlides] = useState<Array<{ product: CatalogProduct; badge: string }>>([]);
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [stores, setStores] = useState<CatalogStore[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -44,14 +45,16 @@ export default function HomePage() {
 
   const loadHomeData = useCallback(async () => {
     try {
-      const [cats, liveStores, items] = await Promise.all([
+      const [cats, liveStores, items, heroSlides] = await Promise.all([
         catalogService.getCategories().catch(() => [] as ApiCategory[]),
         catalogService.getStores().catch(() => [] as CatalogStore[]),
         catalogService.getProducts(),
+        catalogService.getHeroSlider().catch(() => [] as Array<{ product: CatalogProduct; badge: string }>),
       ]);
 
       setCategories(cats);
       setStores(liveStores);
+      setCuratedSlides(heroSlides);
 
       const sorted = [...items].sort(
         (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
@@ -73,11 +76,13 @@ export default function HomePage() {
       catalogService.getCategories().catch(() => [] as ApiCategory[]),
       catalogService.getStores().catch(() => [] as CatalogStore[]),
       catalogService.getProducts(),
+      catalogService.getHeroSlider().catch(() => [] as Array<{ product: CatalogProduct; badge: string }>),
     ])
-      .then(([cats, liveStores, items]) => {
+      .then(([cats, liveStores, items, heroSlides]) => {
         if (!active) return;
         setCategories(cats);
         setStores(liveStores);
+        setCuratedSlides(heroSlides);
         const sorted = [...items].sort(
           (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
         );
@@ -109,7 +114,7 @@ export default function HomePage() {
   return (
     <main className="min-h-screen bg-[var(--brand-bg)] pb-12">
       {/* 1. HERO WITH INTEGRATED HEADER + OVERLAPPING SEARCH */}
-      <HeroSlider products={products} isLoading={isLoading} />
+      <HeroSlider products={products} curatedSlides={curatedSlides} isLoading={isLoading} />
 
       {/* 2. DAILY DEALS BANNER */}
       <PromoHighlightBanner products={products} />

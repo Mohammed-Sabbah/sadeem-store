@@ -19,6 +19,10 @@ const {
     updateProduct,
     deleteProduct,
     updateProductApproval,
+    updateProductFeatured,
+    getPublicHeroSlider,
+    getAdminHeroSlider,
+    updateAdminHeroSlider,
     deactivateAdminRestaurantProduct,
 } = require('../controllers/productController');
 
@@ -27,9 +31,12 @@ const {
     validateProductId,
     validatePublicProductQuery,
     validateSellerProductQuery,
+    validateAdminProductQuery,
     validateCreateProduct,
     validateUpdateProduct,
     validateProductApproval,
+    validateProductFeatured,
+    validateHeroSliderUpdate,
 } = require('../schemas/productSchema');
 
 const router = express.Router();
@@ -40,11 +47,18 @@ const imageFolder = "products"
 // Get All Products - Active and Approved
 router.get('/', validatePublicProductQuery, getPublicProducts);
 
+// Public Hero Slider (curated products)
+router.get('/hero-slider', getPublicHeroSlider);
+
 // Get Seller Products 
 router.get('/seller', ...sellerOnly, validateSellerProductQuery, getSellerProducts);
 
+// Admin Hero Slider Management (must precede /admin/:id)
+router.get('/admin/hero-slider', ...adminOnly, getAdminHeroSlider);
+router.put('/admin/hero-slider', ...adminOnly, validateHeroSliderUpdate, updateAdminHeroSlider);
+
 // Get All Products For Admin
-router.get('/admin', ...adminOnly, getAdminProducts);
+router.get('/admin', ...adminOnly, validateAdminProductQuery, getAdminProducts);
 router.get('/admin/:id', ...adminOnly, validateProductId, getAdminProductById);
 router.patch(
     '/admin/:id/availability',
@@ -83,6 +97,15 @@ router.patch(
     validateProductId,
     validateProductApproval,
     updateProductApproval
+);
+
+// Toggle Product Featured Flag - Admin
+router.patch(
+    '/:id/featured',
+    ...adminOnly,
+    validateProductId,
+    validateProductFeatured,
+    updateProductFeatured
 );
 
 // Delete Product - Seller

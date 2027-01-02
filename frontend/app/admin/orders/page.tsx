@@ -124,6 +124,8 @@ export default function AdminOrdersPage() {
   const {
     data: ordersData,
     isLoading: isLoadingOrders,
+    isError: isOrdersError,
+    error: ordersError,
     isFetching,
     refetch,
   } = useQuery({
@@ -137,8 +139,8 @@ export default function AdminOrdersPage() {
       sortParams.sortBy,
       sortParams.sortOrder,
     ],
-    queryFn: () =>
-      adminService.getAdminOrders({
+    queryFn: async () => {
+      const res = await adminService.getAdminOrders({
         page,
         limit: 50,
         status: statusFilter,
@@ -147,7 +149,12 @@ export default function AdminOrdersPage() {
         endDate: endDate || undefined,
         sortBy: sortParams.sortBy,
         sortOrder: sortParams.sortOrder,
-      }),
+      });
+      if (!res.success) {
+        throw new Error(res.message || 'تعذر جلب الطلبات');
+      }
+      return res;
+    },
     staleTime: 15_000,
     placeholderData: (prev) => prev,
   });
@@ -314,6 +321,8 @@ export default function AdminOrdersPage() {
   const invalidateOrderData = () => {
     void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.orders });
     void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
+    void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEYS.stores });
   };
 
   const cancelOrderMutation = useMutation({
@@ -327,6 +336,9 @@ export default function AdminOrdersPage() {
       } else {
         toast.error(res.message || 'تعذر إلغاء الطلب');
       }
+    },
+    onError: () => {
+      toast.error('حدث خطأ أثناء إلغاء الطلب');
     },
   });
 
@@ -626,7 +638,20 @@ export default function AdminOrdersPage() {
         </div>
 
         {/* Orders List */}
-        {isLoadingOrders && !ordersData ? (
+        {isOrdersError ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-xs font-bold text-rose-700 m-0">
+              {ordersError instanceof Error ? ordersError.message : 'تعذر تحميل الطلبات'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="h-9 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : isLoadingOrders && !ordersData ? (
           <BrandLoader label="جارٍ تحميل الطلبات..." />
         ) : orderGroups.length === 0 ? (
           <div className="py-16 text-center text-xs text-brand-muted space-y-2">
@@ -792,6 +817,7 @@ export default function AdminOrdersPage() {
 
       {/* Details Drawer */}
       <AdminOrderDetailsDrawer
+        key={activeSelectedGroup?.groupId || 'closed'}
         group={activeSelectedGroup}
         isCancelling={cancelOrderMutation.isPending}
         isUpdatingRestaurantOrder={restaurantOrderMutation.isPending}

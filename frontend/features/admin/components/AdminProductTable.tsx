@@ -67,8 +67,8 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
               <th className="py-3 px-4 w-40">القسم</th>
               <th className="py-3 px-4 w-36">السعر (₪)</th>
               <th className="py-3 px-4 w-32">المخزون</th>
-              <th className="py-3 px-4 w-44">حالة الرقابة</th>
-              <th className="py-3 px-4 w-36 text-center">إجراءات الرقابة</th>
+              <th className="py-3 px-4 min-w-[165px]">حالة الرقابة</th>
+              <th className="py-3 px-4 min-w-[210px] text-center">إجراءات الرقابة</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-brand-border/40">
@@ -105,14 +105,13 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
 
                   {/* Title & Store */}
                   <td className="py-3.5 px-4">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-brand-surface text-brand-primary border border-brand-border">
-                        {storeName}
-                      </span>
+                    <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-bold text-brand-muted">
+                      <span className="text-brand-primary">{storeName}</span>
                       {isRestaurantProduct && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200">
-                          مطعم
-                        </span>
+                        <>
+                          <span>·</span>
+                          <span className="text-orange-700">مطعم</span>
+                        </>
                       )}
                     </div>
                     <Link
@@ -131,25 +130,24 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                   </td>
 
                   {/* Price */}
-                  <td className="py-3.5 px-4">
-                    <span className="text-xs font-black text-brand-dark bg-brand-surface px-2.5 py-1 rounded-lg border border-brand-border inline-block">
+                  <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                    <span className="text-xs font-black text-brand-dark">
                       {priceLabel}
                     </span>
                   </td>
 
                   {/* Stock */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
                     {isRestaurantProduct ? (
                       <span className="text-xs text-brand-muted">—</span>
+                    ) : hasStock ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-dark">
+                        <span className="w-1.5 h-1.5 rounded-full bg-brand-trust" />
+                        <span>{totalStock} ق</span>
+                      </span>
                     ) : (
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
-                          hasStock
-                            ? 'bg-brand-surface text-brand-dark border border-brand-border'
-                            : 'bg-red-50 text-red-700 border border-red-200'
-                        }`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${hasStock ? 'bg-brand-trust' : 'bg-red-500'}`} />
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-700 border border-red-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                         <span>{totalStock} ق</span>
                       </span>
                     )}
@@ -157,42 +155,42 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
 
                   {/* Governance Status */}
                   <td className="py-3.5 px-4">
-                    {isRejected ? (
-                      <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isRejected ? (
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-red-50 text-red-700 border border-red-200 shadow-2xs">
                           <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
                           <span>موقوف إدارياً</span>
                         </span>
-                        {p.rejectReason && (
-                          <p className="text-[10px] text-red-600 truncate max-w-[150px]" title={p.rejectReason}>
-                            السبب: {p.rejectReason}
-                          </p>
-                        )}
-                      </div>
-                    ) : isPendingApproval ? (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        <span>بانتظار المراجعة</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-brand-trust-soft text-brand-trust border border-brand-trust/30">
-                        <span className="w-1.5 h-1.5 rounded-full bg-brand-trust" />
-                        <span>معتمد ومقبول</span>
-                      </span>
-                    )}
-                    {isFeatured && (
-                      <span className="mt-1 mr-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
-                        ★ مميز
-                      </span>
-                    )}
-                    {isRestaurantProduct && (
-                      <span className={`mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                        isMenuAvailable
-                          ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/30'
-                          : 'bg-stone-100 text-stone-600 border-stone-200'
-                      }`}>
-                        <span>{isMenuAvailable ? 'متاح بالقائمة' : 'غير متاح بالقائمة'}</span>
-                      </span>
+                      ) : isPendingApproval ? (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                          <span>بانتظار المراجعة</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-brand-trust-soft text-brand-trust border border-brand-trust/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-brand-trust" />
+                          <span>معتمد ومقبول</span>
+                        </span>
+                      )}
+                      {isFeatured && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+                          ★ مميز
+                        </span>
+                      )}
+                      {isRestaurantProduct && (
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                          isMenuAvailable
+                            ? 'bg-brand-trust-soft text-brand-trust border-brand-trust/30'
+                            : 'bg-stone-100 text-stone-600 border-stone-200'
+                        }`}>
+                          <span>{isMenuAvailable ? 'متاح بالقائمة' : 'غير متاح بالقائمة'}</span>
+                        </span>
+                      )}
+                    </div>
+                    {isRejected && p.rejectReason && (
+                      <p className="text-[10px] text-red-600 truncate max-w-[170px] mt-1 mb-0" title={p.rejectReason}>
+                        السبب: {p.rejectReason}
+                      </p>
                     )}
                   </td>
 
@@ -204,7 +202,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                         onClick={() => onToggleFeatured(p._id, !isFeatured)}
                         disabled={isBusy}
                         title={isFeatured ? 'إلغاء التمييز' : 'تمييز المنتج'}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-40 ${
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer active:scale-95 disabled:opacity-40 ${
                           isFeatured
                             ? 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600'
                             : 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100'
@@ -217,7 +215,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                           type="button"
                           onClick={() => onActivateProduct(p._id)}
                           disabled={isBusy}
-                          className="px-3 py-1.5 rounded-lg bg-brand-trust text-white text-[11px] font-black hover:bg-brand-trust/90 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 shadow-2xs"
+                          className="px-3 py-1.5 rounded-lg bg-brand-trust text-white text-[11px] font-black whitespace-nowrap hover:bg-brand-trust/90 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 shadow-2xs"
                         >
                           {isPendingApproval ? 'اعتماد الصنف' : 'فك التجميد'}
                         </button>
@@ -227,7 +225,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                           type="button"
                           onClick={() => onOpenRejectModal(p)}
                           disabled={isBusy}
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-[11px] font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-40"
+                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer active:scale-95 disabled:opacity-40"
                         >
                           إيقاف الصنف
                         </button>
@@ -237,7 +235,7 @@ export const AdminProductTable: React.FC<AdminProductTableProps> = ({
                           type="button"
                           onClick={() => onDeactivateRestaurantProduct(p)}
                           disabled={isBusy}
-                          className="px-3 py-1.5 rounded-lg border border-orange-200 text-orange-800 hover:bg-orange-50 text-[11px] font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-40"
+                          className="px-3 py-1.5 rounded-lg border border-orange-200 text-orange-800 hover:bg-orange-50 text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer active:scale-95 disabled:opacity-40"
                         >
                           جعل غير متاح
                         </button>

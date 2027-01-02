@@ -109,9 +109,8 @@ export const AdminDispatchQueueCard: React.FC<AdminDispatchQueueCardProps> = ({
             <h3 className="text-[15px] font-bold text-brand-dark m-0 truncate">
               طابور التوصيل والتكليف
             </h3>
-            <p className="text-xs text-brand-muted m-0 mt-0.5 truncate">
-              {metrics.readyForDispatchCount} طلب جاهز · {metrics.pendingAssignDeliveries} مهمة بانتظار السائق
-              {metrics.failedDeliveries > 0 ? ` · ${metrics.failedDeliveries} متعثرة` : ''}
+            <p className="text-xs text-brand-muted m-0 mt-0.5 truncate tabular-nums">
+              {metrics.readyForDispatchCount} طلب جاهز · {metrics.pendingAssignDeliveries} بانتظار السائق · {metrics.inProgressDeliveries} جارية · {metrics.completedDeliveriesToday} منجزة اليوم
             </p>
           </div>
         </div>
@@ -121,6 +120,20 @@ export const AdminDispatchQueueCard: React.FC<AdminDispatchQueueCardProps> = ({
         >
           لوحة التوصيل &larr;
         </Link>
+      </div>
+
+      {/* Live Fleet & SLA Telemetry Bar */}
+      <div className="px-5 sm:px-6 py-2.5 bg-brand-bg/55 border-b border-brand-border/50 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+        <span className="text-brand-muted">
+          الأسطول: <strong className="text-brand-dark">{metrics.activeDrivers}/{metrics.totalDrivers} مندوب نشط</strong> · مُسندة: <strong className="text-brand-dark">{metrics.assignedDeliveries}</strong>
+        </span>
+        {(metrics.failedDeliveries > 0 || metrics.delayedDeliveries > 0 || metrics.unstartedDeliveries > 0) ? (
+          <span className="font-bold text-rose-700">
+            تنبيهات: {metrics.failedDeliveries} متعثرة · {metrics.delayedDeliveries} متأخرة · {metrics.unstartedDeliveries} لم تبدأ
+          </span>
+        ) : (
+          <span className="font-bold text-brand-trust">مسار التوصيل مستقر بدون تأخير</span>
+        )}
       </div>
 
       {totalAttention === 0 ? (
@@ -376,56 +389,55 @@ export const AdminFinancialCatalogCard: React.FC<AdminFinancialCatalogCardProps>
 }) => {
   const rows = [
     {
-      label: 'المبيعات المسلّمة',
-      value: `${formatMoney(metrics.deliveredSalesRevenue)} ₪`,
-      sub: `${metrics.deliveredOrders} طلب مكتمل`,
-      tone: 'text-brand-trust',
-    },
-    {
-      label: 'مبيعات قيد التنفيذ',
-      value: `${formatMoney(metrics.activeSalesRevenue)} ₪`,
-      sub: `${metrics.pendingOrders + metrics.inTransitOrders} طلب نشط`,
-      tone: 'text-brand-primary',
-    },
-    {
-      label: 'عمولة المنصة المحققة',
-      value: `${formatMoney(metrics.realizedPlatformCommission)} ₪`,
-      sub: `معلقة: ${formatMoney(metrics.pendingPlatformCommission)} ₪`,
-      tone: 'text-brand-dark',
-    },
-    {
-      label: 'رسوم التوصيل المسجلة',
-      value: `${formatMoney(metrics.totalDeliveryFees)} ₪`,
-      sub: `مستحق للمناديب: ${formatMoney(metrics.totalDriverPayableBalance)} ₪`,
-      tone: 'text-brand-dark',
-    },
-    {
-      label: 'أرصدة محافظ المستخدمين',
-      value: `${formatMoney(metrics.totalUserWalletBalance)} ₪`,
-      sub: `سحب: ${formatMoney(metrics.totalWithdrawableBalance)} ₪ · متجر: ${formatMoney(metrics.totalStoreCreditBalance)} ₪`,
-      tone: 'text-brand-dark',
-    },
-    {
-      label: 'حالة الكتالوج والتصنيفات',
+      label: 'المنتجات والمخزون',
       value: `${metrics.totalProducts} منتج`,
-      sub: `${metrics.activeCategories}/${metrics.totalCategories} تصنيف · ${metrics.outOfStockProducts} نافد · ${metrics.rejectedProducts} مرفوض`,
+      sub: `${metrics.pendingProducts} بانتظار المراجعة · ${metrics.outOfStockProducts} نافد · ${metrics.rejectedProducts} مرفوض`,
       tone: 'text-brand-dark',
+      href: '/admin/products',
+    },
+    {
+      label: 'التصنيفات المعتمدة',
+      value: `${metrics.activeCategories} / ${metrics.totalCategories}`,
+      sub: 'تصنيف نشط في المتجر العام',
+      tone: 'text-brand-primary',
+      href: '/admin/categories',
+    },
+    {
+      label: 'حالة المتاجر المسجلة',
+      value: `${metrics.activeStores} / ${metrics.totalStores}`,
+      sub: `${metrics.pendingStores} طلب جديد · ${metrics.inactiveStores} متوقف · ${metrics.rejectedStores} مرفوض`,
+      tone: 'text-brand-trust',
+      href: '/admin/stores',
+    },
+    {
+      label: 'حسابات الزبائن',
+      value: `${metrics.activeCustomers} / ${metrics.totalCustomers}`,
+      sub: 'زبون نشط على المنصة',
+      tone: 'text-brand-dark',
+      href: '/admin/customers',
+    },
+    {
+      label: 'عمولة الطلبات الجارية (لم تُحسم بعد)',
+      value: `${formatMoney(metrics.pendingPlatformCommission)} ₪`,
+      sub: `من طلبات قيد التنفيذ بقيمة ${formatMoney(metrics.activeSalesRevenue)} ₪`,
+      tone: 'text-amber-700',
+      href: '/admin/orders',
     },
   ];
 
   return (
-    <section className="rounded-2xl bg-brand-card border border-brand-border/75 p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,23,42,0.03)] space-y-4 font-almarai text-right h-full">
-      <div className="flex items-center justify-between gap-2">
+    <section className="rounded-2xl bg-white border border-brand-border/80 p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,23,42,0.03)] space-y-4 font-almarai text-right h-full flex flex-col justify-between">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-brand-border/60">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-brand-trust-soft text-brand-trust flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-brand-primary-soft text-brand-primary flex items-center justify-center shrink-0">
             <Banknote className="w-4 h-4" strokeWidth={2} />
           </div>
           <div>
-            <h3 className="text-[15px] font-bold text-brand-dark m-0">
-              ملخص المالية والكتالوج
+            <h3 className="text-[15px] font-extrabold text-brand-dark m-0">
+              الكتالوج والمجتمع والعمولات المعلقة
             </h3>
             <p className="text-xs text-brand-muted m-0 mt-0.5">
-              تفصيل الإيرادات والعمولات والالتزامات الجارية
+              ملخص حالة المنتجات والمتاجر والزبائن والعمولات قيد التحصيل
             </p>
           </div>
         </div>
@@ -438,18 +450,21 @@ export const AdminFinancialCatalogCard: React.FC<AdminFinancialCatalogCardProps>
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="divide-y divide-brand-border/45">
         {rows.map((row) => (
-          <div
+          <Link
             key={row.label}
-            className="rounded-xl bg-brand-bg/70 border border-brand-border/60 p-3.5 space-y-1"
+            href={row.href}
+            className="py-3 flex flex-wrap items-center justify-between gap-2 no-underline hover:bg-brand-bg/40 -mx-2 px-2 rounded-lg transition-colors"
           >
-            <span className="text-[11px] font-medium text-brand-muted block">{row.label}</span>
-            <span className={`text-base font-extrabold tabular-nums block ${row.tone}`}>
+            <div className="space-y-0.5 min-w-0">
+              <span className="text-xs font-bold text-brand-dark block">{row.label}</span>
+              <span className="text-[11px] text-brand-muted block tabular-nums">{row.sub}</span>
+            </div>
+            <span className={`text-sm font-extrabold tabular-nums shrink-0 ${row.tone}`}>
               {row.value}
             </span>
-            <span className="text-[11px] text-brand-muted block tabular-nums">{row.sub}</span>
-          </div>
+          </Link>
         ))}
       </div>
     </section>

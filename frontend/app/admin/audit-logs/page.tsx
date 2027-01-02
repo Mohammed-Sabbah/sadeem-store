@@ -224,23 +224,25 @@ export default function AdminAuditLogsPage() {
                 {logs.map((log: AdminAuditLogItem) => {
                   const metaChips = formatMetadataChips(log.metadata);
                   return (
-                    <tr key={log._id} className="hover:bg-brand-surface/40">
+                    <tr key={log._id} className="hover:bg-brand-surface/40 align-top transition-colors">
                       <td className="p-3.5 whitespace-nowrap">
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-brand-surface border border-brand-border text-[11px] font-bold text-brand-muted">
+                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-brand-surface border border-brand-border text-[11px] font-bold text-brand-muted">
                           {MODEL_LABELS[log.targetModel] || log.targetModel}
                         </span>
                       </td>
-                      <td className="p-3.5 font-black text-brand-dark whitespace-nowrap">
-                        {ACTION_LABELS[log.action] || log.action}
+                      <td className="p-3.5 whitespace-nowrap">
+                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-brand-primary-soft/60 text-[11px] font-black text-brand-primary">
+                          {ACTION_LABELS[log.action] || log.action}
+                        </span>
                       </td>
-                      <td className="p-3.5 text-brand-dark space-y-1">
-                        <div>{log.summary}</div>
+                      <td className="p-3.5 text-brand-dark space-y-1.5 min-w-[240px]">
+                        <div className="leading-relaxed font-medium">{log.summary}</div>
                         {metaChips.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
+                          <div className="flex flex-wrap gap-1.5">
                             {metaChips.map((chip, idx) => (
                               <span
                                 key={idx}
-                                className="inline-block px-1.5 py-0.5 rounded bg-stone-100 text-[10px] font-bold text-stone-700"
+                                className="inline-block px-2 py-0.5 rounded-md bg-brand-bg border border-brand-border/60 text-[10px] font-bold text-stone-700 tabular-nums"
                               >
                                 {chip}
                               </span>
@@ -249,9 +251,9 @@ export default function AdminAuditLogsPage() {
                         )}
                       </td>
                       <td className="p-3.5 font-bold text-brand-muted whitespace-nowrap">
-                        <div>{log.actorId?.name || 'إدارة'}</div>
+                        <div className="text-brand-dark">{log.actorId?.name || 'إدارة'}</div>
                         {log.actorId?.phoneNumber && (
-                          <div className="text-[10px] font-mono dir-ltr text-right">
+                          <div className="text-[11px] font-mono text-brand-muted" dir="ltr">
                             {log.actorId.phoneNumber}
                           </div>
                         )}

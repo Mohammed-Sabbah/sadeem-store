@@ -148,18 +148,64 @@ export default function CouponsPage() {
     {error && <p role="alert">{error.message}</p>}
     {data?.total === 0 && <p>لا توجد أكواد مطابقة.</p>}
     <div className="grid gap-4 xl:grid-cols-2">
-      {data?.coupons.map(c => <article className={panel} key={c._id}>
-        <div className="flex flex-wrap justify-between gap-2">
-          <bdi className="break-all text-lg font-bold">{c.code}</bdi>
-          <span>{!c.isActive ? 'متوقف' : c.expiresAt && Date.parse(c.expiresAt) <= dataUpdatedAt ? 'منتهي الصلاحية' : 'فعّال'}</span>
-        </div>
-        <p>{c.type === 'general' ? 'عام' : 'صانع المحتوى · ' + c.influencerId?.name} · خصم {c.discountPercentage}%
-          {c.fixedRewardAmount != null && ' · مكافأة ' + ils(c.fixedRewardAmount)}</p>
-        <div className="flex flex-wrap gap-2">
-          <button className={secondary} onClick={() => setEdit(c)}>تعديل الحالة والإعدادات</button>
-          <button className={secondary} onClick={() => setHistory(c)}>السجل · {c.confirmed} مكتمل</button>
-        </div>
-      </article>)}
+      {data?.coupons.map(c => {
+        const isExpired = Boolean(c.expiresAt && Date.parse(c.expiresAt) <= dataUpdatedAt);
+        const statusLabel = !c.isActive ? 'متوقف' : isExpired ? 'منتهي الصلاحية' : 'فعّال';
+        const statusCls = !c.isActive
+          ? 'bg-stone-100 text-stone-600 border-stone-200'
+          : isExpired
+            ? 'bg-amber-50 text-amber-800 border-amber-200'
+            : 'bg-brand-trust-soft text-brand-trust border-brand-trust-border';
+
+        return (
+          <article className={`${panel} space-y-3`} key={c._id}>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-brand-border/50">
+              <div className="flex items-center gap-2 flex-wrap">
+                <bdi className="break-all text-lg font-black font-mono text-brand-dark">{c.code}</bdi>
+                <span className="px-2 py-0.5 rounded-md bg-brand-bg border border-brand-border text-[11px] font-bold text-brand-muted">
+                  {c.type === 'general' ? 'كود عام' : 'صانع محتوى'}
+                </span>
+              </div>
+              <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${statusCls}`}>
+                {statusLabel}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 divide-x divide-x-reverse divide-brand-border/50 border-y border-brand-border/50 py-2.5 text-xs tabular-nums">
+              <div className="pl-3">
+                <span className="text-[10px] text-brand-muted block">نسبة الخصم</span>
+                <strong className="text-brand-primary font-extrabold">{c.discountPercentage}%</strong>
+              </div>
+              {c.type === 'influencer' ? (
+                <div className="px-3 min-w-0">
+                  <span className="text-[10px] text-brand-muted block">صانع المحتوى / المكافأة</span>
+                  <strong className="text-brand-dark font-bold block truncate">
+                    {c.influencerId?.name || '—'}
+                    {c.fixedRewardAmount != null ? ` (${ils(c.fixedRewardAmount)})` : ''}
+                  </strong>
+                </div>
+              ) : (
+                <div className="px-3 min-w-0">
+                  <span className="text-[10px] text-brand-muted block">الحد الأدنى / السقف</span>
+                  <strong className="text-brand-dark font-bold block truncate">
+                    {c.minimumOrderAmount != null ? ils(c.minimumOrderAmount) : 'بدون'}
+                    {c.maximumDiscountAmount != null ? ` · أقصى ${ils(c.maximumDiscountAmount)}` : ''}
+                  </strong>
+                </div>
+              )}
+              <div className="pr-3">
+                <span className="text-[10px] text-brand-muted block">الاستخدامات</span>
+                <strong className="text-brand-trust font-extrabold">{c.confirmed} مكتمل</strong>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button className={secondary} onClick={() => setEdit(c)}>تعديل الحالة والإعدادات</button>
+              <button className={secondary} onClick={() => setHistory(c)}>السجل · {c.confirmed} مكتمل</button>
+            </div>
+          </article>
+        );
+      })}
     </div>
     <Pages page={page} total={data?.total ?? 0} change={setPage} />
     <BottomSheet isOpen={!!edit} title={edit === 'new' ? 'إنشاء كود' : 'تعديل الكود'} onClose={() => setEdit(undefined)}>

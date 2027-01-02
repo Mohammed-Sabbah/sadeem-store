@@ -140,9 +140,9 @@ export function AdminReturnsWorkbench() {
         </div>
       </div>
 
-      {/* KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-brand-border rounded-2xl p-4 space-y-1">
+      {/* KPI Strip */}
+      <div className="bg-white border border-brand-border rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-x divide-x-reverse divide-y lg:divide-y-0 divide-brand-border/60 overflow-hidden shadow-2xs">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5 text-brand-primary" aria-hidden="true" /> تسويات الاستبدال
           </span>
@@ -150,7 +150,7 @@ export function AdminReturnsWorkbench() {
             {summary.exchanges}
           </strong>
         </div>
-        <div className="bg-white border border-brand-border rounded-2xl p-4 space-y-1">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted flex items-center gap-1.5">
             <RotateCcw className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" /> تسويات الترجيع
           </span>
@@ -158,7 +158,7 @@ export function AdminReturnsWorkbench() {
             {summary.returns}
           </strong>
         </div>
-        <div className="bg-white border border-brand-border rounded-2xl p-4 space-y-1">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted flex items-center gap-1.5">
             <Coins className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" /> التعويضات المالية
           </span>
@@ -166,7 +166,7 @@ export function AdminReturnsWorkbench() {
             {summary.compensations}
           </strong>
         </div>
-        <div className="bg-white border border-brand-border rounded-2xl p-4 space-y-1">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" /> مكتملة وإجمالي
           </span>
@@ -259,107 +259,198 @@ export function AdminReturnsWorkbench() {
           </Button>
         </div>
       ) : (
-        <div className="grid gap-3">
-          {filteredRequests.map((req) => {
-            const customer = getReturnUserInfo(req);
-            const store = getReturnStoreInfo(req);
-            const order = getReturnOrderInfo(req);
-            const driver = getReturnDriverInfo(req);
-            const fb = req.financialBreakdown;
-            const customerOwes =
-              req.type === 'exchange'
-                ? roundMoney(Math.max(0, fb.exchangePriceDifference + fb.customerDeliveryDeduction))
-                : 0;
+        <div className="bg-white border border-brand-border rounded-2xl overflow-hidden shadow-2xs">
+          {/* Desktop Clean Table */}
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="w-full text-right text-xs border-collapse">
+              <thead className="bg-brand-bg/75 border-b border-brand-border text-brand-muted font-bold select-none">
+                <tr>
+                  <th className="py-3.5 px-4 whitespace-nowrap">التسوية والتاريخ</th>
+                  <th className="py-3.5 px-4">الطلب والمتجر</th>
+                  <th className="py-3.5 px-4">الزبون والسائق</th>
+                  <th className="py-3.5 px-4">الأصناف والبدائل</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">الأثر المالي</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">الإجراء</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-border/50">
+                {filteredRequests.map((req) => {
+                  const customer = getReturnUserInfo(req);
+                  const store = getReturnStoreInfo(req);
+                  const order = getReturnOrderInfo(req);
+                  const driver = getReturnDriverInfo(req);
+                  const fb = req.financialBreakdown;
+                  const customerOwes =
+                    req.type === 'exchange'
+                      ? roundMoney(Math.max(0, fb.exchangePriceDifference + fb.customerDeliveryDeduction))
+                      : 0;
 
-            return (
-              <div
-                key={req._id}
-                className="bg-white border border-brand-border rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs"
-              >
-                <div className="space-y-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <bdi dir="ltr" className="font-mono font-black text-sm text-brand-dark">
-                      {req.returnNumber}
-                    </bdi>
-                    <ReturnTypeBadge type={req.type} />
-                    <ReturnStatusBadge status={req.status} />
-                    <ReturnFaultBadge faultParty={req.adminDecision?.faultParty} />
-                  </div>
+                  return (
+                    <tr key={req._id} className="hover:bg-brand-bg/40 transition-colors align-top">
+                      <td className="py-3.5 px-4 whitespace-nowrap space-y-1.5">
+                        <bdi dir="ltr" className="font-mono font-black text-xs text-brand-dark block">
+                          {req.returnNumber}
+                        </bdi>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <ReturnTypeBadge type={req.type} />
+                          <ReturnStatusBadge status={req.status} />
+                          <ReturnFaultBadge faultParty={req.adminDecision?.faultParty} />
+                        </div>
+                        <div className="text-[11px] text-brand-muted tabular-nums">
+                          {formatReturnDate(req.settledAt || req.createdAt)}
+                        </div>
+                      </td>
 
-                  <div className="text-xs text-brand-muted flex flex-wrap gap-x-4 gap-y-1">
-                    <span>
-                      الطلب: <strong className="text-brand-dark">#{order?.orderNumber || '—'}</strong>
-                    </span>
-                    <span>
-                      المتجر: <strong className="text-brand-dark">{store?.name || '—'}</strong>
-                    </span>
-                    <span>
-                      الزبون: <strong className="text-brand-dark">{customer?.name || '—'}</strong>{' '}
-                      {customer?.phoneNumber ? <bdi dir="ltr">({customer.phoneNumber})</bdi> : ''}
-                    </span>
-                    {req.reason && RETURN_REASON_LABELS[req.reason] && (
-                      <span>
-                        التصنيف: <strong className="text-brand-dark">{RETURN_REASON_LABELS[req.reason]}</strong>
-                      </span>
-                    )}
-                    {driver?.name && (
-                      <span className="text-brand-primary font-bold">
-                        السائق: {driver.name}
-                      </span>
-                    )}
-                    <span className="tabular-nums">{formatReturnDate(req.settledAt || req.createdAt)}</span>
-                  </div>
+                      <td className="py-3.5 px-4 min-w-[160px] space-y-0.5">
+                        <div className="font-bold text-brand-dark">#{order?.orderNumber || '—'}</div>
+                        <div className="text-[11px] text-brand-muted">{store?.name || '—'}</div>
+                        {req.reason && RETURN_REASON_LABELS[req.reason] && (
+                          <div className="text-[11px] text-brand-primary font-bold">
+                            {RETURN_REASON_LABELS[req.reason]}
+                          </div>
+                        )}
+                      </td>
 
-                  {req.items.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 text-[11px]">
-                      {req.items.map((it, idx) => (
-                        <span
-                          key={`${it.orderItemId}-${idx}`}
-                          className="px-2 py-0.5 rounded-md bg-brand-bg border border-brand-border text-brand-dark font-bold"
+                      <td className="py-3.5 px-4 min-w-[160px] space-y-0.5">
+                        <div className="font-bold text-brand-dark">{customer?.name || '—'}</div>
+                        {customer?.phoneNumber && (
+                          <bdi dir="ltr" className="text-[11px] font-mono text-brand-muted block">
+                            {customer.phoneNumber}
+                          </bdi>
+                        )}
+                        {driver?.name && (
+                          <div className="text-[11px] text-brand-primary font-bold">
+                            السائق: {driver.name}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 min-w-[200px] max-w-[280px] space-y-1">
+                        {req.items.length > 0 ? (
+                          <div className="space-y-0.5 text-[11px] text-brand-dark">
+                            {req.items.map((it, idx) => (
+                              <div key={`${it.orderItemId}-${idx}`} className="font-bold">
+                                {it.productTitle} × {it.quantity}
+                              </div>
+                            ))}
+                            {req.type === 'exchange' && req.exchangeItems?.length > 0 && (
+                              <div className="text-brand-primary font-bold">
+                                بديل: {req.exchangeItems[0].productTitle}
+                                {req.exchangeItems.length > 1 ? ` +${req.exchangeItems.length - 1}` : ''}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-brand-muted">تعويض مالي</span>
+                        )}
+                        {req.adminDecision?.note && (
+                          <p className="text-[11px] text-brand-muted m-0 line-clamp-2">
+                            {req.adminDecision.note}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap tabular-nums space-y-0.5">
+                        <div className="text-[10px] text-brand-muted">
+                          {customerOwes > 0 ? 'يُسدد من الزبون' : 'مسترد / تعويض'}
+                        </div>
+                        <strong
+                          className={`text-sm font-black block ${
+                            customerOwes > 0 ? 'text-brand-rose' : 'text-brand-trust'
+                          }`}
                         >
-                          {it.productTitle} × {it.quantity}
-                        </span>
-                      ))}
-                      {req.type === 'exchange' && req.exchangeItems?.length > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-brand-primary-soft border border-brand-primary-border text-brand-primary-hover font-bold">
-                          بديل: {req.exchangeItems[0].productTitle}
-                          {req.exchangeItems.length > 1 ? ` +${req.exchangeItems.length - 1}` : ''}
-                        </span>
-                      )}
+                          {customerOwes > 0
+                            ? formatReturnPrice(customerOwes)
+                            : formatReturnPrice(fb.customerRefundAmount)}
+                        </strong>
+                        <div className="text-[11px] text-brand-muted">
+                          خصم المتجر: {formatReturnPrice(fb.storeNetDeduction)}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                        <Button variant="soft" size="sm" onClick={() => setSelected(req)}>
+                          عرض التفاصيل
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Clean Cards */}
+          <div className="lg:hidden divide-y divide-brand-border/60">
+            {filteredRequests.map((req) => {
+              const customer = getReturnUserInfo(req);
+              const store = getReturnStoreInfo(req);
+              const order = getReturnOrderInfo(req);
+              const driver = getReturnDriverInfo(req);
+              const fb = req.financialBreakdown;
+              const customerOwes =
+                req.type === 'exchange'
+                  ? roundMoney(Math.max(0, fb.exchangePriceDifference + fb.customerDeliveryDeduction))
+                  : 0;
+
+              return (
+                <div key={req._id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <bdi dir="ltr" className="font-mono font-black text-xs text-brand-dark">
+                        {req.returnNumber}
+                      </bdi>
+                      <ReturnTypeBadge type={req.type} />
+                      <ReturnStatusBadge status={req.status} />
+                      <ReturnFaultBadge faultParty={req.adminDecision?.faultParty} />
                     </div>
-                  )}
-
-                  {req.adminDecision?.note && (
-                    <p className="text-[11px] text-brand-muted m-0">{req.adminDecision.note}</p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between lg:justify-end gap-4 shrink-0 border-t lg:border-t-0 pt-3 lg:pt-0 border-brand-border-subtle">
-                  <div className="text-right lg:text-left">
-                    <span className="text-[11px] text-brand-muted block">
-                      {customerOwes > 0 ? 'يُسدد من الزبون' : 'مسترد / تعويض للزبون'}
-                    </span>
-                    <strong
-                      className={`text-sm font-black tabular-nums ${
-                        customerOwes > 0 ? 'text-brand-rose' : 'text-brand-trust'
-                      }`}
-                    >
-                      {customerOwes > 0
-                        ? formatReturnPrice(customerOwes)
-                        : formatReturnPrice(fb.customerRefundAmount)}
-                    </strong>
-                    <span className="text-[10px] text-brand-muted block tabular-nums">
-                      خصم المتجر: {formatReturnPrice(fb.storeNetDeduction)}
+                    <span className="text-[11px] text-brand-muted tabular-nums">
+                      {formatReturnDate(req.settledAt || req.createdAt)}
                     </span>
                   </div>
 
-                  <Button variant="soft" size="sm" onClick={() => setSelected(req)}>
-                    عرض التفاصيل
-                  </Button>
+                  <div className="text-xs text-brand-muted space-y-0.5">
+                    <div>
+                      الطلب: <strong className="text-brand-dark">#{order?.orderNumber || '—'}</strong> · {store?.name || '—'}
+                    </div>
+                    <div>
+                      الزبون: <strong className="text-brand-dark">{customer?.name || '—'}</strong>
+                      {customer?.phoneNumber ? <> · <bdi dir="ltr">{customer.phoneNumber}</bdi></> : null}
+                      {driver?.name ? ` · السائق: ${driver.name}` : ''}
+                    </div>
+                    {req.reason && RETURN_REASON_LABELS[req.reason] && (
+                      <div>التصنيف: {RETURN_REASON_LABELS[req.reason]}</div>
+                    )}
+                    {req.items.length > 0 && (
+                      <div className="text-brand-dark font-bold">
+                        {req.items.map((it) => `${it.productTitle} × ${it.quantity}`).join('، ')}
+                        {req.type === 'exchange' && req.exchangeItems?.length > 0
+                          ? ` ← بديل: ${req.exchangeItems[0].productTitle}`
+                          : ''}
+                      </div>
+                    )}
+                    {req.adminDecision?.note && <p className="m-0">{req.adminDecision.note}</p>}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1 border-t border-brand-border/40">
+                    <div className="text-xs tabular-nums">
+                      <strong className={customerOwes > 0 ? 'text-brand-rose' : 'text-brand-trust'}>
+                        {customerOwes > 0
+                          ? `يُسدد: ${formatReturnPrice(customerOwes)}`
+                          : `مسترد: ${formatReturnPrice(fb.customerRefundAmount)}`}
+                      </strong>
+                      <span className="text-brand-muted mr-2">
+                        · خصم المتجر: {formatReturnPrice(fb.storeNetDeduction)}
+                      </span>
+                    </div>
+                    <Button variant="soft" size="sm" onClick={() => setSelected(req)}>
+                      عرض التفاصيل
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
 

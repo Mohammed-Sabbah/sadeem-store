@@ -143,12 +143,12 @@ export default function AdminCouriersPage() {
   return (
     <div className="space-y-6 font-almarai text-right">
       {/* Header */}
-      <div className="bg-brand-card rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-black text-brand-dark m-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
             مناديب التوصيل
-          </h2>
-          <p className="text-xs text-brand-muted mt-1 m-0">
+          </h1>
+          <p className="text-xs sm:text-sm text-brand-muted m-0">
             إضافة مناديب التوصيل، تفعيل أو إيقاف الحسابات، وصرف مستحقات التوصيل.
           </p>
         </div>
@@ -156,7 +156,7 @@ export default function AdminCouriersPage() {
         <button
           type="button"
           onClick={() => setIsAddOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer transition-colors shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold cursor-pointer transition-colors shrink-0 self-start sm:self-auto shadow-2xs"
         >
           <IconPlus size={15} aria-hidden="true" />
           <span>إضافة مندوب جديد</span>
@@ -164,10 +164,10 @@ export default function AdminCouriersPage() {
       </div>
 
       {/* Driver Earnings Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+      <div className="bg-white rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-brand-border/60 overflow-hidden">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted block">مجموع أرباح السائقين</span>
-          <strong className="text-2xl font-black text-brand-dark tabular-nums block">
+          <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
             {overviewMetrics.totalDriverEarnings.toLocaleString('en-US', {
               maximumFractionDigits: 2,
             })}{' '}
@@ -176,9 +176,9 @@ export default function AdminCouriersPage() {
           <span className="text-[11px] text-brand-muted">70% من رسوم التوصيل المكتملة</span>
         </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted block">المبالغ المصروفة للسائقين</span>
-          <strong className="text-2xl font-black text-brand-trust tabular-nums block">
+          <strong className="text-2xl font-extrabold text-brand-trust tabular-nums block">
             {overviewMetrics.totalDriverPayouts.toLocaleString('en-US', {
               maximumFractionDigits: 2,
             })}{' '}
@@ -187,9 +187,9 @@ export default function AdminCouriersPage() {
           <span className="text-[11px] text-brand-muted">إجمالي حوالات الصرف المعتمدة</span>
         </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border p-4 sm:p-5 space-y-1 shadow-2xs">
+        <div className="p-4 sm:p-5 space-y-1">
           <span className="text-xs font-bold text-brand-muted block">المتبقي المستحق للصرف</span>
-          <strong className="text-2xl font-black text-brand-primary tabular-nums block">
+          <strong className="text-2xl font-extrabold text-brand-primary tabular-nums block">
             {overviewMetrics.totalDriverPayableBalance.toLocaleString('en-US', {
               maximumFractionDigits: 2,
             })}{' '}
@@ -222,107 +222,189 @@ export default function AdminCouriersPage() {
             <p className="m-0 font-bold">لا يوجد مناديب مسجلون بعد</p>
           </div>
         ) : (
-          <div className="divide-y divide-brand-border">
-            {drivers.map((driver) => {
-              const isActive = driver.status === 'active';
-              return (
-                <div
-                  key={driver._id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <strong className="text-sm font-black text-brand-dark">
-                        {driver.name}
-                      </strong>
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          isActive
-                            ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
-                            : 'bg-stone-100 text-stone-600 border-stone-200'
-                        }`}
-                      >
-                        {isActive ? 'نشط' : 'موقوف'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-brand-muted m-0">
-                      <bdi dir="ltr" className="font-mono text-brand-dark">
-                        {driver.phoneNumber || 'بدون هاتف'}
-                      </bdi>
-                      {' · '}
-                      <span>أُضيف في {new Date(driver.createdAt).toLocaleDateString('ar-EG')}</span>
-                    </p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums pt-0.5">
-                      <span className="text-brand-muted">
-                        إجمالي الأرباح:{' '}
-                        <strong className="text-brand-dark">
+          <>
+            {/* Desktop Clean Table */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-right text-xs border-collapse">
+                <thead className="bg-brand-bg/75 border-b border-brand-border text-brand-muted font-bold select-none">
+                  <tr>
+                    <th className="py-3.5 px-4 whitespace-nowrap">المندوب</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الجوال</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">المهام</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">إجمالي الأرباح</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">المصروف</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">المتاح للصرف</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الحالة</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-brand-border/50">
+                  {drivers.map((driver) => {
+                    const isActive = driver.status === 'active';
+                    return (
+                      <tr key={driver._id} className="hover:bg-brand-bg/40 transition-colors">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-extrabold text-brand-dark text-xs">{driver.name}</div>
+                          <div className="text-[11px] text-brand-muted mt-0.5 tabular-nums">
+                            أُضيف في {new Date(driver.createdAt).toLocaleDateString('ar-EG')}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap font-mono font-bold text-brand-dark">
+                          <bdi dir="ltr">{driver.phoneNumber || 'بدون هاتف'}</bdi>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          <span className="font-bold text-brand-dark">
+                            {driver.completedTasksCount ?? 0} مكتملة
+                          </span>
+                          {(driver.activeTasksCount ?? 0) > 0 && (
+                            <span className="text-[11px] text-brand-primary font-bold mr-1.5">
+                              ({driver.activeTasksCount} نشطة)
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums font-bold text-brand-dark">
                           {(driver.driverEarnings ?? 0).toLocaleString('en-US', {
                             maximumFractionDigits: 2,
                           })}{' '}
                           ₪
-                        </strong>
-                      </span>
-                      <span className="text-brand-muted">
-                        المصروف:{' '}
-                        <strong className="text-brand-trust">
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums font-bold text-brand-trust">
                           {(driver.driverPayouts ?? 0).toLocaleString('en-US', {
                             maximumFractionDigits: 2,
                           })}{' '}
                           ₪
-                        </strong>
-                      </span>
-                      <span className="text-brand-muted">
-                        المتاح للصرف:{' '}
-                        <strong className="text-brand-primary">
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums font-extrabold text-brand-primary">
                           {(driver.driverBalance ?? 0).toLocaleString('en-US', {
                             maximumFractionDigits: 2,
                           })}{' '}
                           ₪
-                        </strong>
-                      </span>
-                      <span className="text-brand-muted">
-                        المهام: <strong className="text-brand-dark">{driver.completedTasksCount ?? 0}</strong> مكتملة
-                        {(driver.activeTasksCount ?? 0) > 0
-                          ? ` · ${driver.activeTasksCount} نشطة`
-                          : ''}
-                      </span>
-                    </div>
-                  </div>
+                        </td>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              isActive
+                                ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
+                                : 'bg-stone-100 text-stone-600 border-stone-200'
+                            }`}
+                          >
+                            {isActive ? 'نشط' : 'موقوف'}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayoutDriver(driver);
+                                setPayoutAmount('');
+                              }}
+                              className="h-8 px-3 rounded-lg bg-brand-primary-soft hover:bg-brand-primary/15 text-brand-primary-hover text-[11px] font-bold cursor-pointer transition-colors"
+                            >
+                              المستحقات والصرف
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={toggleStatusMutation.isPending}
+                              onClick={() =>
+                                toggleStatusMutation.mutate({
+                                  id: driver._id,
+                                  status: isActive ? 'inActive' : 'active',
+                                })
+                              }
+                              className={`h-8 px-3 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                                isActive
+                                  ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                  : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust hover:bg-emerald-100'
+                              }`}
+                            >
+                              {isActive ? 'إيقاف' : 'تفعيل'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Clean Cards */}
+            <div className="lg:hidden divide-y divide-brand-border">
+              {drivers.map((driver) => {
+                const isActive = driver.status === 'active';
+                return (
+                  <div key={driver._id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <strong className="text-sm font-black text-brand-dark">{driver.name}</strong>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              isActive
+                                ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
+                                : 'bg-stone-100 text-stone-600 border-stone-200'
+                            }`}
+                          >
+                            {isActive ? 'نشط' : 'موقوف'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-brand-muted m-0 mt-0.5">
+                          <bdi dir="ltr" className="font-mono text-brand-dark">{driver.phoneNumber || 'بدون هاتف'}</bdi>
+                          {' · '}
+                          <span>أُضيف في {new Date(driver.createdAt).toLocaleDateString('ar-EG')}</span>
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={toggleStatusMutation.isPending}
+                        onClick={() =>
+                          toggleStatusMutation.mutate({
+                            id: driver._id,
+                            status: isActive ? 'inActive' : 'active',
+                          })
+                        }
+                        className={`h-8 px-3 rounded-lg border text-xs font-bold shrink-0 ${
+                          isActive
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust'
+                        }`}
+                      >
+                        {isActive ? 'إيقاف' : 'تفعيل'}
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums pt-1 border-t border-brand-border/40">
+                      <span>الأرباح: <strong>{(driver.driverEarnings ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪</strong></span>
+                      <span>المصروف: <strong className="text-brand-trust">{(driver.driverPayouts ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪</strong></span>
+                      <span>المتاح: <strong className="text-brand-primary">{(driver.driverBalance ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪</strong></span>
+                      <span>المهام: <strong>{driver.completedTasksCount ?? 0}</strong> مكتملة{(driver.activeTasksCount ?? 0) > 0 ? ` · ${driver.activeTasksCount} نشطة` : ''}</span>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
                         setPayoutDriver(driver);
                         setPayoutAmount('');
                       }}
-                      className="h-9 px-3.5 rounded-lg bg-brand-primary-soft hover:bg-brand-primary/15 text-brand-primary-hover text-xs font-bold cursor-pointer transition-colors"
+                      className="w-full h-9 rounded-lg bg-brand-primary-soft text-brand-primary-hover text-xs font-bold"
                     >
                       المستحقات والصرف
                     </button>
-
-                    <button
-                      type="button"
-                      disabled={toggleStatusMutation.isPending}
-                      onClick={() =>
-                        toggleStatusMutation.mutate({
-                          id: driver._id,
-                          status: isActive ? 'inActive' : 'active',
-                        })
-                      }
-                      className={`h-9 px-3.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                        isActive
-                          ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                          : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust hover:bg-emerald-100'
-                      }`}
-                    >
-                      {isActive ? 'إيقاف' : 'تفعيل'}
-                    </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
         <AdminPaginationBar
           page={pagination.page}

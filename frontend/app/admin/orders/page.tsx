@@ -417,120 +417,108 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* 2. 4 Financial & Order KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">مبيعات الطلبات (غير الملغاة)</span>
-            <div className="w-8 h-8 rounded-xl bg-brand-primary-soft text-brand-primary flex items-center justify-center">
-              <ShoppingBag className="w-4 h-4" />
+      {/* 2. Financial & Order Summary */}
+      <section className="space-y-3">
+        <div className="bg-white rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-brand-border/60 overflow-hidden">
+          <div className="p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+              <span>مبيعات الطلبات (غير الملغاة)</span>
+              <ShoppingBag className="w-4 h-4 text-brand-primary" />
+            </div>
+            <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+              {formatMoney(summary.totalGrossSubtotal)}
+            </div>
+            <div className="text-[11px] text-brand-muted tabular-nums">
+              {summary.totalOrdersCount} طلب · {summary.deliveredOrdersCount} مكتمل · {summary.activeOrdersCount} نشط
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
-            {formatMoney(summary.totalGrossSubtotal)}
+
+          <div className="p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+              <span>عمولة المنصة</span>
+              <Banknote className="w-4 h-4 text-brand-trust" />
+            </div>
+            <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+              {formatMoney(summary.totalPlatformCommission)}
+            </div>
+            <div className="text-[11px] text-brand-trust font-bold tabular-nums">
+              محققة (مسلّمة): {formatMoney(summary.realizedPlatformCommission)}
+            </div>
           </div>
-          <div className="text-[11px] text-brand-muted tabular-nums">
-            {summary.totalOrdersCount} طلب · {summary.deliveredOrdersCount} مكتمل ·{' '}
-            {summary.activeOrdersCount} نشط
+
+          <div className="p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+              <span>صافي المتاجر والتوصيل</span>
+              <Store className="w-4 h-4 text-sky-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+              {formatMoney(summary.totalStoreNetEarnings)}
+            </div>
+            <div className="text-[11px] text-brand-muted tabular-nums">
+              رسوم التوصيل: {formatMoney(summary.totalDeliveryFees)}
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+              <span>المسلّم والملغى والمسترد</span>
+              <CheckCircle2 className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
+              {formatMoney(summary.deliveredSubtotal)}
+            </div>
+            <div className="text-[11px] text-brand-muted tabular-nums flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
+                <XCircle className="w-3 h-3 shrink-0" /> {summary.cancelledOrdersCount} ملغى
+              </span>
+              <span>· مسترد: {formatMoney(summary.totalRefundedAmount)}</span>
+            </div>
           </div>
         </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">عمولة المنصة</span>
-            <div className="w-8 h-8 rounded-xl bg-brand-trust-soft text-brand-trust flex items-center justify-center">
-              <Banknote className="w-4 h-4" />
+        {/* 2b. Compact Net Profit & Payment Comparison Bar */}
+        <div className="bg-white rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-brand-border/60 overflow-hidden">
+          <div className="lg:col-span-6 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-extrabold text-brand-trust block">
+                صافي أرباح المنصة (الناجحة فقط)
+              </span>
+              <span className="text-[11px] text-brand-muted tabular-nums">
+                طلبات {formatMoney(summary.realizedPlatformCommission)} + توصيل{' '}
+                {formatMoney(summary.deliveredDeliveryCommission ?? 0)} &minus; جوال باي{' '}
+                {formatMoney(summary.deliveredJawwalCommission ?? 0)} &minus; حملات {formatMoney(summary.campaignCost ?? 0)}
+              </span>
             </div>
-          </div>
-          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
-            {formatMoney(summary.totalPlatformCommission)}
-          </div>
-          <div className="text-[11px] text-brand-trust font-bold tabular-nums">
-            محققة (مسلّمة): {formatMoney(summary.realizedPlatformCommission)}
-          </div>
-        </div>
-
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">صافي المتاجر والتوصيل</span>
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
-              <Store className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
-            {formatMoney(summary.totalStoreNetEarnings)}
-          </div>
-          <div className="text-[11px] text-brand-muted tabular-nums">
-            رسوم التوصيل المسجلة: {formatMoney(summary.totalDeliveryFees)}
-          </div>
-        </div>
-
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-2 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">المسلّم والملغى والمسترد</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-brand-dark tabular-nums">
-            {formatMoney(summary.deliveredSubtotal)}
-          </div>
-          <div className="text-[11px] text-brand-muted tabular-nums flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
-              <XCircle className="w-3 h-3" /> {summary.cancelledOrdersCount} ملغى
-            </span>
-            <span>· مسترد: {formatMoney(summary.totalRefundedAmount)}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2b. Net Platform Profit & Payment Method Comparison Strip */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="bg-brand-card rounded-2xl border border-brand-trust-border/70 p-4 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="space-y-0.5">
-            <span className="text-[11px] font-bold text-brand-trust block">
-              صافي أرباح المنصة (الناجحة فقط)
-            </span>
-            <strong className="text-xl font-extrabold text-brand-trust tabular-nums">
+            <strong className="text-xl font-extrabold text-brand-trust tabular-nums shrink-0">
               {formatMoney(summary.netPlatformProfit ?? 0)}
             </strong>
-            <span className="text-[10px] text-brand-muted block tabular-nums">
-              طلبات {formatMoney(summary.realizedPlatformCommission)} + توصيل{' '}
-              {formatMoney(summary.deliveredDeliveryCommission ?? 0)} &minus; جوال باي{' '}
-              {formatMoney(summary.deliveredJawwalCommission ?? 0)} &minus; حملات {formatMoney(summary.campaignCost ?? 0)}
-            </span>
           </div>
-        </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="space-y-0.5">
-            <span className="text-[11px] font-bold text-brand-muted block">
-              الطلبات المدفوعة بالمحفظة
-            </span>
-            <strong className="text-xl font-extrabold text-brand-dark tabular-nums">
+          <div className="lg:col-span-3 p-4 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold text-brand-muted block">الدفع بالمحفظة</span>
+              <span className="text-[11px] text-brand-primary font-bold tabular-nums">
+                {summary.walletOrdersCount ?? 0} مجموعة طلب
+              </span>
+            </div>
+            <strong className="text-lg font-extrabold text-brand-dark tabular-nums">
               {formatMoney(summary.walletTotalAmount ?? 0)}
             </strong>
-            <span className="text-[11px] text-brand-primary font-bold block tabular-nums">
-              {summary.walletOrdersCount ?? 0} مجموعة طلب
-            </span>
           </div>
-        </div>
 
-        <div className="bg-brand-card rounded-2xl border border-amber-200/80 p-4 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="space-y-0.5">
-            <span className="text-[11px] font-bold text-amber-800 block">
-              الطلبات المدفوعة بجوال باي
-            </span>
-            <strong className="text-xl font-extrabold text-brand-dark tabular-nums">
+          <div className="lg:col-span-3 p-4 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold text-amber-800 block">الدفع بجوال باي</span>
+              <span className="text-[11px] text-rose-700 font-bold tabular-nums">
+                {summary.jawwalOrdersCount ?? 0} مجموعة · عمولة {formatMoney(summary.jawwalCommissionAmount ?? 0)}
+              </span>
+            </div>
+            <strong className="text-lg font-extrabold text-brand-dark tabular-nums">
               {formatMoney(summary.jawwalTotalAmount ?? 0)}
             </strong>
-            <span className="text-[11px] text-rose-700 font-bold block tabular-nums">
-              {summary.jawwalOrdersCount ?? 0} مجموعة · عمولة جوال باي:{' '}
-              {formatMoney(summary.jawwalCommissionAmount ?? 0)}
-            </span>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 3. Filters & Orders List Card */}
       <div className="bg-brand-card rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] overflow-hidden">
@@ -659,151 +647,289 @@ export default function AdminOrdersPage() {
             <p className="m-0 font-bold">لا توجد طلبات مطابقة حالياً</p>
           </div>
         ) : (
-          <div className="divide-y divide-brand-border/60">
-            {orderGroups.map((group) => {
-              const badge = statusBadge(group.status);
-              const isConfirmCancel = confirmCancelGroupId === group.groupId;
-              const orderNums = group.orders
-                .map((o) => o.orderNumber)
-                .filter(Boolean)
-                .join(' · ');
+          <>
+            {/* Desktop Clean Executive Table */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-right text-xs border-collapse">
+                <thead className="bg-brand-bg/75 border-b border-brand-border text-brand-muted font-bold select-none">
+                  <tr>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الطلب</th>
+                    <th className="py-3.5 px-4">العميل والعنوان</th>
+                    <th className="py-3.5 px-4">المتاجر والأصناف</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">المبالغ</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">العمولة وصافي المتاجر</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الحالة</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-brand-border/50">
+                  {orderGroups.map((group) => {
+                    const badge = statusBadge(group.status);
+                    const isConfirmCancel = confirmCancelGroupId === group.groupId;
+                    const orderNums = group.orders
+                      .map((o) => o.orderNumber)
+                      .filter(Boolean)
+                      .join(' · ');
 
-              return (
-                <div
-                  key={group.groupId}
-                  className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 hover:bg-brand-bg/40 transition-colors"
-                >
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex items-center flex-wrap gap-2">
-                      <span className="font-mono text-sm font-extrabold text-brand-dark" dir="ltr">
-                        #{group.groupId.slice(-8).toUpperCase()}
-                      </span>
-                      {orderNums && (
-                        <span className="text-[11px] font-mono font-bold text-brand-primary bg-brand-primary-soft/60 px-2 py-0.5 rounded-md">
-                          {orderNums}
+                    return (
+                      <tr key={group.groupId} className="hover:bg-brand-bg/40 transition-colors align-top">
+                        {/* 1. Order ID & Date */}
+                        <td className="py-3.5 px-4 whitespace-nowrap space-y-1">
+                          <div className="font-mono text-xs font-extrabold text-brand-dark" dir="ltr">
+                            #{group.groupId.slice(-8).toUpperCase()}
+                          </div>
+                          {orderNums && (
+                            <div className="text-[11px] font-mono text-brand-primary font-bold">
+                              {orderNums}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-brand-muted tabular-nums">
+                            {new Date(group.createdAt).toLocaleString('ar-EG', {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                          <OrderTimingBadge
+                            timing={group.orders[0]?.orderGroup}
+                            dispatch={group.orders[0]?.status === 'ready'}
+                          />
+                        </td>
+
+                        {/* 2. Customer & Destination */}
+                        <td className="py-3.5 px-4 min-w-[200px] max-w-[260px] space-y-1">
+                          <div className="font-extrabold text-brand-dark text-xs">
+                            {group.customerName}
+                          </div>
+                          {group.phone && (
+                            <div className="text-[11px] font-mono text-brand-muted" dir="ltr">
+                              {group.phone}
+                            </div>
+                          )}
+                          {(group.regionLabel || group.address) && (
+                            <div className="text-[11px] text-brand-muted flex items-start gap-1">
+                              <MapPin className="w-3 h-3 shrink-0 mt-0.5 text-brand-subtle" aria-hidden="true" />
+                              <span className="line-clamp-2">
+                                {[group.regionLabel, group.address].filter(Boolean).join(' — ')}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 3. Stores & Items */}
+                        <td className="py-3.5 px-4 min-w-[160px] max-w-[220px] space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-brand-dark">
+                              {group.orders.length} متجر · {group.itemsCount} صنف
+                            </span>
+                            {group.isRestaurant && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                مطعم
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-brand-muted line-clamp-2">
+                            {group.stores.join('، ')}
+                          </div>
+                        </td>
+
+                        {/* 4. Gross & Delivery */}
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums space-y-0.5">
+                          <div className="text-sm font-extrabold text-brand-primary">
+                            {formatMoney(group.totalAmount)}
+                          </div>
+                          <div className="text-[11px] text-brand-muted">
+                            منتجات: {formatMoney(group.subtotal)}
+                          </div>
+                          <div className="text-[11px] text-brand-muted">
+                            توصيل: {formatMoney(group.deliveryFee)}
+                          </div>
+                        </td>
+
+                        {/* 5. Commission & Store Net */}
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums space-y-0.5">
+                          <div className="text-xs font-extrabold text-brand-trust">
+                            صافي المتاجر: {formatMoney(group.storeNetEarnings)}
+                          </div>
+                          <div className="text-[11px] text-brand-muted">
+                            العمولة: {formatMoney(group.commissionAmount)}
+                          </div>
+                          {group.paymentMethod && (
+                            <div className="text-[11px] text-brand-muted">
+                              {PAYMENT_METHOD_LABELS[group.paymentMethod] || group.paymentMethod}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 6. Status */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}
+                          >
+                            {badge.text}
+                          </span>
+                        </td>
+
+                        {/* 7. Actions */}
+                        <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedGroupId(group.groupId)}
+                              className="h-8 px-2.5 rounded-lg border border-brand-border bg-white hover:bg-brand-bg text-brand-dark text-[11px] font-bold cursor-pointer transition-colors"
+                            >
+                              التفاصيل
+                            </button>
+
+                            <DispatchLink
+                              group={group}
+                              className="h-8 px-2.5 rounded-lg bg-brand-primary hover:bg-brand-primary-hover text-white text-[11px] font-bold inline-flex items-center no-underline transition-colors"
+                            >
+                              إسناد
+                            </DispatchLink>
+
+                            {group.canCancel &&
+                              (isConfirmCancel ? (
+                                <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-lg">
+                                  <button
+                                    type="button"
+                                    disabled={cancelOrderMutation.isPending}
+                                    onClick={() => cancelOrderMutation.mutate(group.groupId)}
+                                    className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                                  >
+                                    تأكيد
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmCancelGroupId(null)}
+                                    className="px-1.5 py-0.5 rounded bg-white border border-brand-border text-[10px] font-bold text-brand-dark cursor-pointer"
+                                  >
+                                    تراجع
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmCancelGroupId(group.groupId)}
+                                  className="h-8 px-2.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-bold cursor-pointer transition-colors"
+                                >
+                                  إلغاء
+                                </button>
+                              ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Clean Cards */}
+            <div className="lg:hidden divide-y divide-brand-border/60">
+              {orderGroups.map((group) => {
+                const badge = statusBadge(group.status);
+                const isConfirmCancel = confirmCancelGroupId === group.groupId;
+                const orderNums = group.orders
+                  .map((o) => o.orderNumber)
+                  .filter(Boolean)
+                  .join(' · ');
+
+                return (
+                  <div key={group.groupId} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-extrabold text-brand-dark" dir="ltr">
+                          #{group.groupId.slice(-8).toUpperCase()}
                         </span>
-                      )}
-                      {group.isRestaurant && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                          مطعم مباشر
-                        </span>
-                      )}
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}
-                      >
+                        {orderNums && (
+                          <span className="text-[11px] font-mono text-brand-primary font-bold">
+                            {orderNums}
+                          </span>
+                        )}
+                      </div>
+                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}>
                         {badge.text}
                       </span>
-                      {group.paymentMethod && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-bg border border-brand-border/70 text-brand-muted">
-                          {PAYMENT_METHOD_LABELS[group.paymentMethod] || group.paymentMethod}
-                        </span>
-                      )}
-                      <span className="text-[11px] text-brand-muted">
-                        {new Date(group.createdAt).toLocaleString('ar-EG', {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
                     </div>
 
-                    <OrderTimingBadge timing={group.orders[0]?.orderGroup} dispatch={group.orders[0]?.status === 'ready'} />
-                    <div className="text-xs text-brand-dark font-bold flex items-center flex-wrap gap-2">
-                      <span>{group.customerName}</span>
-                      {group.phone && (
-                        <span className="text-brand-muted font-normal font-mono" dir="ltr">
-                          {group.phone}
-                        </span>
-                      )}
-                      <span className="text-brand-border">&bull;</span>
-                      <span className="text-brand-muted font-medium">
-                        {group.orders.length} متجر · {group.itemsCount} صنف
-                      </span>
-                    </div>
-
-                    <div className="text-[11px] text-brand-muted flex items-center flex-wrap gap-2">
-                      <span>المتاجر: {group.stores.join('، ')}</span>
-                      {(group.regionLabel || group.address) && (
-                        <>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3 h-3" aria-hidden="true" />
-                            <span>
-                              {[group.regionLabel, group.address].filter(Boolean).join(' — ')}
-                            </span>
+                    <div className="text-xs space-y-0.5">
+                      <div className="font-bold text-brand-dark flex items-center gap-2">
+                        <span>{group.customerName}</span>
+                        {group.phone && (
+                          <span className="text-brand-muted font-mono font-normal" dir="ltr">
+                            {group.phone}
                           </span>
-                        </>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-brand-muted">
+                        {group.stores.join('، ')} · {group.itemsCount} صنف
+                        {group.paymentMethod ? ` · ${PAYMENT_METHOD_LABELS[group.paymentMethod] || group.paymentMethod}` : ''}
+                      </div>
+                      {(group.regionLabel || group.address) && (
+                        <div className="text-[11px] text-brand-muted">
+                          {[group.regionLabel, group.address].filter(Boolean).join(' — ')}
+                        </div>
                       )}
                     </div>
 
-                    {/* Financial Strip */}
-                    <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] tabular-nums">
-                      <span className="text-brand-muted">
-                        المنتجات: <strong className="text-brand-dark">{formatMoney(group.subtotal)}</strong>
-                      </span>
-                      <span className="text-brand-muted">
-                        التوصيل: <strong className="text-brand-dark">{formatMoney(group.deliveryFee)}</strong>
-                      </span>
-                      <span className="text-brand-primary font-bold">
-                        الإجمالي: {formatMoney(group.totalAmount)}
-                      </span>
-                      <span className="text-brand-muted">
-                        العمولة: <strong className="text-brand-dark">{formatMoney(group.commissionAmount)}</strong>
-                      </span>
-                      <span className="text-brand-trust font-bold">
-                        صافي المتاجر: {formatMoney(group.storeNetEarnings)}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] tabular-nums pt-1 border-t border-brand-border/40">
+                      <span>منتجات: <strong>{formatMoney(group.subtotal)}</strong></span>
+                      <span>توصيل: <strong>{formatMoney(group.deliveryFee)}</strong></span>
+                      <span className="text-brand-primary font-bold">إجمالي: {formatMoney(group.totalAmount)}</span>
+                      <span>عمولة: <strong>{formatMoney(group.commissionAmount)}</strong></span>
+                      <span className="text-brand-trust font-bold">صافي المتاجر: {formatMoney(group.storeNetEarnings)}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGroupId(group.groupId)}
+                        className="h-8 px-3 rounded-lg border border-brand-border bg-white text-brand-dark text-xs font-bold cursor-pointer"
+                      >
+                        التفاصيل المالية والطلبات
+                      </button>
+                      <DispatchLink
+                        group={group}
+                        className="h-8 px-3 rounded-lg bg-brand-primary text-white text-xs font-bold inline-flex items-center no-underline"
+                      >
+                        إسناد للتوصيل
+                      </DispatchLink>
+                      {group.canCancel &&
+                        (isConfirmCancel ? (
+                          <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg">
+                            <button
+                              type="button"
+                              disabled={cancelOrderMutation.isPending}
+                              onClick={() => cancelOrderMutation.mutate(group.groupId)}
+                              className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold"
+                            >
+                              تأكيد الإلغاء
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelGroupId(null)}
+                              className="px-2 py-0.5 rounded bg-white border border-brand-border text-[11px] font-bold"
+                            >
+                              تراجع
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelGroupId(group.groupId)}
+                            className="h-8 px-3 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold"
+                          >
+                            إلغاء الطلب
+                          </button>
+                        ))}
                     </div>
                   </div>
-
-                  {/* Actions */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGroupId(group.groupId)}
-                      className="h-9 px-3.5 rounded-xl border border-brand-border bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold cursor-pointer transition-colors"
-                    >
-                      التفاصيل المالية والطلبات
-                    </button>
-
-                    <DispatchLink group={group} className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors">
-                      إسناد للتوصيل
-                    </DispatchLink>
-
-                    {group.canCancel &&
-                      (isConfirmCancel ? (
-                        <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
-                          <button
-                            type="button"
-                            disabled={cancelOrderMutation.isPending}
-                            onClick={() => cancelOrderMutation.mutate(group.groupId)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
-                          >
-                            تأكيد الإلغاء
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmCancelGroupId(null)}
-                            className="px-2 py-1 rounded-lg bg-white border border-brand-border text-[11px] font-bold text-brand-dark cursor-pointer"
-                          >
-                            تراجع
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmCancelGroupId(group.groupId)}
-                          className="h-9 px-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold cursor-pointer transition-colors"
-                        >
-                          إلغاء الطلب
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
 
         <AdminPaginationBar

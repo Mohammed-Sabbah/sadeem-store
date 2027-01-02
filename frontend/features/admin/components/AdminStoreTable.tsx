@@ -79,7 +79,7 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
               <th className="py-3 px-4 w-36">المدينة</th>
               <th className="py-3 px-4 w-28">المستحقات</th>
               <th className="py-3 px-4 w-32">حالة المتجر</th>
-              <th className="py-3 px-4 w-44 text-center">الإجراءات</th>
+              <th className="py-3 px-4 w-52 text-center">الإجراءات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-brand-border/40">
@@ -157,15 +157,13 @@ export const AdminStoreTable: React.FC<AdminStoreTableProps> = ({
                   </td>
 
                   {/* City */}
-                  <td className="py-3.5 px-4">
-                    <span className="inline-block px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-surface text-brand-dark border border-brand-border">
-                      {city}
-                    </span>
+                  <td className="py-3.5 px-4 text-xs font-bold text-brand-dark">
+                    {city}
                   </td>
 
                   {/* Balance (₪) */}
-                  <td className="py-3.5 px-4">
-                    <span className="text-xs font-black text-brand-dark bg-brand-surface px-2.5 py-1 rounded-lg border border-brand-border inline-block">
+                  <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                    <span className="text-xs font-black text-brand-dark">
                       {readStoreAvailableBalance(store.balance)} ₪
                     </span>
                   </td>

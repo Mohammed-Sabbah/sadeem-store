@@ -22,6 +22,8 @@ import {
   WeeklyActivityChart,
 } from '@/components/ui/DashboardCharts';
 
+type FocusView = 'all' | 'operations' | 'finance' | 'catalog';
+
 export default function AdminPage() {
   const {
     generatedAt,
@@ -35,11 +37,14 @@ export default function AdminPage() {
     recentAuditLogs,
     isLoading,
     isFetching,
+    isError,
+    error,
     refetch,
   } = useAdminOverviewQuery();
   const { approveStore, rejectStore, isApproving, isRejecting } = useAdminStoreMutations();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [focusView, setFocusView] = useState<FocusView>('all');
 
   const lastUpdatedLabel = useMemo(() => {
     if (!generatedAt) return 'الآن';
@@ -89,133 +94,237 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6 font-almarai text-right pb-8">
-      {/* 1. Header & Quick Operational Shortcuts */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
-        <div className="space-y-1">
-          <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
-            نظرة عامة على المنصة
-          </h1>
-          <p className="text-xs sm:text-sm text-brand-muted m-0">
-            متابعة المبيعات والعمليات اللوجستية والمالية في سَدِيم · آخر تحديث: {lastUpdatedLabel}
-          </p>
+    <div className="space-y-6 sm:space-y-7 font-almarai text-right pb-10">
+      {/* 1. Command Header */}
+      <div className="bg-white rounded-2xl border border-brand-border/80 p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,23,42,0.03)] space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight m-0">
+                لوحة القيادة العامة
+              </h1>
+              <span className="px-2.5 py-0.5 rounded-full bg-brand-bg border border-brand-border/70 text-[11px] font-bold text-brand-muted tabular-nums">
+                تحديث {lastUpdatedLabel} · توقيت فلسطين
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-brand-muted m-0">
+              فصل واضح بين مبيعات المنتجات، صافي ربح المنصة المحقق، مستحقات الشركاء، وطوابير التشغيل الفورية.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/admin/delivery"
+              className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors shadow-2xs"
+            >
+              لوحة التوصيل
+              {dispatchActionCount > 0 && (
+                <span className="mr-1.5 px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] tabular-nums">
+                  {dispatchActionCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/admin/orders"
+              className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold inline-flex items-center no-underline transition-colors"
+            >
+              الطلبات ({metrics.totalOrders})
+            </Link>
+            <Link
+              href="/admin/wallet"
+              className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold inline-flex items-center no-underline transition-colors"
+            >
+              المحفظة ({metrics.pendingWalletRequestsCount})
+            </Link>
+            <button
+              type="button"
+              onClick={() => void handleManualRefresh()}
+              disabled={isRefreshing || isLoading || isFetching}
+              className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white text-brand-muted hover:text-brand-dark hover:bg-brand-bg text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+              title={`آخر تحديث: ${lastUpdatedLabel}`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || isFetching ? 'animate-spin' : ''}`} />
+              <span>{isRefreshing || isFetching ? 'تحديث...' : 'تحديث'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            href="/admin/delivery"
-            className="h-9 px-3.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-xs font-bold inline-flex items-center no-underline transition-colors shadow-2xs"
-          >
-            لوحة التوصيل
-            {dispatchActionCount > 0 && (
-              <span className="mr-1.5 px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] tabular-nums">
-                {dispatchActionCount}
-              </span>
-            )}
-          </Link>
-          <Link
-            href="/admin/orders"
-            className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold inline-flex items-center no-underline transition-colors"
-          >
-            الطلبات ({metrics.totalOrders})
-          </Link>
-          <Link
-            href="/admin/wallet"
-            className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white hover:bg-brand-bg text-brand-dark text-xs font-bold inline-flex items-center no-underline transition-colors"
-          >
-            المحفظة ({metrics.pendingWalletRequestsCount})
-          </Link>
-          <button
-            type="button"
-            onClick={() => void handleManualRefresh()}
-            disabled={isRefreshing || isLoading || isFetching}
-            className="h-9 px-3.5 rounded-xl border border-brand-border/80 bg-white text-brand-muted hover:text-brand-dark hover:bg-brand-bg text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
-            title={`آخر تحديث: ${lastUpdatedLabel}`}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || isFetching ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing || isFetching ? 'تحديث...' : 'تحديث'}</span>
-          </button>
+        {/* Focus Switcher */}
+        <div className="pt-3 border-t border-brand-border/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-brand-bg p-1 rounded-xl border border-brand-border/70">
+            {(
+              [
+                { id: 'all', label: 'العرض الشامل' },
+                { id: 'finance', label: 'المالية والأرباح' },
+                { id: 'operations', label: 'العمليات والتوصيل' },
+                { id: 'catalog', label: 'الكتالوج والمناطق' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFocusView(tab.id)}
+                className={`h-8 px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  focusView === tab.id
+                    ? 'bg-brand-dark text-white shadow-2xs'
+                    : 'text-brand-muted hover:text-brand-dark'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <span className="text-[11px] text-brand-muted">
+            جميع القيم بالشيكل (₪) · الربح المحقق يشمل الطلبات المسلّمة فقط
+          </span>
         </div>
       </div>
+
+      {isError && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-bold text-rose-700">
+            {error instanceof Error ? error.message : 'تعذر تحميل ملخص لوحة القيادة من الخادم'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="h-8 px-3.5 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      )}
 
       {/* 2. Immediate Attention Strip */}
       <AdminAttentionStrip metrics={metrics} isLoading={isLoading} />
 
-      {/* 3. 4 Primary KPI Cards */}
-      <AdminPulseMetrics metrics={metrics} isLoading={isLoading} />
-
-      {/* 3b. Net Platform Profit & Payment Method Comparison */}
-      <AdminPlatformProfitSection metrics={metrics} isLoading={isLoading} />
-
-      {/* 4. Analytics Row: True 7-Day Trend + Complete Order Pipeline */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7">
-          <WeeklyActivityChart
-            title="حركة المبيعات والطلبات"
-            subtitle="جميع الطلبات المسجلة خلال آخر 7 أيام (بتوقيت فلسطين)"
-            data={weeklySeries}
-            metric="revenue"
-          />
+      {/* 3. Primary KPI Strip (Always visible for instant pulse) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-xs font-extrabold text-brand-muted tracking-wide m-0">
+            1. النبض التنفيذي الفوري
+          </h2>
+          <span className="text-[11px] text-brand-muted">
+            مبيعات المنتجات ≠ صافي ربح المنصة ≠ أرصدة المتاجر
+          </span>
         </div>
+        <AdminPulseMetrics metrics={metrics} isLoading={isLoading} />
+      </section>
 
-        <div className="lg:col-span-5">
-          <StatusBreakdownBar
-            title="توزيع مسار الطلبات"
-            subtitle="كافة حالات الطلبات المسجلة على المنصة"
-            segments={orderStatusSegments}
-            totalLabel="طلب"
-          />
-        </div>
-      </div>
-
-      {/* 5. Actionable Queues: Delivery Dispatch & Wallet Verification */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-6">
-          <AdminDispatchQueueCard
-            metrics={metrics}
-            failedTasks={failedDeliveryTasks}
-            pendingAssignTasks={pendingAssignTasks}
-            readyOrders={pendingDispatchOrders}
-          />
-        </div>
-
-        <div className="lg:col-span-6">
-          <AdminWalletQueueCard
-            metrics={metrics}
-            pendingWalletItems={pendingWalletItems}
-          />
-        </div>
-      </div>
-
-      {/* 6. Pending Store Applications (when present) */}
-      {pendingStoresList.length > 0 && (
-        <AdminRecentApplications
-          pendingStores={pendingStoresList}
-          onApprove={approveStore}
-          onReject={rejectStore}
-          isApproving={isApproving}
-          isRejecting={isRejecting}
-        />
+      {/* 4. Detailed Financial Statement & Payment Channels */}
+      {(focusView === 'all' || focusView === 'finance') && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-xs font-extrabold text-brand-muted tracking-wide m-0">
+              2. الكشف المالي وقنوات الدفع
+            </h2>
+            <span className="text-[11px] text-brand-muted">
+              حسابات المنصة، المتاجر، المناديب، ومحافظ الزبائن كلٌ في خانه مستقلة
+            </span>
+          </div>
+          <AdminPlatformProfitSection metrics={metrics} isLoading={isLoading} />
+        </section>
       )}
 
-      {/* 7. Financial & Catalog Summary + Regional Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7">
-          <AdminFinancialCatalogCard metrics={metrics} />
-        </div>
+      {/* 5. 7-Day Activity & Order Pipeline Charts */}
+      {(focusView === 'all' || focusView === 'finance' || focusView === 'operations') && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-xs font-extrabold text-brand-muted tracking-wide m-0">
+              3. الأداء الأسبوعي ومسار الطلبات
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-7">
+              <WeeklyActivityChart
+                title="حركة المبيعات والطلبات (آخر 7 أيام)"
+                subtitle="قيمة المنتجات للطلبات غير الملغاة بتوقيت فلسطين"
+                data={weeklySeries}
+                metric="revenue"
+              />
+            </div>
 
-        <div className="lg:col-span-5">
-          <StatusBreakdownBar
-            title="توزيع المتاجر حسب المنطقة"
-            subtitle={`${metrics.activeStores} متجر نشط من أصل ${metrics.totalStores} متجر مسجل`}
-            segments={regionSegments}
-            totalLabel="متجر"
+            <div className="lg:col-span-5">
+              <StatusBreakdownBar
+                title="توزيع مسار الطلبات"
+                subtitle={`${metrics.totalOrders} طلب مسجل عبر جميع المراحل`}
+                segments={orderStatusSegments}
+                totalLabel="طلب"
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 6. Live Operational Workbenches: Dispatch & Wallet Queues */}
+      {(focusView === 'all' || focusView === 'operations') && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-xs font-extrabold text-brand-muted tracking-wide m-0">
+              4. طوابير العمل الفورية
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-6">
+              <AdminDispatchQueueCard
+                metrics={metrics}
+                failedTasks={failedDeliveryTasks}
+                pendingAssignTasks={pendingAssignTasks}
+                readyOrders={pendingDispatchOrders}
+              />
+            </div>
+
+            <div className="lg:col-span-6">
+              <AdminWalletQueueCard
+                metrics={metrics}
+                pendingWalletItems={pendingWalletItems}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 7. Pending Store Applications (when present) */}
+      {(focusView === 'all' || focusView === 'operations' || focusView === 'catalog') &&
+        pendingStoresList.length > 0 && (
+          <AdminRecentApplications
+            pendingStores={pendingStoresList}
+            onApprove={approveStore}
+            onReject={rejectStore}
+            isApproving={isApproving}
+            isRejecting={isRejecting}
           />
-        </div>
-      </div>
+        )}
 
-      {/* 8. Recent Admin Activity */}
-      <AdminRecentAuditCard logs={recentAuditLogs} />
+      {/* 8. Catalog, Community, Regional Store Map & Recent Audit */}
+      {(focusView === 'all' || focusView === 'catalog') && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-xs font-extrabold text-brand-muted tracking-wide m-0">
+              5. الكتالوج والتوزيع الجغرافي وسجل الرقابة
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-7">
+              <AdminFinancialCatalogCard metrics={metrics} />
+            </div>
+
+            <div className="lg:col-span-5">
+              <StatusBreakdownBar
+                title="توزيع المتاجر حسب المنطقة"
+                subtitle={`${metrics.activeStores} متجر نشط من أصل ${metrics.totalStores} متجر مسجل`}
+                segments={regionSegments}
+                totalLabel="متجر"
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {(focusView === 'all' || focusView === 'operations') && (
+        <AdminRecentAuditCard logs={recentAuditLogs} />
+      )}
     </div>
   );
 }

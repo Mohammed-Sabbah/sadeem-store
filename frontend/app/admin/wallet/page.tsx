@@ -112,7 +112,7 @@ export default function AdminWalletPage() {
   const summary = allTransactionsRes?.summary;
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6 animate-fade-in font-almarai text-right pb-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -138,65 +138,57 @@ export default function AdminWalletPage() {
       </div>
 
       {/* Top Financial KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200/80 overflow-hidden">
         {/* Pending Deposits Sum */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex items-start justify-between">
+        <div className="p-5 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-slate-500 mb-1">إيداعات بانتظار المراجعة</p>
-            <h3 className="text-2xl font-black text-brand-trust font-mono">
+            <h3 className="text-2xl font-black text-brand-trust font-mono m-0">
               {pendingDepositsSum.toFixed(2)} ₪
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-400 mt-1 mb-0">
               {pendingStats?.pendingDepositsCount || 0} طلبات شحن معلقة
             </p>
           </div>
-          <div className="p-2.5 rounded-xl bg-brand-trust/10 text-brand-trust">
-            <ArrowDownLeft className="w-5 h-5" />
-          </div>
+          <ArrowDownLeft className="w-5 h-5 text-brand-trust shrink-0" />
         </div>
 
         {/* Pending Withdrawals Sum */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex items-start justify-between">
+        <div className="p-5 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-slate-500 mb-1">سحوبات بانتظار التحويل</p>
-            <h3 className="text-2xl font-black text-amber-600 font-mono">
+            <h3 className="text-2xl font-black text-amber-600 font-mono m-0">
               {pendingWithdrawalsSum.toFixed(2)} ₪
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-400 mt-1 mb-0">
               {pendingStats?.pendingWithdrawalsCount || 0} طلبات سحب معلقة
             </p>
           </div>
-          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600">
-            <ArrowUpRight className="w-5 h-5" />
-          </div>
+          <ArrowUpRight className="w-5 h-5 text-amber-600 shrink-0" />
         </div>
 
         {/* Total Pending Amount */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex items-start justify-between">
+        <div className="p-5 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-slate-500 mb-1">إجمالي المبالغ المعلقة</p>
-            <h3 className="text-2xl font-black text-slate-900 font-mono">
+            <h3 className="text-2xl font-black text-slate-900 font-mono m-0">
               {pendingStats?.totalPendingAmount?.toFixed(2) || '0.00'} ₪
             </h3>
-            <p className="text-xs text-slate-400 mt-1">قيمة جميع الطلبات غير المدققة</p>
+            <p className="text-xs text-slate-400 mt-1 mb-0">قيمة جميع الطلبات غير المدققة</p>
           </div>
-          <div className="p-2.5 rounded-xl bg-slate-100 text-slate-600">
-            <Clock className="w-5 h-5" />
-          </div>
+          <Clock className="w-5 h-5 text-slate-500 shrink-0" />
         </div>
 
         {/* Total Wallets Balance */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex items-start justify-between">
+        <div className="p-5 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-slate-500 mb-1">إجمالي أرصدة المحافظ</p>
-            <h3 className="text-2xl font-black text-brand-ocean font-mono">
+            <h3 className="text-2xl font-black text-brand-ocean font-mono m-0">
               {overviewMetrics.totalUserWalletBalance.toFixed(2)} ₪
             </h3>
-            <p className="text-xs text-slate-400 mt-1">الرصيد المتاح لدى المستخدمين</p>
+            <p className="text-xs text-slate-400 mt-1 mb-0">الرصيد المتاح لدى المستخدمين</p>
           </div>
-          <div className="p-2.5 rounded-xl bg-brand-ocean/10 text-brand-ocean">
-            <Wallet className="w-5 h-5" />
-          </div>
+          <Wallet className="w-5 h-5 text-brand-ocean shrink-0" />
         </div>
       </div>
 
@@ -248,83 +240,83 @@ export default function AdminWalletPage() {
 
       {/* Ledger Financial Breakdown Strip (from Backend Summary) */}
       {viewMode === 'ledger' && summary && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-          <div className="bg-white rounded-xl p-3.5 border border-emerald-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-emerald-700 mb-1">
-              <span className="text-[11px] font-bold">إيداعات معتمدة</span>
-              <ArrowDownLeft className="w-3.5 h-3.5" />
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs grid grid-cols-2 sm:grid-cols-4 divide-x divide-x-reverse divide-y divide-slate-200/75 overflow-hidden">
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-emerald-700">
+              <span className="text-xs font-bold">إيداعات معتمدة</span>
+              <ArrowDownLeft className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedDeposits.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-amber-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-amber-700 mb-1">
-              <span className="text-[11px] font-bold">سحوبات معتمدة</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-amber-700">
+              <span className="text-xs font-bold">سحوبات معتمدة</span>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedWithdrawals.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-indigo-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-indigo-700 mb-1">
-              <span className="text-[11px] font-bold">عمولة الطلبات</span>
-              <TrendingUp className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-indigo-700">
+              <span className="text-xs font-bold">عمولة الطلبات</span>
+              <TrendingUp className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.completedOrderCommissions.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-violet-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-violet-700 mb-1">
-              <span className="text-[11px] font-bold">عمولة التوصيل 30%</span>
-              <Truck className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-violet-700">
+              <span className="text-xs font-bold">عمولة التوصيل 30%</span>
+              <Truck className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedDeliveryCommissions.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-rose-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-rose-700 mb-1">
-              <span className="text-[11px] font-bold">عمولة جوال باي 1%</span>
-              <Percent className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-rose-700">
+              <span className="text-xs font-bold">عمولة جوال باي 1%</span>
+              <Percent className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedJawwalCommissions.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-orange-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-orange-700 mb-1">
-              <span className="text-[11px] font-bold">تحويلات المتاجر</span>
-              <Store className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-orange-700">
+              <span className="text-xs font-bold">تحويلات المتاجر</span>
+              <Store className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedStorePayouts.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-orange-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-orange-700 mb-1">
-              <span className="text-[11px] font-bold">تحويلات السائقين</span>
-              <Bike className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-orange-700">
+              <span className="text-xs font-bold">تحويلات السائقين</span>
+              <Bike className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedDriverPayouts.toFixed(2)} ₪
             </p>
           </div>
 
-          <div className="bg-white rounded-xl p-3.5 border border-sky-200/80 shadow-sm">
-            <div className="flex items-center justify-between text-sky-700 mb-1">
-              <span className="text-[11px] font-bold">استردادات العملاء</span>
-              <RotateCcw className="w-3.5 h-3.5" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-sky-700">
+              <span className="text-xs font-bold">استردادات العملاء</span>
+              <RotateCcw className="w-4 h-4 shrink-0" />
             </div>
-            <p className="text-base font-black font-mono text-slate-900">
+            <p className="text-lg font-black font-mono text-slate-900 tabular-nums m-0">
               {summary.approvedRefunds.toFixed(2)} ₪
             </p>
           </div>

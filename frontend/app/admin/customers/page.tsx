@@ -100,11 +100,11 @@ export default function AdminCustomersPage() {
         </button>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-1.5 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">إجمالي الزبائن</span>
+      {/* KPI Strip */}
+      <div className="bg-white rounded-2xl border border-brand-border/80 shadow-[0_1px_3px_rgba(23,23,42,0.03)] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-brand-border/60 overflow-hidden">
+        <div className="p-4 sm:p-5 space-y-1">
+          <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+            <span>إجمالي الزبائن</span>
             <Users className="w-4 h-4 text-brand-primary" />
           </div>
           <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
@@ -115,9 +115,9 @@ export default function AdminCustomersPage() {
           </span>
         </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-1.5 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">أرصدة محافظ الزبائن</span>
+        <div className="p-4 sm:p-5 space-y-1">
+          <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+            <span>أرصدة محافظ الزبائن</span>
             <Wallet className="w-4 h-4 text-brand-trust" />
           </div>
           <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
@@ -129,9 +129,9 @@ export default function AdminCustomersPage() {
           </span>
         </div>
 
-        <div className="bg-brand-card rounded-2xl border border-brand-border/75 p-4 sm:p-5 space-y-1.5 shadow-[0_1px_3px_rgba(23,23,42,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-muted">الطلبات الكلية</span>
+        <div className="p-4 sm:p-5 space-y-1">
+          <div className="flex items-center justify-between text-xs font-bold text-brand-muted">
+            <span>الطلبات الكلية</span>
             <ShoppingBag className="w-4 h-4 text-amber-600" />
           </div>
           <strong className="text-2xl font-extrabold text-brand-dark tabular-nums block">
@@ -220,107 +220,208 @@ export default function AdminCustomersPage() {
             <p className="m-0 font-bold">لا توجد حسابات مطابقة</p>
           </div>
         ) : (
-          <div className="divide-y divide-brand-border/60">
-            {customers.map((customer) => {
-              const isActive = customer.status === 'active';
-              const addresses = (customer.addresses ?? []).map((address) => {
-                const region = address.region || address.governorate;
-                return {
-                  isDefault: address.isDefault,
-                  text: formatDeliveryAddress({
-                    region: getRegionName(regions, region),
-                    city: getRegionCityName(regions, region, address.city),
-                    detailedAddress: address.detailedAddress,
-                  }),
-                };
-              }).filter((address) => address.text.trim());
-              return (
-                <div
-                  key={customer._id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-brand-bg/40 transition-colors"
-                >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <strong className="text-sm font-extrabold text-brand-dark">
-                        {customer.name}
-                      </strong>
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+          <>
+            {/* Desktop Clean Table */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-right text-xs border-collapse">
+                <thead className="bg-brand-bg/75 border-b border-brand-border text-brand-muted font-bold select-none">
+                  <tr>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الزبون</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">رقم الجوال</th>
+                    <th className="py-3.5 px-4">العناوين المحفوظة</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الطلبات والإنفاق</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">المحفظة</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">الحالة</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">الإجراء</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-brand-border/50">
+                  {customers.map((customer) => {
+                    const isActive = customer.status === 'active';
+                    const addresses = (customer.addresses ?? []).map((address) => {
+                      const region = address.region || address.governorate;
+                      return {
+                        isDefault: address.isDefault,
+                        text: formatDeliveryAddress({
+                          region: getRegionName(regions, region),
+                          city: getRegionCityName(regions, region, address.city),
+                          detailedAddress: address.detailedAddress,
+                        }),
+                      };
+                    }).filter((address) => address.text.trim());
+
+                    return (
+                      <tr key={customer._id} className="hover:bg-brand-bg/40 transition-colors align-top">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-extrabold text-brand-dark text-xs">{customer.name}</div>
+                          <div className="text-[11px] text-brand-muted mt-0.5 tabular-nums">
+                            انضم في {new Date(customer.createdAt).toLocaleDateString('ar-EG')}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap font-mono font-bold text-brand-dark">
+                          <bdi dir="ltr">{customer.phoneNumber || 'بدون هاتف'}</bdi>
+                        </td>
+
+                        <td className="py-3.5 px-4 min-w-[220px] max-w-[340px]">
+                          {addresses.length > 0 ? (
+                            <ul className="m-0 list-none space-y-1 p-0 text-[11px] leading-5" aria-label="عناوين الزبون المحفوظة">
+                              {addresses.map((address, index) => (
+                                <li key={index} className="flex items-start gap-1.5 text-brand-dark">
+                                  <MapPin className="mt-1 h-3 w-3 shrink-0 text-brand-subtle" aria-hidden="true" />
+                                  <span className="break-words [overflow-wrap:anywhere]">
+                                    {address.text}
+                                    {address.isDefault && (
+                                      <span className="ms-1.5 inline-block rounded bg-brand-primary-soft px-1.5 py-0.5 text-[10px] font-bold text-brand-primary">
+                                        افتراضي
+                                      </span>
+                                    )}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <span className="text-[11px] text-brand-muted">لا يوجد عنوان محفوظ</span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          <div className="font-extrabold text-brand-primary">
+                            {formatMoney(customer.totalSpent ?? 0)}
+                          </div>
+                          <div className="text-[11px] text-brand-muted">
+                            {customer.ordersCount ?? 0} طلب
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums font-extrabold text-brand-trust">
+                          {formatMoney(customer.walletBalance ?? 0)}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              isActive
+                                ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
+                                : 'bg-stone-100 text-stone-600 border-stone-200'
+                            }`}
+                          >
+                            {isActive ? 'نشط' : 'موقوف'}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                          <button
+                            type="button"
+                            disabled={toggleStatusMutation.isPending}
+                            onClick={() =>
+                              toggleStatusMutation.mutate({
+                                id: customer._id,
+                                status: isActive ? 'inActive' : 'active',
+                              })
+                            }
+                            className={`h-8 px-3 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                              isActive
+                                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust hover:bg-brand-trust/10'
+                            }`}
+                          >
+                            {isActive ? 'إيقاف الحساب' : 'تفعيل الحساب'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Clean List */}
+            <div className="lg:hidden divide-y divide-brand-border/60">
+              {customers.map((customer) => {
+                const isActive = customer.status === 'active';
+                const addresses = (customer.addresses ?? []).map((address) => {
+                  const region = address.region || address.governorate;
+                  return {
+                    isDefault: address.isDefault,
+                    text: formatDeliveryAddress({
+                      region: getRegionName(regions, region),
+                      city: getRegionCityName(regions, region, address.city),
+                      detailedAddress: address.detailedAddress,
+                    }),
+                  };
+                }).filter((address) => address.text.trim());
+
+                return (
+                  <div key={customer._id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <strong className="text-sm font-extrabold text-brand-dark">{customer.name}</strong>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              isActive
+                                ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
+                                : 'bg-stone-100 text-stone-600 border-stone-200'
+                            }`}
+                          >
+                            {isActive ? 'نشط' : 'موقوف'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-brand-muted mt-0.5 flex items-center gap-2">
+                          <bdi dir="ltr" className="font-mono text-brand-dark">{customer.phoneNumber || 'بدون هاتف'}</bdi>
+                          <span>·</span>
+                          <span>{new Date(customer.createdAt).toLocaleDateString('ar-EG')}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={toggleStatusMutation.isPending}
+                        onClick={() =>
+                          toggleStatusMutation.mutate({
+                            id: customer._id,
+                            status: isActive ? 'inActive' : 'active',
+                          })
+                        }
+                        className={`h-8 px-3 rounded-lg text-xs font-bold border shrink-0 ${
                           isActive
-                            ? 'bg-brand-trust-soft text-brand-trust border-brand-trust-border'
-                            : 'bg-stone-100 text-stone-600 border-stone-200'
+                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                            : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust'
                         }`}
                       >
-                        {isActive ? 'نشط' : 'موقوف'}
-                      </span>
+                        {isActive ? 'إيقاف' : 'تفعيل'}
+                      </button>
                     </div>
 
-                    <div className="text-xs text-brand-muted flex items-center flex-wrap gap-2">
-                      <bdi dir="ltr" className="font-mono text-brand-dark">
-                        {customer.phoneNumber || 'بدون هاتف'}
-                      </bdi>
-                      <span>·</span>
-                      <span>انضم في {new Date(customer.createdAt).toLocaleDateString('ar-EG')}</span>
-                    </div>
-
-                    <div className="flex items-start gap-2 pt-1 text-xs leading-6 text-brand-muted">
-                      <MapPin className="mt-1 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {addresses.length > 0 ? (
-                        <ul className="m-0 min-w-0 list-none space-y-1 p-0" aria-label="عناوين الزبون المحفوظة">
-                          {addresses.map((address, index) => (
-                            <li key={index} className="break-words [overflow-wrap:anywhere]">
-                              <span className="text-brand-dark">{address.text}</span>
+                    {addresses.length > 0 && (
+                      <ul className="m-0 list-none space-y-1 p-0 text-xs text-brand-dark">
+                        {addresses.map((address, index) => (
+                          <li key={index} className="flex items-start gap-1.5">
+                            <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-brand-subtle" aria-hidden="true" />
+                            <span>
+                              {address.text}
                               {address.isDefault && (
-                                <span className="ms-2 inline-block rounded-md bg-brand-primary-soft px-1.5 text-[10px] font-bold text-brand-primary">افتراضي</span>
+                                <span className="ms-1.5 inline-block rounded bg-brand-primary-soft px-1.5 text-[10px] font-bold text-brand-primary">
+                                  افتراضي
+                                </span>
                               )}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <span>لا يوجد عنوان محفوظ</span>
-                      )}
-                    </div>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums pt-0.5">
-                      <span className="text-brand-muted">
-                        المحفظة:{' '}
-                        <strong className="text-brand-trust">
-                          {formatMoney(customer.walletBalance ?? 0)}
-                        </strong>
-                      </span>
-                      <span className="text-brand-muted">
-                        الطلبات: <strong className="text-brand-dark">{customer.ordersCount ?? 0}</strong>
-                      </span>
-                      <span className="text-brand-muted">
-                        إجمالي الإنفاق:{' '}
-                        <strong className="text-brand-primary">
-                          {formatMoney(customer.totalSpent ?? 0)}
-                        </strong>
-                      </span>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums pt-1 border-t border-brand-border/40">
+                      <span>المحفظة: <strong className="text-brand-trust">{formatMoney(customer.walletBalance ?? 0)}</strong></span>
+                      <span>الطلبات: <strong>{customer.ordersCount ?? 0}</strong></span>
+                      <span>الإنفاق: <strong className="text-brand-primary">{formatMoney(customer.totalSpent ?? 0)}</strong></span>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={toggleStatusMutation.isPending}
-                    onClick={() =>
-                      toggleStatusMutation.mutate({
-                        id: customer._id,
-                        status: isActive ? 'inActive' : 'active',
-                      })
-                    }
-                    className={`h-9 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors shrink-0 ${
-                      isActive
-                        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                        : 'border-brand-trust-border bg-brand-trust-soft text-brand-trust hover:bg-brand-trust/10'
-                    }`}
-                  >
-                    {isActive ? 'إيقاف الحساب' : 'تفعيل الحساب'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
 
         <AdminPaginationBar

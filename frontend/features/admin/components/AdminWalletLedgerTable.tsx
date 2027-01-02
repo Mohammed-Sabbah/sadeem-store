@@ -360,7 +360,7 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                 return (
                   <tr key={tx._id} className="hover:bg-slate-50/70 transition-colors align-top">
                     {/* Type */}
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-start gap-2.5">
                         <div className={`p-1.5 rounded-lg shrink-0 ${direction.iconBg}`}>
                           <TypeIcon className="w-4 h-4" />
@@ -371,7 +371,7 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                           >
                             {typeMeta.label}
                           </span>
-                          <p className="text-[11px] font-mono text-slate-400">
+                          <p className="text-[11px] font-mono text-slate-400 m-0">
                             #{tx._id.slice(-8)}
                           </p>
                         </div>
@@ -379,38 +379,40 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                     </td>
 
                     {/* Account & Store */}
-                    <td className="py-3 px-4">
-                      <div className="space-y-0.5">
-                        <p className="font-bold text-slate-900">
-                          {tx.userId?.name || (tx.storeId?.name ? `متجر: ${tx.storeId.name}` : 'النظام / غير محدد')}
-                        </p>
+                    <td className="py-3.5 px-4 min-w-[170px]">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-slate-900 m-0">
+                            {tx.userId?.name || (tx.storeId?.name ? `متجر: ${tx.storeId.name}` : 'النظام / غير محدد')}
+                          </p>
+                          {tx.userId?.role && (
+                            <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 uppercase">
+                              {tx.userId.role}
+                            </span>
+                          )}
+                        </div>
                         {tx.userId?.phoneNumber && (
-                          <p className="text-xs font-mono text-slate-500" dir="ltr">
+                          <p className="text-xs font-mono text-slate-500 m-0" dir="ltr">
                             {tx.userId.phoneNumber}
                           </p>
                         )}
                         {tx.storeId?.name && tx.userId?.name && (
-                          <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
-                            <Store className="w-3 h-3" />
-                            {tx.storeId.name}
+                          <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md m-0">
+                            <Store className="w-3 h-3 shrink-0" />
+                            <span>{tx.storeId.name}</span>
                           </p>
-                        )}
-                        {tx.userId?.role && (
-                          <span className="inline-block text-[10px] font-bold text-slate-400 uppercase mr-1">
-                            ({tx.userId.role})
-                          </span>
                         )}
                       </div>
                     </td>
 
                     {/* Amount */}
-                    <td className="py-3 px-4">
-                      <span className={`font-mono font-black text-base ${direction.amountClass}`}>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className={`font-mono font-black text-base block ${direction.amountClass}`}>
                         {direction.sign}
                         {tx.amount.toFixed(2)} ₪
                       </span>
                       {typeof tx.commissionPercentage === 'number' && tx.commissionPercentage > 0 && (
-                        <p className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-500 block mt-0.5">
+                        <p className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-500 mt-1 m-0">
                           <Percent className="w-3 h-3" />
                           نسبة {tx.commissionPercentage}%
                         </p>
@@ -418,28 +420,28 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                     </td>
 
                     {/* Reference & Transfer Details */}
-                    <td className="py-3 px-4 max-w-[240px]">
+                    <td className="py-3.5 px-4 min-w-[200px] max-w-[260px]">
                       <div className="space-y-1">
                         {tx.referenceId ? (
-                          <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-700 inline-block">
+                          <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-700 inline-block break-all">
                             {tx.referenceId}
                           </span>
                         ) : (
                           <span className="text-xs text-slate-400">بدون مرجع</span>
                         )}
                         {tx.transferProvider && (
-                          <p className="text-[11px] font-bold text-brand-ocean">
+                          <p className="text-[11px] font-bold text-brand-ocean m-0">
                             مزود الحوالة: {tx.transferProvider}
                           </p>
                         )}
                         {tx.payoutDetails?.accountName && (
-                          <p className="text-[11px] text-slate-600 truncate">
+                          <p className="text-[11px] text-slate-600 truncate m-0">
                             {tx.payoutDetails.accountName}
                             {tx.payoutDetails.accountNumber ? ` (${tx.payoutDetails.accountNumber})` : ''}
                           </p>
                         )}
                         {(tx.payoutDetails?.notes || tx.rejectReason) && (
-                          <p className="text-[11px] text-slate-500 line-clamp-2">
+                          <p className="text-[11px] text-slate-500 line-clamp-2 m-0">
                             {tx.rejectReason ? `سبب الرفض: ${tx.rejectReason}` : tx.payoutDetails?.notes}
                           </p>
                         )}
@@ -447,21 +449,21 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                     </td>
 
                     {/* Status & Verified By */}
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="space-y-1">
                         {getStatusBadge(tx.status)}
                         {tx.verifiedBy?.name && (
-                          <p className="inline-flex items-center gap-1 text-[11px] text-slate-500 block">
-                            <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                            بواسطة: {tx.verifiedBy.name}
+                          <p className="flex items-center gap-1 text-[11px] text-slate-500 m-0">
+                            <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                            <span>بواسطة: {tx.verifiedBy.name}</span>
                           </p>
                         )}
                       </div>
                     </td>
 
                     {/* Date */}
-                    <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">
-                      <p className="font-semibold text-slate-700">
+                    <td className="py-3.5 px-4 text-xs text-slate-500 whitespace-nowrap">
+                      <p className="font-semibold text-slate-700 m-0">
                         {new Date(tx.createdAt).toLocaleDateString('ar-EG', {
                           year: 'numeric',
                           month: 'short',
@@ -474,7 +476,7 @@ export const AdminWalletLedgerTable: React.FC<AdminWalletLedgerTableProps> = ({
                     </td>
 
                     {/* Proof Image */}
-                    <td className="py-3 px-4 text-left">
+                    <td className="py-3.5 px-4 text-left whitespace-nowrap">
                       {tx.proofImage ? (
                         <button
                           type="button"

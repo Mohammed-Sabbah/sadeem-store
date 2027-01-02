@@ -1,17 +1,19 @@
 # Database Models, Relations, and Integrity
 
+Each [Order](../../backend/models/order.model.js) can hold one immutable `customerNote` (trimmed string, maximum 500 UTF-16 code units, default empty). Queries exclude it by default. [Order reads](../../backend/services/order.service.js) include it for authorized customers, sellers and admins. Older records can omit it without migration.
+
 MongoDB with Mongoose 8 is the persistence layer. The source does not explicitly configure collection names; Mongoose derives them from model names. Exact deployed collection naming is therefore not independently verified here. Most business records use timestamps. No migration framework or schema migration files were found.
 
 Store sections are embedded in the [Store model](../../backend/models/Store.js) in display order with stable IDs and a private optimistic revision. The [Product model](../../backend/models/Product.js) has an optional `sectionId`. No migration is needed for existing documents. If a section is removed, any references to that ID are treated as unassigned. Removed IDs cannot be reused by the seller.
 
-[Coupon index rollout and checks](../business/COUPONS.md#release-checklist) must precede enabling campaigns. Optional fields extend User with a hidden influencerProfile, OrderGroup with couponUsageId, couponCode, couponDiscountPercentage, couponDiscountAmount and originalPaidAmount, and Transaction with payoutReference, paidAt and payoutNotes. JawwalPayment uses its existing checkoutPayload.
+[Coupon index rollout and checks](../business/COUPONS.md#release-checklist) must precede enabling campaigns. Optional fields extend User with a hidden influencerProfile, OrderGroup with couponUsageId, couponCode, couponDiscountPercentage, couponDiscountAmount, returnedCouponDiscount and originalPaidAmount, and Transaction with payoutReference, paidAt and payoutNotes. JawwalPayment uses its existing checkoutPayload.
 
 ## Model reference
 
 | Model | Important fields and constraints |
 |---|---|
-| [Coupon](../../backend/models/Coupon.model.js) | Normalized unique code, immutable type and owner, discount, optional expiry/minimum/cap, fixed influencer reward and active switch. One active code per influencer. |
-| [CouponUsage](../../backend/models/CouponUsage.model.js) | Immutable historical snapshot and line shares, customer, owner, group and payment links, reservation/use/release timestamps and reward reference. Partial indexes enforce one occupied general slot per customer and coupon or one occupied influencer slot per customer. |
+| [Coupon](../../backend/models/Coupon.model.js) | Normalized unique code, immutable type and owner, method, percentage or amount, optional start/expiry/minimum/cap, customer eligibility and registration window, store scope (all, restaurants, stores, selected) and references, optional deliveryArea with region ID and optional city ID, total limit and fixed one-use policy, fixed influencer reward and active switch. One active code per influencer. |
+| [CouponUsage](../../backend/models/CouponUsage.model.js) | Immutable historical snapshot and line shares, customer, owner, group and payment links, reservation/use/release timestamps and reward reference. Snapshot records method, eligible subtotal, product and delivery discounts, store and eligibility per line. Partial indexes protect occupied singleUse general slots, firstOrder across codes and influencer across codes. Limit checks include unmarked historical records. |
 | `User` | `name`, unique normalized `phoneNumber`, hidden `password`, embedded `addresses[]`, role/status enums, `isPhoneVerified`, `mustChangePassword`, `isDeleted`; timestamps; compound status/role index |
 | `Store` | unique `ownerId → User`, name/logo/description, `storeType`, optional `categoryId → Category`, embedded address, [private](../../backend/models/Store.js) `payoutAccounts` and `payoutAccountsRevision` excluded by default, embedded nonnegative `{pending, available}` balance, status, approval status, `isDeleted`; timestamps |
 | [`Category`](../../backend/models/Category.js) | title, unique indexed `slug`, optional `image` URL/path, hidden `imagePublicId` for server-managed uploads, embedded `variantAttributes[]` (`name/key/type/values`), `isActive`, hidden `isDeleting/assignmentCount`; timestamps |

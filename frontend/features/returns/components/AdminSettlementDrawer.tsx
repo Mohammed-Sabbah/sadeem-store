@@ -324,16 +324,14 @@ function AdminSettlementOrderForm({
   const selectedExchangeList = useMemo(() => Object.values(exchangeMap), [exchangeMap]);
 
   const liveBreakdown = useMemo(() => {
-    const groupSubtotal = Number(order.orderGroup?.subtotal || 0);
-    const couponDiscount = Number(order.orderGroup?.couponDiscountAmount || 0);
-    const discountRatio =
-      groupSubtotal > 0 && couponDiscount > 0 ? Math.min(1, couponDiscount / groupSubtotal) : 0;
-
     let grossItemsAmount = 0;
     let netPaidItemsAmount = 0;
     for (const { quota, quantity } of selectedItems) {
       const gross = roundMoney(quota.unitPrice * quantity);
-      const net = roundMoney(gross * (1 - discountRatio));
+      const share = Math.round((quota.couponShare ?? 0) * 100);
+      const claimed = quota.alreadyClaimedQty;
+      const net = roundMoney(gross - (Math.round(share * (claimed + quantity) / quota.purchasedQty)
+        - Math.round(share * claimed / quota.purchasedQty)) / 100);
       grossItemsAmount = roundMoney(grossItemsAmount + gross);
       netPaidItemsAmount = roundMoney(netPaidItemsAmount + net);
     }

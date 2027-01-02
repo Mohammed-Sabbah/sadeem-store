@@ -53,6 +53,11 @@ test('isolated coupon checkout, settlements, authorizations and races', {
     app.use((e, req, res, next) => res.status(e.code === 11000 ? 409 : e.statusCode || 500).json({ error: e.message }));
     await mongoose.connect(rs.getUri('coupon_test'));
     await Promise.all(Object.values(mongoose.models).map(m => m.init()));
+    await t.test('occupied slots enforce single use and keep influencer protection', async () => {
+        const indexes = await Usage.collection.indexes();
+        assert.ok(indexes.some(i => i.unique && i.partialFilterExpression?.singleUse === true));
+        assert.ok(indexes.some(i => i.unique && i.partialFilterExpression?.type === 'influencer'));
+    });
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(() => server.close());
@@ -92,6 +97,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
     const categoryId = new mongoose.Types.ObjectId();
     await require('../models/Category').collection.insertOne({ _id: categoryId, isActive: true });
     const items = [];
+    const shops = [];
     const active = { status: 'active', isDeleted: false, approveStatus: 'approved' };
     for (const price of [60, 40]) {
         const seller = await newUser('seller');
@@ -101,6 +107,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const { insertedId: variantId } = await require('../models/Variant').collection.insertOne({
             ...active, productId, price, compareAtPrice: 90, stock: 100, reservedStock: 0 });
         items.push({ variantId, quantity: 1 });
+        shops.push({ seller, storeId });
     }
     const checkout = async (user, couponCode, paymentMethod = 'wallet', basket = items) => {
         const cart = await Cart.findOneAndUpdate({ userId: user._id }, { $set: { items: basket }, $inc: { revision: 1 } },
@@ -147,7 +154,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(sent.mock.callCount(), 3);
         const calls = sent.mock.calls.filter(call => call.arguments[1] === '0561234567');
         assert.equal(calls.length, 1);
-        assert.equal(calls[0].arguments[0], 'طلب جديد للزبون Test user\nShop 60:\n1 × حقيبة\nShop 40:\n1 × قلم\n⚡ نوع الطلب: فوري');
+        assert.equal(calls[0].arguments[0], 'طلب فوري من Shop 60 1 × حقيبة، Shop 40 1 × قلم للزبون Test user');
         for (const job of jobs.filter(job => job.role === 'seller')) {
             const seller = await User.findById(job.recipientId);
             assert.equal(sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber).arguments[0], job.message);
@@ -188,7 +195,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const sellerCall = sent.mock.calls.find(call => call.arguments[1] === seller.phoneNumber);
         const lines = '1 × فرشوحة شاورما\n2 × بطاطا\n3 × عصير برتقال\n4 × سلطة\n5 × مياه\n⚡ نوع الطلب: فوري';
         assert.equal(sellerCall.arguments[0], 'طلب جديد من سديم:\n' + lines);
-        assert.equal(adminCall.arguments[0], 'طلب جديد من مطعم سديم للزبون Test user\n' + lines);
+        assert.equal(adminCall.arguments[0], 'طلب فوري من مطعم سديم للزبون Test user 1 × فرشوحة شاورما 2 × بطاطا…');
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'seller', status: 'unknown' }));
         assert.ok(await OrderSms.exists({ orderGroupId: group._id, role: 'admin', providerMessageId: 'receipt' }));
     });
@@ -434,6 +441,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         t.mock.timers.enable({ apis: ['Date'], now });
         const minutes = require('../utils/storeHours').getCurrentLocalMinutes();
         const hhmm = n => new Date(((minutes + n) % 1440) * 60000).toISOString().slice(11, 16);
+        await make({ ...general, code: 'DINNER', storeScope: 'restaurants' });
         const { insertedId: storeId } = await Store.collection.insertOne({
             ...active, ownerId: seller._id, storeType: 'restaurant', name: 'Kitchen', address,
             openingTime: hhmm(1380), closingTime: hhmm(120), balance: { pending: 0, available: 0 },
@@ -445,6 +453,14 @@ test('isolated coupon checkout, settlements, authorizations and races', {
             ...active, productId, price: 20, stock: 0, reservedStock: 0,
         });
         const basket = [{ variantId, quantity: 1 }];
+        assert.equal((await order.calculateOrderTotal({ items: basket, userId: u._id, deliveryAddress: address,
+            couponCode: 'DINNER' })).productsDiscount, 2);
+        await make({ ...general, code: 'RETAIL', storeScope: 'stores' });
+        await assert.rejects(order.calculateOrderTotal({ items: basket, userId: u._id, deliveryAddress: address,
+            couponCode: 'RETAIL' }), /لا يشمل المطاعم/);
+        assert.equal((await order.calculateOrderTotal({ items, userId: u._id, deliveryAddress: address,
+            couponCode: 'RETAIL' })).productsDiscount, 10);
+
         const scheduled = (delay = 60000) => ({
             orderTiming: 'scheduled', scheduledAt: new Date(Date.now() + delay).toISOString(),
         });
@@ -486,32 +502,41 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal((await balance()).withdrawableBalance, 500);
         assert.equal((await api(u, 'orders/calculate-total', 'POST', preview)).totals.scheduledAt, preview.scheduledAt);
 
-        const direct = await place({ orderTiming: 'immediate', scheduledAt: null });
+        const direct = await place({ orderTiming: 'immediate', scheduledAt: null, customerNote: '  بدون بصل  ' });
         await Group.collection.updateOne({ _id: new mongoose.Types.ObjectId(direct.createdOrderGroup._id) },
             { $unset: { orderTiming: 1, scheduledAt: 1 } });
         const history = await api(u, 'orders/' + direct.createdOrders[0]._id);
         assert.equal(history.order.orderGroup.orderTiming, 'immediate');
+        assert.equal(history.order.customerNote, 'بدون بصل');
         await ready(direct.createdOrders[0]._id);
         assert.equal(await taskCount(direct.createdOrders[0]._id), 1);
         await cancel(admin, direct.createdOrderGroup);
 
-        const first = await place(scheduled(), 'wallet', 'SAVE');
+        const first = await place({ ...scheduled(), customerNote: 'No onions' }, 'wallet', 'SAVE');
         const group = first.createdOrderGroup;
         const id = first.createdOrders[0]._id;
         assert.equal(group.scheduledAt, preview.scheduledAt);
-        assert.equal(group.totalAmount, 21);
-        assert.equal((await balance()).withdrawableBalance, 479);
+        assert.equal(group.totalAmount, 23);
+        assert.equal((await balance()).withdrawableBalance, 477);
         assert.equal((await Store.findById(storeId)).balance.pending, 18);
         assert.equal((await Order.findById(id)).financialSnapshot.commissionAmount, 2);
         const alerts = await Notification.find({ eventKey: 'STORE_NEW_ORDER:' + id });
+        assert.ok(!JSON.stringify(alerts).includes('No onions'));
         assert.equal(alerts.length, 1);
         assert.match(alerts[0].message, /مجدول/);
         const sms = await OrderSms.find({ orderGroupId: group._id });
         assert.equal(sms.length, 2);
-        for (const job of sms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+        function checkScheduledSms(jobs) {
+            assert.match(jobs.find(job => job.role === 'seller').message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+            const message = jobs.find(job => job.role === 'admin').message;
+            assert.match(message, /^طلب مجدول \d\d\/\d\d \d\d:\d\d من .+ 1 × Meal$/);
+            assert.ok(message.length <= 70);
+        }
+        checkScheduledSms(sms);
         for (const [actor, path] of [[u, 'orders'], [seller, 'orders/store'], [admin, 'orders/admin?sortBy=totalAmount&limit=100']]) {
             const data = await api(actor, path);
             const entry = data.orders.orders.find(o => o._id === id);
+            assert.equal(entry.customerNote, 'No onions');
             assert.equal(entry.orderGroup.scheduledAt, preview.scheduledAt);
         }
         await api(seller, 'orders/store/' + id + '/cancel', 'PATCH', {});
@@ -519,7 +544,9 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal((await Store.findById(storeId)).balance.pending, 0);
         assert.equal((await Variant.findById(variantId)).stock, 0);
 
-        const pay = (await place(scheduled(), 'jawwalpay')).jawwalPayment;
+        const note = 'بدون بصل 🍔\nSeparate bags';
+        const pay = (await place({ ...scheduled(), customerNote: note }, 'jawwalpay')).jawwalPayment;
+        assert.equal(pay.checkoutPayload.customerNotesByStore[storeId], note);
         assert.equal(pay.checkoutPayload.scheduledAt, preview.scheduledAt);
         const confirm = otp => jawwal.confirmCheckoutPayment({ paymentId: pay._id, userId: u._id, otp });
         await confirm('000000');
@@ -528,15 +555,17 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(paid.status, 'paid');
         assert.equal(String((await confirm('123456')).orderGroupId), String(paid.orderGroupId));
         const settled = await Group.findById(paid.orderGroupId);
+        assert.equal((await api(seller, 'orders/' + settled.orders[0])).order.customerNote, note);
         assert.equal(settled.scheduledAt.toISOString(), preview.scheduledAt);
         assert.equal(settled.orderTiming, 'scheduled');
         const paidSms = await OrderSms.find({ orderGroupId: settled._id });
         assert.equal(paidSms.length, 2);
-        for (const job of paidSms) assert.match(job.message, /\n1 × Meal\n📅 نوع الطلب: مجدول.*الموعد المحدد/s);
+        assert.ok(!JSON.stringify(paidSms).includes('Separate bags'));
+        checkScheduledSms(paidSms);
         const undo = () => order.cancelOrder({ user: u, orderGroupId: settled._id });
         await undo();
         await undo();
-        assert.equal((await balance()).storeCreditBalance, 23);
+        assert.equal((await balance()).storeCreditBalance, 25);
         assert.equal((await balance()).withdrawableBalance, 500);
 
         const early = (await place(scheduled())).createdOrders[0]._id;
@@ -587,7 +616,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const orderGroupId = (await Order.findById(early)).orderGroupId;
         const task = await tasks.getDeliveryTask({ taskId, actor: admin });
         assert.equal(task.items[0].orderTiming, 'scheduled');
-        assert.equal(task.driverEarning, 2.1);
+        assert.equal(task.driverEarning, 3.5);
         await tasks.assignDeliveryTask({ taskId, driverId: driver._id, actor: admin });
         await tasks.startDeliveryTask({ taskId, actor: driver });
         await tasks.completeDeliveryTask({ taskId, orderGroupId, actor: driver,
@@ -596,7 +625,193 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(delivered.status, 'delivered');
         assert.equal(delivered.orderTiming, 'scheduled');
         assert.equal((await Store.findById(storeId)).balance.available, 18);
-        assert.equal((await Tx.findOne({ userId: driver._id, type: 'driver_earning' })).amount, 2.1);
-        assert.equal((await Tx.findOne({ referenceId: String(orderGroupId), type: 'delivery_platform_commission' })).amount, 0.9);
+        assert.equal((await Tx.findOne({ userId: driver._id, type: 'driver_earning' })).amount, 3.5);
+        assert.equal((await Tx.findOne({ referenceId: String(orderGroupId), type: 'delivery_platform_commission' })).amount, 1.5);
+    });
+
+    await t.test('wallet checkout validates notes and isolates each store', async () => {
+        const customer = await newUser();
+        const payload = async basket => {
+            const { userId, idempotencyKey, ...body } = await checkout(customer, undefined, 'wallet', basket);
+            return body;
+        };
+        const body = await payload(items);
+        for (const customerNotesByStore of [[], { [shops[0].storeId]: [] }, { [customer._id]: 'foreign' }]) {
+            await api(customer, 'orders', 'POST', { ...body, customerNotesByStore }, 400);
+        }
+        for (const customerNote of [null, [], { $ne: '' }, 42, 'x'.repeat(501), 'ambiguous']) {
+            await api(customer, 'orders', 'POST', { ...body, customerNote }, 400);
+        }
+        const customerNotesByStore = { [shops[0].storeId]: '  First  ', [shops[1].storeId]: 'الثاني' };
+        const result = await api(customer, 'orders', 'POST', { ...body, customerNotesByStore }, 201);
+        const children = result.order.createdOrders;
+        await api(await newUser('driver'), 'orders/' + children[0]._id, 'GET', undefined, 403);
+        for (const { seller, storeId } of shops) {
+            const own = children.find(child => child.storeId === String(storeId));
+            const other = children.find(child => child !== own);
+            const path = 'orders/' + own._id;
+            await Order.updateOne({ _id: own._id }, { $set: { customerNote: 'changed' } });
+            assert.equal((await Order.findById(own._id).lean()).customerNote, undefined);
+            for (const actor of [seller, customer, admin]) {
+                assert.equal((await api(actor, path)).order.customerNote, customerNotesByStore[storeId].trim());
+            }
+            await api(seller, 'orders/' + other._id, 'GET', undefined, 400);
+        }
+        const legacy = children[0]._id;
+        await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(legacy) }, { $unset: { customerNote: 1 } });
+        assert.equal((await api(customer, 'orders/' + legacy)).order.customerNote, undefined);
+        for (const customerNote of [undefined, '   ', 'x'.repeat(500), '<script>alert(1)</script>']) {
+            const data = await payload([items[0]]);
+            const { order } = await api(customer, 'orders', 'POST', { ...data, customerNote }, 201);
+            assert.equal(order.createdOrders[0].customerNote, customerNote?.trim() || '');
+        }
+    });
+
+    const fixed = { type: 'general', discountMethod: 'fixed', discountAmount: 8 };
+    const quoteFor = (user, couponCode, basket = items) => order.calculateOrderTotal({
+        items: basket, deliveryAddress: address, userId: user._id, couponCode,
+    });
+    await t.test('selected stores, mixed cart, editing conditions and invalid admin requests', async () => {
+        const u = await newUser();
+        const ids = shops.map(s => s.storeId);
+        const scoped = { ...fixed, storeScope: 'selected', storeIds: [ids[0]], code: 'SHOP' };
+        for (const bad of [{ storeIds: [] }, { storeIds: [new mongoose.Types.ObjectId()] }, { storeIds: ['bad'] },
+            { storeIds: [ids[0], ids[0]] }, { usageLimit: 0 }, { usageLimitPerUser: 1.5 }, { discountAmount: 0 },
+            { startsAt: '2028-01-01', expiresAt: '2026-01-01' }, { customerEligibility: 'recent' }]) {
+            await api(admin, 'admin/coupons', 'POST', { ...scoped, ...bad }, 400);
+        }
+        const c = await make({ ...scoped, usageLimit: null, usageLimitPerUser: null, startsAt: null,
+            registrationDays: null, minimumOrderAmount: 60, maximumDiscountAmount: 5 });
+        const patch = fields => api(admin, 'admin/coupons/' + c._id, 'PATCH', fields);
+        assert.equal((await quoteFor(u, c.code)).eligibleSubtotal, 60);
+        assert.equal((await quoteFor(u, c.code)).productsDiscount, 5);
+        await assert.rejects(quoteFor(u, c.code, [items[1]]));
+        await assert.rejects(quoteFor(u, 'DINNER'));
+        await patch({ minimumOrderAmount: 61 });
+        await assert.rejects(quoteFor(u, c.code));
+        await patch({ minimumOrderAmount: null, maximumDiscountAmount: null, startsAt: '2099-01-01' });
+        await assert.rejects(quoteFor(u, c.code));
+        await patch({ startsAt: null, storeIds: ids });
+        assert.equal((await quoteFor(u, c.code)).productsDiscount, 8);
+        await patch({ storeIds: [ids[0]], discountMethod: 'free_delivery' });
+        await assert.rejects(quoteFor(u, c.code));
+        await patch({ storeScope: 'all', maximumDiscountAmount: 3 });
+        const result = await order.createOrder(await checkout(u, c.code, 'jawwalpay'));
+        assert.equal(result.jawwalPayment.amount, 102);
+        const { orderGroupId } = await jawwal.confirmCheckoutPayment({ paymentId: result.jawwalPayment._id,
+            userId: u._id, otp: '123456' });
+        const group = await Group.findById(orderGroupId);
+        assert.equal(group.deliveryFee, 5);
+        assert.equal((await Usage.findById(group.couponUsageId)).snapshot.deliveryDiscount, 3);
+        await cancel(u, group);
+        assert.equal((await Wallet.findOne({ userId: u._id })).storeCreditBalance, 102);
+    });
+
+    await t.test('last use, first-order concurrency, releases, returning and rolling registration window', async () => {
+        const u = await newUser();
+        const v = await newUser();
+        await make({ ...fixed, code: 'LAST', usageLimit: 1 });
+        const winner = await oneWinner([u, v].map(async user => {
+            const result = await order.createOrder(await checkout(user, 'LAST'));
+            return { user, group: result.createdOrderGroup };
+        }));
+        await assert.rejects(quoteFor(u, 'LAST'));
+        await cancel(winner.user, winner.group);
+        await quoteFor(u, 'LAST');
+        const codes = ['FIRST1', 'FIRST2'];
+        for (const code of codes) await make({ ...fixed, code, customerEligibility: 'first_order' });
+        await make({ ...fixed, code: 'RETURNING', customerEligibility: 'returning' });
+        await make({ ...fixed, code: 'RECENT', customerEligibility: 'recent', registrationDays: 30 });
+        await assert.rejects(quoteFor(winner.user, 'RETURNING'));
+        const data = await checkout(winner.user, codes[0], 'jawwalpay');
+        const first = await oneWinner(codes.map(couponCode => order.createOrder({ ...data, couponCode, idempotencyKey: randomUUID() })));
+        await jawwal.cancelCheckoutPayment({ userId: winner.user._id, paymentId: first.jawwalPayment._id });
+        const buy = async code => {
+            const result = await order.createOrder(await checkout(winner.user, code));
+            await deliver(result.createdOrderGroup._id, result.createdOrders);
+        };
+        await buy('FIRST2');
+        await assert.rejects(quoteFor(winner.user, 'FIRST1'));
+        await quoteFor(winner.user, 'RECENT');
+        await User.collection.updateOne({ _id: winner.user._id }, { $set: { createdAt: new Date(0) } });
+        await assert.rejects(quoteFor(winner.user, 'RECENT'));
+        await buy('RETURNING');
+        await assert.rejects(quoteFor(winner.user, 'RETURNING'));
+    });
+
+    await t.test('targeted wallet purchase, post-delivery refund cap and single reward reversal', async () => {
+        const u = await newUser();
+        const owner = await newUser();
+        await api(admin, 'admin/influencers', 'POST', { userId: owner._id }, 201);
+        await make({ ...fixed, code: 'TARGET', type: 'influencer', influencerId: owner._id, fixedRewardAmount: 2,
+            storeScope: 'selected', storeIds: [shops[0].storeId] });
+        const { createdOrderGroup: group, createdOrders } = await order.createOrder(await checkout(u, 'TARGET'));
+        await deliver(group._id, createdOrders);
+        const child = createdOrders.find(o => o.subtotal === 60);
+        const settle = require('../services/returnRequest.service').executeAdminSettlement;
+        const payload = { type: 'return', adminId: admin._id, orderId: child._id, items: [{ variantId: items[0].variantId, quantity: 1 }],
+            idempotencyKey: randomUUID() };
+        await assert.rejects(settle({ ...payload, customRefundAmount: 60 }), /المدفوع/);
+        const settled = await settle(payload);
+        assert.equal(settled.financialBreakdown.customerRefundAmount, 52);
+        assert.equal(String((await settle(payload))._id), String(settled._id));
+        const costs = await coupons.campaignCosts([await Group.findById(group._id)]);
+        assert.equal(costs.reversedRewards, 2);
+        assert.equal(costs.campaignCost, 0);
+        assert.equal((await Usage.findById(group.couponUsageId)).status, 'used');
+    });
+
+    await t.test('single use survives edits, partial delivery discount and legacy history', async () => {
+        const u = await newUser();
+        const c = await make({ ...fixed, code: 'SHIP', discountMethod: 'delivery_discount', discountAmount: 3, usageLimitPerUser: 1 });
+        const first = await order.createOrder(await checkout(u, 'SHIP'));
+        const group = first.createdOrderGroup;
+        assert.equal(group.totalAmount, 102);
+        const child = first.createdOrders.find(o => o.subtotal === 40);
+        await order.cancelOrderItem({ orderId: child._id, variantId: String(items[1].variantId), storeId: child.storeId, actorId: admin._id });
+        const remaining = await Group.findById(group._id);
+        assert.equal(remaining.totalAmount, 62);
+        assert.equal(remaining.couponDiscountAmount, 3);
+        await deliver(group._id, first.createdOrders.filter(o => o.subtotal === 60));
+        await assert.rejects(quoteFor(u, 'SHIP'));
+        await api(admin, 'admin/coupons/' + c._id, 'PATCH', { usageLimitPerUser: null });
+        await assert.rejects(quoteFor(u, 'SHIP'));
+        await api(admin, 'admin/coupons/' + c._id, 'PATCH', { usageLimitPerUser: 2 }, 400);
+        await quoteFor(await newUser(), 'SHIP');
+        const Coupon = require('../models/Coupon.model');
+        const legacy = await make({ ...general, code: 'LEGACY' });
+        await Coupon.collection.updateOne({ _id: new mongoose.Types.ObjectId(legacy._id) },
+            { $unset: { discountMethod: 1, usageLimitPerUser: 1 } });
+        const last = await order.createOrder(await checkout(u, 'LEGACY'));
+        await Usage.collection.updateOne({ orderGroupId: last.createdOrderGroup._id }, { $unset: { singleUse: 1 } });
+        await assert.rejects(quoteFor(u, 'LEGACY'));
+        await api(admin, 'admin/coupons/' + legacy._id, 'PATCH', { discountPercentage: 15 });
+        await assert.rejects(quoteFor(u, 'LEGACY'));
+    });
+
+    await t.test('delivery area checks city within region on save, quote and checkout, and clears on edit', async () => {
+        const u = await newUser();
+        const Region = require('../models/Region');
+        await Region.updateOne({ id: 'central' }, { $push: { cities: { id: 'other' } } });
+        const deliveryArea = { region: 'central', city: 'nuseirat' };
+        for (const invalid of [{ city: 'nuseirat' }, { region: 'invalid' }, { region: 'central', city: 'unknown' }]) {
+            await api(admin, 'admin/coupons', 'POST', { ...fixed, code: 'LOCAL', deliveryArea: invalid }, 400);
+        }
+        const c = await make({ ...fixed, code: 'LOCAL', deliveryArea });
+        const other = { ...address, city: 'other' };
+        const data = await checkout(u, 'LOCAL');
+        assert.equal(data.expectedTotalAmount, 97);
+        await assert.rejects(order.calculateOrderTotal({ ...data, deliveryAddress: other }), /عنوان التوصيل/);
+        await assert.rejects(order.createOrder({ ...data, deliveryAddress: other }), /عنوان التوصيل/);
+        assert.equal(await Usage.countDocuments({ couponId: c._id }), 0);
+        const patch = area => api(admin, 'admin/coupons/' + c._id, 'PATCH', { deliveryArea: area });
+        await patch({ region: 'central' });
+        assert.equal((await order.calculateOrderTotal({ ...data, deliveryAddress: other })).totalAmount, 97);
+        const { coupon } = await patch(null);
+        assert.equal(coupon.deliveryArea, undefined);
+        const placed = await order.createOrder({ ...data, deliveryAddress: other, idempotencyKey: randomUUID() });
+        await assert.rejects(quoteFor(u, 'LOCAL'));
+        await cancel(u, placed.createdOrderGroup);
+        await quoteFor(u, 'LOCAL');
     });
 });

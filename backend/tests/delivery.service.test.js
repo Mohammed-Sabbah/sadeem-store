@@ -40,13 +40,13 @@ for (const [deliveryType, storeType] of [
     }
 }
 
-test("Al-Nuseirat restaurant delivery has a fixed fee without coordinates", async () => {
+test("Al-Nuseirat restaurant delivery uses the standard distance rate", async () => {
     const fee = await calculateDeliveryFee(
-        [{ storeType: "restaurant" }],
-        { region: "central", city: "nuseirat" }
+        [{ storeType: "restaurant", storePoint: pointAtDistance(12) }],
+        { region: "central", city: "nuseirat", coordinates: { lat: 0, lng: 0 } }
     );
 
-    assert.equal(fee, 3);
+    assert.equal(fee, 12);
 });
 
 test("Al-Nuseirat general multi-store delivery keeps normal pricing", async () => {
@@ -77,7 +77,7 @@ test("restaurant delivery asks for a map location when coordinates are missing",
     await assert.rejects(
         calculateDeliveryFee(
             [{ storeType: "restaurant", storePoint: pointAtDistance(1) }],
-            {}
+            { region: "central", city: "nuseirat" }
         ),
         {
             message: "يرجى تحديد موقع التوصيل على الخريطة لحساب أجرة توصيل المطعم.",

@@ -207,7 +207,7 @@ test("F01: executeAdminSettlement blocks duplicate item rows exceeding ordered q
                 ],
                 restoreStock: false,
             }),
-        { statusCode: 409 }
+        { statusCode: 400 }
     );
 
     t.mock.method(Variant, "findOne", () => ({

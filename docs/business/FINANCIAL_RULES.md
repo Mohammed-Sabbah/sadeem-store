@@ -12,7 +12,7 @@ Financial values are stored as JavaScript numbers, validated/rounded through [`u
 
 ## Coupon funding and influencer payouts
 
-[Coupon discounts](COUPONS.md) reduce customer payments and refundable amounts. Store and driver bases stay gross. Net realized platform profit subtracts delivered group discounts and approved rewards, then adds approved reversals. External payouts settle the liability once. [Influencer earnings](../../backend/services/influencer.service.js) use separate Transaction types excluded from wallet history. Manual deposits reject coupon fields.
+[Coupon discounts](COUPONS.md) reduce customer payments and refundable amounts. Sadeem funds all four methods. Store and driver bases stay gross. The immutable usage snapshot separates product and delivery discounts. [Returned line shares](COUPONS.md#returns-after-delivery) reduce the realized product discount, while the original payment remains unchanged. The final returned paid eligible product reverses any approved reward once. Net realized platform profit subtracts delivered group discounts and approved rewards, then adds approved reversals. External payouts settle the liability once. [Influencer earnings](../../backend/services/influencer.service.js) use separate Transaction types excluded from wallet history. Manual deposits reject coupon fields.
 
 ## Store balances, commission, payout
 

@@ -149,6 +149,8 @@ export interface CreateOrderPayload extends OrderTiming {
     isDefault?: boolean;
   };
   deliveryPhone: string;
+  customerNote?: string;
+  customerNotesByStore?: Record<string, string>;
   deliveryRecipientName?: string;
   jawwalMobile?: string;
   paymentMethod: 'wallet' | 'jawwalpay';

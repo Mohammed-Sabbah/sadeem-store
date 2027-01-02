@@ -193,6 +193,14 @@ const orderSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
+    customerNote: {
+        type: String,
+        trim: true,
+        maxlength: 500,
+        default: "",
+        immutable: true,
+        select: false,
+    },
     deliveryRecipientName: {
         type: String,
         trim: true,

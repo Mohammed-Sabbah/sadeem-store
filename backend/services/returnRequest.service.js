@@ -1,4 +1,7 @@
 const mongoose = require("mongoose");
+const CouponUsage = require('../models/CouponUsage.model');
+const { settleReturn } = require('./coupon.service');
+const { agora } = require('../utils/coupon');
 const ReturnRequest = require("../models/ReturnRequest.model");
 const PlatformSetting = require("../models/PlatformSetting.model");
 const Order = require("../models/order.model");
@@ -297,6 +300,10 @@ const lookupOrdersForSettlement = async ({ query = "" } = {}) => {
             .lean(),
     ]);
 
+    const usageRows = await CouponUsage.find({ orderGroupId: { $in: groups.filter(g => g.couponCode).map(g => g._id) } })
+        .select('orderGroupId snapshot.allocations').lean();
+    const shares = new Map(usageRows.map(u => [String(u.orderGroupId),
+        new Map(u.snapshot.allocations.map(row => [String(row.variantId), row.discountAmount]))]));
     const groupMap = new Map(groups.map((g) => [String(g._id), g]));
     const settlementsByOrder = new Map();
     for (const req of existingRequests) {
@@ -333,6 +340,7 @@ const lookupOrdersForSettlement = async ({ query = "" } = {}) => {
                     variantDetails: it.variantDetails || "",
                     image: it.image || null,
                     unitPrice: it.unitPrice,
+                    couponShare: shares.get(String(order.orderGroupId))?.get(String(it.variantId)),
                     purchasedQty: it.quantity,
                     alreadyClaimedQty,
                     remainingEligibleQty,
@@ -457,6 +465,9 @@ const executeAdminSettlement = async ({
             const settings = await getPlatformSettings();
             const commissionPct = order.financialSnapshot?.commissionPercentage ?? 7;
 
+            const usage = orderGroup.couponUsageId && type !== RETURN_REQUEST_TYPE.COMPENSATION
+                ? await CouponUsage.findOne({ _id: orderGroup.couponUsageId, orderGroupId: orderGroup._id }).session(session)
+                : null;
             let resolvedItems = [];
             let grossItemsAmount = 0;
             let netPaidItemsAmount = 0;
@@ -486,13 +497,10 @@ const executeAdminSettlement = async ({
                     }
                 }
 
-                const groupSubtotal = Number(orderGroup.subtotal || 0);
-                const couponDiscount = Number(orderGroup.couponDiscountAmount || 0);
-                const discountRatio = groupSubtotal > 0 && couponDiscount > 0
-                    ? Math.min(1, couponDiscount / groupSubtotal)
-                    : 0;
+                const seen = new Set();
+                const shares = new Map(usage?.snapshot.allocations.map(row => [String(row.variantId), row]));
 
-                const resolvedByItemKey = new Map();
+                const resolvedItemsList = [];
                 for (const reqItem of items) {
                     const targetId = String(reqItem.orderItemId || reqItem.variantId || "");
                     const orderItem = order.items.find(
@@ -504,6 +512,11 @@ const executeAdminSettlement = async ({
                     if (!orderItem) throw error("أحد الأصناف المحددة غير موجود أو ملغى.", 400);
 
                     const itemKey = getOrderItemKey(orderItem);
+                    if (seen.has(itemKey)) {
+                        throw error("الصنف مكرر في التسوية.", 400);
+                    }
+                    seen.add(itemKey);
+
                     if (openItemIds.has(itemKey)) {
                         throw error("يوجد طلب مفتوح مسبقاً على هذا الصنف.", 409);
                     }
@@ -526,35 +539,31 @@ const executeAdminSettlement = async ({
                         claimedQtyByItemId.set(key, alreadyClaimed + qty);
                     }
 
-                    const existingResolved = resolvedByItemKey.get(itemKey);
-                    const totalLineQty = (existingResolved?.quantity || 0) + qty;
-                    const gross = roundMoney(orderItem.unitPrice * totalLineQty);
-                    const netPaid = roundMoney(gross * (1 - discountRatio));
-
-                    if (existingResolved) {
-                        grossItemsAmount = roundMoney(grossItemsAmount - existingResolved.grossAmount + gross);
-                        netPaidItemsAmount = roundMoney(netPaidItemsAmount - existingResolved.netPaidAmount + netPaid);
-                        existingResolved.quantity = totalLineQty;
-                        existingResolved.grossAmount = gross;
-                        existingResolved.netPaidAmount = netPaid;
-                    } else {
-                        grossItemsAmount = roundMoney(grossItemsAmount + gross);
-                        netPaidItemsAmount = roundMoney(netPaidItemsAmount + netPaid);
-                        resolvedByItemKey.set(itemKey, {
-                            orderItemId: orderItem._id || orderItem.variantId,
-                            productId: orderItem.productId,
-                            variantId: orderItem.variantId,
-                            productTitle: orderItem.productTitle,
-                            variantDetails: orderItem.variantDetails || "",
-                            image: orderItem.image || null,
-                            quantity: qty,
-                            unitPrice: orderItem.unitPrice,
-                            grossAmount: gross,
-                            netPaidAmount: netPaid,
-                        });
+                    const gross = roundMoney(orderItem.unitPrice * qty);
+                    const share = shares.get(String(orderItem.variantId));
+                    if (orderGroup.couponCode && (!share || share.quantity !== orderItem.quantity)) {
+                        throw error("تعذر مطابقة حصة الخصم مع الطلب.", 409);
                     }
+                    // Cumulative rounding keeps split quantity refunds exact.
+                    const discountAt = (n) => Math.round((agora(share?.discountAmount ?? 0) * n) / orderItem.quantity);
+                    const netPaid = (agora(gross) - discountAt(alreadyClaimed + qty) + discountAt(alreadyClaimed)) / 100;
+                    grossItemsAmount = roundMoney(grossItemsAmount + gross);
+                    netPaidItemsAmount = roundMoney(netPaidItemsAmount + netPaid);
+
+                    resolvedItemsList.push({
+                        orderItemId: orderItem._id || orderItem.variantId,
+                        productId: orderItem.productId,
+                        variantId: orderItem.variantId,
+                        productTitle: orderItem.productTitle,
+                        variantDetails: orderItem.variantDetails || "",
+                        image: orderItem.image || null,
+                        quantity: qty,
+                        unitPrice: orderItem.unitPrice,
+                        grossAmount: gross,
+                        netPaidAmount: netPaid,
+                    });
                 }
-                resolvedItems = Array.from(resolvedByItemKey.values());
+                resolvedItems = resolvedItemsList;
             }
 
             if (type === RETURN_REQUEST_TYPE.EXCHANGE) {
@@ -639,6 +648,9 @@ const executeAdminSettlement = async ({
                 refundTarget,
             });
 
+            if (usage && breakdown.customerRefundAmount > netPaidItemsAmount) {
+                throw error('مبلغ الاسترداد يتجاوز المدفوع للأصناف بعد الخصم.', 409);
+            }
             const normalizedReason = RETURN_REASON_VALUES.includes(reason) ? reason : null;
             const now = new Date();
             const createdArr = await ReturnRequest.create(
@@ -671,6 +683,7 @@ const executeAdminSettlement = async ({
                 { session }
             );
             const settlement = createdArr[0];
+            if (usage) await settleReturn(usage, adminId, session);
 
             // 1. Customer wallet credit / debit
             if (breakdown.customerRefundAmount > 0) {

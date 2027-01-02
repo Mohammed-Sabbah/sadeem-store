@@ -85,6 +85,10 @@ export interface CheckoutTotals extends OrderTiming {
   couponCode?: string;
   couponDiscountAmount?: number;
   couponDiscountPercentage?: number;
+  deliveryDiscount?: number;
+  productsDiscount?: number;
+  finalDeliveryFee?: number;
+  eligibleSubtotal?: number;
   originalPaidAmount?: number;
 }
 
@@ -171,6 +175,7 @@ export interface BackendOrder {
   deliveryRegionName?: string;
   deliveryCityName?: string;
   deliveryPhone: string;
+  customerNote?: string;
   deliveryRecipientName?: string | null;
   deliveryPlan?: OrderDeliveryPlan;
   financialSnapshot?: OrderFinancialSnapshot | null;

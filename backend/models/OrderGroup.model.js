@@ -50,6 +50,7 @@ const orderGroupSchema = new mongoose.Schema(
         couponUsageId: { type: mongoose.Schema.Types.ObjectId, ref: 'CouponUsage', immutable: true },
         couponCode: { type: String, immutable: true },
         couponDiscountPercentage: { type: Number, immutable: true },
+        returnedCouponDiscount: { type: Number, min: 0 },
         couponDiscountAmount: { type: Number, min: 0 },
         subtotal: {
             type: Number,

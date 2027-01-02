@@ -1,4 +1,5 @@
 const { body, param, query } = require("express-validator");
+const { normalizeOrderNotes } = require("../utils/orderNotes");
 const validateRequest = require("./validateRequest");
 const {
     validateAddressRegions,
@@ -49,6 +50,7 @@ const validateCreateOrder = [
             "deliveryAddress",
             "orderTiming", "scheduledAt",
             "deliveryPhone",
+            "customerNote", "customerNotesByStore",
             "deliveryRecipientName",
             "jawwalMobile",
             "paymentMethod",
@@ -61,6 +63,7 @@ const validateCreateOrder = [
             throw new Error("Order contains unsupported fields");
         }
 
+        normalizeOrderNotes(value);
         return true;
     }),
 

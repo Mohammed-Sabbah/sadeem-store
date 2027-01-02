@@ -18,10 +18,10 @@ The following are JSON fragments for both `POST /api/orders/calculate-total` and
 
 [Current opening checks](../../backend/utils/storeHours.js) still apply, including a temporary pause, as do store and seller approval, availability and product checks. The selected instant must also be inside the daily opening interval, including the opening minute and excluding the closing minute. Overnight intervals are supported. Separate weekdays, holidays and temporary closure calendars are absent from the [store model](../../backend/models/Store.js). [Gaza wall times](../../frontend/features/orders/orderTiming.ts) are converted using IANA Asia/Gaza. A nonexistent minute is rejected. For an ambiguous minute the picker chooses the first future occurrence. UTC storage and elapsed-hour checks are independent of device and host timezones.
 
-Example quote response for a meal priced at 20 ILS in Al-Nuseirat without a coupon.
+Example quote response for a meal priced at 20 ILS with a calculated delivery fee of 5 ILS and no coupon.
 
 ```json
-{ "totals": { "subtotal": 20, "deliveryFee": 3, "totalAmount": 23, "orderTiming": "scheduled", "scheduledAt": "2026-12-29T15:00:00.000Z" } }
+{ "totals": { "subtotal": 20, "deliveryFee": 5, "totalAmount": 25, "orderTiming": "scheduled", "scheduledAt": "2026-12-29T15:00:00.000Z" } }
 ```
 
 [Order reads](../../backend/controllers/order.controller.js) include the fields under each child's `orderGroup` for customer, seller and admin. A creation result uses `order.createdOrderGroup` when available. A Jawwal Pay attempt uses `order.jawwalPayment.checkoutPayload`, then `payment.checkoutPayload` on confirmation and query. Example detail response excerpt follows.
@@ -42,7 +42,7 @@ The [existing cancellation rules](ORDER_DELIVERY_LIFECYCLE.md#cancellationrefund
 
 ## Visibility and dispatch
 
-[Seller alerts](../../backend/services/notification.service.js) use the existing per-order event and optional [Web Push](../../backend/services/push.service.js). [SMS](../../backend/services/orderSms.service.js) lists quantities and product titles for each seller's own store. The designated admin gets the buyer's name and all items grouped by store. Each includes immediate or scheduled timing with the scheduled date and time in Gaza. Successful creation queues these at once. No reminder or new notification channel is added.
+[Seller alerts](../../backend/services/notification.service.js) use the existing per-order event and optional [Web Push](../../backend/services/push.service.js). [SMS](../../backend/services/orderSms.service.js) lists quantities and product titles for each seller's own store. The admin SMS starts with the order type and includes the scheduled date and time in Gaza as DD/MM HH:mm (24-hour clock). Store names take priority over buyer and product details within the 70 UTF-16 unit limit. Sellers retain the full timing text. Successful creation queues these at once. No reminder or new notification channel is added.
 
 [Seller acceptance and readiness](../../backend/services/order.service.js) still require paid pending → preparing → ready. [Task creation](../../backend/services/deliveryTask.service.js) reads group timing inside the transaction for both automatic and admin paths, including bulk creation, initial driver assignment and failed-task retry. Assignment of an existing task creates no task. Existing payment, leg, status, compatibility, active-task and verification checks remain. At exactly the appointment the time gate opens. Invalid scheduled metadata blocks creation with HTTP 409 and `INVALID_ORDER_SCHEDULE`. An early manual request returns HTTP 409.
 

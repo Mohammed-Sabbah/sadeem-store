@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { agora } = require('../utils/coupon');
 const Coupon = require('../models/Coupon.model');
 const Usage = require('../models/CouponUsage.model');
 const Transaction = require('../models/Transaction.model');
@@ -13,7 +14,7 @@ const error = require('../utils/error');
 
 const profileFilter = { role: ROLE.USER, influencerProfile: { $type: 'object' } };
 const activeUser = { role: ROLE.USER, status: STATUS.ACTIVE, isDeleted: false, isPhoneVerified: true };
-const publicCoupon = 'code discountPercentage fixedRewardAmount expiresAt isActive influencerId';
+const publicCoupon = 'code discountPercentage discountMethod discountAmount fixedRewardAmount startsAt maximumDiscountAmount expiresAt isActive influencerId';
 
 async function setProfile(userId, isActive, actorId, create = false) {
     return withMongoTransaction(async session => {
@@ -91,14 +92,15 @@ async function listInfluencers({ search, page = 1, id } = {}) {
 async function usageHistory(filter, page = 1, admin = false) {
     const [rows, total] = await Promise.all([
         Usage.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 20).limit(20)
-            .populate('orderGroupId', 'status couponDiscountAmount').lean(),
+            .populate('orderGroupId', 'status couponDiscountAmount returnedCouponDiscount').lean(),
         Usage.countDocuments(filter),
     ]);
     return { total, usages: rows.map(u => ({
         _id: u._id, code: u.snapshot.code, status: u.status, createdAt: u.createdAt,
         reward: u.snapshot.fixedRewardAmount, rewardApproved: Boolean(u.rewardTransactionId), orderStatus: u.orderGroupId?.status,
         ...(admin ? { orderGroupId: u.orderGroupId?._id, paymentId: u.jawwalPaymentId,
-            discount: u.snapshot.originalDiscountAmount, remainingDiscount: u.orderGroupId?.couponDiscountAmount } : {}),
+            discount: u.snapshot.originalDiscountAmount, remainingDiscount: u.orderGroupId?.couponDiscountAmount == null ? undefined :
+                Math.max(0, agora(u.orderGroupId.couponDiscountAmount) - agora(u.orderGroupId.returnedCouponDiscount ?? 0)) / 100 } : {}),
     })) };
 }
 

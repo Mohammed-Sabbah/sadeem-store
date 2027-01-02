@@ -31,6 +31,7 @@ test('Jawwal pending checkout survives as payment ID and idempotency context', (
     payload: {
       ownerId: '64b000000000000000000001',
       cartRevision: 3,
+      customerNote: 'بدون بصل 🍔\nSeparate bags',
       expectedSubtotal: 50,
       orderTiming: 'scheduled', scheduledAt: new Date(Date.now() + 60000).toISOString(),
       items: [{ variantId: '64b000000000000000000002', quantity: 1 }],
@@ -53,6 +54,7 @@ test('Jawwal pending checkout survives as payment ID and idempotency context', (
   record.payload.expectedTotalAmount = 49.95;
   exports.saveJawwalPendingCheckout(record);
   const restored = exports.loadJawwalPendingCheckout();
+  assert.equal(restored.payload.customerNote, record.payload.customerNote);
   assert.equal(restored.payload.couponCode, 'AHMAD');
   assert.equal(restored.payload.orderTiming, 'scheduled');
   assert.equal(restored.payload.scheduledAt, record.payload.scheduledAt);

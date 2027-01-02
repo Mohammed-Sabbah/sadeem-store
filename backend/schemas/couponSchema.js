@@ -18,7 +18,9 @@ const pagination = [
     validateRequest,
 ];
 function couponRules(create) {
-    const fields = ['discountPercentage', 'fixedRewardAmount', 'isActive', 'minimumOrderAmount', 'maximumDiscountAmount', 'expiresAt'];
+    const fields = ['discountPercentage', 'fixedRewardAmount', 'isActive', 'minimumOrderAmount', 'maximumDiscountAmount', 'expiresAt',
+        'discountMethod', 'discountAmount', 'deliveryArea', 'startsAt', 'usageLimit', 'usageLimitPerUser',
+        'customerEligibility', 'registrationDays', 'storeScope', 'storeIds'];
     return [
         allowed(create ? [...fields, 'type', 'code', 'influencerId'] : fields),
         ...(create ? [
@@ -30,7 +32,25 @@ function couponRules(create) {
                 .withMessage('تحقق من صاحب الكود ومبلغ المكافأة.'),
             body('influencerId').optional().isMongoId(),
         ] : [id]),
-        body('discountPercentage').custom((v, { req }) => (!create && v === undefined) || (money(v) && v > 0 && v <= 100))
+        body('discountMethod').optional().isString().isIn(['percentage', 'fixed', 'free_delivery', 'delivery_discount']),
+        body('discountAmount').optional().custom(v => money(v) && v > 0),
+        body('startsAt').optional({ nullable: true }).isString().isISO8601({ strict: true }),
+        body('usageLimitPerUser').optional({ nullable: true }).custom(v => v === 1)
+            .withMessage('يمكن لكل زبون استخدام الكود مرة واحدة فقط.'),
+        body('deliveryArea').optional({ nullable: true }).custom(area => {
+            const validId = id => typeof id === 'string' && id.length > 0 && id.trim() === id;
+            return area && typeof area === 'object' && validId(area.region) &&
+                Object.keys(area).every(k => ['region', 'city'].includes(k)) &&
+                (area.city === undefined || validId(area.city));
+        }).withMessage('اختر منطقة توصيل صالحة.'),
+        ...['usageLimit', 'registrationDays'].map(key =>
+            body(key).optional({ nullable: true }).custom(v => Number.isSafeInteger(v) && v > 0)),
+        body('customerEligibility').optional().isString().isIn(['all', 'first_order', 'returning', 'recent']),
+        body('storeScope').optional().isString().isIn(['all', 'restaurants', 'stores', 'selected']),
+        body('storeIds').optional().custom(ids => Array.isArray(ids) &&
+            ids.every(id => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)) &&
+            new Set(ids.map(id => id.toLowerCase())).size === ids.length),
+        body('discountPercentage').optional().custom(v => (money(v) && v > 0 && v <= 100))
             .withMessage('أدخل نسبة خصم موجبة حتى 100%.'),
         body('isActive').optional().isBoolean({ strict: true }),
         body('fixedRewardAmount').optional().custom(money),

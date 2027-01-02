@@ -67,6 +67,8 @@ const placeOrder = async (req, res, next) => {
             items: req.body.items,
             deliveryAddress: req.body.deliveryAddress,
             deliveryPhone: req.body.deliveryPhone,
+            customerNote: req.body.customerNote,
+            customerNotesByStore: req.body.customerNotesByStore,
             deliveryRecipientName: req.body.deliveryRecipientName,
             jawwalMobile: req.body.jawwalMobile,
             paymentMethod: req.body.paymentMethod,

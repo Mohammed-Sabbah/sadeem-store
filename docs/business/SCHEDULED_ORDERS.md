@@ -18,10 +18,10 @@ The following are JSON fragments for both `POST /api/orders/calculate-total` and
 
 [Current opening checks](../../backend/utils/storeHours.js) still apply, including a temporary pause, as do store and seller approval, availability and product checks. The selected instant must also be inside the daily opening interval, including the opening minute and excluding the closing minute. Overnight intervals are supported. Separate weekdays, holidays and temporary closure calendars are absent from the [store model](../../backend/models/Store.js). [Gaza wall times](../../frontend/features/orders/orderTiming.ts) are converted using IANA Asia/Gaza. A nonexistent minute is rejected. For an ambiguous minute the picker chooses the first future occurrence. UTC storage and elapsed-hour checks are independent of device and host timezones.
 
-Example quote response for a meal priced at 20 ILS in Al-Nuseirat without a coupon.
+Example quote response for a meal priced at 20 ILS with a calculated delivery fee of 5 ILS and no coupon.
 
 ```json
-{ "totals": { "subtotal": 20, "deliveryFee": 3, "totalAmount": 23, "orderTiming": "scheduled", "scheduledAt": "2026-12-29T15:00:00.000Z" } }
+{ "totals": { "subtotal": 20, "deliveryFee": 5, "totalAmount": 25, "orderTiming": "scheduled", "scheduledAt": "2026-12-29T15:00:00.000Z" } }
 ```
 
 [Order reads](../../backend/controllers/order.controller.js) include the fields under each child's `orderGroup` for customer, seller and admin. A creation result uses `order.createdOrderGroup` when available. A Jawwal Pay attempt uses `order.jawwalPayment.checkoutPayload`, then `payment.checkoutPayload` on confirmation and query. Example detail response excerpt follows.

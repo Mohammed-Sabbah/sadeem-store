@@ -438,12 +438,7 @@ export default function CheckoutPage() {
       typeof coords.lng === 'number' &&
       Number.isFinite(coords.lng);
 
-    const isNuseiratRestaurant =
-      isRestaurantOrder &&
-      resolvedAddress.regionId === 'central' &&
-      resolvedAddress.cityId === 'nuseirat';
-
-    if (isRestaurantOrder && !isNuseiratRestaurant && !hasValidCoords) {
+    if (isRestaurantOrder && !hasValidCoords) {
       setOrderError('توصيل المطاعم يتطلب تحديد إحداثيات موقعك على الخريطة');
       submitLockRef.current = false;
       setIsSubmitting(false);

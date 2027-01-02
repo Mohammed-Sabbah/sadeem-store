@@ -516,8 +516,8 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const group = first.createdOrderGroup;
         const id = first.createdOrders[0]._id;
         assert.equal(group.scheduledAt, preview.scheduledAt);
-        assert.equal(group.totalAmount, 21);
-        assert.equal((await balance()).withdrawableBalance, 479);
+        assert.equal(group.totalAmount, 23);
+        assert.equal((await balance()).withdrawableBalance, 477);
         assert.equal((await Store.findById(storeId)).balance.pending, 18);
         assert.equal((await Order.findById(id)).financialSnapshot.commissionAmount, 2);
         const alerts = await Notification.find({ eventKey: 'STORE_NEW_ORDER:' + id });
@@ -565,7 +565,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const undo = () => order.cancelOrder({ user: u, orderGroupId: settled._id });
         await undo();
         await undo();
-        assert.equal((await balance()).storeCreditBalance, 23);
+        assert.equal((await balance()).storeCreditBalance, 25);
         assert.equal((await balance()).withdrawableBalance, 500);
 
         const early = (await place(scheduled())).createdOrders[0]._id;
@@ -616,7 +616,7 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         const orderGroupId = (await Order.findById(early)).orderGroupId;
         const task = await tasks.getDeliveryTask({ taskId, actor: admin });
         assert.equal(task.items[0].orderTiming, 'scheduled');
-        assert.equal(task.driverEarning, 2.1);
+        assert.equal(task.driverEarning, 3.5);
         await tasks.assignDeliveryTask({ taskId, driverId: driver._id, actor: admin });
         await tasks.startDeliveryTask({ taskId, actor: driver });
         await tasks.completeDeliveryTask({ taskId, orderGroupId, actor: driver,
@@ -625,8 +625,8 @@ test('isolated coupon checkout, settlements, authorizations and races', {
         assert.equal(delivered.status, 'delivered');
         assert.equal(delivered.orderTiming, 'scheduled');
         assert.equal((await Store.findById(storeId)).balance.available, 18);
-        assert.equal((await Tx.findOne({ userId: driver._id, type: 'driver_earning' })).amount, 2.1);
-        assert.equal((await Tx.findOne({ referenceId: String(orderGroupId), type: 'delivery_platform_commission' })).amount, 0.9);
+        assert.equal((await Tx.findOne({ userId: driver._id, type: 'driver_earning' })).amount, 3.5);
+        assert.equal((await Tx.findOne({ referenceId: String(orderGroupId), type: 'delivery_platform_commission' })).amount, 1.5);
     });
 
     await t.test('wallet checkout validates notes and isolates each store', async () => {
